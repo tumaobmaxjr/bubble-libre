@@ -110,6 +110,7 @@ class AppDb extends _$AppDb {
   }
 
   /// [load] now and again after every write to the database, for screens that show live data.
+  // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.
   Stream<T> live<T>(Future<T> Function() load) async* {
     yield await load();
     await for (final _ in tableUpdates()) {
