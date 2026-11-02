@@ -28,3 +28,12 @@ BubbleLibre reads only sheets it generated itself.
   as long as the sheet has four recognisable anchor points.
 - The template format is a public contract between the sheet generator and the engine and
   must be versioned (`"format": 1`).
+
+## Notes
+
+- **2026-11-03: marker id scheme.** Markers use ArUco `DICT_5X5_1000`. Each corner owns a block
+  of 250 marker ids: `marker_id = corner × 250 + value`. The top corners carry
+  `template_id // 250`, the bottom corners `template_id % 250`, so templates 0–62,499 are
+  possible and any 3 of the 4 markers still identify the sheet. Markers whose values disagree
+  raise "markers disagree" instead of reading the sheet. Known limit: a photo mixing two sheets
+  whose combined id is itself a known template is not caught by the ids alone.

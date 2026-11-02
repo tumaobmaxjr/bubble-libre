@@ -37,3 +37,9 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   outline darkness divided by that question's outline darkness (boost only, at most 2.5×, so it
   can never hide a mark). A question whose outlines are below 40% of the typical darkness is
   flagged `low_contrast`. On the `--realism hard` set this removed the last silent error.
+- **2026-11-03:** a photo with more than 40% of its questions flagged is refused with
+  "retake it" (`ScanError`) instead of being read: on such a photo a mark lost entirely, for example
+  clipped by glare, looks like a confident blank. On synthetic sets normal photos stay at or below
+  22% flagged. Known open case: a sheet washed out *evenly* has no local contrast reference and can
+  still read a faded mark as blank (`test_evenly_washed_out_sheet_never_silently_blank`, strict
+  xfail); calibrating this needs real photocopies and overexposed photos (ADR-0007).

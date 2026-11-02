@@ -24,7 +24,18 @@ in a photo and encode the template ID.
 _Avoid:_ anchor, corner mark, fiducial (fine in prose, but use "marker" in code).
 
 **Template ID**
-: The number that identifies a template, encoded in the marker IDs.
+: The number that identifies a template (0–62,499), encoded across the marker pairs. See ADR-0001.
+
+**Quiz spec**
+: The short JSON a teacher's choices produce: name, paper size, student ID length and a list of
+sections. `layout_sheet` turns it into a template.
+
+**Section**
+: One entry of a quiz spec: an answer type and how many questions, such as "20 questions, A–D".
+The layout may split a section into several blocks across columns.
+
+**Name field**
+: The "Name:" line on every sheet. The engine never reads it as text; the app crops it as a photo.
 
 **Block**
 : A group of consecutive questions on a sheet that share an answer type and layout, such as
@@ -115,7 +126,7 @@ _Avoid:_ test (reserved for software tests), quiz, assessment (in code).
 : The confirmed responses and score of one student for one exam.
 
 **Roster**
-: The list of students for an exam, matched to scans through the student ID code field.
+: Shown to teachers as "class list". The list of students for an exam, matched to scans through the student ID code field.
 
 ## Quality
 

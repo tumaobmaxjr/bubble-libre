@@ -15,8 +15,12 @@ python3 -m venv .venv
 ## Commands
 
 ```sh
-# print a sheet
-.venv/bin/bubblelibre render templates/sample-quiz.json sample-quiz.pdf
+# lay out a sheet from a quiz spec (sections), then print it
+.venv/bin/bubblelibre layout sheets/50-abcd.json my-quiz.json
+.venv/bin/bubblelibre render my-quiz.json my-quiz.pdf
+
+# make an answer key by scanning a sheet filled with the right answers
+.venv/bin/bubblelibre scan my-quiz.json key-sheet.jpg --make-key keys/my-quiz.json
 
 # read photos, score them, export CSV, and write debug overlays
 .venv/bin/bubblelibre scan templates/sample-quiz.json photo1.jpg photo2.jpg \
@@ -46,6 +50,8 @@ and a red box = flagged question.
 | `bubblelibre/grade.py` | Answer keys and scoring rules |
 | `bubblelibre/synth.py` | Synthetic filled sheets and fake phone photos, for tests |
 | `bubblelibre/evaluate.py` | Accuracy harness: read rate, flag rate, silent errors |
+| `bubblelibre/layout.py` | Quiz spec (sections) → template with every bubble placed; `LayoutError` if it does not fit one page |
+| `sheets/` | Ready-made quiz specs: 20 A–D, 50 A–D, 10 True/False + 20 A–D |
 | `templates/` | Sample template covering every answer type |
 | `keys/` | Answer keys (one per template and key version) |
 
@@ -65,6 +71,25 @@ light, a shadow, blur, noise and JPEG. `hard` adds four distortions on every pho
 Curl and lens are applied with `photograph(..., realism=..., distortion=Distortion(...))`, so each
 can be set on its own. Each label file records the ink and the distortion it was made with.
 
+## Quiz spec format
+
+```json
+{"id": 7, "name": "Math Quiz 3", "paper": "a4", "student_id_digits": 6,
+ "sections": [{"type": "options", "options": 4, "count": 20},
+              {"type": "true_false", "count": 10},
+              {"type": "numerical", "digits": 3}]}
+```
+
+`paper` is `a4` (default) or `letter`; `student_id_digits` is 4–12 (default 6). Section types:
+`options`, `true_false`, `multi_select`, `ordinal_scale` (with `count`), and `numerical`, `matrix`,
+`ranking` (one question each). Questions are numbered `q1, q2, …` in section order.
+
+## Scores
+
+A student with an unchecked flag on a scored question gets no score: `status` is `needs review`
+in the JSON and CSV output, and the score cell is empty. Photos with more than 40% of questions
+flagged are refused with "retake it".
+
 ## Status (milestone M0)
 
 On synthetic photos (perspective, rotation, uneven light, shadows, blur, JPEG): 50 photos,
@@ -76,3 +101,8 @@ On `--realism hard` photos (40 photos, seeds 1000–1039, mixed pen/pencil, `--h
 local-shift and ghost-band fixes, and 1 before glare compensation (synth-1030 q44: a planted faint
 mark inside a glare spot, read as blank). The basic set (20 photos, seeds 2000–2019, mixed ink,
 `--hard` marks) also has 0 silent errors.
+
+Engine v1 additions (2026-11-03), `--realism hard`, `--hard` marks, mixed ink: sample template
+(40 photos, seeds 1000–1039) 0 silent errors, flag rate 7.1%; laid-out 50-question sheet (20 photos,
+seeds 3000–3019) 0 silent errors, 1 photo refused for a retake (synth-3012: glare 135 on a
+1,209 px sheet). Known open case: an evenly washed-out sheet (see ADR-0005 notes).
