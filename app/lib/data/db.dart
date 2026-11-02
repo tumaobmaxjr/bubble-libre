@@ -1,0 +1,137 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+
+part 'db.g.dart';
+
+const maxTemplateId = 62499; // 250 * 250 - 1, see ADR-0001
+
+@DataClassName('Quiz')
+class Quizzes extends Table {
+  IntColumn get id => integer()(); // the template id
+  TextColumn get name => text()();
+  TextColumn get templateJson => text()();
+  TextColumn get keyJson => text().nullable()();
+  DateTimeColumn get printedAt => dateTime().nullable()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('ClassList')
+class ClassLists extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+}
+
+@DataClassName('Student')
+class Students extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get classListId => integer().references(ClassLists, #id)();
+  TextColumn get studentId => text()(); // text: "004217" stays "004217"
+  TextColumn get name => text()();
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {classListId, studentId},
+      ];
+}
+
+/// Only the name crop and flag crops are kept, never the full photo.
+@DataClassName('SheetRow')
+class Sheets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get quizId => integer().references(Quizzes, #id)();
+  IntColumn get classListId => integer().references(ClassLists, #id)();
+  IntColumn get studentRowId => integer().nullable().references(Students, #id)();
+  TextColumn get responsesJson => text()();
+  TextColumn get flagsJson => text()();
+  TextColumn get resolvedJson => text()();
+  BlobColumn get nameCrop => blob().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets])
+class AppDb extends _$AppDb {
+  AppDb(super.e);
+  AppDb.open(File file) : super(NativeDatabase(file));
+  AppDb.memory() : super(NativeDatabase.memory());
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+      );
+
+  /// max(existing) + 1, within 0..62499.
+  Future<int> nextTemplateId() async {
+    final maxId = quizzes.id.max();
+    final top = await (selectOnly(quizzes)..addColumns([maxId])).map((r) => r.read(maxId)).getSingle();
+    final next = (top ?? 0) + 1;
+    if (next > maxTemplateId) throw StateError('no template ids left');
+    return next;
+  }
+
+  Future<void> addQuiz({required int id, required String name, required String templateJson}) =>
+      into(quizzes).insert(QuizzesCompanion.insert(id: Value(id), name: name, templateJson: templateJson));
+
+  Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
+
+  /// A printed quiz is locked: edit a copy instead.
+  Future<void> updateQuiz(int id, {required String name, required String templateJson}) async {
+    final q = await getQuiz(id);
+    if (q == null) throw StateError('no quiz $id');
+    if (q.printedAt != null) throw StateError('quiz $id is printed; copy it to edit');
+    await (update(quizzes)..where((r) => r.id.equals(id)))
+        .write(QuizzesCompanion(name: Value(name), templateJson: Value(templateJson)));
+  }
+
+  Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(QuizzesCompanion(printedAt: Value(DateTime.now())));
+
+  Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(QuizzesCompanion(keyJson: Value(keyJson)));
+
+  /// An unprinted, key-less copy under a new template id (the key belongs to the old sheet).
+  Future<Quiz> copyQuiz(int id) async {
+    final q = await getQuiz(id);
+    if (q == null) throw StateError('no quiz $id');
+    final newId = await nextTemplateId();
+    final doc = jsonDecode(q.templateJson) as Map<String, dynamic>..['id'] = newId;
+    await addQuiz(id: newId, name: q.name, templateJson: jsonEncode(doc));
+    return (await getQuiz(newId))!;
+  }
+
+  Future<int> addClassList(String name) => into(classLists).insert(ClassListsCompanion.insert(name: name));
+
+  Future<int> addStudent({required int classListId, required String studentId, required String name}) =>
+      into(students).insert(
+          StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+
+  Future<List<Student>> studentsIn(int classListId) =>
+      (select(students)..where((s) => s.classListId.equals(classListId))).get();
+
+  Future<int> addSheet({
+    required int quizId,
+    required int classListId,
+    int? studentRowId,
+    required String responsesJson,
+    required String flagsJson,
+    required String resolvedJson,
+    Uint8List? nameCrop,
+  }) =>
+      into(sheets).insert(SheetsCompanion.insert(
+        quizId: quizId,
+        classListId: classListId,
+        studentRowId: Value(studentRowId),
+        responsesJson: responsesJson,
+        flagsJson: flagsJson,
+        resolvedJson: resolvedJson,
+        nameCrop: Value(nameCrop),
+      ));
+
+  Future<List<SheetRow>> sheetsFor(int quizId) =>
+      (select(sheets)..where((s) => s.quizId.equals(quizId))..orderBy([(s) => OrderingTerm.asc(s.id)])).get();
+}
