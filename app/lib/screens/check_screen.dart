@@ -10,6 +10,7 @@ import '../data/quiz_data.dart';
 import '../engine/engine.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
@@ -171,16 +172,22 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
     final kind = switch (q.answerType) {
       'options' || 'true_false' || 'ordinal_scale' => 'single',
       'multi_select' => 'multi',
+      'ranking' => 'rank',
+      _ when q.readRule == 'digit_columns' => 'digits',
       _ => 'text',
     };
+    final order = rankingOrder(q, _choice);
     final canGoOn = switch (kind) {
       'single' => _choice != null,
       'multi' => _choice is List && (_choice as List).isNotEmpty,
+      'rank' => !order.contains(null),
+      'digits' => fitsDigitColumns(q, _text.text), // not the engine's guess with a "?" in it
       _ => _text.text.trim().isNotEmpty,
     };
     Object? answer() => switch (kind) {
-          'text' when q.answerType == 'numerical' => _text.text.trim(),
+          'digits' => _text.text,
           'text' => [for (final x in _text.text.split(',')) if (x.trim().isNotEmpty) x.trim()],
+          'rank' => order,
           _ => _choice,
         };
     return TitledPage(
@@ -195,19 +202,25 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16), // 16 + the bubble's 2 dp inset = 18
-            child: kind == 'text'
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: TextField(
-                      controller: _text,
-                      decoration: InputDecoration(
-                        labelText: 'Answer',
-                        helperText: q.answerType == 'numerical' ? null : 'Separate with commas',
-                      ),
-                      onChanged: (_) => setState(() {}),
+            child: switch (kind) {
+              'rank' => Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: RankingInput(question: q, order: order, onChanged: (o) => setState(() => _choice = o)),
+                ),
+              'text' || 'digits' => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _text,
+                    decoration: InputDecoration(
+                      labelText: 'Answer',
+                      helperText: kind == 'digits' ? null : 'Separate with commas',
                     ),
-                  )
-                : Wrap(
+                    keyboardType: kind == 'digits' && q.answerType == 'numerical' ? TextInputType.number : null,
+                    inputFormatters: kind == 'digits' ? digitColumnsFormatters(q) : null,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              _ => Wrap(
                     children: [
                       for (final label in q.colLabels)
                         Bubble(
@@ -228,6 +241,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
                         ),
                     ],
                   ),
+            },
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),

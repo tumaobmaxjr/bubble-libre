@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,5 +88,68 @@ void main() {
     await settle(tester);
     final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
     expect(jsonDecode(sheet.resolvedJson), {'q3': null});
+  });
+
+  Future<(int, int)> seedNumberAndRanking(WidgetTester tester, AppDb db, List<Map<String, Object?>> flags) async {
+    final quiz = await seedQuiz(tester, db, 'Quiz', [
+      {'type': 'numerical', 'digits': 3},
+      {'type': 'ranking', 'items': ['Math', 'Reading', 'Science']},
+    ], key: {
+      'questions': {
+        'q1': {'answer': '42'},
+        'q2': {'answer': ['Math', 'Reading', 'Science']},
+      }
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('P');
+      final ana = await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      await db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: ana,
+          responsesJson: jsonEncode({'student_id': '004217', 'q1': null, 'q2': null}),
+          flagsJson: jsonEncode(flags),
+          resolvedJson: '{}');
+      return l;
+    }))!;
+    return (quiz, list);
+  }
+
+  testWidgets('a flagged number takes digits only, at most its digit count', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedNumberAndRanking(tester, db, [
+      {'question': 'q1', 'reason': 'ambiguous', 'cells': [[2, 1]], 'suggestion': '1?3'}
+    ]);
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    bool canGoOn() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Done')).onPressed != null;
+    expect(canGoOn(), isFalse); // "1?3" is the engine's guess, not a number
+    await tester.enterText(find.byType(TextField), ''); // the teacher clears the guess first
+    await tester.enterText(find.byType(TextField), '0x427');
+    await settle(tester);
+    expect(find.text('042'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
+    expect(jsonDecode(sheet.resolvedJson), {'q1': '042'});
+  });
+
+  testWidgets('a flagged ranking is chosen with bubbles and must use every item once', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedNumberAndRanking(tester, db, [
+      {'question': 'q2', 'reason': 'invalid_rank', 'cells': [[0, 0], [1, 0]], 'suggestion': null}
+    ]);
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list), height: 800);
+    bool canGoOn() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Done')).onPressed != null;
+    expect(find.byType(TextField), findsNothing);
+    for (final (item, pos) in [('Reading', 1), ('Math', 2), ('Science', 3)]) {
+      expect(canGoOn(), isFalse);
+      await tester.tap(find.byKey(ValueKey('rank-q2-$item-$pos')));
+      await settle(tester);
+    }
+    await expectGuidelines(tester);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
+    expect(jsonDecode(sheet.resolvedJson), {'q2': ['Reading', 'Math', 'Science']});
   });
 }

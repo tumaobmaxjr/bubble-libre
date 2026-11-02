@@ -11,6 +11,7 @@ import '../engine/capture.dart';
 import '../engine/engine.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
@@ -20,7 +21,7 @@ const _recordOnly = {'matrix', 'ordinal_scale'}; // recorded, not scored (spec)
 
 bool _scored(Question q) => q.answerType != 'code' && !_recordOnly.contains(q.answerType);
 
-bool _empty(Object? a) => a == null || a == '' || (a is List && a.isEmpty);
+bool _empty(Object? a) => a == null || a == '' || (a is List && (a.isEmpty || a.contains(null))); // null: an unplaced rank
 
 String _show(Object? a) => a is List ? a.join(', ') : '$a';
 
@@ -164,19 +165,16 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                             ),
                         ],
                       )
-                    : TextFormField(
-                        key: ValueKey('${q.id}-$_generation'),
-                        initialValue: _empty(answer) ? '' : _show(answer),
-                        decoration: InputDecoration(
-                          labelText: q.answerType == 'numerical' ? 'Number' : 'Order, separated with commas',
-                        ),
-                        onChanged: (text) => _set(
-                          q.id,
-                          q.answerType == 'numerical'
-                              ? text.trim()
-                              : [for (final x in text.split(',')) if (x.trim().isNotEmpty) x.trim()],
-                        ),
-                      ),
+                    : q.answerType == 'ranking'
+                        ? RankingInput(question: q, order: rankingOrder(q, answer), onChanged: (o) => _set(q.id, o))
+                        : TextFormField(
+                            key: ValueKey('${q.id}-$_generation'),
+                            initialValue: _empty(answer) ? '' : _show(answer),
+                            decoration: const InputDecoration(labelText: 'Number'),
+                            keyboardType: TextInputType.number,
+                            inputFormatters: digitColumnsFormatters(q),
+                            onChanged: (text) => _set(q.id, text),
+                          ),
               ),
             ],
           ),

@@ -94,4 +94,43 @@ void main() {
     final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
     expect(key['questions'], {'q1': {'answer': '205'}});
   });
+
+  testWidgets('a typed number takes digits only, at most the question\'s digit count', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'numerical', 'digits': 3}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextFormField), '1.5e42');
+    await settle(tester);
+    expect(find.text('154'), findsOneWidget);
+  });
+
+  testWidgets('a ranking is chosen with bubbles, an item per row, and must use every item once', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [
+      {'type': 'ranking', 'items': ['Math', 'Reading', 'Science']}
+    ]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    expect(find.byType(TextFormField), findsNothing);
+    Future<void> rank(String item, int pos) async {
+      await tester.tap(find.byKey(ValueKey('rank-q1-$item-$pos')));
+      await settle(tester);
+    }
+
+    await rank('Science', 1);
+    await rank('Math', 2);
+    expect(saveEnabled(tester), isFalse);
+    await rank('Reading', 2); // takes position 2 from Math
+    expect(saveEnabled(tester), isFalse);
+    await rank('Math', 3);
+    expect(saveEnabled(tester), isTrue);
+    await expectGuidelines(tester);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
+    expect(key['questions'], {'q1': {'answer': ['Science', 'Reading', 'Math']}});
+  });
 }
