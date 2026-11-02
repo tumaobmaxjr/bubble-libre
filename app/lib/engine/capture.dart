@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -32,10 +33,23 @@ class CameraCaptureSource implements CaptureSource {
   Widget preview() => CameraPreview(_controller);
 
   @override
-  Future<Uint8List> capture() async => (await _controller.takePicture()).readAsBytes();
+  Future<Uint8List> capture() => readAndDelete(_controller.takePicture);
 
   @override
   Future<void> dispose() => _controller.dispose();
+}
+
+/// Takes a photo the camera saves to its cache, reads it, then deletes the file: full photos are
+/// never kept (ADR-0006).
+@visibleForTesting
+Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
+  final file = await take();
+  try {
+    return await file.readAsBytes();
+  } finally {
+    final f = File(file.path);
+    if (await f.exists()) await f.delete();
+  }
 }
 
 /// Returns the same bytes on every capture.

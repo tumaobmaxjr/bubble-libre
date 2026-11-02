@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/engine/capture.dart';
+import 'package:camera/camera.dart' show XFile;
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/sheet/template.dart';
@@ -50,5 +51,13 @@ void main() {
 
   test('fake capture source returns its fixed bytes', () async {
     expect(await FakeCaptureSource(photo).capture(), photo);
+  });
+
+  test('a camera photo is read, then deleted from the camera cache: full photos are never kept', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/photo.jpg')..writeAsBytesSync([7, 8, 9]);
+    expect(await readAndDelete(() async => XFile(file.path)), [7, 8, 9]);
+    expect(file.existsSync(), isFalse);
   });
 }
