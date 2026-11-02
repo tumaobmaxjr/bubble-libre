@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' show Locale;
 
 import '../engine/engine.dart';
@@ -52,9 +53,16 @@ List<Flag> flagsFromJson(String s) => [
         )
     ];
 
-String flagsToJson(List<Flag> flags) => jsonEncode([
+/// The flags with their close-up crops (base64 PNG): the crops are all that is kept of the photo.
+String flagsToJson(List<Flag> flags, [Map<String, Uint8List> crops = const {}]) => jsonEncode([
       for (final f in flags)
-        {'question': f.questionId, 'reason': f.reason, 'cells': [for (final (r, c) in f.cells) [r, c]], 'suggestion': f.suggestion}
+        {
+          'question': f.questionId,
+          'reason': f.reason,
+          'cells': [for (final (r, c) in f.cells) [r, c]],
+          'suggestion': f.suggestion,
+          if (crops[f.questionId] case final crop?) 'crop_png': base64Encode(crop),
+        }
     ]);
 
 /// One scanned sheet with the teacher's checks applied.
@@ -67,6 +75,10 @@ class SheetView {
       for (final f in flagsFromJson(row.flagsJson))
         if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
     ];
+    crops = {
+      for (final f in (jsonDecode(row.flagsJson) as List).cast<Map<String, dynamic>>())
+        if (f['crop_png'] case final String png) f['question'] as String: base64Decode(png)
+    };
     grade = key == null ? null : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
   }
 
@@ -74,6 +86,7 @@ class SheetView {
   final Student? student; // null until the sheet is matched to the class list
   late final Map<String, Object?> responses;
   late final List<Flag> openFlags;
+  late final Map<String, Uint8List> crops; // flagged question id -> close-up PNG
   late final Grade? grade;
 
   int get toCheck => openFlags.length + (student == null ? 1 : 0);
@@ -87,7 +100,17 @@ class SheetView {
   }
 
   String get status => score == null ? 'needs review' : 'ok';
+
+  String get name => student?.name ?? 'Unknown student';
+
+  /// The class list's ID, or what the engine read when the sheet is unmatched.
+  String get studentId => student?.studentId ?? (responses['student_id'] as String? ?? '');
 }
+
+/// By name, unknown students last.
+List<SheetView> byName(List<SheetView> sheets) => [...sheets]..sort((a, b) => (a.student == null) != (b.student == null)
+    ? (a.student == null ? 1 : -1)
+    : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);

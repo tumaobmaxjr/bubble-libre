@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 abstract class CaptureSource {
   Widget preview();
   Future<Uint8List> capture();
+  Future<void> dispose();
 }
 
 /// The back camera at high resolution.
@@ -33,6 +34,7 @@ class CameraCaptureSource implements CaptureSource {
   @override
   Future<Uint8List> capture() async => (await _controller.takePicture()).readAsBytes();
 
+  @override
   Future<void> dispose() => _controller.dispose();
 }
 
@@ -47,4 +49,7 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> capture() async => bytes;
+
+  @override
+  Future<void> dispose() async {}
 }

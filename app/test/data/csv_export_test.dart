@@ -1,0 +1,59 @@
+import 'dart:convert';
+
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/export_csv.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:csv/csv.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('needs review: blank score and percent, status says so, unchecked answer is REVIEW', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final quizId = await createQuiz(db, {
+      'name': 'Quiz',
+      'sections': [
+        {'type': 'options', 'options': 4, 'count': 2},
+        {'type': 'multi_select', 'options': 4, 'count': 1},
+      ],
+    });
+    await db.setKey(quizId, jsonEncode({
+      'questions': {
+        'q1': {'answer': 'A'},
+        'q2': {'answer': 'B'},
+        'q3': {'answer': ['A', 'C']},
+      }
+    }));
+    final list = await db.addClassList('Period 3');
+    final ana = await db.addStudent(classListId: list, studentId: '004217', name: 'Ana Reyes');
+    final ben = await db.addStudent(classListId: list, studentId: '004218', name: 'Ben Cruz');
+    final dan = await db.addStudent(classListId: list, studentId: '004220', name: 'Dan Lim');
+    Future<void> sheet(int? student, Map<String, Object?> r, {List<Map<String, Object?>> flags = const [], Map<String, Object?> resolved = const {}}) =>
+        db.addSheet(
+            quizId: quizId,
+            classListId: list,
+            studentRowId: student,
+            responsesJson: jsonEncode(r),
+            flagsJson: jsonEncode(flags),
+            resolvedJson: jsonEncode(resolved));
+    await sheet(ana, {'student_id': '004217', 'q1': 'A', 'q2': 'B', 'q3': ['A', 'C']});
+    await sheet(ben, {'student_id': '004218', 'q1': 'A', 'q2': null, 'q3': ['C']}, flags: [
+      {'question': 'q2', 'reason': 'multiple', 'cells': [[0, 1], [0, 2]], 'suggestion': null}
+    ]);
+    // A checked flag counts like any answer: Dan's q2 was fixed to B by the teacher.
+    await sheet(dan, {'student_id': '004220', 'q1': 'C', 'q2': null, 'q3': []}, flags: [
+      {'question': 'q2', 'reason': 'erased', 'cells': [[0, 1]], 'suggestion': 'B'}
+    ], resolved: {'q2': 'B'});
+    await sheet(null, {'student_id': '009999', 'q1': 'A', 'q2': 'B', 'q3': ['A', 'C']});
+
+    final quiz = (await db.getQuiz(quizId))!;
+    final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
+    expect(rows, [
+      ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'q1', 'q2', 'q3'],
+      ['Ana Reyes', '004217', '3', '3', '100', 'ok', 'A', 'B', 'A|C'],
+      ['Ben Cruz', '004218', '', '3', '', 'needs review', 'A', 'REVIEW', 'C'],
+      ['Dan Lim', '004220', '1', '3', '33.3', 'ok', 'C', 'B', ''],
+      ['', '009999', '', '3', '', 'needs review', 'A', 'B', 'A|C'],
+    ]);
+  });
+}

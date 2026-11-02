@@ -7,6 +7,11 @@ import '../data/quiz_data.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
 import '../widgets/page.dart';
+import '../widgets/highlight.dart';
+import '../widgets/ruled.dart';
+import 'key_screen.dart';
+import 'results_screen.dart';
+import 'scan_screen.dart';
 import 'sections_editor_screen.dart';
 
 /// One quiz: print it, then its answer key, scanning and results.
@@ -25,12 +30,31 @@ class QuizScreen extends ConsumerWidget {
     }
   }
 
+  void _open(BuildContext context, Widget screen) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+  Widget _resultsRow(BuildContext context, Quiz quiz, ClassList list, List<SheetView> sheets) {
+    final toCheck = sheets.fold(0, (n, s) => n + s.toCheck);
+    return RuledRow(
+      title: const Text('Results'),
+      subtitle: Text('${list.name}, ${plural(sheets.length, 'student')}'),
+      trailing: toCheck > 0 ? Highlight(child: Text('$toCheck to check')) : null,
+      onTap: () => _open(context, ResultsScreen(quizId: quiz.id, classListId: list.id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Live(
-      load: (db) => db.getQuiz(quizId),
-      builder: (context, Quiz? quiz) {
-        if (quiz == null) return const Scaffold();
+      load: (db) async {
+        final quiz = await db.getQuiz(quizId);
+        if (quiz == null) return null;
+        final lists = {for (final c in await db.allClassLists()) c.id: c};
+        return (quiz, await sheetViews(db, quiz), lists);
+      },
+      builder: (context, (Quiz, List<SheetView>, Map<int, ClassList>)? data) {
+        if (data == null) return const Scaffold();
+        final (quiz, sheets, lists) = data;
         final t = templateOf(quiz);
         final printed = quiz.printedAt != null;
         final spec = specOf(quiz);
@@ -64,6 +88,21 @@ class QuizScreen extends ConsumerWidget {
                     ? OutlinedButton(onPressed: () => _print(context, ref, quiz), child: const Text('Print'))
                     : FilledButton(onPressed: () => _print(context, ref, quiz), child: const Text('Print')),
               ),
+              const SizedBox(height: 20),
+              RuledList(rows: [
+                RuledRow(
+                  title: const Text('Answer key'),
+                  subtitle: Text(quiz.keyJson == null ? 'Not set yet' : 'Set'),
+                  onTap: () => _open(context, KeyScreen(quizId: quiz.id)),
+                ),
+                RuledRow(
+                  title: const Text('Scan'),
+                  subtitle: Text(quiz.keyJson == null ? 'Set the answer key first' : 'Pick a class, then scan the stack'),
+                  onTap: quiz.keyJson == null ? null : () => _open(context, ScanScreen(quizId: quiz.id)),
+                ),
+                for (final classId in {for (final s in sheets) s.row.classListId})
+                  _resultsRow(context, quiz, lists[classId]!, [for (final s in sheets) if (s.row.classListId == classId) s]),
+              ]),
             ],
           ),
         );

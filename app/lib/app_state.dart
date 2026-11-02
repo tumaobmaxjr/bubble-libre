@@ -2,12 +2,15 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'data/db.dart';
 import 'engine/capture.dart';
@@ -34,4 +37,12 @@ final pickCsvProvider = Provider<Future<String?> Function()>((ref) => () async {
       final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt']);
       if (files.isEmpty) return null;
       return utf8.decode(await files.first.xFile.readAsBytes(), allowMalformed: true);
+    });
+
+/// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the
+/// teacher sends it (ADR-0006).
+final shareCsvProvider = Provider<Future<void> Function(String csv, String fileName)>((ref) => (csv, fileName) async {
+      final file = File('${(await getTemporaryDirectory()).path}/$fileName');
+      await file.writeAsString(csv);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/csv')]));
     });

@@ -1,0 +1,295 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/db.dart';
+import '../data/quiz_data.dart';
+import '../engine/engine.dart';
+import '../sheet/template.dart';
+import '../theme.dart';
+import '../widgets/bubble.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
+import 'scan_screen.dart';
+
+/// One thing to check: a flag on a sheet, or (flag null) a sheet not matched to a student.
+typedef _Item = (SheetView, Flag?);
+
+String _join(List<String> xs) =>
+    xs.length < 2 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} and ${xs.last}';
+
+/// The engine's reason in plain words, e.g. "C looks erased. Which did Ben mean?"
+String flagSentence(Flag f, Question q, String? studentName) {
+  final who = studentName?.split(' ').first ?? 'the student';
+  final marks = [for (final (_, c) in f.cells) if (c < q.colLabels.length) q.colLabels[c]];
+  final suggested = f.suggestion is List ? (f.suggestion as List).map((s) => '$s').toSet() : {'${f.suggestion}'};
+  final erased = marks.where((m) => !suggested.contains(m)).toList();
+  final what = switch (f.reason) {
+    'erased' when erased.isNotEmpty => '${_join(erased)} ${erased.length == 1 ? 'looks' : 'look'} erased.',
+    'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
+    'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
+    'blank' => 'Nothing is marked.',
+    'invalid_rank' => 'The ranking does not add up.',
+    'low_contrast' => 'Glare makes this hard to read.',
+    _ => 'This mark is unclear.',
+  };
+  return '$what Which did $who mean?';
+}
+
+/// Check problems one at a time: unclear marks, then students the app could not match.
+class CheckScreen extends ConsumerStatefulWidget {
+  const CheckScreen({super.key, required this.quizId, required this.classListId});
+
+  final int quizId;
+  final int classListId;
+
+  @override
+  ConsumerState<CheckScreen> createState() => _CheckScreenState();
+}
+
+class _CheckScreenState extends ConsumerState<CheckScreen> {
+  var _done = 0; // checked in this visit, for "1 of 3"
+  String? _itemKey;
+  Object? _choice;
+  final _text = TextEditingController(), _search = TextEditingController();
+
+  AppDb get _db => ref.read(dbProvider);
+
+  /// Resets the choice to the engine's suggestion when a new item comes up.
+  void _start(String key, Flag? f) {
+    if (key == _itemKey) return;
+    _itemKey = key;
+    _search.clear();
+    _choice = f?.suggestion is List ? List.of(f!.suggestion as List) : f?.suggestion;
+    _text.text = switch (f?.suggestion) { null => '', List l => l.join(', '), final s => '$s' };
+  }
+
+  Future<void> _resolve(SheetView s, Flag f, Object? response) async {
+    final resolved = jsonDecode(s.row.resolvedJson) as Map<String, dynamic>..[f.questionId] = response;
+    await _db.setResolved(s.row.id, jsonEncode(resolved));
+    setState(() => _done++);
+  }
+
+  Future<void> _pick(SheetView s, Student student) async {
+    final others = (await _db.sheetsFor(widget.quizId))
+        .where((r) => r.id != s.row.id && r.classListId == widget.classListId && r.studentRowId == student.id)
+        .toList();
+    if (others.isNotEmpty) {
+      if (!mounted) return;
+      final replace = await askReplace(context, student.name);
+      if (replace == null) return;
+      // Keep the first: this sheet goes. Replace: the earlier one goes.
+      await _db.transaction(() async {
+        if (!replace) return _db.deleteSheet(s.row.id);
+        for (final r in others) {
+          await _db.deleteSheet(r.id);
+        }
+        await _db.setSheetStudent(s.row.id, student.id);
+      });
+    } else {
+      await _db.setSheetStudent(s.row.id, student.id);
+    }
+    setState(() => _done++);
+  }
+
+  Future<void> _remove(SheetView s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove this sheet?'),
+        content: const Text('Its answers are deleted. Scan it again to bring it back.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _db.deleteSheet(s.row.id);
+      setState(() => _done++);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Live(
+      load: (db) async {
+        final quiz = (await db.getQuiz(widget.quizId))!;
+        return (
+          templateOf(quiz),
+          await sheetViews(db, quiz, classListId: widget.classListId),
+          await db.getClassList(widget.classListId),
+          await db.studentsIn(widget.classListId),
+        );
+      },
+      builder: (context, (Template, List<SheetView>, ClassList, List<Student>) data) {
+        final (t, sheets, list, students) = data;
+        final items = <_Item>[
+          for (final s in sheets) ...[
+            if (s.student == null) (s, null),
+            for (final f in s.openFlags) (s, f),
+          ]
+        ];
+        if (items.isEmpty) {
+          return TitledPage(
+            title: 'Check',
+            body: const EmptyNote('Nothing left to check.'),
+            bottom: FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
+          );
+        }
+        final (sheet, flag) = items.first;
+        _start('${sheet.row.id}-${flag?.questionId}', flag);
+        final progress = '${_done + 1} of ${_done + items.length} to check';
+        return flag == null
+            ? _matchPage(sheet, list, students, sheets, progress)
+            : _flagPage(sheet, flag, t.question(flag.questionId), progress, items.length - 1);
+      },
+    );
+  }
+
+  Widget _photo(Uint8List? png, String label, {double height = 96}) => Container(
+        margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: ruleLine, width: 1.5),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: png == null
+            ? Text('No photo of this part of the sheet.', style: sheetText(14, color: pencilText))
+            : Semantics(
+                label: label,
+                image: true,
+                child: Image.memory(png, height: height, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+              ),
+      );
+
+  Widget _flagPage(SheetView s, Flag f, Question q, String progress, int left) {
+    final kind = switch (q.answerType) {
+      'options' || 'true_false' || 'ordinal_scale' => 'single',
+      'multi_select' => 'multi',
+      _ => 'text',
+    };
+    final canGoOn = switch (kind) {
+      'single' => _choice != null,
+      'multi' => _choice is List && (_choice as List).isNotEmpty,
+      _ => _text.text.trim().isNotEmpty,
+    };
+    Object? answer() => switch (kind) {
+          'text' when q.answerType == 'numerical' => _text.text.trim(),
+          'text' => [for (final x in _text.text.split(',')) if (x.trim().isNotEmpty) x.trim()],
+          _ => _choice,
+        };
+    return TitledPage(
+      title: 'Check ${f.questionId.toUpperCase()}',
+      subtitle: s.student == null ? progress : '${s.student!.name}, $progress',
+      body: ListView(
+        children: [
+          _photo(s.crops[f.questionId], 'Close-up of the marks'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16), // 16 + the bubble's 2 dp inset = 18
+            child: kind == 'text'
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: TextField(
+                      controller: _text,
+                      decoration: InputDecoration(
+                        labelText: 'Answer',
+                        helperText: q.answerType == 'numerical' ? null : 'Separate with commas',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  )
+                : Wrap(
+                    children: [
+                      for (final label in q.colLabels)
+                        Bubble(
+                          label: label,
+                          size: 44,
+                          state: (_choice is List ? (_choice as List).contains(label) : _choice == label)
+                              ? BubbleState.filled
+                              : BubbleState.empty,
+                          onTap: () => setState(() {
+                            if (kind == 'multi') {
+                              final l = [...(_choice as List? ?? const [])];
+                              l.contains(label) ? l.remove(label) : l.add(label);
+                              _choice = l..sort();
+                            } else {
+                              _choice = label;
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => _resolve(s, f, null), child: const Text('Leave blank')),
+            ),
+          ),
+        ],
+      ),
+      bottom: FilledButton(
+        onPressed: canGoOn ? () => _resolve(s, f, answer()) : null,
+        child: Text(left == 0 ? 'Done' : 'Next ($left left)'),
+      ),
+    );
+  }
+
+  Widget _matchPage(SheetView s, ClassList list, List<Student> students, List<SheetView> sheets, String progress) {
+    final read = s.responses['student_id'];
+    final scanned = {for (final v in sheets) ?v.student?.id};
+    final q = _search.text.trim().toLowerCase();
+    final shown = students.where((st) => q.isEmpty || st.name.toLowerCase().contains(q) || st.studentId.contains(q));
+    return TitledPage(
+      title: 'Who is this?',
+      subtitle: progress,
+      body: ListView(
+        children: [
+          _photo(s.row.nameCrop, 'Photo of the name the student wrote', height: 56),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            child: Text(
+              read is String && read.isNotEmpty
+                  ? 'Student ID $read is not on ${list.name}.'
+                  : 'The Student ID could not be read.',
+              style: sheetText(15),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            child: TextField(
+              controller: _search,
+              decoration: const InputDecoration(labelText: 'Find a student', prefixIcon: Icon(Icons.search)),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          RuledList(rows: [
+            for (final st in shown)
+              RuledRow(
+                title: Text(st.name),
+                subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
+                onTap: () => _pick(s, st),
+              ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => _remove(s), child: const Text('Remove this sheet')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

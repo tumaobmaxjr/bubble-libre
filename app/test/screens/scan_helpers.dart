@@ -1,0 +1,41 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/engine/capture.dart';
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/stub_engine.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+/// A 20-question quiz, key all A, and a class list; returns (quiz id, class list id).
+Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
+    {List<(String, String)> students = const [('004217', 'Ana Reyes'), ('004218', 'Ben Cruz')]}) async {
+  final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: {
+    'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}
+  });
+  final list = (await tester.runAsync(() async {
+    final l = await db.addClassList('Grade 8 Rizal');
+    for (final (id, name) in students) {
+      await db.addStudent(classListId: l, studentId: id, name: name);
+    }
+    return l;
+  }))!;
+  return (quiz, list);
+}
+
+ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const []}) =>
+    ScanOutcome(responses: {'student_id': studentId, ...responses}, flags: flags);
+
+List<Override> scanOverrides(List<ScanOutcome Function()> script) => [
+      engineProvider.overrideWithValue(StubEngine(script)),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList([1, 2, 3]))),
+    ];
+
+Future<List<Map<String, dynamic>>> savedResponses(WidgetTester tester, AppDb db, int quiz) async => [
+      for (final s in (await tester.runAsync(() => db.sheetsFor(quiz)))!)
+        jsonDecode(s.responsesJson) as Map<String, dynamic>
+    ];

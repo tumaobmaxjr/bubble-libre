@@ -43,7 +43,7 @@ class Bubble extends StatelessWidget {
         radius: size / 2 + 6,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Center(child: bubble),
+          child: Center(widthFactor: 1, heightFactor: 1, child: bubble), // 48 dp to tap, no wider
         ),
       );
     }

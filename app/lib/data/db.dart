@@ -153,6 +153,14 @@ class AppDb extends _$AppDb {
         nameCrop: Value(nameCrop),
       ));
 
+  Future<void> deleteSheet(int id) => (delete(sheets)..where((s) => s.id.equals(id))).go();
+
+  Future<void> setSheetStudent(int id, int studentRowId) => (update(sheets)..where((s) => s.id.equals(id)))
+      .write(SheetsCompanion(studentRowId: Value(studentRowId)));
+
+  Future<void> setResolved(int id, String resolvedJson) => (update(sheets)..where((s) => s.id.equals(id)))
+      .write(SheetsCompanion(resolvedJson: Value(resolvedJson)));
+
   Future<List<SheetRow>> sheetsFor(int quizId) =>
       (select(sheets)..where((s) => s.quizId.equals(quizId))..orderBy([(s) => OrderingTerm.asc(s.id)])).get();
 }

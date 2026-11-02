@@ -43,6 +43,14 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Decodes every image on screen (real I/O), so goldens show them.
+Future<void> settleImages(WidgetTester tester) async {
+  for (final e in find.byType(Image).evaluate()) {
+    await tester.runAsync(() => precacheImage((e.widget as Image).image, e));
+  }
+  await tester.pumpAndSettle();
+}
+
 /// Waits (in real time, up to 5 s) until [finder] finds something: for real I/O such as assets.
 Future<void> waitFor(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 250 && finder.evaluate().isEmpty; i++) {
