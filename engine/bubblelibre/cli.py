@@ -93,6 +93,20 @@ def cmd_eval(a) -> int:
     return 1 if report["silent_errors"] or report["unreadable"] else 0
 
 
+def cmd_layout(a) -> int:
+    from .layout import LayoutError, layout_sheet
+    with open(a.spec) as f:
+        spec = json.load(f)
+    try:
+        doc = layout_sheet(spec)
+    except LayoutError as e:
+        print(f"{a.spec}: {e}", file=sys.stderr)
+        return 1
+    Path(a.out).write_text(json.dumps(doc, indent=1, ensure_ascii=False))
+    print(f"wrote {a.out}")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="bubblelibre", description="BubbleLibre reference engine")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -128,6 +142,11 @@ def main(argv=None) -> int:
     e.add_argument("corpus")
     e.add_argument("templates", nargs="+")
     e.set_defaults(fn=cmd_eval)
+
+    lo = sub.add_parser("layout", help="lay out a quiz spec (sections) as a template")
+    lo.add_argument("spec")
+    lo.add_argument("out")
+    lo.set_defaults(fn=cmd_layout)
 
     a = p.parse_args(argv)
     return a.fn(a)
