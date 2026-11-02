@@ -38,13 +38,17 @@ class QuestionScore:
 
 @dataclass
 class Grade:
-    score: float
+    score: float | None  # None while a flag on a scored question is unchecked
     max_score: float
     questions: list[QuestionScore]
 
     @property
     def needs_review(self) -> bool:
         return any(q.needs_review for q in self.questions)
+
+    @property
+    def status(self) -> str:
+        return "needs review" if self.score is None else "ok"
 
 
 def load_key(path: str | Path) -> dict:
@@ -83,7 +87,7 @@ def score_question(response: Any, k: dict) -> float:
 
 
 def grade(responses: dict[str, Any], key: dict, flagged: set[str] = frozenset()) -> Grade:
-    out, total, maximum = [], 0.0, 0.0
+    out, total, maximum, unchecked = [], 0.0, 0.0, False
     for qid, response in responses.items():
         k = key.get("questions", {}).get(qid, {"scoring": "record_only"})
         rule = k.get("scoring", "exact")
@@ -92,4 +96,31 @@ def grade(responses: dict[str, Any], key: dict, flagged: set[str] = frozenset())
         out.append(QuestionScore(qid, response, earned, pts, qid in flagged))
         total += earned
         maximum += pts
-    return Grade(total, maximum, out)
+        unchecked |= qid in flagged and rule != "record_only"
+    return Grade(None if unchecked else total, maximum, out)
+
+
+def key_from_scan(result, t) -> tuple[dict, list[str]]:
+    """Build an answer key from a scanned key sheet.
+
+    Returns (key, to_fix): to_fix lists scored questions that are flagged or blank, for the
+    teacher to fix. A flagged question keeps the engine's suggestion; a blank one is left out.
+    """
+    flagged = {f.question_id: f for f in result.flags}
+    questions, to_fix = {}, []
+    for q in t.questions:
+        if q.answer_type == "code":
+            continue
+        if q.answer_type in ("matrix", "ordinal_scale"):
+            questions[q.id] = {"scoring": "record_only"}
+            continue
+        r = result.responses.get(q.id)
+        if q.id in flagged:
+            r = flagged[q.id].suggestion
+            to_fix.append(q.id)
+        elif r in (None, "", []):
+            r = None
+            to_fix.append(q.id)
+        if r not in (None, "", []):
+            questions[q.id] = {"answer": r}
+    return {"template_id": t.id, "questions": questions}, sorted(to_fix)

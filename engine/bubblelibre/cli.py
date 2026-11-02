@@ -26,9 +26,28 @@ def cmd_render(a) -> int:
     return 0
 
 
+def make_key(a, t) -> int:
+    img = cv2.imread(a.photos[0])
+    if img is None:
+        print(f"{a.photos[0]}: cannot read image", file=sys.stderr)
+        return 1
+    try:
+        key, to_fix = grading.key_from_scan(scan(img, t), t)
+    except ScanError as e:
+        print(f"{a.photos[0]}: {e}", file=sys.stderr)
+        return 1
+    Path(a.make_key).write_text(json.dumps(key, indent=1))
+    print(f"wrote {a.make_key} ({len(key['questions'])} questions)")
+    if to_fix:
+        print("fix these questions on the key: " + ", ".join(to_fix))
+    return 0
+
+
 def cmd_scan(a) -> int:
     t = load(a.template)
     key = grading.load_key(a.key) if a.key else None
+    if a.make_key:
+        return make_key(a, t)
     rows, failed = [], 0
     for photo in a.photos:
         img = cv2.imread(photo)
@@ -46,6 +65,7 @@ def cmd_scan(a) -> int:
         if key:
             g = grading.grade(res.responses, key, res.flagged())
             out["score"], out["max_score"], out["needs_review"] = g.score, g.max_score, g.needs_review
+            out["status"] = g.status
         print(json.dumps(out))
         rows.append(out)
         if a.debug:
@@ -55,12 +75,12 @@ def cmd_scan(a) -> int:
         qids = [q.id for q in t.questions]
         with open(a.csv, "w", newline="") as f:
             w = csv.writer(f)
-            extra = ["score", "max_score"] if key else []
+            extra = ["score", "max_score", "status"] if key else []
             w.writerow(["photo", *extra, "flags", *qids])
             for r in rows:
                 fmt = lambda v: "" if v is None else ("|".join(map(str, v)) if isinstance(v, list) else v)  # noqa: E731
                 flags = ";".join(f"{fl['question']}:{fl['reason']}" for fl in r["flags"])
-                w.writerow([r["photo"], *[r[k] for k in extra], flags, *[fmt(r["responses"][q]) for q in qids]])
+                w.writerow([r["photo"], *[fmt(r[k]) for k in extra], flags, *[fmt(r["responses"][q]) for q in qids]])
     return 1 if failed else 0
 
 
@@ -121,6 +141,7 @@ def main(argv=None) -> int:
     s.add_argument("template")
     s.add_argument("photos", nargs="+")
     s.add_argument("--key", help="answer key JSON, to score each sheet")
+    s.add_argument("--make-key", metavar="OUT.json", help="write an answer key from the first photo (a filled key sheet)")
     s.add_argument("--csv", help="also write all results to this CSV file")
     s.add_argument("--debug", metavar="DIR", help="write an overlay image per photo to DIR")
     s.set_defaults(fn=cmd_scan)
