@@ -225,3 +225,16 @@ def test_mostly_unclear_photo_is_refused(t):
     img = marked(t, marks)
     with pytest.raises(ScanError, match="retake"):
         scan(shoot(img, seed=10), t)
+
+
+@pytest.mark.xfail(strict=True, reason="known silent error: a sheet washed out evenly has no local contrast "
+                   "reference, and with few marks the fallback thresholds read a faded mark as blank. "
+                   "Needs real photocopies/overexposed photos to calibrate (corpus plan).")
+def test_evenly_washed_out_sheet_never_silently_blank(t):
+    img = marked(t, {("q1", 0, 0): "pencil", ("q42", 0, 2): "pencil"})
+    qids = [q.id for q in t.questions if q.answer_type in ("options", "true_false", "multi_select", "ordinal_scale")]
+    try:
+        res = scan(shoot(washed_out(img, t, qids, keep=0.15), seed=10, shadow=False), t)
+    except ScanError:
+        return  # asking for a retake is an acceptable outcome
+    assert res.responses["q1"] == "A" or "q1" in res.flagged()
