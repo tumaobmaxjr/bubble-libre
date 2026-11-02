@@ -24,7 +24,9 @@ class QuizScreen extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final pdf = await sheetPdf(templateOf(quiz));
-      if (await ref.read(printPdfProvider)(pdf, quiz.name)) await ref.read(dbProvider).markPrinted(quiz.id);
+      // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
+      await ref.read(dbProvider).markPrinted(quiz.id);
+      await ref.read(printPdfProvider)(pdf, quiz.name);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Could not print: $e')));
     }
@@ -57,6 +59,7 @@ class QuizScreen extends ConsumerWidget {
         final (quiz, sheets, lists) = data;
         final t = templateOf(quiz);
         final printed = quiz.printedAt != null;
+        final locked = AppDb.isLocked(quiz, scanned: sheets.isNotEmpty);
         final spec = specOf(quiz);
         final paper = t.widthMm < 212 ? 'A4' : 'Letter';
         return TitledPage(
@@ -65,15 +68,15 @@ class QuizScreen extends ConsumerWidget {
           actions: [
             if (spec != null)
               TextButton(
-                // A printed quiz is locked: printed sheets must never be read against a changed layout.
+                // A locked quiz is copied to edit: printed sheets must never be read against a changed layout.
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => SectionsEditorScreen(
-                        paper: spec['paper'] as String? ?? 'a4', spec: spec, quizId: printed ? null : quiz.id),
+                        paper: spec['paper'] as String? ?? 'a4', spec: spec, quizId: locked ? null : quiz.id),
                   ),
                 ),
-                child: Text(printed ? 'Edit a copy' : 'Edit'),
+                child: Text(locked ? 'Edit a copy' : 'Edit'),
               ),
           ],
           body: ListView(

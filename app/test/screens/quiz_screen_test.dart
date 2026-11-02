@@ -43,15 +43,27 @@ void main() {
     expect(find.text('Math Quiz 3'), findsOneWidget); // name field prefilled
   });
 
-  testWidgets('a cancelled print leaves the quiz editable', (tester) async {
+  for (final (what, printer) in [
+    ('returns false', (Uint8List pdf, String name) async => false),
+    ('throws', (Uint8List pdf, String name) async => throw Exception('no printer')),
+  ]) {
+    testWidgets('a print that $what still locks the quiz: the sheet may have reached a printer', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
+      await tester.tap(find.text('Print'));
+      await settle(tester);
+      expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
+      expect(find.text('Edit a copy'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a quiz with a saved key is locked', (tester) async {
     final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await pumpScreen(tester, db, QuizScreen(quizId: id),
-        overrides: [printPdfProvider.overrideWithValue((pdf, name) async => false)]);
-    await tester.tap(find.text('Print'));
-    await settle(tester);
-    expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNull);
-    expect(find.text('Edit'), findsOneWidget);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
+    await pumpScreen(tester, db, QuizScreen(quizId: id));
+    expect(find.text('Edit a copy'), findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
   });
 
   testWidgets('Edit on an unprinted quiz saves over the same quiz', (tester) async {
@@ -69,12 +81,16 @@ void main() {
     expect(questionCount(templateOf(all.single)), 5);
   });
 
-  test('editing a quiz drops its answer key: the key belongs to the old layout', () async {
+  test('a quiz with a saved key or a scanned sheet cannot be edited, only copied', () async {
     final db = AppDb.memory();
     addTearDown(db.close);
-    final id = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
-    await db.setKey(id, '{"questions": {"q1": {"answer": "A"}}}');
-    await updateQuizSpec(db, id, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]});
-    expect((await db.getQuiz(id))!.keyJson, isNull);
+    final keyed = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
+    await db.setKey(keyed, '{"questions": {"q1": {"answer": "A"}}}');
+    expect(() => updateQuizSpec(db, keyed, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
+
+    final scanned = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
+    await db.addSheet(
+        quizId: scanned, classListId: await db.addClassList('P'), responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    expect(() => updateQuizSpec(db, scanned, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
   });
 }

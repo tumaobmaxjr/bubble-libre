@@ -79,11 +79,16 @@ class AppDb extends _$AppDb {
 
   Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
 
-  /// A printed quiz is locked: edit a copy instead. The key is dropped: it belongs to the old layout.
+  /// A quiz is locked once it is printed, has a key or has a scanned sheet: sheets out there must
+  /// never be read against a changed layout.
+  static bool isLocked(Quiz q, {required bool scanned}) => q.printedAt != null || q.keyJson != null || scanned;
+
+  /// A locked quiz cannot be edited: edit a copy instead. The key is dropped: it belongs to the old layout.
   Future<void> updateQuiz(int id, {required String name, required String templateJson}) async {
     final q = await getQuiz(id);
     if (q == null) throw StateError('no quiz $id');
-    if (q.printedAt != null) throw StateError('quiz $id is printed; copy it to edit');
+    final scanned = (await (select(sheets)..where((s) => s.quizId.equals(id))..limit(1)).get()).isNotEmpty;
+    if (isLocked(q, scanned: scanned)) throw StateError('quiz $id is locked; copy it to edit');
     await (update(quizzes)..where((r) => r.id.equals(id)))
         .write(QuizzesCompanion(name: Value(name), templateJson: Value(templateJson), keyJson: const Value(null)));
   }
