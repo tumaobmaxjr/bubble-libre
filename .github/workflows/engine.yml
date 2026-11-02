@@ -29,8 +29,8 @@ jobs:
           bubblelibre eval /tmp/synth templates/sample-quiz.json | tee eval-synthetic.json
       - name: Accuracy on real-photo corpus
         run: |
-          if compgen -G "../corpus/*.json" > /dev/null; then
-            bubblelibre eval ../corpus templates/*.json | tee eval-corpus.json
+          if compgen -G "../corpus/*.jpg" > /dev/null; then
+            bubblelibre eval ../corpus ../corpus/template.json | tee eval-corpus.json
           else
             echo "corpus/ has no labelled photos yet; skipping"
           fi

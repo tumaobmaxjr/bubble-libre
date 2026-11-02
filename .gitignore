@@ -15,3 +15,6 @@ __pycache__/
 
 # superpowers brainstorm mockups
 .superpowers/
+
+# photo kit printables (regenerate: cd engine && .venv/bin/bubblelibre kit sheets/50-abcd.json ../corpus --count 20 --seed 1)
+corpus/*.pdf

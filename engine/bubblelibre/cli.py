@@ -106,6 +106,13 @@ def cmd_synth(a) -> int:
     return 0
 
 
+def cmd_kit(a) -> int:
+    from .kit import write_kit
+    write_kit(a.spec, a.out_dir, a.count, a.seed)
+    print(f"wrote kit for {a.count} sheets to {a.out_dir}: print sheet.pdf, fill as fill-sheets.pdf says")
+    return 0
+
+
 def cmd_eval(a) -> int:
     templates = {t.id: t for t in map(load, a.templates)}
     report = evaluate_dir(a.corpus, templates).to_dict()
@@ -158,6 +165,13 @@ def main(argv=None) -> int:
                    help="basic: planar perspective only; hard: also page curl, lens distortion, "
                         "a far phone (sheet ~1200 px tall) and glare")
     y.set_defaults(fn=cmd_synth)
+
+    k = sub.add_parser("kit", help="printable sheet, fill instructions and labels for real photos")
+    k.add_argument("spec", help="quiz spec JSON, e.g. sheets/50-abcd.json")
+    k.add_argument("out_dir")
+    k.add_argument("--count", type=int, default=20)
+    k.add_argument("--seed", type=int, default=1)
+    k.set_defaults(fn=cmd_kit)
 
     e = sub.add_parser("eval", help="measure accuracy over a labelled corpus directory")
     e.add_argument("corpus")
