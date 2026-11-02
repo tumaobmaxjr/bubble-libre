@@ -84,8 +84,13 @@ _Avoid:_ answer (ambiguous with the answer key).
 
 **Flag**
 : A response the engine is not sure about, with a reason: `ambiguous`, `multiple`, `blank`,
-`erased`, `invalid_rank`. The teacher confirms or corrects it. See ADR-0005.
+`erased`, `invalid_rank`, `low_contrast` (glare or overexposure washed out that
+area). The teacher confirms or corrects it. See ADR-0005.
 _Avoid:_ warning, error.
+
+**Outline contrast**
+: How dark a question's printed bubble outlines are compared with the sheet's typical outline.
+A local reference used to compensate for glare. See ADR-0005.
 
 **Silent error**
 : A response that is wrong and was *not* flagged. The most important accuracy metric.

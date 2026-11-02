@@ -177,3 +177,42 @@ def test_grade_totals_and_review():
     g = grade({"q1": "A", "q2": "C", "m1": ["1", "2"]}, key, flagged={"q2"})
     assert (g.score, g.max_score) == (1.0, 3.0)
     assert g.needs_review
+
+
+# --- contrast compensation (glare, overexposure) ----------------------------------------
+
+def test_contrast_compensation_only_boosts():
+    from bubblelibre.scan import MAX_BOOST, compensate_contrast
+    s = {"a": np.array([[0.1, 0.5]]), "b": np.array([[0.1, 0.5]]), "c": np.array([[0.1, 0.5]])}
+    out = compensate_contrast(s, {"a": 1.3, "b": 0.5, "c": 0.05})
+    assert out["a"].tolist() == [[0.1, 0.5]]                      # never scaled down
+    assert out["b"] == pytest.approx(np.array([[0.2, 1.0]]))
+    assert out["c"] == pytest.approx(np.array([[0.1, 0.5]]) * MAX_BOOST)
+
+
+def washed_out(img, t, qids, keep):
+    """Simulate a blown-out glare spot: keep only `keep` of the ink contrast around these questions."""
+    ppm = DPI / 25.4
+    pts = np.concatenate([t.question(q).centers.reshape(-1, 2) for q in qids]) * ppm
+    (x0, y0), (x1, y1) = (pts.min(0) - 6 * ppm).astype(int), (pts.max(0) + 6 * ppm).astype(int)
+    region = img[y0:y1, x0:x1].astype(np.float32)
+    img[y0:y1, x0:x1] = (255 - (255 - region) * keep).astype(np.uint8)
+    return img
+
+
+@pytest.mark.parametrize("keep", [0.6, 0.4])
+def test_faint_mark_under_glare_is_never_a_silent_blank(t, keep):
+    img = marked(t, {("q42", 0, 1): "pencil", ("q43", 0, 2): "pencil", ("q44", 0, 3): "faint", ("q45", 0, 4): "pencil"})
+    res = scan(shoot(washed_out(img, t, ["q42", "q43", "q44", "q45"], keep=keep), seed=8, shadow=False), t)
+    # either read correctly or flagged for the teacher; never a confident blank
+    assert res.responses["q44"] == "D" or "q44" in res.flagged()
+    assert (res.responses["q42"], res.responses["q43"], res.responses["q45"]) == ("B", "C", "E")
+
+
+def test_blown_out_area_is_flagged_low_contrast(t):
+    img = marked(t, {("q42", 0, 1): "pencil", ("q43", 0, 2): "pencil", ("q1", 0, 0): "pencil"})
+    res = scan(shoot(washed_out(img, t, ["q42", "q43"], keep=0.2), seed=9, shadow=False), t)
+    fl = flags_by_q(res)
+    assert fl["q42"].reason == "low_contrast" and fl["q42"].suggestion in ("B", None)
+    assert "q43" in fl
+    assert res.responses["q1"] == "A" and "q1" not in fl

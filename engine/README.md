@@ -72,7 +72,7 @@ On synthetic photos (perspective, rotation, uneven light, shadows, blur, JPEG): 
 proves the pipeline. Real accuracy needs the photo corpus (ADR-0007).
 
 On `--realism hard` photos (40 photos, seeds 1000–1039, mixed pen/pencil, `--hard` marks):
-1,960 questions, 1 silent error, 4 planted problem marks not flagged, flag rate 8.0%. Before the
-local-shift and ghost-band fixes the same set had 25 silent errors. The remaining silent error is a
-pen mark washed out by glare (synth-1030, q44). The basic set (20 photos, seeds 2000–2019) is
-unchanged: 0 silent errors before and after.
+1,960 questions, **0 silent errors**, flag rate 7.6%. The same set had 25 silent errors before the
+local-shift and ghost-band fixes, and 1 before glare compensation (synth-1030 q44: a planted faint
+mark inside a glare spot, read as blank). The basic set (20 photos, seeds 2000–2019, mixed ink,
+`--hard` marks) also has 0 silent errors.

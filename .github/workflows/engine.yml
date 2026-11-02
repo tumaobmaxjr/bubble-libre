@@ -25,7 +25,7 @@ jobs:
       # ADR-0007: any silent error (wrong and not flagged) fails the build.
       - name: Accuracy on synthetic photos
         run: |
-          bubblelibre synth templates/sample-quiz.json /tmp/synth --count 20 --hard --seed 1000
+          bubblelibre synth templates/sample-quiz.json /tmp/synth --count 20 --hard --ink mixed --realism hard --seed 1000
           bubblelibre eval /tmp/synth templates/sample-quiz.json | tee eval-synthetic.json
       - name: Accuracy on real-photo corpus
         run: |

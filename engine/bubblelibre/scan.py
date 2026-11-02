@@ -32,7 +32,7 @@ class ScanError(Exception):
 @dataclass
 class Flag:
     question_id: str
-    reason: str  # ambiguous | multiple | blank | erased | invalid_rank
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast
     cells: list[tuple[int, int]]  # (row, col) bubbles involved
     suggestion: Any = None  # the engine's best guess, for the teacher to confirm
 
@@ -201,6 +201,39 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
     return out
 
 
+LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
+MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
+
+
+def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, float]:
+    """Darkness of each question's printed outlines relative to the sheet's typical outline.
+
+    Every bubble outline is printed in the same black ink, so it is a local reference: glare or
+    overexposure that adds light on top of the paper makes outlines (and marks) lighter. ~1.0 is normal.
+    """
+    r = t.bubble_d_mm / 2 * PX_PER_MM
+    R = int(np.ceil(r + 0.4 * PX_PER_MM))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    ring = np.abs(np.sqrt(xx**2 + yy**2) - r) <= 0.25 * PX_PER_MM
+    h, w = dark.shape
+    raw = {}
+    for q in t.questions:
+        dx, dy = shifts.get(q.id, (0.0, 0.0))
+        vals = []
+        for (x, y) in q.centers.reshape(-1, 2) * PX_PER_MM:
+            cx, cy = int(round(x + dx)), int(round(y + dy))
+            if R <= cx < w - R and R <= cy < h - R:
+                vals.append(float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][ring].mean()))
+        raw[q.id] = float(np.median(vals)) if vals else 0.0
+    typical = float(np.median(list(raw.values()))) or 1e-6
+    return {qid: v / typical for qid, v in raw.items()}
+
+
+def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
+    """Scale up fill scores where outlines show lost contrast. Only ever boosts, so it cannot hide a mark."""
+    return {qid: s * float(np.clip(1.0 / max(contrast[qid], 1e-6), 1.0, MAX_BOOST)) for qid, s in scores.items()}
+
+
 # ---------------------------------------------------------------------------
 # 6. per-sheet thresholds
 # ---------------------------------------------------------------------------
@@ -364,13 +397,16 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     aligned, n_found = align(gray, t, markers)
     dark = darkness_map(aligned, t.bubble_d_mm)
     shifts = local_shifts(dark, t)
-    scores = fill_scores(dark, t, shifts)
+    contrast = outline_contrast(dark, t, shifts)
+    scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
 
     responses, flags = {}, []
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
+        if contrast[q.id] < LOW_CONTRAST and not fl:
+            fl = [Flag(q.id, "low_contrast", [], value)]
         flags += fl
     return ScanResult(t.id, responses, flags, scores, th, n_found,
                       aligned if keep_aligned else None, shifts)

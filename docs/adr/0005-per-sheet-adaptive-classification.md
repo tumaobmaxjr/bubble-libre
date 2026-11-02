@@ -16,7 +16,7 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
    "empty" and "filled" clusters), with sane absolute limits.
 4. Any bubble whose fill score falls in the uncertain band between the clusters, and any read
    rule violation, becomes a **flag** with a reason (`ambiguous`, `multiple`, `blank`,
-   `erased`, `invalid_rank`) and the bubbles involved.
+   `erased`, `invalid_rank`, `low_contrast`) and the bubbles involved.
 5. The engine never silently resolves a flag. The teacher confirms it.
 
 ## Consequences
@@ -31,3 +31,9 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   cluster and the uncertain band) with no other mark on the question is now flagged `ambiguous`,
   not read as blank. Shading that is not a mark is still read as blank. The per-sheet thresholds
   themselves are unchanged.
+- **2026-11-03:** glare and overexposure add light on top of the paper, so they lower contrast
+  locally and per-sheet thresholds alone cannot compensate. Every printed bubble outline is a
+  local contrast reference: each question's fill scores are scaled up by the sheet's typical
+  outline darkness divided by that question's outline darkness (boost only, at most 2.5×, so it
+  can never hide a mark). A question whose outlines are below 40% of the typical darkness is
+  flagged `low_contrast`. On the `--realism hard` set this removed the last silent error.
