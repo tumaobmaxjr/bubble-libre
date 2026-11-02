@@ -149,6 +149,27 @@
     ]
    },
    "expected": 0.0
+  },
+  {
+   "response": "042",
+   "key": {
+    "answer": "42"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": "42",
+   "key": {
+    "answer": "0042"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": "043",
+   "key": {
+    "answer": "42"
+   },
+   "expected": 0.0
   }
  ],
  "grade": [

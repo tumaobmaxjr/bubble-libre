@@ -29,6 +29,7 @@ SCORE_CASES = [
     ("x", {"answer": "125", "scoring": "tolerance", "tolerance": 2}),
     (["a"], {"answer": ["a", "b"], "scoring": "per_position"}),
     ("B", {"answer": ["A", "C"]}),
+    ("042", {"answer": "42"}), ("42", {"answer": "0042"}), ("043", {"answer": "42"}),
 ]
 
 

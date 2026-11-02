@@ -167,6 +167,9 @@ def test_other_template_is_not_read_as_this_one(t):
     ("120", {"answer": "125", "scoring": "tolerance", "tolerance": 2}, 0.0),
     (["a", "b", "d", "c"], {"answer": ["a", "b", "c", "d"], "scoring": "per_position"}, 0.5),
     ("3", {"scoring": "record_only"}, 0.0),
+    ("042", {"answer": "42"}, 1.0),  # numbers: a sheet's leading zeros do not make it wrong
+    ("42", {"answer": "0042"}, 1.0),
+    ("043", {"answer": "42"}, 0.0),
 ])
 def test_scoring_rules(response, key, expected):
     assert score_question(response, key) == pytest.approx(expected)

@@ -33,6 +33,8 @@ bool _sameItems(List a, List b) {
   return true;
 }
 
+bool _digits(Object? v) => v is String && RegExp(r'^[0-9]+$').hasMatch(v);
+
 /// Fraction of the question's points earned, in [0, 1].
 double scoreQuestion(Object? response, Map<String, dynamic> k) {
   final rule = (k['scoring'] ?? 'exact') as String;
@@ -42,6 +44,9 @@ double scoreQuestion(Object? response, Map<String, dynamic> k) {
     case 'exact':
       if (answer is List) {
         return response is List && _sameItems(response, answer) ? 1.0 : 0.0;
+      }
+      if (_digits(response) && _digits(answer)) {
+        return BigInt.parse(response as String) == BigInt.parse(answer as String) ? 1.0 : 0.0; // "042" == "42"
       }
       return response == answer ? 1.0 : 0.0;
     case 'partial':
