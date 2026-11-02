@@ -40,7 +40,7 @@ def make_key(a, t) -> int:
     print(f"wrote {a.make_key} ({len(key['questions'])} questions)")
     if to_fix:
         print("fix these questions on the key: " + ", ".join(to_fix))
-    return 0
+    return 1 if to_fix else 0
 
 
 def cmd_scan(a) -> int:
@@ -114,12 +114,12 @@ def cmd_eval(a) -> int:
 
 
 def cmd_layout(a) -> int:
-    from .layout import LayoutError, layout_sheet
-    with open(a.spec) as f:
-        spec = json.load(f)
+    from .layout import layout_sheet
+    from .template import TemplateError
     try:
-        doc = layout_sheet(spec)
-    except LayoutError as e:
+        with open(a.spec) as f:
+            doc = layout_sheet(json.load(f))
+    except (TemplateError, json.JSONDecodeError) as e:  # LayoutError is a TemplateError
         print(f"{a.spec}: {e}", file=sys.stderr)
         return 1
     Path(a.out).write_text(json.dumps(doc, indent=1, ensure_ascii=False))

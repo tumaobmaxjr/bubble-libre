@@ -11,7 +11,7 @@ import string
 import cv2
 
 from .render import _FONT_CAP_PX, FONT
-from .template import FORMAT, TemplateError, from_dict
+from .template import FORMAT, MAX_TEMPLATE_ID, TemplateError, from_dict
 
 PAPERS = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
 BUBBLE_D, PITCH_X, PITCH_Y = 4.5, 6.5, 6.0
@@ -87,6 +87,9 @@ def _section_block(sec: dict, first: int) -> tuple[dict, list[str], list[str], f
 
 def layout_sheet(spec: dict) -> dict:
     """Quiz spec -> template dict (format 1). Raises LayoutError if it does not fit on one page."""
+    tid = spec.get("id")
+    if not (isinstance(tid, int) and 0 <= tid <= MAX_TEMPLATE_ID):
+        raise LayoutError(f"id must be a whole number 0..{MAX_TEMPLATE_ID}, not {tid!r}")
     paper = spec.get("paper", "a4")
     if paper not in PAPERS:
         raise LayoutError(f"paper must be one of {sorted(PAPERS)}, not {paper!r}")

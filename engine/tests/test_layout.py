@@ -119,3 +119,17 @@ def test_cli_layout_writes_a_loadable_template(tmp_path):
     assert main(["layout", str(SHEETS / "50-abcd.json"), str(out)]) == 0
     t = load(out)
     assert t.id == 1002 and len([q for q in t.questions if q.id != "student_id"]) == 50
+
+
+@pytest.mark.parametrize("spec", [{"sections": []}, {"id": 70000, "sections": []}, {"id": "7", "sections": []}])
+def test_bad_template_id_raises_layout_error(spec):
+    with pytest.raises(LayoutError, match="id"):
+        layout_sheet(spec)
+
+
+@pytest.mark.parametrize("text", ['{"sections": []}', '{bad json', '{"id": 70000, "sections": []}'])
+def test_layout_cli_reports_bad_specs_without_traceback(tmp_path, capsys, text):
+    spec = tmp_path / "spec.json"
+    spec.write_text(text)
+    assert main(["layout", str(spec), str(tmp_path / "out.json")]) == 1
+    assert "spec.json" in capsys.readouterr().err

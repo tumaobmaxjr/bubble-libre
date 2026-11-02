@@ -87,8 +87,10 @@ can be set on its own. Each label file records the ink and the distortion it was
 ## Scores
 
 A student with an unchecked flag on a scored question gets no score: `status` is `needs review`
-in the JSON and CSV output, and the score cell is empty. Photos with more than 40% of questions
-flagged are refused with "retake it".
+in the JSON and CSV output, and the score cell is empty. A photo is refused with "retake it" when more than 40% of its questions (and at least 5) have
+unclear marks (`ambiguous` or `low_contrast`). Double marks, erasures and blanks are problems on the
+paper, so they are flagged for the teacher instead. A photo showing the same marker twice (two
+sheets) is refused too.
 
 ## Status (milestone M0)
 
@@ -103,6 +105,6 @@ mark inside a glare spot, read as blank). The basic set (20 photos, seeds 2000�
 `--hard` marks) also has 0 silent errors.
 
 Engine v1 additions (2026-11-03), `--realism hard`, `--hard` marks, mixed ink: sample template
-(40 photos, seeds 1000–1039) 0 silent errors, flag rate 7.1%; laid-out 50-question sheet (20 photos,
-seeds 3000–3019) 0 silent errors, 1 photo refused for a retake (synth-3012: glare 135 on a
-1,209 px sheet). Known open case: an evenly washed-out sheet (see ADR-0005 notes).
+(40 photos, seeds 1000–1039) 0 silent errors, flag rate 7.1%; laid-out 50-question sheet (40 photos,
+seeds 3000–3039) 0 silent errors, flag rate 9.9%, 1 photo refused for a retake (synth-3012: glare 135
+on a 1,209 px sheet). Known open case: an evenly washed-out sheet (see ADR-0005 notes).

@@ -60,3 +60,16 @@ def test_student_id_keeps_leading_zeros(t):
     digits = "004217"
     marks = [("student_id", int(d), i) for i, d in enumerate(digits)]
     assert scan(photo_of(t, marks), t).responses["student_id"] == "004217"
+
+
+def test_make_key_cli_exits_nonzero_while_questions_need_fixing(tmp_path):
+    import cv2
+    from bubblelibre.cli import main
+    from bubblelibre.render import render
+    from bubblelibre.synth import photograph
+    template = Path(__file__).parent.parent / "templates" / "sample-quiz.json"
+    photo = tmp_path / "blank-key.jpg"  # a blank sheet: every scored question needs fixing
+    cv2.imwrite(str(photo), photograph(render(load(template), 200), np.random.default_rng(0), size=(2000, 2700)))
+    out = tmp_path / "key.json"
+    assert main(["scan", str(template), str(photo), "--make-key", str(out)]) == 1
+    assert out.exists()  # still written, with the engine's suggestions, for the teacher to edit

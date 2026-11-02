@@ -35,5 +35,7 @@ BubbleLibre reads only sheets it generated itself.
   of 250 marker ids: `marker_id = corner × 250 + value`. The top corners carry
   `template_id // 250`, the bottom corners `template_id % 250`, so templates 0–62,499 are
   possible and any 3 of the 4 markers still identify the sheet. Markers whose values disagree
-  raise "markers disagree" instead of reading the sheet. Known limit: a photo mixing two sheets
+  raise "markers disagree" instead of reading the sheet, and so does the same marker seen twice:
+  templates in one block of 250 ids share their top markers, so two stacked sheets would otherwise
+  be aligned on the wrong sheet's marker. Known limit: a photo mixing two sheets
   whose combined id is itself a known template is not caught by the ids alone.

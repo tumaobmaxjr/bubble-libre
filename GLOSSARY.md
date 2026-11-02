@@ -35,7 +35,7 @@ sections. `layout_sheet` turns it into a template.
 The layout may split a section into several blocks across columns.
 
 **Name field**
-: The "Name:" line on every sheet. The engine never reads it as text; the app crops it as a photo.
+: The "Name:" line on a sheet (every sheet made by `layout` has one). The engine never reads it as text; the app crops it as a photo.
 
 **Block**
 : A group of consecutive questions on a sheet that share an answer type and layout, such as

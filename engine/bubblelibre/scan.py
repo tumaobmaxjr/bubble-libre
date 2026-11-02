@@ -100,6 +100,11 @@ def detect_markers(gray: np.ndarray) -> list[tuple[int, np.ndarray]]:
 
 def identify_template(markers: list[tuple[int, np.ndarray]],
                       templates: Mapping[int, Template]) -> Template:
+    # Templates in the same block of 250 ids share their top markers, so the same marker seen twice
+    # means two sheets in the photo; align could pick either copy and misread silently.
+    ids = [mid for mid, _ in markers]
+    if len(ids) != len(set(ids)):
+        raise ScanError("markers disagree: the same marker appears twice (two sheets in the photo?)")
     # corners 0, 1 carry the high value of the template id, corners 2, 3 the low value
     high: set[int] = set()
     low: set[int] = set()
@@ -212,7 +217,14 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
     return out
 
 
-MAX_FLAGGED_FRACTION = 0.4  # above this share of flagged questions, ask for a retake (normal sheets: <= 0.22)
+MAX_FLAGGED_FRACTION = 0.4  # above this share of photo-problem flags, ask for a retake (normal sheets: <= 0.22)
+MIN_RETAKE_FLAGS = 5        # never blame the photo for fewer unclear marks than this (small quizzes)
+PHOTO_REASONS = ("ambiguous", "low_contrast")  # flags a better photo could fix; double marks etc. are on the paper
+
+
+def needs_retake(flags: list[Flag], n_questions: int) -> bool:
+    n = len({f.question_id for f in flags if f.reason in PHOTO_REASONS})
+    return n >= MIN_RETAKE_FLAGS and n > MAX_FLAGGED_FRACTION * n_questions
 LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
 MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
 
@@ -422,10 +434,9 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         flags += fl
     # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
     # confident blank; refuse the photo instead of returning results (ADR-0005).
-    n_flagged = len({f.question_id for f in flags})
-    if n_flagged > MAX_FLAGGED_FRACTION * len(t.questions):
-        raise ScanError(f"photo too unclear to read reliably ({n_flagged} of {len(t.questions)} "
-                        "questions unclear): retake it with even light and the sheet filling the frame")
+    if needs_retake(flags, len(t.questions)):
+        raise ScanError("photo too unclear to read reliably (most marks unclear): "
+                        "retake it with even light and the sheet filling the frame")
     return ScanResult(t.id, responses, flags, scores, th, n_found,
                       aligned if keep_aligned else None, shifts)
 

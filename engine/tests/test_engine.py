@@ -218,13 +218,20 @@ def test_blown_out_area_is_flagged_low_contrast(t):
     assert res.responses["q1"] == "A" and "q1" not in fl
 
 
-def test_mostly_unclear_photo_is_refused(t):
-    """When most questions are unclear the photo must be retaken, not returned (synth-3012 case)."""
+def test_retake_rule_counts_only_photo_problems():
+    from bubblelibre.scan import Flag, needs_retake
+    unclear = lambda n, reason: [Flag(f"q{i}", reason, []) for i in range(n)]  # noqa: E731
+    assert needs_retake(unclear(30, "ambiguous"), 50)          # synth-3012: mostly unclear marks
+    assert needs_retake(unclear(5, "low_contrast"), 10)
+    assert not needs_retake(unclear(30, "multiple"), 50)       # the student's double marks: a retake can't fix them
+    assert not needs_retake(unclear(20, "erased") + unclear(1, "blank"), 50)
+    assert not needs_retake(unclear(2, "ambiguous"), 4)        # small quiz: too few flags to blame the photo
+
+
+def test_many_double_marks_are_flagged_not_refused(t):
     singles = [q.id for q in t.questions if q.read_rule == "single" and q.shape[0] == 1]
-    marks = {(qid, 0, c): "pencil" for qid in singles for c in (0, 1)}  # every one-row question double-marked
-    img = marked(t, marks)
-    with pytest.raises(ScanError, match="retake"):
-        scan(shoot(img, seed=10), t)
+    res = scan(shoot(marked(t, {(qid, 0, c): "pencil" for qid in singles for c in (0, 1)}), seed=10), t)
+    assert {f.question_id for f in res.flags if f.reason == "multiple"} == set(singles)
 
 
 @pytest.mark.xfail(strict=True, reason="known silent error: a sheet washed out evenly has no local contrast "

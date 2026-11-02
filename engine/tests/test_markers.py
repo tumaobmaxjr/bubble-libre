@@ -68,3 +68,23 @@ def test_one_pair_with_two_values_raises():
     img[:, w:] = render(t2, DPI)[:, w:]
     with pytest.raises(ScanError, match="disagree"):
         scan(shoot(img), {2: t2, 300: t300})
+
+
+def test_two_stacked_sheets_sharing_top_markers_raise():
+    """Ready-made sheets 1001 and 1002 print the same top markers; a photo showing both must not be read."""
+    import json
+    from pathlib import Path
+    from bubblelibre.layout import layout_sheet
+    from bubblelibre.synth import draw_mark
+    sheets = Path(__file__).parent.parent / "sheets"
+    tA = from_dict(layout_sheet(json.load(open(sheets / "20-abcd.json"))))
+    tB = from_dict(layout_sheet(json.load(open(sheets / "50-abcd.json"))))
+    A, B = render(tA, DPI), render(tB, DPI)
+    rng = np.random.default_rng(0)
+    for q in ("q1", "q2", "q3"):
+        draw_mark(A, tA.question(q).centers[0, 1], tA, DPI, "pencil", rng)
+    h, w = A.shape
+    canvas = np.full((h + 300, w), 255, np.uint8)
+    canvas[:h], canvas[300:] = B, A  # sheet A lies on sheet B, B's top edge still showing
+    with pytest.raises(ScanError, match="two sheets"):
+        scan(photograph(canvas, np.random.default_rng(0), size=(2200, 3300)), {tA.id: tA, tB.id: tB})
