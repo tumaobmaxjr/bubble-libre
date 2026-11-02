@@ -25,3 +25,12 @@ On the phone it must run offline, natively, on both Android and iOS (see ADR-000
 - Shipping Python inside the mobile app (Chaquopy, Kivy, BeeWare) was considered and rejected:
   poor iOS support, large binaries, and an awkward camera integration.
 - Two implementations must be kept in step. The parity test makes drift visible.
+
+## Note (2026-11-03): the app's Dart ports
+
+Template parsing, automatic layout, the printable PDF and grading are ported to **Dart** in the
+app (`app/lib/sheet/`, `app/lib/data/grade.dart`), each held to parity with the reference
+engine by fixtures it writes (`engine/tools/export_app_fixtures.py`,
+`engine/tools/export_grade_fixtures.py`). The scanner itself is not ported yet: the app reaches
+it through an `Engine` interface filled by a stub, and the scanner port (C++ through FFI, or Dart
+on an OpenCV binding, per the v1 app spec) is the next plan.
