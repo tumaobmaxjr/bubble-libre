@@ -1,0 +1,13 @@
+{
+  "template_id": 1,
+  "version": "A",
+  "questions": {
+    "q1": {"answer": "A"}, "q2": {"answer": "B"}, "q3": {"answer": "C"}, "q4": {"answer": "D"},
+    "q21": {"answer": "T"}, "q22": {"answer": "F"},
+    "q31": {"answer": ["A", "C"], "scoring": "partial", "points": 2},
+    "q41": {"answer": "125", "scoring": "tolerance", "tolerance": 2},
+    "q42": {"answer": "F"},
+    "r1": {"answer": ["Math", "Reading", "Science", "Writing"], "scoring": "per_position"},
+    "m1": {"scoring": "record_only"}
+  }
+}

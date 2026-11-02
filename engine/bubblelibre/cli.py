@@ -1,0 +1,127 @@
+"""Command line: bubblelibre {render,scan,synth,eval}."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from . import grade as grading
+from . import render as rendering
+from . import synth
+from .evaluate import evaluate_dir
+from .scan import ScanError, debug_overlay, scan
+from .template import load
+
+
+def cmd_render(a) -> int:
+    t = load(a.template)
+    rendering.save(rendering.render(t, a.dpi), a.out, a.dpi)
+    print(f"wrote {a.out} ({len(t.questions)} questions, {len(t.all_centers())} bubbles)")
+    return 0
+
+
+def cmd_scan(a) -> int:
+    t = load(a.template)
+    key = grading.load_key(a.key) if a.key else None
+    rows, failed = [], 0
+    for photo in a.photos:
+        img = cv2.imread(photo)
+        if img is None:
+            print(f"{photo}: cannot read image", file=sys.stderr)
+            failed += 1
+            continue
+        try:
+            res = scan(img, t, keep_aligned=bool(a.debug))
+        except ScanError as e:
+            print(f"{photo}: {e}", file=sys.stderr)
+            failed += 1
+            continue
+        out = {"photo": photo, **res.to_dict()}
+        if key:
+            g = grading.grade(res.responses, key, res.flagged())
+            out["score"], out["max_score"], out["needs_review"] = g.score, g.max_score, g.needs_review
+        print(json.dumps(out))
+        rows.append(out)
+        if a.debug:
+            Path(a.debug).mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(Path(a.debug) / (Path(photo).stem + "-debug.png")), debug_overlay(res, t))
+    if a.csv and rows:
+        qids = [q.id for q in t.questions]
+        with open(a.csv, "w", newline="") as f:
+            w = csv.writer(f)
+            extra = ["score", "max_score"] if key else []
+            w.writerow(["photo", *extra, "flags", *qids])
+            for r in rows:
+                fmt = lambda v: "" if v is None else ("|".join(map(str, v)) if isinstance(v, list) else v)  # noqa: E731
+                flags = ";".join(f"{fl['question']}:{fl['reason']}" for fl in r["flags"])
+                w.writerow([r["photo"], *[r[k] for k in extra], flags, *[fmt(r["responses"][q]) for q in qids]])
+    return 1 if failed else 0
+
+
+def cmd_synth(a) -> int:
+    t = load(a.template)
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for i in range(a.count):
+        rng = np.random.default_rng(a.seed + i)
+        filled = synth.fill(t, rng, ink=a.ink, hard=a.hard)
+        photo = synth.photograph(filled.image, rng)
+        name = f"synth-{a.seed + i:04d}"
+        cv2.imwrite(str(out / f"{name}.jpg"), photo)
+        (out / f"{name}.json").write_text(json.dumps(
+            {"responses": filled.labels, "expect_flags": sorted(filled.expect_flags)}, indent=1))
+    print(f"wrote {a.count} photos to {out}")
+    return 0
+
+
+def cmd_eval(a) -> int:
+    templates = {t.id: t for t in map(load, a.templates)}
+    report = evaluate_dir(a.corpus, templates).to_dict()
+    print(json.dumps(report, indent=2))
+    return 1 if report["silent_errors"] or report["unreadable"] else 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="bubblelibre", description="BubbleLibre reference engine")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("render", help="render a template to a printable sheet (.pdf or .png)")
+    r.add_argument("template")
+    r.add_argument("out")
+    r.add_argument("--dpi", type=int, default=300)
+    r.set_defaults(fn=cmd_render)
+
+    s = sub.add_parser("scan", help="read photos of filled sheets")
+    s.add_argument("template")
+    s.add_argument("photos", nargs="+")
+    s.add_argument("--key", help="answer key JSON, to score each sheet")
+    s.add_argument("--csv", help="also write all results to this CSV file")
+    s.add_argument("--debug", metavar="DIR", help="write an overlay image per photo to DIR")
+    s.set_defaults(fn=cmd_scan)
+
+    y = sub.add_parser("synth", help="generate synthetic filled-sheet photos with labels")
+    y.add_argument("template")
+    y.add_argument("out_dir")
+    y.add_argument("--count", type=int, default=10)
+    y.add_argument("--seed", type=int, default=0)
+    y.add_argument("--ink", choices=["pencil", "pen"], default="pencil")
+    y.add_argument("--hard", action="store_true", help="add faint, double and erased marks")
+    y.set_defaults(fn=cmd_synth)
+
+    e = sub.add_parser("eval", help="measure accuracy over a labelled corpus directory")
+    e.add_argument("corpus")
+    e.add_argument("templates", nargs="+")
+    e.set_defaults(fn=cmd_eval)
+
+    a = p.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
