@@ -1,18 +1,20 @@
 """Write the app's parity fixtures from the reference engine.
 
 Run from engine/: .venv/bin/python tools/export_app_fixtures.py
-Writes app/test/fixtures/*.json, app/assets/aruco_5x5_1000.json and app/lib/sheet/text_widths.dart.
+Writes app/test/fixtures/*.json, app/test/fixtures/scans/*.json, app/assets/aruco_5x5_1000.json and app/lib/sheet/text_widths.dart.
 Expected values for the app's tests come only from here, never by hand.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import random
 import sys
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 ENGINE = Path(__file__).resolve().parent.parent
 APP = ENGINE.parent / "app"
@@ -21,6 +23,8 @@ sys.path.insert(0, str(ENGINE / "tests"))
 from bubblelibre import layout  # noqa: E402
 from bubblelibre.layout import LayoutError, layout_sheet  # noqa: E402
 from bubblelibre.render import aruco_dictionary  # noqa: E402
+from bubblelibre.scan import PX_PER_MM, crop_name, scan  # noqa: E402
+from bubblelibre.synth import fill, photograph  # noqa: E402
 from bubblelibre.template import from_dict  # noqa: E402
 from test_layout import SPEC  # noqa: E402  (the spec example of the engine plan)
 
@@ -60,6 +64,35 @@ def random_spec(rng: random.Random, i: int) -> dict:
             "student_id_digits": rng.randint(4, 12), "sections": sections}
 
 
+def png_b64(gray: np.ndarray) -> str:
+    ok, buf = cv2.imencode(".png", gray)
+    assert ok
+    return base64.b64encode(buf.tobytes()).decode()
+
+
+def flag_crop(aligned: np.ndarray, q, cells) -> np.ndarray:
+    """Close-up of a flagged question's bubbles (the flagged cells, else the whole question)."""
+    pts = np.array([q.centers[r, c] for r, c in cells]) if cells else q.centers.reshape(-1, 2)
+    pad = 4.0  # mm around the outermost bubble centres
+    x0, y0 = ((pts.min(0) - pad) * PX_PER_MM).astype(int).clip(0)
+    x1, y1 = ((pts.max(0) + pad) * PX_PER_MM).astype(int)
+    return aligned[y0:y1, x0:x1]
+
+
+def scan_fixtures(template: dict, name: str, seed: int) -> None:
+    """Scan outputs of 3 synthetic photos of one sheet, with name and flag crops as PNG base64."""
+    t = from_dict(template)
+    rng = np.random.default_rng(seed)
+    for k in range(3):
+        filled = fill(t, rng, dpi=200, ink=("pencil", "pen")[k % 2], hard=True)
+        res = scan(photograph(filled.image, rng, size=(2000, 2700)), t, keep_aligned=True)
+        doc = res.to_dict()
+        doc["name_crop_png"] = png_b64(crop_name(res, t))
+        doc["flag_crops_png"] = {f.question_id: png_b64(flag_crop(res.aligned, t.question(f.question_id), f.cells))
+                                 for f in res.flags}
+        write(FIXTURES / "scans" / f"{name}-{k + 1}.json", doc)
+
+
 def sheet_fixture(template: dict, spec: dict | None = None) -> dict:
     t = from_dict(template)
     out = {} if spec is None else {"spec": spec}
@@ -80,9 +113,11 @@ def main() -> None:
     for f in sorted((ENGINE / "sheets").glob("*.json")):
         spec = json.loads(f.read_text())
         write(FIXTURES / f"sheet_{f.stem}.json", sheet_fixture(layout_sheet(spec), spec))
+        scan_fixtures(layout_sheet(spec), f.stem, spec["id"])
     write(FIXTURES / "sheet_spec-example.json", sheet_fixture(layout_sheet(SPEC), SPEC))
     sample = json.loads((ENGINE / "templates" / "sample-quiz.json").read_text())
     write(FIXTURES / "sheet_sample-quiz.json", sheet_fixture(sample))
+    scan_fixtures(sample, "sample-quiz", 1)
 
     for spec in BAD_SPECS:
         try:
