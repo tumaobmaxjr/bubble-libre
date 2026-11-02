@@ -25,8 +25,17 @@ String _join(List<String> xs) =>
 /// The engine's reason in plain words, e.g. "C looks erased. Which did Ben mean?"
 String flagSentence(Flag f, Question q, String? studentName) {
   final who = studentName?.split(' ').first ?? 'the student';
-  final marks = [for (final (_, c) in f.cells) if (c < q.colLabels.length) q.colLabels[c]];
-  final suggested = f.suggestion is List ? (f.suggestion as List).map((s) => '$s').toSet() : {'${f.suggestion}'};
+  // A number's bubbles are digits (rows) in columns: the mark is the digit, not the column.
+  final digits = q.readRule == 'digit_columns';
+  final marks = [
+    for (final (r, c) in f.cells)
+      if (digits ? r < q.rowLabels.length : c < q.colLabels.length) digits ? q.rowLabels[r] : q.colLabels[c]
+  ];
+  final suggested = switch (f.suggestion) {
+    List l => l.map((s) => '$s').toSet(),
+    String s when digits => s.split('').toSet(),
+    final s => {'$s'},
+  };
   final erased = marks.where((m) => !suggested.contains(m)).toList();
   final what = switch (f.reason) {
     'erased' when erased.isNotEmpty => '${_join(erased)} ${erased.length == 1 ? 'looks' : 'look'} erased.',

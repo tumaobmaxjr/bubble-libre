@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:bubblelibre/sheet/template.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -151,5 +153,15 @@ void main() {
     await settle(tester);
     final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
     expect(jsonDecode(sheet.resolvedJson), {'q2': ['Reading', 'Math', 'Science']});
+  });
+
+  test('a number\'s flag sentence names the digits marked, not the column positions', () {
+    final t = Template.fromJson(
+        jsonDecode(File('test/fixtures/sheet_spec-example.json').readAsStringSync())['template'] as Map<String, dynamic>);
+    final q = t.question('student_id');
+    expect(flagSentence(Flag(questionId: q.id, reason: 'ambiguous', cells: [(4, 1)]), q, 'Ana Reyes'),
+        '4 is lightly marked. Which did Ana mean?');
+    expect(flagSentence(Flag(questionId: q.id, reason: 'erased', cells: [(7, 0), (3, 0)], suggestion: '7'), q, 'Ana'),
+        '3 looks erased. Which did Ana mean?');
   });
 }
