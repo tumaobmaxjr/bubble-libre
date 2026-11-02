@@ -216,3 +216,12 @@ def test_blown_out_area_is_flagged_low_contrast(t):
     assert fl["q42"].reason == "low_contrast" and fl["q42"].suggestion in ("B", None)
     assert "q43" in fl
     assert res.responses["q1"] == "A" and "q1" not in fl
+
+
+def test_mostly_unclear_photo_is_refused(t):
+    """When most questions are unclear the photo must be retaken, not returned (synth-3012 case)."""
+    singles = [q.id for q in t.questions if q.read_rule == "single" and q.shape[0] == 1]
+    marks = {(qid, 0, c): "pencil" for qid in singles for c in (0, 1)}  # every one-row question double-marked
+    img = marked(t, marks)
+    with pytest.raises(ScanError, match="retake"):
+        scan(shoot(img, seed=10), t)

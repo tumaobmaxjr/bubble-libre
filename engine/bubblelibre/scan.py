@@ -212,6 +212,7 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
     return out
 
 
+MAX_FLAGGED_FRACTION = 0.4  # above this share of flagged questions, ask for a retake (normal sheets: <= 0.22)
 LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
 MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
 
@@ -419,6 +420,12 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         if contrast[q.id] < LOW_CONTRAST and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         flags += fl
+    # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
+    # confident blank; refuse the photo instead of returning results (ADR-0005).
+    n_flagged = len({f.question_id for f in flags})
+    if n_flagged > MAX_FLAGGED_FRACTION * len(t.questions):
+        raise ScanError(f"photo too unclear to read reliably ({n_flagged} of {len(t.questions)} "
+                        "questions unclear): retake it with even light and the sheet filling the frame")
     return ScanResult(t.id, responses, flags, scores, th, n_found,
                       aligned if keep_aligned else None, shifts)
 
