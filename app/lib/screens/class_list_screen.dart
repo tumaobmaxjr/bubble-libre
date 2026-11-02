@@ -53,6 +53,7 @@ class ClassListScreen extends ConsumerWidget {
             if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
             for (final row in problems.emptyRows) Text('No ID in row $row'),
             for (final row in problems.badIds) Text('ID in row $row is not all digits'),
+            for (final row in problems.noNames) Text('No name in row $row'),
             if (already.isEmpty && problems.isEmpty) const Text('Every row was imported.'),
           ],
         ),

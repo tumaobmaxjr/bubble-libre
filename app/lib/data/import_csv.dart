@@ -12,8 +12,9 @@ class ImportProblems {
   final duplicates = <String>[]; // IDs seen before; the first row with the ID is kept
   final emptyRows = <int>[]; // rows with no ID
   final badIds = <int>[]; // rows whose ID is not all digits
+  final noNames = <int>[]; // rows with an ID but no name
 
-  bool get isEmpty => duplicates.isEmpty && emptyRows.isEmpty && badIds.isEmpty;
+  bool get isEmpty => duplicates.isEmpty && emptyRows.isEmpty && badIds.isEmpty && noNames.isEmpty;
 }
 
 final _digits = RegExp(r'^\d+$');
@@ -37,6 +38,8 @@ final _digits = RegExp(r'^\d+$');
       problems.emptyRows.add(i + 1);
     } else if (!_digits.hasMatch(id)) {
       problems.badIds.add(i + 1);
+    } else if (name.isEmpty) {
+      problems.noNames.add(i + 1);
     } else if (!seen.add(id)) {
       problems.duplicates.add(id);
     } else {

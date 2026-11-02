@@ -41,4 +41,11 @@ void main() {
     final r = parseClassListCsv('id;name\n004217;Reyes, Ana\n');
     expect([for (final s in r.students) (s.studentId, s.name)], [('004217', 'Reyes, Ana')]);
   });
+
+  test('a row with an ID but no name is reported, not imported (Add student needs a name too)', () {
+    final r = parseClassListCsv('004217,\n004218,  \n004219\n004220,Dan\n');
+    expect(r.students.single.studentId, '004220');
+    expect(r.problems.noNames, [1, 2, 3]);
+    expect(r.problems.isEmpty, isFalse);
+  });
 }
