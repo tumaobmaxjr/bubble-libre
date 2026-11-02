@@ -9,7 +9,9 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 
+import 'layout.dart' show textMm;
 import 'template.dart';
+import 'text_widths.dart';
 
 const _fontAsset = 'assets/fonts/AtkinsonHyperlegibleNext.ttf';
 const _arucoAsset = 'assets/aruco_5x5_1000.json';
@@ -84,7 +86,7 @@ Future<Uint8List> sheetPdf(Template t) async {
   // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
   final capPerPt = font.stringMetrics('H').height;
   for (final txt in texts) {
-    final size = px(txt.size) / capPerPt;
+    final size = textSizePt(font, txt);
     final w = font.stringMetrics(txt.text).advanceWidth * size;
     var x = px(txt.x);
     if (txt.align == 'right') {
@@ -100,4 +102,14 @@ Future<Uint8List> sheetPdf(Template t) async {
   g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
       py(t.heightMm - t.markerMarginMm - 2));
   return doc.save();
+}
+
+/// Font size in points for [txt]: its cap height, shrunk when Atkinson's width would pass the width
+/// the layout budgeted from the text width table, so no label runs into its neighbours.
+double textSizePt(PdfFont font, SheetText txt) {
+  final size = txt.size * PdfPageFormat.mm / font.stringMetrics('H').height;
+  if (!textWidths.containsKey('${txt.size}')) return size; // sizes the layout does not budget
+  final width = font.stringMetrics(txt.text).advanceWidth * size;
+  final budget = textMm(txt.text, txt.size) * PdfPageFormat.mm;
+  return width > budget ? size * budget / width : size;
 }

@@ -34,7 +34,7 @@ class _SpecError implements Exception {
 
 /// Printed width of a text: the sum of its characters' widths from the engine's fixed table.
 /// A character missing from the table counts as the widest one, so it can only widen a column.
-double _textMm(String text, double sizeMm) {
+double textMm(String text, double sizeMm) {
   final widths = textWidths['$sizeMm']!;
   final widest = widths.values.reduce(math.max);
   var sum = 0.0;
@@ -191,10 +191,10 @@ Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
     // labels. Printed text may reach at most half a column gap past its column, so it can never
     // land on a bubble of the neighbouring column (a printed stroke there could read as a mark).
     final rule = splits || kind == 'numerical' ? 9.0 : 1.8 * rows.map((r) => r.runes.length).reduce(math.max) + 3;
-    final labelW = math.max(rule, rows.map((r) => _textMm(r, 2.8)).reduce(math.max) + labelGap - columnGap / 2);
+    final labelW = math.max(rule, rows.map((r) => textMm(r, 2.8)).reduce(math.max) + labelGap - columnGap / 2);
     final gridW = labelW + (cols.length - 1) * pitchX + bubbleD / 2;
     final title = (block['title'] as String?) ?? (block['label'] as String? ?? '');
-    final widthFirst = math.max(gridW, labelW + titleDx + _textMm(title, 3.0) - columnGap / 2);
+    final widthFirst = math.max(gridW, labelW + titleDx + textMm(title, 3.0) - columnGap / 2);
 
     var todo = splits ? rows.length : 1;
     var firstChunk = true;
