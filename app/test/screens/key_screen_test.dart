@@ -79,4 +79,19 @@ void main() {
       'q3': {'answer': ['A', 'C']},
     });
   });
+
+  testWidgets('a typed number counts without pressing Enter', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'numerical', 'digits': 3}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextFormField), '205');
+    await settle(tester);
+    expect(saveEnabled(tester), isTrue);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
+    expect(key['questions'], {'q1': {'answer': '205'}});
+  });
 }

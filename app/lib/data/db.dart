@@ -79,13 +79,13 @@ class AppDb extends _$AppDb {
 
   Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
 
-  /// A printed quiz is locked: edit a copy instead.
+  /// A printed quiz is locked: edit a copy instead. The key is dropped: it belongs to the old layout.
   Future<void> updateQuiz(int id, {required String name, required String templateJson}) async {
     final q = await getQuiz(id);
     if (q == null) throw StateError('no quiz $id');
     if (q.printedAt != null) throw StateError('quiz $id is printed; copy it to edit');
     await (update(quizzes)..where((r) => r.id.equals(id)))
-        .write(QuizzesCompanion(name: Value(name), templateJson: Value(templateJson)));
+        .write(QuizzesCompanion(name: Value(name), templateJson: Value(templateJson), keyJson: const Value(null)));
   }
 
   Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))

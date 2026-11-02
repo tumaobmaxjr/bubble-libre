@@ -38,6 +38,7 @@ class KeyScreen extends ConsumerStatefulWidget {
 class _KeyScreenState extends ConsumerState<KeyScreen> {
   Map<String, Object?>? _answers; // null until scanned, typed or loaded
   final _toFix = <String>{};
+  var _generation = 0; // new text fields after each scan or Type it in
 
   void _loadSaved(Quiz quiz, Template t) {
     final saved = (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
@@ -46,6 +47,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
   }
 
   void _typeIn(Template t) => setState(() {
+        _generation++;
         _answers = {for (final q in t.questions.where(_scored)) q.id: null};
         _toFix
           ..clear()
@@ -59,6 +61,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final (:key, :toFix) = keyFromScan(outcome, t);
     final questions = key['questions'] as Map<String, dynamic>;
     setState(() {
+      _generation++;
       _answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
       _toFix
         ..clear()
@@ -162,12 +165,12 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                         ],
                       )
                     : TextFormField(
-                        key: ValueKey('${q.id}-${_show(answer)}-${_toFix.contains(q.id)}'),
+                        key: ValueKey('${q.id}-$_generation'),
                         initialValue: _empty(answer) ? '' : _show(answer),
                         decoration: InputDecoration(
                           labelText: q.answerType == 'numerical' ? 'Number' : 'Order, separated with commas',
                         ),
-                        onFieldSubmitted: (text) => _set(
+                        onChanged: (text) => _set(
                           q.id,
                           q.answerType == 'numerical'
                               ? text.trim()

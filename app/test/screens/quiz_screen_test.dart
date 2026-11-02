@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
@@ -66,5 +67,14 @@ void main() {
     final all = (await tester.runAsync(db.allQuizzes))!;
     expect(all.single.name, 'Quiz 2');
     expect(questionCount(templateOf(all.single)), 5);
+  });
+
+  test('editing a quiz drops its answer key: the key belongs to the old layout', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final id = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
+    await db.setKey(id, '{"questions": {"q1": {"answer": "A"}}}');
+    await updateQuizSpec(db, id, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]});
+    expect((await db.getQuiz(id))!.keyJson, isNull);
   });
 }
