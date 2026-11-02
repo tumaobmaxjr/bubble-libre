@@ -6,11 +6,10 @@ Questions are numbered 1, 2, 3… in section order and flow into columns, left t
 
 from __future__ import annotations
 
+import json
 import string
+from pathlib import Path
 
-import cv2
-
-from .render import _FONT_CAP_PX, FONT
 from .template import FORMAT, MAX_TEMPLATE_ID, TemplateError, from_dict
 
 PAPERS = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
@@ -31,12 +30,19 @@ class LayoutError(TemplateError):
     """The quiz spec cannot be laid out on one page."""
 
 
+# Width in mm of each printable ASCII character at the two text sizes layout measures, taken once
+# from cv2 5.0 getTextSize at 300 dpi (render.py's font, size and thickness). A fixed table keeps
+# layout independent of the installed OpenCV and lets the app (Dart) lay out identical sheets.
+TEXT_WIDTHS: dict[str, dict[str, float]] = json.loads((Path(__file__).parent / "text_widths.json").read_text())
+
+
 def _text_mm(text: str, size_mm: float) -> float:
-    """Printed width of a text as render.py draws it at 300 dpi (widest of the usual resolutions)."""
-    ppm = 300 / 25.4
-    scale = size_mm * ppm / _FONT_CAP_PX
-    (tw, _), _ = cv2.getTextSize(text, FONT, scale, max(1, int(round(scale * 1.6))))
-    return tw / ppm
+    """Printed width of a text: the sum of its characters' widths (an upper bound: no kerning).
+
+    A character missing from the table counts as the widest one, so it can only widen a column."""
+    widths = TEXT_WIDTHS[str(size_mm)]
+    widest = max(widths.values())
+    return sum(widths.get(ch, widest) for ch in text)
 
 
 def _section_block(sec: dict, first: int) -> tuple[dict, list[str], list[str], float, float]:
