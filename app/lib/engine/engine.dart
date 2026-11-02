@@ -30,7 +30,8 @@ class ScanOutcome {
   /// The handwritten Name line, as PNG.
   final Uint8List? nameCropPng;
 
-  /// Flagged question id -> close-up of its bubbles, as PNG.
+  /// Flagged question id -> close-up of the whole row of bubbles the flag is in (the whole question
+  /// for a number or code, digit_columns), with about 4 mm margin, as PNG: the marks can be compared.
   final Map<String, Uint8List> flagCropsPng;
 }
 

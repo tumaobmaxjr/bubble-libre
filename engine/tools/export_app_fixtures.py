@@ -71,8 +71,11 @@ def png_b64(gray: np.ndarray) -> str:
 
 
 def flag_crop(aligned: np.ndarray, q, cells) -> np.ndarray:
-    """Close-up of a flagged question's bubbles (the flagged cells, else the whole question)."""
-    pts = np.array([q.centers[r, c] for r, c in cells]) if cells else q.centers.reshape(-1, 2)
+    """Close-up of the whole row of bubbles the flag is in, so the marks can be compared.
+
+    A number or code (digit_columns), or a flag without cells, shows the whole question."""
+    rows = sorted({r for r, _ in cells}) if cells and q.read_rule != "digit_columns" else slice(None)
+    pts = q.centers[rows].reshape(-1, 2)
     pad = 4.0  # mm around the outermost bubble centres
     x0, y0 = ((pts.min(0) - pad) * PX_PER_MM).astype(int).clip(0)
     x1, y1 = ((pts.max(0) + pad) * PX_PER_MM).astype(int)
