@@ -1,4 +1,7 @@
+import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,5 +22,42 @@ void main() {
     expect(await savedResponses(tester, db, quiz), isEmpty);
     expect(find.text('0 of 2 scanned'), findsOneWidget);
     await expectGuidelines(tester);
+  });
+
+  const plain = 'Could not read this photo. Retake it with the whole sheet in view.';
+
+  testWidgets('any other error on the scan screen: a plain message, never the exception text', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => throw StateError('internal detail')]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text(plain), findsOneWidget);
+    expect(find.textContaining('internal detail'), findsNothing);
+  });
+
+  testWidgets('any other error scanning the key: a plain message, never the exception text', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz),
+        overrides: scanOverrides([() => throw StateError('internal detail')]));
+    await tester.tap(find.text('Scan again'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text(plain), findsOneWidget);
+    expect(find.textContaining('internal detail'), findsNothing);
+  });
+
+  testWidgets('a print error: a plain message, never the exception text', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, QuizScreen(quizId: id),
+        overrides: [printPdfProvider.overrideWithValue((pdf, name) async => throw StateError('internal detail'))]);
+    await tester.tap(find.text('Print'));
+    await settle(tester);
+    expect(find.text('Could not print. Try again.'), findsOneWidget);
+    expect(find.textContaining('internal detail'), findsNothing);
   });
 }

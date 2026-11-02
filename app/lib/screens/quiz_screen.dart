@@ -27,8 +27,8 @@ class QuizScreen extends ConsumerWidget {
       // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
       await ref.read(dbProvider).markPrinted(quiz.id);
       await ref.read(printPdfProvider)(pdf, quiz.name);
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not print: $e')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
     }
   }
 

@@ -229,8 +229,8 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       if (mounted) Navigator.pop(context, outcome);
     } on ScanFailure catch (e) {
       _banner = e.message;
-    } catch (e) {
-      _banner = 'Could not read this photo, retake it. ($e)';
+    } catch (_) {
+      _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
     } finally {
       if (mounted) setState(() => _busy = false);
     }
