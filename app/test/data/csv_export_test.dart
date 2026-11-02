@@ -83,17 +83,21 @@ void main() {
     expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', 'A', "'-B"]);
   });
 
-  test('a shared CSV starts with a UTF-8 BOM (Excel reads names right) and is deleted after the share menu', () async {
+  test('a shared CSV starts with a UTF-8 BOM, stays readable after the share menu, and the next export removes it',
+      () async {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));
     late List<int> sent;
-    late String path;
+    late String first;
     await shareCsvFile('name\nJosé\n', 'Quiz.csv', dir: dir, share: (p) async {
-      path = p;
+      first = p;
       sent = File(p).readAsBytesSync();
     });
     expect(sent.take(3), [0xEF, 0xBB, 0xBF]);
     expect(utf8.decode(sent.skip(3).toList()), 'name\nJosé\n');
-    expect(File(path).existsSync(), isFalse);
+    // the receiving app (mail, Drive) may read the file after share() returns
+    expect(File(first).existsSync(), isTrue);
+    await shareCsvFile('name\n', 'Other.csv', dir: dir, share: (_) async {});
+    expect(File(first).existsSync(), isFalse); // at most one shared copy is ever left behind
   });
 }

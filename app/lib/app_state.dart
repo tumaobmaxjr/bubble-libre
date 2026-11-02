@@ -46,15 +46,15 @@ final shareCsvProvider = Provider<Future<void> Function(String csv, String fileN
         dir: await getTemporaryDirectory(),
         share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
 
-/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right), hands it to
-/// [share], then deletes it: no copy of the results stays behind.
+/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to
+/// [share]. The file must outlive share(): the receiving app may read it later. Earlier shared
+/// CSVs are deleted first, so at most one copy of results is ever left on the phone.
 Future<void> shareCsvFile(String csv, String fileName,
     {required Directory dir, required Future<void> Function(String path) share}) async {
-  final file = File('${dir.path}/$fileName');
+  final shared = Directory('${dir.path}/shared-csv');
+  if (await shared.exists()) await shared.delete(recursive: true);
+  await shared.create(recursive: true);
+  final file = File('${shared.path}/$fileName');
   await file.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]);
-  try {
-    await share(file.path);
-  } finally {
-    if (await file.exists()) await file.delete();
-  }
+  await share(file.path);
 }
