@@ -1,0 +1,44 @@
+import 'package:bubblelibre/data/import_csv.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('header skipped, Windows line endings, zeros kept, quoted comma, duplicate and blank reported', () {
+    final r = parseClassListCsv('id,name\r\n'
+        '004217,Ana Reyes\r\n'
+        '\r\n'
+        '004218,"Cruz, Ben"\r\n'
+        '004217,Ana Again\r\n'
+        '  004219 , Carla Santos \r\n');
+    expect([for (final s in r.students) (s.studentId, s.name)], [
+      ('004217', 'Ana Reyes'),
+      ('004218', 'Cruz, Ben'),
+      ('004219', 'Carla Santos'),
+    ]);
+    expect(r.problems.duplicates, ['004217']);
+    expect(r.problems.emptyRows, [3]);
+    expect(r.problems.badIds, isEmpty);
+  });
+
+  test('no header row: the first line is a student', () {
+    final r = parseClassListCsv('004217,Ana\n004218,Ben\n');
+    expect(r.students.map((s) => s.studentId), ['004217', '004218']);
+    expect(r.problems.isEmpty, isTrue);
+  });
+
+  test('a row without an ID or with letters in it is reported, not dropped silently', () {
+    final r = parseClassListCsv('Student ID,Name\n,Nameless\nA12,Letters\n004220,Dan\n');
+    expect(r.students.single.studentId, '004220');
+    expect(r.problems.emptyRows, [2]);
+    expect(r.problems.badIds, [3]);
+  });
+
+  test('a byte order mark does not hide the header', () {
+    final r = parseClassListCsv('﻿id,name\n004217,Ana\n');
+    expect(r.students.single.name, 'Ana');
+  });
+
+  test('a spreadsheet saved with semicolons reads the same', () {
+    final r = parseClassListCsv('id;name\n004217;Reyes, Ana\n');
+    expect([for (final s in r.students) (s.studentId, s.name)], [('004217', 'Reyes, Ana')]);
+  });
+}

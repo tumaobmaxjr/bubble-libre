@@ -104,14 +104,35 @@ class AppDb extends _$AppDb {
     return (await getQuiz(newId))!;
   }
 
+  /// [load] now and again after every write to the database, for screens that show live data.
+  Stream<T> live<T>(Future<T> Function() load) async* {
+    yield await load();
+    await for (final _ in tableUpdates()) {
+      yield await load();
+    }
+  }
+
+  Future<List<Quiz>> allQuizzes() => (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.id)])).get();
+
+  Future<List<ClassList>> allClassLists() => (select(classLists)..orderBy([(c) => OrderingTerm.asc(c.name)])).get();
+
+  Future<ClassList> getClassList(int id) => (select(classLists)..where((c) => c.id.equals(id))).getSingle();
+
+  Future<void> renameClassList(int id, String name) =>
+      (update(classLists)..where((c) => c.id.equals(id))).write(ClassListsCompanion(name: Value(name)));
+
+  Future<List<Student>> allStudents() => select(students).get();
+
   Future<int> addClassList(String name) => into(classLists).insert(ClassListsCompanion.insert(name: name));
 
   Future<int> addStudent({required int classListId, required String studentId, required String name}) =>
       into(students).insert(
           StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
 
-  Future<List<Student>> studentsIn(int classListId) =>
-      (select(students)..where((s) => s.classListId.equals(classListId))).get();
+  Future<List<Student>> studentsIn(int classListId) => (select(students)
+        ..where((s) => s.classListId.equals(classListId))
+        ..orderBy([(s) => OrderingTerm.asc(s.name)]))
+      .get();
 
   Future<int> addSheet({
     required int quizId,
