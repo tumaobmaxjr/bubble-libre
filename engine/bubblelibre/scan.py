@@ -22,7 +22,7 @@ from .template import Template
 
 PX_PER_MM = 8.0          # resolution of template space after alignment
 DETECT_MAX_SIDE = 2400   # photos are downscaled to this for marker detection
-SEARCH_MM = 1.5          # max local shift searched per question
+SEARCH_MM = 3.0          # max local shift searched per question (covers a ~2.5 mm page bend; bubbles are 6 mm apart)
 
 
 class ScanError(Exception):
@@ -255,6 +255,9 @@ def _read_row(scores: np.ndarray, th: Thresholds):
     if unsure:
         best = max(unsure, key=lambda c: scores[c])
         return None, "ambiguous", unsure, best
+    if ghosts:  # faint shading with no clear mark: not a confident blank, so flag it (ADR-0005)
+        best = max(ghosts, key=lambda c: scores[c])
+        return None, "ambiguous", ghosts, best
     return None, None, [], None  # blank
 
 

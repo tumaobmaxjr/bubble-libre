@@ -105,20 +105,100 @@ def fill(t: Template, rng: np.random.Generator, dpi: int = 300, ink: str = "penc
     return Filled(img, labels, expect)
 
 
+@dataclass
+class Distortion:
+    """Physical distortions a phone photo of a sheet can have, on top of the planar warp.
+
+    curl_mm:    mid-page deviation of a bent page, in mm, after alignment (0 = flat).
+    curl_axis:  "x" bends the page across its width, "y" across its height.
+    curl_sign:  +1 or -1, the direction of the bend.
+    lens_k:     radial lens distortion (fraction of the half-diagonal; phones correct most of it).
+    sheet_px:   sheet height in the photo in pixels; 0 keeps the full sheet resolution.
+    glare:      peak brightness added by a specular spot on the paper (0 = no glare).
+    """
+
+    curl_mm: float = 0.0
+    curl_axis: str = "x"
+    curl_sign: float = 1.0
+    lens_k: float = 0.0
+    sheet_px: int = 0
+    glare: float = 0.0
+
+    def to_dict(self) -> dict:
+        return {k: round(v, 3) if isinstance(v, float) else v for k, v in vars(self).items()}
+
+
+def sample_distortion(rng: np.random.Generator, level: str = "hard") -> Distortion:
+    """A random distortion for a realism level. "basic" draws nothing from rng and adds no distortion.
+
+    "hard" applies all four distortions to every photo; ranges are chosen so each is plausible for
+    a phone photo of a sheet (see engine/README.md, "Realism levels"):
+    - curl 1.5-2.5 mm: a sheet lying loose on a desk; mid-page deviation after alignment
+    - lens ±0.02: residual distortion after the phone's own correction
+    - sheet 1100-1400 px tall: a phone 2-3 m from the sheet, or a downscaled chat-app copy
+    - glare on half the photos: a flash or a window reflection on the paper
+    """
+    if level == "basic":
+        return Distortion()
+    if level != "hard":
+        raise ValueError(f"unknown realism level {level!r} (use 'basic' or 'hard')")
+    return Distortion(
+        curl_mm=float(rng.uniform(1.5, 2.5)),
+        curl_axis=str(rng.choice(["x", "y"])),
+        curl_sign=float(rng.choice([-1.0, 1.0])),
+        lens_k=float(rng.uniform(-0.02, 0.02)),
+        sheet_px=int(rng.integers(1100, 1401)),
+        glare=float(rng.uniform(60, 140)) if rng.random() < 0.5 else 0.0,
+    )
+
+
+def bend_sheet(sheet: np.ndarray, d: Distortion, dpi: int) -> np.ndarray:
+    """Bend the page: a smooth displacement that is zero at the page edges (so the markers stay put)
+    and peaks mid-page at d.curl_mm. Works on the flat sheet, before the camera perspective."""
+    h, w = sheet.shape
+    amp = d.curl_mm * dpi / 25.4 * d.curl_sign
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    if d.curl_axis == "x":
+        map_x, map_y = xx, yy - amp * np.sin(np.pi * xx / w)
+    else:
+        map_x, map_y = xx - amp * np.sin(np.pi * yy / h), yy
+    return cv2.remap(sheet, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
 def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), rotate180: bool | None = None,
-               shadow: bool = True, cover_corner: bool = False) -> np.ndarray:
-    """Place the sheet in a fake phone photo (BGR)."""
+               shadow: bool = True, cover_corner: bool = False, *, realism: str = "basic",
+               distortion: Distortion | None = None, dpi: int | None = None) -> np.ndarray:
+    """Place the sheet in a fake phone photo (BGR).
+
+    realism="basic" (default) keeps the original planar photo. realism="hard" adds the distortions from
+    sample_distortion(); pass `distortion` to set them explicitly. A curl needs `dpi`, the resolution the
+    sheet was rendered at, to convert its size to pixels.
+    """
     W, H = size
     h, w = sheet.shape
     if rotate180 is None:
         rotate180 = rng.random() < 0.2
+    if distortion is None:
+        distortion = sample_distortion(rng, realism)
+    d = distortion
+    if d.curl_mm > 0 and dpi is None:
+        raise ValueError("a curl needs dpi, the resolution the sheet was rendered at")
     if cover_corner:  # a thumb over one marker
         sheet = sheet.copy()
         s = int(0.12 * w)
         sheet[:s, :s] = 200
+    if d.curl_mm > 0:
+        sheet = bend_sheet(sheet, d, dpi)
+    if d.sheet_px:  # a far phone: the sheet covers only sheet_px rows, so it is resampled down
+        k = d.sheet_px / h
+        sheet = cv2.resize(sheet, (max(1, round(w * k)), d.sheet_px), interpolation=cv2.INTER_AREA)
+        h, w = sheet.shape
 
     # sheet corners -> random quad in the photo (fills ~70-85% of the frame, tilted)
-    scale = rng.uniform(0.70, 0.85) * min(W / w, H / h)
+    if d.sheet_px:
+        scale = 1.0
+    else:
+        scale = rng.uniform(0.70, 0.85) * min(W / w, H / h)
     sw, sh = w * scale, h * scale
     cx, cy = W / 2 + rng.uniform(-0.04, 0.04) * W, H / 2 + rng.uniform(-0.04, 0.04) * H
     ang = np.deg2rad(rng.uniform(-12, 12) + (180 if rotate180 else 0))
@@ -147,6 +227,18 @@ def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), r
         mask = cv2.GaussianBlur(mask, (0, 0), 60)
         img *= 1.0 - rng.uniform(0.25, 0.45) * mask
 
+    if d.lens_k:  # radial lens distortion, centred on the photo
+        cx0, cy0 = W / 2, H / 2
+        R = np.hypot(W, H) / 2
+        dx, dy = (xx - cx0) / R, (yy - cy0) / R
+        f = 1 + d.lens_k * (dx * dx + dy * dy)
+        img = cv2.remap(img, (cx0 + (xx - cx0) * f).astype(np.float32), (cy0 + (yy - cy0) * f).astype(np.float32),
+                        cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    if d.glare:  # a specular spot: light added on top of the paper and the marks
+        gcx, gcy = rng.uniform(0.25, 0.75) * W, rng.uniform(0.25, 0.75) * H
+        sig = rng.uniform(0.08, 0.16) * min(W, H)
+        img += d.glare * np.exp(-((xx - gcx) ** 2 + (yy - gcy) ** 2) / (2 * sig * sig))
+
     sigma = rng.uniform(0.3, 1.6)
     img = cv2.GaussianBlur(img, (0, 0), sigma)
     img += rng.normal(0, 3.5, img.shape).astype(np.float32)
@@ -154,4 +246,3 @@ def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), r
     bgr = cv2.merge([np.clip(img * f, 0, 255).astype(np.uint8) for f in (0.92, 0.98, 1.0)])  # warm tint
     ok, buf = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(70, 92))])
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)
-

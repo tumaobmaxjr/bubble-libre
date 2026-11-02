@@ -22,8 +22,9 @@ python3 -m venv .venv
 .venv/bin/bubblelibre scan templates/sample-quiz.json photo1.jpg photo2.jpg \
     --key keys/sample-quiz.json --csv results.csv --debug debug/
 
-# make labelled synthetic photos (--hard adds faint, double and erased marks)
-.venv/bin/bubblelibre synth templates/sample-quiz.json corpus-synth/ --count 20 --hard
+# make labelled synthetic photos (--hard adds faint, double and erased marks;
+# --ink mixed picks pen or pencil per photo; --realism hard adds the distortions below)
+.venv/bin/bubblelibre synth templates/sample-quiz.json corpus-synth/ --count 40 --hard --ink mixed --realism hard
 
 # measure accuracy over a labelled folder (exit code 1 if any silent error)
 .venv/bin/bubblelibre eval corpus-synth/ templates/sample-quiz.json
@@ -48,8 +49,30 @@ and a red box = flagged question.
 | `templates/` | Sample template covering every answer type |
 | `keys/` | Answer keys (one per template and key version) |
 
+## Realism levels
+
+`bubblelibre synth --realism {basic,hard}` sets how far the fake phone photos are from a clean
+planar shot. `basic` (the default, used by the unit tests) is a perspective warp, rotation, uneven
+light, a shadow, blur, noise and JPEG. `hard` adds four distortions on every photo:
+
+| Distortion | Hard range | Why it is plausible |
+|---|---|---|
+| Page curl | mid-page deviation 1.5–2.5 mm, zero at the edges, either axis | a loose sheet on a desk |
+| Lens | residual radial distortion ±0.02 | what remains after the phone corrects it |
+| Far phone | sheet covers 1100–1400 px in the photo | a phone 2–3 m away, or a downscaled chat copy |
+| Glare | a specular spot, +60–140 grey levels, on half the photos | a flash or a window |
+
+Curl and lens are applied with `photograph(..., realism=..., distortion=Distortion(...))`, so each
+can be set on its own. Each label file records the ink and the distortion it was made with.
+
 ## Status (milestone M0)
 
 On synthetic photos (perspective, rotation, uneven light, shadows, blur, JPEG): 50 photos,
 2,450 questions, 0 silent errors, every planted faint/double/erased mark flagged. This only
 proves the pipeline. Real accuracy needs the photo corpus (ADR-0007).
+
+On `--realism hard` photos (40 photos, seeds 1000–1039, mixed pen/pencil, `--hard` marks):
+1,960 questions, 1 silent error, 4 planted problem marks not flagged, flag rate 8.0%. Before the
+local-shift and ghost-band fixes the same set had 25 silent errors. The remaining silent error is a
+pen mark washed out by glare (synth-1030, q44). The basic set (20 photos, seeds 2000–2019) is
+unchanged: 0 silent errors before and after.

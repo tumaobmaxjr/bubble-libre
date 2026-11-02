@@ -64,18 +64,24 @@ def cmd_scan(a) -> int:
     return 1 if failed else 0
 
 
+SYNTH_DPI = 300  # resolution the synthetic sheets are rendered at
+
+
 def cmd_synth(a) -> int:
     t = load(a.template)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for i in range(a.count):
         rng = np.random.default_rng(a.seed + i)
-        filled = synth.fill(t, rng, ink=a.ink, hard=a.hard)
-        photo = synth.photograph(filled.image, rng)
+        ink = str(rng.choice(["pen", "pencil"])) if a.ink == "mixed" else a.ink
+        filled = synth.fill(t, rng, dpi=SYNTH_DPI, ink=ink, hard=a.hard)
+        dist = synth.sample_distortion(rng, a.realism)
+        photo = synth.photograph(filled.image, rng, realism=a.realism, distortion=dist, dpi=SYNTH_DPI)
         name = f"synth-{a.seed + i:04d}"
         cv2.imwrite(str(out / f"{name}.jpg"), photo)
         (out / f"{name}.json").write_text(json.dumps(
-            {"responses": filled.labels, "expect_flags": sorted(filled.expect_flags)}, indent=1))
+            {"responses": filled.labels, "expect_flags": sorted(filled.expect_flags),
+             "ink": ink, "realism": a.realism, "distortion": dist.to_dict()}, indent=1))
     print(f"wrote {a.count} photos to {out}")
     return 0
 
@@ -110,8 +116,12 @@ def main(argv=None) -> int:
     y.add_argument("out_dir")
     y.add_argument("--count", type=int, default=10)
     y.add_argument("--seed", type=int, default=0)
-    y.add_argument("--ink", choices=["pencil", "pen"], default="pencil")
+    y.add_argument("--ink", choices=["pencil", "pen", "mixed"], default="pencil",
+                   help="mixed picks pen or pencil for each photo")
     y.add_argument("--hard", action="store_true", help="add faint, double and erased marks")
+    y.add_argument("--realism", choices=["basic", "hard"], default="basic",
+                   help="basic: planar perspective only; hard: also page curl, lens distortion, "
+                        "a far phone (sheet ~1200 px tall) and glare")
     y.set_defaults(fn=cmd_synth)
 
     e = sub.add_parser("eval", help="measure accuracy over a labelled corpus directory")

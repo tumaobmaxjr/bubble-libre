@@ -24,3 +24,10 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
 - The headline accuracy metric is **silent errors**: wrong readings that were *not* flagged.
   The target is zero; a higher flag rate is an acceptable price.
 - Teachers see a short review list instead of re-checking every sheet.
+
+## Notes
+
+- **2026-11-03:** a faint mark whose fill score falls in the ghost band (between the empty
+  cluster and the uncertain band) with no other mark on the question is now flagged `ambiguous`,
+  not read as blank. Shading that is not a mark is still read as blank. The per-sheet thresholds
+  themselves are unchanged.
