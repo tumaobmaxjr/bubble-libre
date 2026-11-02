@@ -175,7 +175,7 @@ def test_scoring_rules(response, key, expected):
 def test_grade_totals_and_review():
     key = {"questions": {"q1": {"answer": "A"}, "q2": {"answer": "B", "points": 2}, "m1": {"scoring": "record_only"}}}
     g = grade({"q1": "A", "q2": "C", "m1": ["1", "2"]}, key, flagged={"q2"})
-    assert (g.score, g.max_score) == (1.0, 3.0)
+    assert g.score is None and g.max_score == 3.0
     assert g.needs_review
 
 
