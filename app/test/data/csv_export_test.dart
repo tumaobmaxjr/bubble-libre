@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/export_csv.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -79,5 +81,19 @@ void main() {
     final quiz = (await db.getQuiz(quizId))!;
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
     expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', 'A', "'-B"]);
+  });
+
+  test('a shared CSV starts with a UTF-8 BOM (Excel reads names right) and is deleted after the share menu', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    late List<int> sent;
+    late String path;
+    await shareCsvFile('name\nJosé\n', 'Quiz.csv', dir: dir, share: (p) async {
+      path = p;
+      sent = File(p).readAsBytesSync();
+    });
+    expect(sent.take(3), [0xEF, 0xBB, 0xBF]);
+    expect(utf8.decode(sent.skip(3).toList()), 'name\nJosé\n');
+    expect(File(path).existsSync(), isFalse);
   });
 }

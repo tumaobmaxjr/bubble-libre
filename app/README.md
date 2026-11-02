@@ -8,6 +8,13 @@ Scanning sits behind the `Engine` interface (`lib/engine/`). Until the phone eng
 `StubEngine` fills it: in the app every scan is refused with a message, in tests it returns
 scan outputs recorded from the Python reference engine.
 
+## Results CSV in a spreadsheet
+
+The CSV keeps student IDs as text (`004217`), but Excel opens a CSV by double-click and shows
+`004217` as `4217`. To keep the zeros, open it through **Data > From Text/CSV** and set the
+student_id column to **Text**, or import it in Google Sheets with "Convert text to numbers, dates
+and formulas" turned off.
+
 ## Run
 
 ```sh

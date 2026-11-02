@@ -41,8 +41,20 @@ final pickCsvProvider = Provider<Future<String?> Function()>((ref) => () async {
 
 /// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the
 /// teacher sends it (ADR-0006).
-final shareCsvProvider = Provider<Future<void> Function(String csv, String fileName)>((ref) => (csv, fileName) async {
-      final file = File('${(await getTemporaryDirectory()).path}/$fileName');
-      await file.writeAsString(csv);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/csv')]));
-    });
+final shareCsvProvider = Provider<Future<void> Function(String csv, String fileName)>((ref) => (csv, fileName) async =>
+    shareCsvFile(csv, fileName,
+        dir: await getTemporaryDirectory(),
+        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
+
+/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right), hands it to
+/// [share], then deletes it: no copy of the results stays behind.
+Future<void> shareCsvFile(String csv, String fileName,
+    {required Directory dir, required Future<void> Function(String path) share}) async {
+  final file = File('${dir.path}/$fileName');
+  await file.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]);
+  try {
+    await share(file.path);
+  } finally {
+    if (await file.exists()) await file.delete();
+  }
+}
