@@ -33,7 +33,9 @@ with `flutter pub add`; never hand-pick old versions. Python reference engine in
 - One phone does everything; a printed quiz is locked (editing makes a copy); template ids are
   unique on the phone, allocated as `max(existing) + 1` in `0..62499`.
 - Look (approved): colours Sheet White `#FBFBF8`, Graphite `#2E3236`, Ruled Blue `#3D6FB6`,
-  Highlighter `#FFE14D`, Grading Red `#C0262D`, Pencil Grey `#8A9097`, rule lines `#DCE3EC`.
+  Highlighter `#FFE14D`, Grading Red `#C0262D`, Pencil Grey `#8A9097` (non-text only: empty
+  bubbles, icons), Pencil Text `#6A7077` (all secondary text; `#8A9097` fails 4.5:1 contrast),
+  rule lines `#DCE3EC`.
   Type: Atkinson Hyperlegible Next only, tabular figures for scores and IDs. Lists are ruled rows,
   not cards. Highlighter marks only "to check" / "needs review". Red only for a failing score
   (< 50%). Sentence case; no all-caps labels; no `·` separators; no arrows on buttons.
