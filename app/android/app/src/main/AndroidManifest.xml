@@ -2,6 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- The camera plugin asks for the microphone; scanning takes photos only. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <!-- ADR-0006: offline by construction, even if a plugin's manifest asks for the network. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <application
         android:label="bubblelibre"
         android:name="${applicationName}"
