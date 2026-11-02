@@ -255,7 +255,7 @@ class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
       key: ValueKey('$uid-$type-$field'),
       initialValue: isList ? value.join(', ') : '${value ?? ''}',
       keyboardType: isList ? TextInputType.text : TextInputType.number,
-      inputFormatters: isList ? null : [FilteringTextInputFormatter.digitsOnly],
+      inputFormatters: isList ? null : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
       decoration: InputDecoration(labelText: _labels[field], helperText: isList ? 'Separate with commas' : null),
       onChanged: (text) => _change(() {
         _sections[i].$2[field] = isList

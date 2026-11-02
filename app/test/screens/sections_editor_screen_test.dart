@@ -65,4 +65,13 @@ void main() {
     expect(field('Digits'), findsOneWidget);
     expect(find.text('Question 1'), findsOneWidget);
   });
+
+  testWidgets('number fields take digits only, at most 3', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'a4'), height: 900);
+    await tester.enterText(field('Questions'), '');
+    await tester.enterText(field('Questions'), '-12345');
+    await settle(tester);
+    expect(find.widgetWithText(TextField, '123'), findsOneWidget);
+  });
 }
