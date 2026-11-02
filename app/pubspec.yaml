@@ -38,6 +38,8 @@ dependencies:
   drift_flutter: ^0.3.1
   path_provider: ^2.1.6
   path: ^1.9.1
+  pdf: ^3.13.1
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +70,10 @@ flutter:
     - family: Atkinson Hyperlegible Next
       fonts:
         - asset: assets/fonts/AtkinsonHyperlegibleNext.ttf
+
+  # ArUco DICT_5X5_1000 marker bits, written by engine/tools/export_app_fixtures.py.
+  assets:
+    - assets/aruco_5x5_1000.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

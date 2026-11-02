@@ -1,30 +1,51 @@
+/// The boundary between the app and the scanning engine. A stub fills it until the phone engine
+/// (held to parity with engine/bubblelibre/scan.py) replaces it.
+library;
+
 import 'dart:typed_data';
 
-/// One question the engine would not decide on its own (reasons as in the glossary).
-class Flag {
-  const Flag({
-    required this.questionId,
-    required this.reason,
-    required this.cells,
-    this.suggestion,
-  });
+import '../sheet/template.dart';
 
-  final String questionId;
-  final String reason;
-  final List<(int, int)> cells;
-  final Object? suggestion;
+abstract class Engine {
+  /// Reads one photo of a sheet of [t]. Throws [ScanFailure] when the photo cannot be read.
+  Future<ScanOutcome> scan(Uint8List image, Template t);
 }
 
-class ScanOutcome {
-  const ScanOutcome({
-    required this.responses,
-    required this.flags,
-    this.nameCropPng,
-    this.flagCropsPng = const {},
-  });
+/// The engine refused the photo; [message] is shown to the teacher (e.g. "retake it ...").
+class ScanFailure implements Exception {
+  ScanFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
 
+/// What the engine read from one photo. Full photos are never kept, only these crops.
+class ScanOutcome {
+  ScanOutcome({required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}});
+
+  /// Question id -> response, as the reference engine's `ScanResult.responses`.
   final Map<String, Object?> responses;
   final List<Flag> flags;
+
+  /// The handwritten Name line, as PNG.
   final Uint8List? nameCropPng;
+
+  /// Flagged question id -> close-up of its bubbles, as PNG.
   final Map<String, Uint8List> flagCropsPng;
+}
+
+/// A response the engine is not sure about (ADR-0005).
+class Flag {
+  Flag({required this.questionId, required this.reason, required this.cells, this.suggestion});
+
+  final String questionId;
+
+  /// ambiguous | multiple | blank | erased | invalid_rank | low_contrast (GLOSSARY.md)
+  final String reason;
+
+  /// (row, col) bubbles involved.
+  final List<(int, int)> cells;
+
+  /// The engine's best guess, for the teacher to confirm.
+  final Object? suggestion;
 }

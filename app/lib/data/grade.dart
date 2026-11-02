@@ -88,6 +88,7 @@ bool _isEmpty(Object? r) => r == null || r == '' || (r is List && r.isEmpty);
 /// or blank, for the teacher to fix; a flagged question keeps the engine's suggestion, a blank
 /// one is left out. [t] needs `id` and `questions` (each with `id`, `answerType`): the sheet
 /// package's Template.
+// shortcut: t is dynamic (needs .id, .questions[].id/.answerType) so the parity test can pass a fake; type it as Template once grade fixtures carry full templates.
 ({Map<String, dynamic> key, List<String> toFix}) keyFromScan(ScanOutcome o, dynamic t) {
   final flagged = {for (final f in o.flags) f.questionId: f};
   final questions = <String, dynamic>{};
