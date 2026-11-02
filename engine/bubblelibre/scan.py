@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 from .render import aruco_dictionary
-from .template import Template
+from .template import MARKER_BLOCK, Template, decode_marker
 
 PX_PER_MM = 8.0          # resolution of template space after alignment
 DETECT_MAX_SIDE = 2400   # photos are downscaled to this for marker detection
@@ -100,14 +100,25 @@ def detect_markers(gray: np.ndarray) -> list[tuple[int, np.ndarray]]:
 
 def identify_template(markers: list[tuple[int, np.ndarray]],
                       templates: Mapping[int, Template]) -> Template:
-    votes: dict[int, set[int]] = {}
+    # corners 0, 1 carry the high value of the template id, corners 2, 3 the low value
+    high: set[int] = set()
+    low: set[int] = set()
     for mid, _ in markers:
-        votes.setdefault(mid // 4, set()).add(mid % 4)
-    candidates = sorted(((len(c), tid) for tid, c in votes.items() if tid in templates), reverse=True)
-    if not candidates:
-        seen = sorted(votes)
-        raise ScanError(f"no known template found (marker template ids seen: {seen})")
-    return templates[candidates[0][1]]
+        corner, value = decode_marker(mid)
+        (high if corner < 2 else low).add(value)
+    if len(high) > 1 or len(low) > 1:
+        raise ScanError(f"markers disagree: top markers say {sorted(high)}, bottom markers say {sorted(low)}")
+    if not high or not low:
+        raise ScanError(f"only {len(markers)} of 4 markers found; need at least 3")
+    tid = high.pop() * MARKER_BLOCK + low.pop()
+    if tid in templates:
+        return templates[tid]
+    hi, lo = divmod(tid, MARKER_BLOCK)
+    if any(k // MARKER_BLOCK == hi for k in templates) and any(k % MARKER_BLOCK == lo for k in templates):
+        # each pair matches a known template, but not the same one: two sheets in one photo
+        raise ScanError(f"markers disagree: top markers match one known template, bottom markers another "
+                        f"(combined template id {tid} is unknown)")
+    raise ScanError(f"no known template found (marker template id seen: {tid})")
 
 
 def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]) -> tuple[np.ndarray, int]:

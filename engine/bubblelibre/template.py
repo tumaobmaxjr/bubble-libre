@@ -15,8 +15,11 @@ import numpy as np
 
 FORMAT = 1
 
-# Markers use ArUco DICT_5X5_1000. Marker id = template_id * 4 + corner, so 250 template IDs.
-MAX_TEMPLATE_ID = 249
+# Markers use ArUco DICT_5X5_1000. Each corner owns a block of 250 marker ids:
+# marker id = corner * 250 + value. Corners 0, 1 carry template_id // 250 and corners 2, 3 carry
+# template_id % 250, so any 3 markers hold one of each pair: 62,500 template IDs.
+MARKER_BLOCK = 250
+MAX_TEMPLATE_ID = MARKER_BLOCK * MARKER_BLOCK - 1
 CORNERS = ("top_left", "top_right", "bottom_right", "bottom_left")
 
 READ_RULES = ("single", "multi", "digit_columns", "ranking")
@@ -86,10 +89,16 @@ class Template:
         }
 
     def marker_ids(self) -> dict[int, int]:
-        return {c: self.id * 4 + c for c in range(4)}
+        high, low = divmod(self.id, MARKER_BLOCK)
+        return {c: c * MARKER_BLOCK + (high if c < 2 else low) for c in range(4)}
 
     def all_centers(self) -> np.ndarray:
         return np.concatenate([q.centers.reshape(-1, 2) for q in self.questions])
+
+
+def decode_marker(marker_id: int) -> tuple[int, int]:
+    """Marker id -> (corner, value)."""
+    return divmod(marker_id, MARKER_BLOCK)
 
 
 class TemplateError(ValueError):

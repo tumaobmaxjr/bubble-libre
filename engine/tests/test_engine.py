@@ -63,7 +63,7 @@ def test_bubble_on_a_marker_is_rejected():
 
 @pytest.mark.parametrize("doc,msg", [
     ({"format": 2, "id": 1}, "format"),
-    ({"format": 1, "id": 999}, "id"),
+    ({"format": 1, "id": 62500}, "id"),
     ({"format": 1, "id": 1, "blocks": [{"type": "essay", "x_mm": 50, "y_mm": 50}]}, "unknown block"),
 ])
 def test_bad_templates(doc, msg):
