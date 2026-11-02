@@ -423,6 +423,17 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
                       aligned if keep_aligned else None, shifts)
 
 
+def crop_name(result: ScanResult, t: Template) -> np.ndarray | None:
+    """Grayscale crop of the name field from the aligned sheet, at PX_PER_MM."""
+    if t.name_box is None:
+        return None
+    if result.aligned is None:
+        raise ValueError("scan with keep_aligned=True to crop the name field")
+    b = t.name_box
+    x0, y0 = int(round(b.x * PX_PER_MM)), int(round(b.y * PX_PER_MM))
+    return result.aligned[y0:y0 + int(round(b.h * PX_PER_MM)), x0:x0 + int(round(b.w * PX_PER_MM))].copy()
+
+
 def debug_overlay(result: ScanResult, t: Template) -> np.ndarray:
     """Colour image of the aligned sheet: green = mark, orange = uncertain, red box = flagged."""
     if result.aligned is None:

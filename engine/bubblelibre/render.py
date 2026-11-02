@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from .template import Template
+from .template import Template, Text
 
 ARUCO_DICT = cv2.aruco.DICT_5X5_1000
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -42,7 +42,13 @@ def render(t: Template, dpi: int = 300) -> np.ndarray:
     for b in t.boxes:
         cv2.rectangle(img, (px(b.x), px(b.y)), (px(b.x + b.w), px(b.y + b.h)), 0, line, cv2.LINE_AA)
 
-    for txt in t.texts:
+    texts = list(t.texts)
+    if t.name_box:
+        b = t.name_box
+        cv2.line(img, (px(b.x), px(b.y + b.h)), (px(b.x + b.w), px(b.y + b.h)), 0, line, cv2.LINE_AA)
+        texts.append(Text(b.x, b.y + b.h - 2.5, "Name:", 3.2))
+
+    for txt in texts:
         scale = txt.size * ppm / _FONT_CAP_PX
         thick = max(1, int(round(scale * 1.6)))
         (tw, th), _ = cv2.getTextSize(txt.text, FONT, scale, thick)

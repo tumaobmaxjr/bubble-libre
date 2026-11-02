@@ -72,6 +72,7 @@ class Template:
     questions: list[Question]
     texts: list[Text] = field(default_factory=list)
     boxes: list[Box] = field(default_factory=list)
+    name_box: Box | None = None  # where the student writes their name; cropped from scans
 
     def question(self, qid: str) -> Question:
         for q in self.questions:
@@ -135,6 +136,13 @@ def from_dict(doc: dict) -> Template:
     )
     pitch_x = float(bub.get("pitch_x_mm", 6.5))
     pitch_y = float(bub.get("pitch_y_mm", 6.0))
+
+    if "name_field" in doc:
+        nf = doc["name_field"]
+        try:
+            t.name_box = Box(float(nf["x_mm"]), float(nf["y_mm"]), float(nf["w_mm"]), float(nf["h_mm"]))
+        except KeyError as e:
+            raise TemplateError(f"name field: missing field {e}") from None
 
     if t.name:
         t.texts.append(Text(t.width_mm / 2, t.marker_margin_mm + t.marker_size_mm / 2 + 2, t.name, 4.5, "center"))
@@ -247,6 +255,11 @@ def validate(t: Template) -> None:
         near_y = y < keep_out or y > t.height_mm - keep_out
         if near_x and near_y:
             raise TemplateError(f"bubble at ({x:.1f}, {y:.1f}) mm is too close to a marker")
+    if t.name_box:
+        b = t.name_box
+        for (x, y) in pts:
+            if b.x - r < x < b.x + b.w + r and b.y - r < y < b.y + b.h + r:
+                raise TemplateError(f"bubble at ({x:.1f}, {y:.1f}) mm is inside the name field")
     # no overlapping bubbles (also catches blocks placed on top of each other)
     d = np.sqrt(((pts[:, None, :] - pts[None, :, :]) ** 2).sum(-1))
     np.fill_diagonal(d, np.inf)

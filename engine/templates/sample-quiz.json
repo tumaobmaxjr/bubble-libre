@@ -4,9 +4,7 @@
   "name": "BubbleLibre sample quiz",
   "page": {"width_mm": 210, "height_mm": 297},
   "bubble": {"diameter_mm": 4.5, "pitch_x_mm": 6.5, "pitch_y_mm": 6.0},
-  "texts": [
-    {"x_mm": 20, "y_mm": 34, "text": "Name: ______________________________", "size_mm": 3.2}
-  ],
+  "name_field": {"x_mm": 20, "y_mm": 28, "w_mm": 120, "h_mm": 10},
   "blocks": [
     {"type": "code", "id": "student_id", "label": "Student ID", "digits": 6, "x_mm": 30, "y_mm": 58, "required": true},
     {"type": "numerical", "id": "q41", "label": "41. Number", "digits": 3, "x_mm": 90, "y_mm": 58},
