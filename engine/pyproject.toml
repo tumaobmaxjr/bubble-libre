@@ -1,0 +1,22 @@
+[project]
+name = "bubblelibre"
+version = "0.1.0"
+description = "BubbleLibre reference engine: generate and read bubble answer sheets"
+requires-python = ">=3.11"
+dependencies = ["opencv-python-headless>=4.8", "numpy>=1.26", "pillow>=10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+bubblelibre = "bubblelibre.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["bubblelibre"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

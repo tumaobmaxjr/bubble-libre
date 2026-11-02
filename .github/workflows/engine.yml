@@ -1,0 +1,41 @@
+name: engine
+
+on:
+  push:
+    paths: ["engine/**", ".github/workflows/engine.yml"]
+  pull_request:
+    paths: ["engine/**", ".github/workflows/engine.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - run: pip install -e '.[dev]'
+      - name: Unit tests
+        run: pytest -q
+      # ADR-0007: any silent error (wrong and not flagged) fails the build.
+      - name: Accuracy on synthetic photos
+        run: |
+          bubblelibre synth templates/sample-quiz.json /tmp/synth --count 20 --hard --ink mixed --realism hard --seed 1000
+          bubblelibre eval /tmp/synth templates/sample-quiz.json | tee eval-synthetic.json
+      - name: Accuracy on real-photo corpus
+        run: |
+          if compgen -G "../corpus/*.json" > /dev/null; then
+            bubblelibre eval ../corpus templates/*.json | tee eval-corpus.json
+          else
+            echo "corpus/ has no labelled photos yet; skipping"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: engine/eval-*.json

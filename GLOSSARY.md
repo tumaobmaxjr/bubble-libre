@@ -1,0 +1,142 @@
+# Glossary
+
+Domain vocabulary for BubbleLibre. Use these terms in code, issues, docs and UI copy.
+"Avoid" lists synonyms that should not be used for the same concept.
+
+## Sheets and templates
+
+**Template**
+: A versioned JSON document that describes one kind of sheet: page size, markers, blocks,
+questions, and the position of every bubble in template space. See ADR-0001.
+_Avoid:_ form, layout, design.
+
+**Sheet**
+: One printed page generated from a template, as handed to a student.
+_Avoid:_ form, paper, page (when the printed object is meant).
+
+**Template space**
+: The coordinate system of a template, in millimetres from the top-left corner of the page.
+After alignment, a scan is in template space.
+
+**Marker**
+: One of the four ArUco squares printed at the corners of every sheet. Markers locate the sheet
+in a photo and encode the template ID.
+_Avoid:_ anchor, corner mark, fiducial (fine in prose, but use "marker" in code).
+
+**Template ID**
+: The number that identifies a template (0–62,499), encoded across the marker pairs. See ADR-0001.
+
+**Quiz spec**
+: The short JSON a teacher's choices produce: name, paper size, student ID length and a list of
+sections. `layout_sheet` turns it into a template.
+
+**Section**
+: One entry of a quiz spec: an answer type and how many questions, such as "20 questions, A–D".
+The layout may split a section into several blocks across columns.
+
+**Name field**
+: The "Name:" line on a sheet (every sheet made by `layout` has one). The engine never reads it as text; the app crops it as a photo.
+
+**Block**
+: A group of consecutive questions on a sheet that share an answer type and layout, such as
+"questions 1–20, 4 options".
+
+**Question**
+: One item the student answers. It has an answer type, a bubble group and a read rule.
+
+**Answer type**
+: A template-level preset for a question: `options` (3, 4, 5, 6+), `true_false`, `multi_select`,
+`numerical`, `matrix`, `ranking`, `ordinal_scale`, `code`. Each expands to a bubble group and a
+read rule. See ADR-0004.
+_Avoid:_ question type (in code).
+
+**Bubble**
+: One printed circle a student can fill.
+_Avoid:_ circle, cell, option (an option is the label; a bubble is the printed circle).
+
+**Option**
+: The label a bubble stands for, such as `A`, `True`, `3` or `7`.
+
+**Bubble group**
+: The rows × columns grid of bubbles belonging to one question.
+
+**Read rule**
+: How marks in a bubble group become a response: `single`, `multi`, `digit_columns`, `ranking`.
+See ADR-0004.
+
+**Code field**
+: A question with answer type `code` and read rule `digit_columns`, used for student IDs or
+subject codes.
+
+## Scanning
+
+**Scan**
+: One photo of one sheet, together with everything the engine derived from it.
+_Avoid:_ image, capture (as a noun).
+
+**Capture**
+: The act of taking the photo, including auto-capture when markers are found and the image is
+sharp.
+
+**Alignment**
+: Mapping a photo into template space using the markers (a homography).
+_Avoid:_ dewarp, rectify (in code).
+
+**Fill score**
+: A number in [0, 1] for one bubble: how dark its interior is relative to the surrounding paper.
+
+**Mark**
+: A bubble the engine classifies as filled.
+
+**Response**
+: What a student answered for one question, produced by applying the read rule to the marks:
+an option, a set of options, a string of digits, an ordering, or blank.
+_Avoid:_ answer (ambiguous with the answer key).
+
+**Flag**
+: A response the engine is not sure about, with a reason: `ambiguous`, `multiple`, `blank`,
+`erased`, `invalid_rank`, `low_contrast` (glare or overexposure washed out that
+area). The teacher confirms or corrects it. See ADR-0005.
+_Avoid:_ warning, error.
+
+**Outline contrast**
+: How dark a question's printed bubble outlines are compared with the sheet's typical outline.
+A local reference used to compensate for glare. See ADR-0005.
+
+**Silent error**
+: A response that is wrong and was *not* flagged. The most important accuracy metric.
+
+## Grading
+
+**Exam**
+: A set of sheets graded together: one template, one or more answer keys, and the resulting
+scans and results.
+_Avoid:_ test (reserved for software tests), quiz, assessment (in code).
+
+**Answer key**
+: The correct response and scoring rule for each question of a template.
+
+**Key version**
+: One of several answer keys for the same template (A, B, …), used when questions are shuffled.
+
+**Scoring rule**
+: How a response earns points: `exact`, `partial`, `tolerance`, `per_position`, `record_only`.
+
+**Result**
+: The confirmed responses and score of one student for one exam.
+
+**Roster**
+: Shown to teachers as "class list". The list of students for an exam, matched to scans through the student ID code field.
+
+## Quality
+
+**Corpus**
+: The labelled collection of real photos of filled sheets used to measure accuracy.
+See ADR-0007.
+
+**Label**
+: The ground-truth marks for one corpus photo.
+
+**Reference engine**
+: The Python implementation of the engine in `engine/`, which defines correct behaviour.
+See ADR-0002.

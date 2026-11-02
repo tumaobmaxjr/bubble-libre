@@ -1,0 +1,479 @@
+"""The scan pipeline: photo -> responses and flags.
+
+1. detect markers            (ADR-0001)
+2. alignment into template space via a homography
+3. flatten lighting           (divide by a background estimate)
+4. per-question local shift   (absorbs paper curl and small misregistration)
+5. fill score per bubble
+6. per-sheet thresholds       (ADR-0005)
+7. read rules -> responses and flags (ADR-0004)
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+
+import cv2
+import numpy as np
+
+from .render import aruco_dictionary
+from .template import MARKER_BLOCK, Template, decode_marker
+
+PX_PER_MM = 8.0          # resolution of template space after alignment
+DETECT_MAX_SIDE = 2400   # photos are downscaled to this for marker detection
+SEARCH_MM = 3.0          # max local shift searched per question (covers a ~2.5 mm page bend; bubbles are 6 mm apart)
+
+
+class ScanError(Exception):
+    """The photo could not be read at all (no sheet, unknown template...)."""
+
+
+@dataclass
+class Flag:
+    question_id: str
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast
+    cells: list[tuple[int, int]]  # (row, col) bubbles involved
+    suggestion: Any = None  # the engine's best guess, for the teacher to confirm
+
+    def to_dict(self) -> dict:
+        return {"question": self.question_id, "reason": self.reason,
+                "cells": [list(c) for c in self.cells], "suggestion": self.suggestion}
+
+
+@dataclass
+class Thresholds:
+    empty: float   # typical fill score of an empty bubble on this sheet
+    filled: float  # typical fill score of a mark on this sheet
+    ghost: float   # above this, an "empty" bubble still shows a trace (possible erasure)
+    low: float     # below this: empty
+    high: float    # at or above this: mark; between low and high: uncertain
+
+
+@dataclass
+class ScanResult:
+    template_id: int
+    responses: dict[str, Any]
+    flags: list[Flag]
+    fill_scores: dict[str, np.ndarray]
+    thresholds: Thresholds
+    markers_found: int
+    aligned: np.ndarray | None = field(default=None, repr=False)
+    shifts: dict[str, tuple[float, float]] = field(default_factory=dict, repr=False)
+
+    def flagged(self) -> set[str]:
+        return {f.question_id for f in self.flags}
+
+    def to_dict(self) -> dict:
+        t = self.thresholds
+        return {
+            "template_id": self.template_id,
+            "responses": self.responses,
+            "flags": [f.to_dict() for f in self.flags],
+            "markers_found": self.markers_found,
+            "thresholds": {k: round(v, 3) for k, v in vars(t).items()},
+        }
+
+
+# ---------------------------------------------------------------------------
+# 1-2. markers and alignment
+# ---------------------------------------------------------------------------
+
+def _to_gray(image: np.ndarray) -> np.ndarray:
+    if image.ndim == 3:
+        return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    return image
+
+
+def detect_markers(gray: np.ndarray) -> list[tuple[int, np.ndarray]]:
+    """Return (marker id, (4, 2) corners in photo pixels) for every marker found."""
+    scale = min(1.0, DETECT_MAX_SIDE / max(gray.shape))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
+    params = cv2.aruco.DetectorParameters()
+    params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
+    det = cv2.aruco.ArucoDetector(aruco_dictionary(), params)
+    corners, ids, _ = det.detectMarkers(small)
+    if ids is None:
+        return []
+    return [(int(i), c.reshape(4, 2).astype(np.float64) / scale) for i, c in zip(ids.ravel(), corners)]
+
+
+def identify_template(markers: list[tuple[int, np.ndarray]],
+                      templates: Mapping[int, Template]) -> Template:
+    # Templates in the same block of 250 ids share their top markers, so the same marker seen twice
+    # means two sheets in the photo; align could pick either copy and misread silently.
+    ids = [mid for mid, _ in markers]
+    if len(ids) != len(set(ids)):
+        raise ScanError("markers disagree: the same marker appears twice (two sheets in the photo?)")
+    # corners 0, 1 carry the high value of the template id, corners 2, 3 the low value
+    high: set[int] = set()
+    low: set[int] = set()
+    for mid, _ in markers:
+        corner, value = decode_marker(mid)
+        (high if corner < 2 else low).add(value)
+    if len(high) > 1 or len(low) > 1:
+        raise ScanError(f"markers disagree: top markers say {sorted(high)}, bottom markers say {sorted(low)}")
+    if not high or not low:
+        raise ScanError(f"only {len(markers)} of 4 markers found; need at least 3")
+    tid = high.pop() * MARKER_BLOCK + low.pop()
+    if tid in templates:
+        return templates[tid]
+    hi, lo = divmod(tid, MARKER_BLOCK)
+    if any(k // MARKER_BLOCK == hi for k in templates) and any(k % MARKER_BLOCK == lo for k in templates):
+        # each pair matches a known template, but not the same one: two sheets in one photo
+        raise ScanError(f"markers disagree: top markers match one known template, bottom markers another "
+                        f"(combined template id {tid} is unknown)")
+    raise ScanError(f"no known template found (marker template id seen: {tid})")
+
+
+def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]) -> tuple[np.ndarray, int]:
+    """Warp the photo into template space at PX_PER_MM. Needs at least 3 of the 4 markers."""
+    wanted = {mid: c for c, mid in t.marker_ids().items()}
+    squares = t.marker_squares_mm()
+    src, dst, found = [], [], set()
+    for mid, pts in markers:
+        if mid in wanted and wanted[mid] not in found:
+            found.add(wanted[mid])
+            src.append(pts)
+            dst.append(squares[wanted[mid]] * PX_PER_MM)
+    if len(found) < 3:
+        raise ScanError(f"only {len(found)} of 4 markers found; need at least 3")
+    H, _ = cv2.findHomography(np.concatenate(src), np.concatenate(dst), cv2.RANSAC, 4.0)
+    if H is None:
+        raise ScanError("could not compute alignment")
+    size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
+    aligned = cv2.warpPerspective(gray, H, size, flags=cv2.INTER_LINEAR, borderValue=255)
+    return aligned, len(found)
+
+
+# ---------------------------------------------------------------------------
+# 3-5. lighting, local shift, fill scores
+# ---------------------------------------------------------------------------
+
+def darkness_map(aligned: np.ndarray, bubble_d_mm: float) -> np.ndarray:
+    """0 = paper, 1 = black, independent of uneven lighting and shadows."""
+    g = aligned.astype(np.float32)
+    k = int(bubble_d_mm * 1.8 * PX_PER_MM) | 1
+    background = cv2.morphologyEx(g, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
+    background = cv2.GaussianBlur(background, (0, 0), PX_PER_MM * 1.5)
+    norm = np.clip(g / np.maximum(background, 1.0), 0.0, 1.0)
+    return 1.0 - norm
+
+
+def _ring_kernel(r_px: float) -> np.ndarray:
+    """Zero-mean kernel that responds to a printed bubble outline of radius r_px."""
+    R = int(np.ceil(r_px + 0.8 * PX_PER_MM))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    rr = np.sqrt(xx**2 + yy**2)
+    ring = np.abs(rr - r_px) <= 0.3 * PX_PER_MM
+    disk = rr <= R
+    k = np.zeros_like(rr, dtype=np.float32)
+    k[ring] = 1.0
+    k[disk & ~ring] = -ring.sum() / (disk & ~ring).sum()
+    return k
+
+
+def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]]:
+    """For each question, the small (dx, dy) in px that best matches the printed outlines."""
+    r_px = t.bubble_d_mm / 2 * PX_PER_MM
+    response = cv2.filter2D(dark, cv2.CV_32F, _ring_kernel(r_px))
+    s = int(round(SEARCH_MM * PX_PER_MM))
+    h, w = response.shape
+    shifts = {}
+    for q in t.questions:
+        acc = np.zeros((2 * s + 1, 2 * s + 1), np.float32)
+        for (x, y) in q.centers.reshape(-1, 2) * PX_PER_MM:
+            cx, cy = int(round(x)), int(round(y))
+            if s <= cx < w - s and s <= cy < h - s:
+                acc += response[cy - s : cy + s + 1, cx - s : cx + s + 1]
+        iy, ix = np.unravel_index(np.argmax(acc), acc.shape)
+        # only trust a shift that is clearly better than staying put
+        if acc[iy, ix] > 1.15 * acc[s, s] + 1e-3:
+            shifts[q.id] = (float(ix - s), float(iy - s))
+        else:
+            shifts[q.id] = (0.0, 0.0)
+    return shifts
+
+
+def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, np.ndarray]:
+    """Mean darkness inside each bubble, ignoring the printed outline."""
+    inner = t.bubble_d_mm / 2 * 0.6 * PX_PER_MM
+    R = int(np.ceil(inner))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    mask = (xx**2 + yy**2) <= inner**2
+    h, w = dark.shape
+    out = {}
+    for q in t.questions:
+        dx, dy = shifts.get(q.id, (0.0, 0.0))
+        rows, cols = q.shape
+        scores = np.zeros((rows, cols))
+        for r in range(rows):
+            for c in range(cols):
+                x, y = q.centers[r, c] * PX_PER_MM
+                cx, cy = int(round(x + dx)), int(round(y + dy))
+                if R <= cx < w - R and R <= cy < h - R:
+                    scores[r, c] = float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask].mean())
+        out[q.id] = scores
+    return out
+
+
+MAX_FLAGGED_FRACTION = 0.4  # above this share of photo-problem flags, ask for a retake (normal sheets: <= 0.22)
+MIN_RETAKE_FLAGS = 5        # never blame the photo for fewer unclear marks than this (small quizzes)
+PHOTO_REASONS = ("ambiguous", "low_contrast")  # flags a better photo could fix; double marks etc. are on the paper
+
+
+def needs_retake(flags: list[Flag], n_questions: int) -> bool:
+    n = len({f.question_id for f in flags if f.reason in PHOTO_REASONS})
+    return n >= MIN_RETAKE_FLAGS and n > MAX_FLAGGED_FRACTION * n_questions
+LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
+MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
+
+
+def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, float]:
+    """Darkness of each question's printed outlines relative to the sheet's typical outline.
+
+    Every bubble outline is printed in the same black ink, so it is a local reference: glare or
+    overexposure that adds light on top of the paper makes outlines (and marks) lighter. ~1.0 is normal.
+    """
+    r = t.bubble_d_mm / 2 * PX_PER_MM
+    R = int(np.ceil(r + 0.4 * PX_PER_MM))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    ring = np.abs(np.sqrt(xx**2 + yy**2) - r) <= 0.25 * PX_PER_MM
+    h, w = dark.shape
+    raw = {}
+    for q in t.questions:
+        dx, dy = shifts.get(q.id, (0.0, 0.0))
+        vals = []
+        for (x, y) in q.centers.reshape(-1, 2) * PX_PER_MM:
+            cx, cy = int(round(x + dx)), int(round(y + dy))
+            if R <= cx < w - R and R <= cy < h - R:
+                vals.append(float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][ring].mean()))
+        raw[q.id] = float(np.median(vals)) if vals else 0.0
+    typical = float(np.median(list(raw.values()))) or 1e-6
+    return {qid: v / typical for qid, v in raw.items()}
+
+
+def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
+    """Scale up fill scores where outlines show lost contrast. Only ever boosts, so it cannot hide a mark."""
+    return {qid: s * float(np.clip(1.0 / max(contrast[qid], 1e-6), 1.0, MAX_BOOST)) for qid, s in scores.items()}
+
+
+# ---------------------------------------------------------------------------
+# 6. per-sheet thresholds
+# ---------------------------------------------------------------------------
+
+def sheet_thresholds(all_scores: np.ndarray) -> Thresholds:
+    s = np.sort(np.asarray(all_scores, dtype=np.float64))
+    empty, filled = float(np.median(s)), float(np.median(s)) + 0.6
+    if len(s) >= 2:
+        # 1-D Otsu: split that maximises between-class variance
+        best, split = -1.0, None
+        csum = np.cumsum(s)
+        n = len(s)
+        for i in range(1, n):
+            w0, w1 = i / n, (n - i) / n
+            m0 = csum[i - 1] / i
+            m1 = (csum[-1] - csum[i - 1]) / (n - i)
+            var = w0 * w1 * (m1 - m0) ** 2
+            if var > best:
+                best, split = var, (m0, m1)
+        if split and split[1] - split[0] >= 0.2:
+            # the "empty" cluster is the bulk of the sheet: use its median, robust to faint marks
+            lower = s[s < (split[0] + split[1]) / 2]
+            empty, filled = float(np.median(lower)), float(split[1])
+    gap = filled - empty
+    return Thresholds(
+        empty=empty,
+        filled=filled,
+        ghost=max(empty + 0.15 * gap, 0.08),
+        low=max(empty + 0.35 * gap, 0.15),
+        high=max(empty + 0.65 * gap, 0.25),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. read rules
+# ---------------------------------------------------------------------------
+
+def _read_row(scores: np.ndarray, th: Thresholds):
+    """Read one row where exactly one mark is expected.
+
+    Returns (col | None, flag reason | None, cells involved, suggested col | None).
+    """
+    filled = [c for c, v in enumerate(scores) if v >= th.high]
+    unsure = [c for c, v in enumerate(scores) if th.low <= v < th.high]
+    ghosts = [c for c, v in enumerate(scores) if th.ghost <= v < th.low]
+    if len(filled) >= 2:
+        return None, "multiple", filled + unsure, None
+    if len(filled) == 1:
+        if unsure or ghosts:
+            return None, "erased", filled + unsure + ghosts, filled[0]
+        return filled[0], None, [], None
+    if unsure:
+        best = max(unsure, key=lambda c: scores[c])
+        return None, "ambiguous", unsure, best
+    if ghosts:  # faint shading with no clear mark: not a confident blank, so flag it (ADR-0005)
+        best = max(ghosts, key=lambda c: scores[c])
+        return None, "ambiguous", ghosts, best
+    return None, None, [], None  # blank
+
+
+def read_question(q, scores: np.ndarray, th: Thresholds) -> tuple[Any, list[Flag]]:
+    flags: list[Flag] = []
+    rows, cols = scores.shape
+
+    if q.read_rule == "single":
+        values = []
+        for r in range(rows):
+            col, reason, cells, sugg = _read_row(scores[r], th)
+            values.append(q.col_labels[col] if col is not None else None)
+            if reason:
+                flags.append(Flag(q.id, reason, [(r, c) for c in cells],
+                                  q.col_labels[sugg] if sugg is not None else None))
+            elif col is None and q.required:
+                flags.append(Flag(q.id, "blank", []))
+        if rows == 1:
+            # merge per-row suggestions into the question's suggestion
+            return values[0], flags
+        for f in flags:  # a matrix suggestion is the whole row list with the guess filled in
+            if f.reason != "blank" and f.cells:
+                r = f.cells[0][0]
+                guess = list(values)
+                guess[r] = f.suggestion
+                f.suggestion = guess
+        return values, flags
+
+    if q.read_rule == "multi":
+        row = scores[0]
+        chosen = [q.col_labels[c] for c, v in enumerate(row) if v >= th.high]
+        unsure = [c for c, v in enumerate(row) if th.low <= v < th.high]
+        if unsure:
+            flags.append(Flag(q.id, "ambiguous", [(0, c) for c in unsure], chosen))
+            return None, flags
+        if not chosen and q.required:
+            flags.append(Flag(q.id, "blank", []))
+        return chosen, flags
+
+    if q.read_rule == "digit_columns":
+        chars, sugg, cells, reasons = [], [], [], []
+        for c in range(cols):
+            r, reason, cs, s = _read_row(scores[:, c], th)
+            if reason:
+                reasons.append(reason)
+                cells += [(rr, c) for rr in cs]
+                chars.append("?")
+                sugg.append(q.row_labels[s] if s is not None else "?")
+            elif r is None:
+                chars.append(" ")
+                sugg.append(" ")
+            else:
+                chars.append(q.row_labels[r])
+                sugg.append(q.row_labels[r])
+        value = "".join(chars).strip()
+        # a gap between digits ("12 4") is suspicious
+        if not reasons and " " in value:
+            reasons.append("ambiguous")
+            cells += [(0, c) for c, ch in enumerate(chars) if ch == " "]
+        if reasons:
+            reason = "multiple" if "multiple" in reasons else reasons[0]
+            flags.append(Flag(q.id, reason, cells, "".join(sugg).strip()))
+            return None, flags
+        if not value and q.required:
+            flags.append(Flag(q.id, "blank", []))
+        return value, flags
+
+    if q.read_rule == "ranking":
+        positions: dict[str, int | None] = {}
+        for r in range(rows):
+            col, reason, cells, sugg = _read_row(scores[r], th)
+            if reason:
+                flags.append(Flag(q.id, reason, [(r, c) for c in cells]))
+            positions[q.row_labels[r]] = col if col is not None else sugg
+        if flags:
+            return None, flags
+        used = [p for p in positions.values() if p is not None]
+        if not used:
+            if q.required:
+                flags.append(Flag(q.id, "blank", []))
+            return None, flags
+        if len(used) != rows or len(set(used)) != len(used):
+            dup = [(r, positions[q.row_labels[r]]) for r in range(rows) if positions[q.row_labels[r]] is not None]
+            flags.append(Flag(q.id, "invalid_rank", dup))
+            return None, flags
+        order = sorted(positions, key=lambda item: positions[item])
+        return order, flags
+
+    raise ValueError(f"unknown read rule {q.read_rule!r}")
+
+
+# ---------------------------------------------------------------------------
+# entry point
+# ---------------------------------------------------------------------------
+
+def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False) -> ScanResult:
+    if isinstance(templates, Template):
+        templates = {templates.id: templates}
+    gray = _to_gray(image)
+    markers = detect_markers(gray)
+    if not markers:
+        raise ScanError("no markers found: is the whole sheet in the photo?")
+    t = identify_template(markers, templates)
+    aligned, n_found = align(gray, t, markers)
+    dark = darkness_map(aligned, t.bubble_d_mm)
+    shifts = local_shifts(dark, t)
+    contrast = outline_contrast(dark, t, shifts)
+    scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
+    th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
+
+    responses, flags = {}, []
+    for q in t.questions:
+        value, fl = read_question(q, scores[q.id], th)
+        responses[q.id] = value
+        if contrast[q.id] < LOW_CONTRAST and not fl:
+            fl = [Flag(q.id, "low_contrast", [], value)]
+        flags += fl
+    # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
+    # confident blank; refuse the photo instead of returning results (ADR-0005).
+    if needs_retake(flags, len(t.questions)):
+        raise ScanError("photo too unclear to read reliably (most marks unclear): "
+                        "retake it with even light and the sheet filling the frame")
+    return ScanResult(t.id, responses, flags, scores, th, n_found,
+                      aligned if keep_aligned else None, shifts)
+
+
+def crop_name(result: ScanResult, t: Template) -> np.ndarray | None:
+    """Grayscale crop of the name field from the aligned sheet, at PX_PER_MM."""
+    if t.name_box is None:
+        return None
+    if result.aligned is None:
+        raise ValueError("scan with keep_aligned=True to crop the name field")
+    b = t.name_box
+    x0, y0 = int(round(b.x * PX_PER_MM)), int(round(b.y * PX_PER_MM))
+    return result.aligned[y0:y0 + int(round(b.h * PX_PER_MM)), x0:x0 + int(round(b.w * PX_PER_MM))].copy()
+
+
+def debug_overlay(result: ScanResult, t: Template) -> np.ndarray:
+    """Colour image of the aligned sheet: green = mark, orange = uncertain, red box = flagged."""
+    if result.aligned is None:
+        raise ValueError("scan with keep_aligned=True to draw an overlay")
+    img = cv2.cvtColor(result.aligned, cv2.COLOR_GRAY2BGR)
+    th = result.thresholds
+    r = int(t.bubble_d_mm / 2 * PX_PER_MM)
+    flagged = result.flagged()
+    for q in t.questions:
+        dx, dy = result.shifts.get(q.id, (0, 0))
+        sc = result.fill_scores[q.id]
+        for (rr, cc), v in np.ndenumerate(sc):
+            x, y = q.centers[rr, cc] * PX_PER_MM
+            p = (int(round(x + dx)), int(round(y + dy)))
+            if v >= th.high:
+                cv2.circle(img, p, r + 2, (0, 170, 0), 2)
+            elif v >= th.low:
+                cv2.circle(img, p, r + 2, (0, 140, 255), 2)
+            elif v >= th.ghost:
+                cv2.circle(img, p, r + 2, (200, 160, 0), 1)
+        if q.id in flagged:
+            pts = q.centers.reshape(-1, 2) * PX_PER_MM
+            (x0, y0), (x1, y1) = pts.min(0) - r - 6, pts.max(0) + r + 6
+            cv2.rectangle(img, (int(x0), int(y0)), (int(x1), int(y1)), (0, 0, 230), 2)
+    return img
