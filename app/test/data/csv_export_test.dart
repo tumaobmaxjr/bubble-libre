@@ -56,4 +56,28 @@ void main() {
       ['', '009999', '', '3', '', 'needs review', 'A', 'B', 'A|C'],
     ]);
   });
+
+  test('text cells a spreadsheet would run as formulas get a leading apostrophe; numbers do not', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final quizId = await createQuiz(db, {
+      'name': 'Quiz',
+      'sections': [
+        {'type': 'options', 'options': 4, 'count': 2},
+      ],
+    });
+    await db.setKey(quizId, jsonEncode({'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': 'B'}}}));
+    final list = await db.addClassList('P');
+    final evil = await db.addStudent(classListId: list, studentId: '004217', name: '=HYPERLINK("http://x","y")');
+    await db.addSheet(
+        quizId: quizId,
+        classListId: list,
+        studentRowId: evil,
+        responsesJson: jsonEncode({'student_id': '004217', 'q1': 'A', 'q2': '-B'}),
+        flagsJson: '[]',
+        resolvedJson: '{}');
+    final quiz = (await db.getQuiz(quizId))!;
+    final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
+    expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', 'A', "'-B"]);
+  });
 }
