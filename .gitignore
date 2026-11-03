@@ -22,3 +22,4 @@ corpus/*.pdf
 # raw corpus videos (frames are made with: bubblelibre frames corpus/sNN-*.mp4 <dir>)
 corpus/*.mp4
 corpus/*.mov
+corpus/frames/
