@@ -38,7 +38,23 @@ class CameraPane extends StatefulWidget {
 }
 
 class _CameraPaneState extends State<CameraPane> {
-  var _torch = false;
+  var _torch = false, _switching = false;
+  CaptureSource? _source;
+
+  @override
+  void dispose() {
+    if (_torch) _source?.setTorch(false).ignore(); // the light must not outlive the screen
+    super.dispose();
+  }
+
+  Future<void> _toggleTorch(CaptureSource source) async {
+    if (_switching) return;
+    _switching = true;
+    final want = !_torch;
+    final ok = await source.setTorch(want).catchError((_) => false);
+    _switching = false;
+    if (mounted && ok) setState(() => _torch = want);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +64,7 @@ class _CameraPaneState extends State<CameraPane> {
       child: FutureBuilder(
         future: widget.source,
         builder: (context, snap) {
-          final source = snap.data;
+          final source = _source = snap.data;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -107,12 +123,7 @@ class _CameraPaneState extends State<CameraPane> {
                                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                 color: Colors.white,
                                 icon: Icon(_torch ? Icons.flashlight_on_outlined : Icons.flashlight_off_outlined),
-                                onPressed: source == null
-                                    ? null
-                                    : () {
-                                        setState(() => _torch = !_torch);
-                                        source.setTorch(_torch);
-                                      },
+                                onPressed: source == null ? null : () => _toggleTorch(source),
                               ),
                             ),
                           ),

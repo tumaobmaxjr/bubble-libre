@@ -178,8 +178,25 @@ void main() {
     await tester.tap(find.byTooltip('Torch'));
     await settle(tester);
     expect(camera.torch, [true]);
+    expect(find.byIcon(Icons.flashlight_on_outlined), findsOneWidget);
     await tester.tap(find.byTooltip('Torch'));
     await settle(tester);
     expect(camera.torch, [true, false]);
+  });
+
+  testWidgets('the torch icon stays off when the phone has no flash', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    final camera = FakeCaptureSource(Uint8List(0), hasTorch: false);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true]);
+    expect(find.byIcon(Icons.flashlight_off_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.flashlight_on_outlined), findsNothing);
   });
 }
