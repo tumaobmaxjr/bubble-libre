@@ -125,11 +125,20 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId}) asyn
 }
 
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets);
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass});
   final Quiz quiz;
   final int questions;
   final List<String> classNames;
   final List<SheetView> sheets;
+
+  /// The class of the most recent sheet: how many of its students have a sheet matched.
+  final ({String name, int scanned, int total})? latestClass;
+
+  /// quizDate, else createdAt; date only. Null for old quizzes with neither.
+  DateTime? get day {
+    final d = quiz.quizDate ?? quiz.createdAt;
+    return d == null ? null : DateTime(d.year, d.month, d.day);
+  }
 
   int get toCheck => sheets.fold(0, (n, s) => n + s.toCheck);
 
@@ -146,7 +155,35 @@ Future<List<QuizSummary>> quizSummaries(AppDb db) async {
   for (final q in await db.allQuizzes()) {
     final sheets = await sheetViews(db, q);
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets));
+    ({String name, int scanned, int total})? latest;
+    if (sheets.isNotEmpty) {
+      final last = sheets.map((s) => s.row).reduce((a, b) {
+        final c = a.createdAt.compareTo(b.createdAt);
+        return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
+      });
+      latest = (
+        name: lists[last.classListId] ?? '',
+        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
+        total: (await db.studentsIn(last.classListId)).length,
+      );
+    }
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest));
   }
   return out;
+}
+
+String todo(QuizSummary q) {
+  if (q.quiz.printedAt == null) return 'Not printed yet';
+  if (q.quiz.keyJson == null) return 'Answer key not set';
+  final c = q.latestClass;
+  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
+}
+
+/// Coming up: today or later, soonest first. Done: the rest, newest first, undated last.
+({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
+  final t = DateTime(today.year, today.month, today.day);
+  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]..sort((a, b) => a.day!.compareTo(b.day!));
+  final done = [for (final q in all) if (!up.contains(q)) q]
+    ..sort((a, b) => a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!));
+  return (comingUp: up, done: done);
 }
