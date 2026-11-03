@@ -53,3 +53,15 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   its questions shifted 2 mm or more is now refused ("the sheet doesn't line up", `misaligned`).
   After: 0 silent errors, 51% of frames read (the rest are retakes: corner out of view, blur, bend).
   Synthetic 2.5 mm page bends, which used to read, are now refused; 2 mm bends still read exactly.
+- **2026-11-03: auto-capture gate (`app/lib/engine/phone/capture_gate.dart`).** The camera takes the
+  photo itself once 4 markers are found in 3 consecutive preview frames, fed one per 0.5 s
+  (`CaptureGate.frameInterval`), with no marker corner moving more than 1.5% of the frame's long side
+  between them and sharpness (Laplacian variance) at least 150 in all three. It re-arms only after
+  a frame with fewer than 4 markers, so a sheet is not captured twice. Calibrated on the 15 corpus
+  videos (900 frames, downscaled to 360×640 like a preview, uncompressed): the gate fires in 12 videos, once on a
+  frame the reference refuses (`s02-…-shadow` f025; the phone engine then asks for a retake), and
+  never on a silent error (the corpus has none since the `misaligned` refusal). The planned 1%
+  movement fired in only 7 videos. 2 frames instead of 3 also fired in `s04-…-shadow`, but fired on
+  4 refused frames in 4 videos. A refused fire costs a retake; a silent error would cost a wrong
+  grade, so the gate leans to waiting. `s04-…-shadow` (7 of 60 frames read) never fires and is
+  kept in the test fixtures as the hard negative.
