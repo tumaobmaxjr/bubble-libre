@@ -235,6 +235,17 @@ void main() {
       expect(done, isFalse);
     });
 
+    test('rearm() after a refused shutter photo lets the gate take the same sheet', () async {
+      final auto = g.capture();
+      await frame(steady());
+      expect(await g.takeNow(), [1]);
+      g.rearm();
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      expect(await auto, [2]);
+    });
+
     test('hints follow the gate; after a fire they say the sheet was taken until it re-arms', () async {
       final hints = <String?>[];
       g.hints.listen(hints.add);

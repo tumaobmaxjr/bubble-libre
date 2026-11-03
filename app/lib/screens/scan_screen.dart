@@ -80,6 +80,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     return false;
   }
 
+  /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
+  Future<void> _shutter() async {
+    if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
+  }
+
   /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
   Future<void> _save(AppDb db, ScanOutcome o) async {
     final classId = _classListId!;
@@ -117,7 +122,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       backgroundColor: cameraDark, // shows round the drawer's top corners
       body: Column(
         children: [
-          Expanded(child: CameraPane(source: _source!, onShutter: () => _scan(_source!.then((s) => s.takeNow())), busy: _busy, banner: _banner)),
+          Expanded(child: CameraPane(source: _source!, onShutter: _shutter, busy: _busy, banner: _banner)),
           Live(
             load: (db) async {
               final quiz = (await db.getQuiz(widget.quizId))!;

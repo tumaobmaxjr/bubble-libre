@@ -20,6 +20,9 @@ abstract class CaptureSource {
   /// A photo now: the shutter button.
   Future<Uint8List> takeNow();
 
+  /// The last photo was refused: the gate takes the same sheet again once it is steady.
+  void rearm();
+
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
@@ -79,6 +82,9 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> takeNow() => _gated.takeNow();
+
+  @override
+  void rearm() => _gated.rearm();
 
   @override
   Stream<String?> get hints => _gated.hints;
@@ -149,6 +155,8 @@ class GatedCapture<F> {
     _gate.reset(armed: false); // this sheet is taken: wait for the next one
     return _shoot();
   }
+
+  void rearm() => _gate.reset(armed: true);
 
   Future<void> close() => _hints.close();
 
@@ -231,6 +239,12 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> takeNow() async => bytes;
+
+  /// How many times [rearm] was called.
+  var rearms = 0;
+
+  @override
+  void rearm() => rearms++;
 
   @override
   Future<void> dispose() async {}

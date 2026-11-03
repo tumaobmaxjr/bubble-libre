@@ -115,6 +115,21 @@ void main() {
     expect(camera.retakes, [false, true]);
   });
 
+  testWidgets('a refused shutter photo re-arms the camera for the same sheet', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final camera = FakeCaptureSource(Uint8List(0));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('retake it, please'), findsOneWidget);
+    expect(camera.rearms, 1);
+  });
+
   testWidgets('the camera pane shows what the teacher should do', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
