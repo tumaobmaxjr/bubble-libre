@@ -90,13 +90,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final classId = _classListId!;
     final sid = o.responses['student_id'];
     final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
-    final student = idUnclear || sid is! String || sid.isEmpty
-        ? null
-        : (await db.studentsIn(classId)).where((s) => s.studentId == sid).firstOrNull;
-    final earlier = student == null
-        ? const <SheetRow>[]
-        : (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && s.studentRowId == student.id).toList();
-    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student!.name) != true)) return;
+    final readId = idUnclear || sid is! String || sid.isEmpty ? null : sid;
+    final student = readId == null ? null : (await db.studentsIn(classId)).where((s) => s.studentId == readId).firstOrNull;
+    // the same sheet again: same student, or (not on the list) the same clearly read ID
+    bool same(SheetRow s) => student != null
+        ? s.studentRowId == student.id
+        : readId != null && s.studentRowId == null && jsonDecode(s.responsesJson)['student_id'] == readId;
+    final earlier = (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && same(s)).toList();
+    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student?.name ?? 'ID $readId') != true)) return;
     await db.transaction(() async {
       for (final s in earlier) {
         await db.deleteSheet(s.id);

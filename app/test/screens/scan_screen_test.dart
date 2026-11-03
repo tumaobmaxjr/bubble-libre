@@ -86,6 +86,28 @@ void main() {
     expect(sheets.single.studentRowId, isNull);
   });
 
+  testWidgets('an unmatched ID scanned again asks to replace or keep, like a matched student', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('777777', {'q1': 'A'}),
+          () => outcome('777777', {'q1': 'B'}),
+          () => outcome('888888', {'q1': 'C'}),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('ID 777777 is already scanned'), findsOneWidget);
+    await tester.tap(find.text('Replace'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet')); // a different unmatched ID is a different sheet
+    await settle(tester);
+    final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
+    expect([for (final s in sheets) jsonDecode(s.responsesJson)['q1']]..sort(), ['B', 'C']);
+  });
+
   testWidgets('sheets the camera captures by itself are scanned without a tap', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
