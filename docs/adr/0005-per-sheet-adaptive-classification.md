@@ -73,3 +73,15 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   `s02-…-shadow`. Now: 12 fires in 15 videos, exactly one in each of the 12 that fire, the same
   one on a refused frame (`s02-…-shadow` f025, a retake) and 0 silent errors. The cost: between
   sheets the camera must see no corner square for 2.5 s; on a real stack this is untested.
+- **2026-11-04: no stack re-arm yet; the gate is uncalibrated for stacks.** Lifting the top sheet of a
+  stack shows the next sheet's markers at once, so the 2.5 s without markers never comes. Tried a second
+  re-arm path: after a fire, a frame with fewer than 4 markers, then a 4-marker frame whose corners moved
+  far from the corners at the fire. Simulated on the 15 corpus videos (each one sheet, so every second
+  fire is a duplicate): with the largest same-marker corner move, 5 × `maxMoveFraction` of the long side
+  (48 px) gave 20 fires with duplicates in 7 videos, 10× in 6, 15× in 3, 18× in 1
+  (`s01-…-window` f026, f055); only from 19.5× (187 px, 29% of the long side) none. With the mean
+  corner move: 5× in 7 videos, 10× in 3, 13× in 1, none from 14× (134 px, 21%). The hand drifts that
+  far while holding one sheet, and a stack's next sheet lies about where the last one did, so a move
+  threshold that adds no duplicate would almost never re-arm on a stack: not added. Likely fix, pending
+  a real stack video: re-arm when the sheet's content changes (compare the aligned bubble area of the
+  current steady frame with the one at the fire).
