@@ -53,6 +53,7 @@ class CaptureGate {
     _gone = f.markers.isEmpty ? _gone + 1 : 0;
     if (_gone >= leftFrames) _armed = true;
     final fired = _feed(f);
+    if (!_armed) hint = 'Got it, show the next sheet';
     return fired;
   }
 

@@ -75,7 +75,7 @@ void main() {
     expect(steady.markers, hasLength(4));
     final gate = CaptureGate();
     expect([for (var i = 0; i < 10; i++) gate.feed(steady)].where((f) => f), hasLength(1));
-    expect(gate.hint, isNull);
+    expect(gate.hint, 'Got it, show the next sheet');
   });
 
   int fires(List<FrameInfo> frames) {

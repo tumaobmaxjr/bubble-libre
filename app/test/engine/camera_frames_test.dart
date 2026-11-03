@@ -195,12 +195,20 @@ void main() {
       expect(done, isFalse);
     });
 
-    test('hints follow the gate', () async {
+    test('hints follow the gate; after a fire they say the sheet was taken until it re-arms', () async {
       final hints = <String?>[];
       g.hints.listen(hints.add);
       await frame(FrameInfo(const [], 300, const Size(360, 640)));
       await frame(steady());
       expect(hints, ['Show all four corner squares', null]);
+      await frame(steady());
+      await frame(steady()); // fires
+      await frame(steady());
+      expect(hints.last, 'Got it, show the next sheet');
+      for (var i = 0; i < CaptureGate.leftFrames; i++) {
+        await frame(FrameInfo(const [], 300, const Size(360, 640)));
+      }
+      expect(hints.last, 'Show all four corner squares');
     });
   });
 }
