@@ -110,8 +110,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                FilledButton(onPressed: () => _scan(t), child: const Text('Scan the answer sheet')),
-                OutlinedButton(onPressed: () => _typeIn(t), child: const Text('Type it in')),
+                FilledButton.icon(
+                    onPressed: () => _scan(t),
+                    icon: const Icon(Icons.document_scanner_outlined),
+                    label: const Text('Scan the answer sheet')),
+                OutlinedButton.icon(
+                    onPressed: () => _typeIn(t),
+                    icon: const Icon(Icons.keyboard_outlined),
+                    label: const Text('Type it in')),
               ],
             ),
           );
@@ -120,12 +126,18 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         return TitledPage(
           title: 'Answer key',
           subtitle: _toFix.isEmpty ? quiz.name : '${_toFix.length} to fix',
-          actions: [TextButton(onPressed: () => _scan(t), child: const Text('Scan again'))],
+          actions: [
+            IconButton(
+                tooltip: 'Scan again', icon: const Icon(Icons.document_scanner_outlined), onPressed: () => _scan(t))
+          ],
           body: ListView.builder(
             itemCount: questions.length,
             itemBuilder: (context, i) => _row(questions[i], answers[questions[i].id]),
           ),
-          bottom: FilledButton(onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null, child: const Text('Save key')),
+          bottom: FilledButton.icon(
+              onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null,
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Save key')),
         );
       },
     );

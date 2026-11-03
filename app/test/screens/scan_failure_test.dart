@@ -44,7 +44,7 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz),
         overrides: scanOverrides([() => throw StateError('internal detail')]));
-    await tester.tap(find.text('Scan again'));
+    await tester.tap(find.byTooltip('Scan again'));
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);

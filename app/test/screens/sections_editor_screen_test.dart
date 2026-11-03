@@ -40,6 +40,12 @@ void main() {
     expect(specOf(q)!['sections'], hasLength(2));
   });
 
+  testWidgets('the sections editor meets the guidelines in dark mode', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'letter'), height: 900, brightness: Brightness.dark);
+    await expectGuidelines(tester);
+  });
+
   testWidgets('a section that does not fit says so under it, and Save quiz waits', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'a4'), height: 900);

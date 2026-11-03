@@ -60,6 +60,16 @@ void main() {
     });
   });
 
+  testWidgets('the key screen meets the guidelines in dark mode', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, brightness: Brightness.dark);
+    await expectGuidelines(tester);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    await expectGuidelines(tester);
+  });
+
   testWidgets('type it in: every question must be answered before Save key', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 2}, {'type': 'multi_select', 'options': 3, 'count': 1}]);

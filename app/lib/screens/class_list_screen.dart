@@ -71,7 +71,10 @@ class ClassListScreen extends ConsumerWidget {
         return TitledPage(
           title: list.name,
           subtitle: plural(students.length, 'student'),
-          actions: [TextButton(onPressed: () => _rename(context, ref, list), child: const Text('Rename'))],
+          actions: [
+            IconButton(
+                tooltip: 'Rename', icon: const Icon(Icons.edit_outlined), onPressed: () => _rename(context, ref, list))
+          ],
           body: students.isEmpty
               ? const EmptyNote('No students yet')
               : SingleChildScrollView(
@@ -84,16 +87,19 @@ class ClassListScreen extends ConsumerWidget {
             spacing: 10,
             children: [
               Expanded(
-                child: OutlinedButton(
-                    onPressed: () => _import(context, ref, students), child: const Text('Import CSV')),
+                child: OutlinedButton.icon(
+                    onPressed: () => _import(context, ref, students),
+                    icon: const Icon(Icons.file_upload_outlined),
+                    label: const Text('Import CSV')),
               ),
               Expanded(
-                child: FilledButton(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.add),
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) s.studentId}),
                   ),
-                  child: const Text('Add student'),
+                  label: const Text('Add student'),
                 ),
               ),
             ],

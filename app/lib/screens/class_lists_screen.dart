@@ -38,6 +38,7 @@ class ClassListsScreen extends ConsumerWidget {
                 child: RuledList(rows: [
                   for (final (c, n) in lists)
                     RuledRow(
+                      icon: Icons.groups_outlined,
                       title: Text(c.name),
                       subtitle: Text(plural(n, 'student')),
                       onTap: () => Navigator.push(
@@ -45,7 +46,8 @@ class ClassListsScreen extends ConsumerWidget {
                     ),
                 ]),
               ),
-        bottom: FilledButton(onPressed: () => _new(context, ref), child: const Text('New class list')),
+        bottom: FilledButton.icon(
+            onPressed: () => _new(context, ref), icon: const Icon(Icons.add), label: const Text('New class list')),
       ),
     );
   }

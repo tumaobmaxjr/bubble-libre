@@ -176,6 +176,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
+          // White on purpose: the photo is of a real paper sheet.
           color: png == null ? context.palette.paper : Colors.white,
           border: Border.all(color: context.palette.muted, width: 1.5),
           borderRadius: BorderRadius.circular(10),
@@ -311,6 +312,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           RuledList(rows: [
             for (final st in shown)
               RuledRow(
+                icon: Icons.person_outline,
                 title: Text(st.name),
                 subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
                 onTap: () => _pick(s, st),
@@ -320,7 +322,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: () => _remove(s), child: const Text('Remove this sheet')),
+              child: TextButton.icon(
+                  onPressed: () => _remove(s),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remove this sheet')),
             ),
           ),
         ],

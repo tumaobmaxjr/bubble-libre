@@ -3,14 +3,9 @@ import 'package:bubblelibre/widgets/bubble.dart';
 import 'package:bubblelibre/widgets/highlight.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> loadBundledFont() async {
-  final loader = FontLoader('Atkinson Hyperlegible Next')
-    ..addFont(rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
-  await loader.load();
-}
+import 'screens/harness.dart' show loadBundledFont;
 
 Future<void> pumpGolden(WidgetTester tester, Widget child, {double height = 200}) async {
   tester.view.physicalSize = Size(360, height);
@@ -75,6 +70,7 @@ void main() {
       tester,
       RuledList(rows: [
         RuledRow(
+          icon: Icons.groups_outlined,
           title: const Text('Math Quiz 3'),
           subtitle: const Text('50 questions, Grade 8 Rizal'),
           trailing: const Highlight(child: Text('2 to check')),
@@ -97,5 +93,20 @@ void main() {
     await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/ruled_rows.png'));
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
+  });
+
+  testWidgets('each ruled row is one semantics node, title and subtitle together', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpGolden(
+      tester,
+      RuledList(rows: [
+        RuledRow(title: const Text('Ana Reyes'), subtitle: const Text('004217'), onTap: () {}),
+        RuledRow(title: const Text('Ben Cruz'), subtitle: const Text('004218'), onTap: () {}),
+      ]),
+    );
+    expect(find.bySemanticsLabel(RegExp('Ana Reyes.*004217', dotAll: true)), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Ben Cruz.*004218', dotAll: true)), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Ana Reyes.*Ben Cruz', dotAll: true)), findsNothing);
+    handle.dispose();
   });
 }

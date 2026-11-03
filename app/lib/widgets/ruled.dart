@@ -20,9 +20,11 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, this.leading, required this.title, this.subtitle, this.trailing, this.onTap});
+  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap})
+      : assert(leading == null || icon == null, 'pass either leading or icon');
 
   final Widget? leading;
+  final IconData? icon;
   final Widget title;
   final Widget? subtitle;
   final Widget? trailing;
@@ -31,7 +33,8 @@ class RuledRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return InkWell(
+    return MergeSemantics(
+        child: InkWell(
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
@@ -40,6 +43,7 @@ class RuledRow extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
+            if (icon != null) Icon(icon, size: 24, color: context.palette.muted),
             ?leading,
             Expanded(
               child: Column(
@@ -54,6 +58,6 @@ class RuledRow extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
