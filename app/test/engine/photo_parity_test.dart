@@ -94,6 +94,11 @@ void main() {
             .having((e) => e.message, 'message', startsWith('no known template found'))));
   });
 
+  test('a phone\'s own photo (color, stored rotated with EXIF orientation 6) reads, upright', () {
+    final jpeg = File('$_dir/real-s03-window-f045-exif6.jpg').readAsBytesSync();
+    expect(engine.scanSync(jpeg, _template('50-abcd')).responses, isNotEmpty); // not refused
+  });
+
   test('scan() reads a 12 MP photo off this isolate: a 16 ms timer here keeps ticking', () async {
     final jpeg = File('$_dir/synth-2000-sample-quiz-4000x3000.jpg').readAsBytesSync();
     var ticks = 0;
