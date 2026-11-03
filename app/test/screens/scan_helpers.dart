@@ -30,9 +30,10 @@ Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
 ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const []}) =>
     ScanOutcome(responses: {'student_id': studentId, ...responses}, flags: flags);
 
-List<Override> scanOverrides(List<ScanOutcome Function()> script) => [
+/// [auto]: photos the camera captures by itself, in turn.
+List<Override> scanOverrides(List<ScanOutcome Function()> script, {List<Uint8List> auto = const []}) => [
       engineProvider.overrideWithValue(StubEngine(script)),
-      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList([1, 2, 3]))),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList([1, 2, 3]), auto: auto)),
     ];
 
 Future<List<Map<String, dynamic>>> savedResponses(WidgetTester tester, AppDb db, int quiz) async => [

@@ -1,5 +1,6 @@
 // The phone engine held to the reference engine on photos written by
 // engine/tools/export_photo_fixtures.py (real video frames and synthetic --realism hard photos).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -92,5 +93,17 @@ void main() {
         throwsA(isA<ScanFailure>()
             .having((e) => e.message, 'message', startsWith('no known template found'))));
   });
-}
 
+  test('scan() reads a 12 MP photo off this isolate: a 16 ms timer here keeps ticking', () async {
+    final jpeg = File('$_dir/synth-2000-sample-quiz-4000x3000.jpg').readAsBytesSync();
+    var ticks = 0;
+    final timer = Timer.periodic(const Duration(milliseconds: 16), (_) => ticks++);
+    final watch = Stopwatch()..start();
+    final got = await engine.scan(jpeg, _template('sample-quiz'));
+    timer.cancel();
+    expect(got.responses, isNotEmpty);
+    // a blocked isolate would tick at most once; allow for a slow test host
+    expect(ticks, greaterThanOrEqualTo(watch.elapsedMilliseconds ~/ 16 ~/ 2));
+    expect(ticks, greaterThan(1));
+  });
+}

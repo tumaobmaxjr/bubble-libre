@@ -1,23 +1,52 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/widgets.dart';
 
+import 'phone/camera_frames.dart';
+import 'phone/capture_gate.dart';
+
 /// Where scan photos come from: the camera on a phone, fixed bytes in tests.
-// shortcut: no auto-capture yet (needs marker detection from the phone engine); the scan screen
-// has a shutter button. Upgrade in the phone engine plan.
 abstract class CaptureSource {
   Widget preview();
-  Future<Uint8List> capture();
+
+  /// The next photo the auto-capture gate takes: once a sheet is steady and sharp. A sheet already
+  /// taken is not taken again until it leaves the frame, unless [retake] (its photo was refused).
+  Future<Uint8List> capture({bool retake = false});
+
+  /// A photo now: the shutter button.
+  Future<Uint8List> takeNow();
+
+  /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
+  Stream<String?> get hints;
+
   Future<void> dispose();
 }
 
-/// The back camera at high resolution.
+/// The back camera at high resolution, auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
-  CameraCaptureSource._(this._controller);
+  CameraCaptureSource._(this._controller) {
+    _gated = GatedCapture<CameraImage>(
+      analyze: _analyze,
+      take: () async {
+        if (_controller.value.isStreamingImages) await _controller.stopImageStream();
+        try {
+          return await readAndDelete(_controller.takePicture);
+        } finally {
+          await _controller.startImageStream(_gated.onFrame);
+        }
+      },
+    );
+  }
 
   final CameraController _controller;
+  late final GatedCapture<CameraImage> _gated;
+
+  /// Off the UI isolate. Static, so the closure sent to the isolate holds only the frame.
+  static Future<FrameInfo> _analyze(CameraImage img) => Isolate.run(() => analyzePreview(img));
 
   /// Opens the back camera (the first camera if the phone reports none facing back).
   static Future<CameraCaptureSource> open() async {
@@ -26,17 +55,126 @@ class CameraCaptureSource implements CaptureSource {
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
     final controller = CameraController(back, ResolutionPreset.high, enableAudio: false);
     await controller.initialize();
-    return CameraCaptureSource._(controller);
+    final source = CameraCaptureSource._(controller);
+    await controller.startImageStream(source._gated.onFrame);
+    return source;
   }
 
   @override
   Widget preview() => CameraPreview(_controller);
 
   @override
-  Future<Uint8List> capture() => readAndDelete(_controller.takePicture);
+  Future<Uint8List> capture({bool retake = false}) => _gated.capture(retake: retake);
 
   @override
-  Future<void> dispose() => _controller.dispose();
+  Future<Uint8List> takeNow() => _gated.takeNow();
+
+  @override
+  Stream<String?> get hints => _gated.hints;
+
+  @override
+  Future<void> dispose() async {
+    await _gated.close();
+    await _controller.dispose();
+  }
+}
+
+/// Feeds preview frames of type [F] to a [CaptureGate] and takes the photo when it fires.
+///
+/// The gate's movement limit is calibrated per [CaptureGate.frameInterval], so at most one frame per
+/// interval is analyzed; frames arriving sooner, while one is analyzed or while a photo is taken are
+/// dropped.
+class GatedCapture<F> {
+  GatedCapture({required this.analyze, required this.take, DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  final Future<FrameInfo> Function(F frame) analyze;
+  final Future<Uint8List> Function() take;
+  final DateTime Function() _now;
+
+  final _gate = CaptureGate();
+  final _hints = StreamController<String?>.broadcast();
+  DateTime? _lastFrame;
+  String? _hint;
+  var _analyzing = false, _taking = false, _fired = false;
+  Completer<Uint8List>? _waiting;
+  Future<void> _lastTake = Future.value();
+
+  Stream<String?> get hints => _hints.stream;
+
+  void onFrame(F frame) {
+    final now = _now();
+    if (_analyzing || _taking) return;
+    if (_lastFrame != null && now.difference(_lastFrame!) < CaptureGate.frameInterval) return;
+    _lastFrame = now;
+    _analyzing = true;
+    analyze(frame).then((info) {
+      _analyzing = false;
+      if (_taking) return; // a manual shot started meanwhile; this frame is stale
+      final fired = _gate.feed(info);
+      if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
+      if (fired) {
+        _fired = true;
+        _deliver();
+      }
+    }, onError: (Object _) {
+      _analyzing = false; // a bad frame is skipped like a dropped one
+    });
+  }
+
+  Future<Uint8List> capture({bool retake = false}) {
+    if (retake) _gate.reset(armed: true);
+    final waiting = _waiting = Completer<Uint8List>();
+    _deliver();
+    return waiting.future;
+  }
+
+  Future<Uint8List> takeNow() {
+    _fired = false;
+    _gate.reset(armed: false); // this sheet is taken: wait for the next one
+    return _shoot();
+  }
+
+  Future<void> close() => _hints.close();
+
+  void _deliver() {
+    final waiting = _waiting;
+    if (!_fired || waiting == null) return;
+    _fired = false;
+    _waiting = null;
+    waiting.complete(_shoot());
+  }
+
+  /// One photo at a time; no frames are analyzed meanwhile.
+  Future<Uint8List> _shoot() {
+    final photo = _lastTake.then((_) {
+      _taking = true;
+      return take();
+    }).whenComplete(() => _taking = false);
+    _lastTake = photo.then((_) {}, onError: (_) {});
+    return photo;
+  }
+}
+
+/// Hands each photo the camera captures by itself to [scan] while [active]. A photo that arrives
+/// while [busy] (a shutter photo of the same sheet is being read) is skipped. [scan] returns false
+/// when the photo was refused: then the gate re-arms for the same sheet.
+Future<void> autoScan(CaptureSource source,
+    {required bool Function() active,
+    required bool Function() busy,
+    required Future<bool> Function(Future<Uint8List> photo) scan}) async {
+  var retake = false;
+  while (active()) {
+    final photo = source.capture(retake: retake);
+    try {
+      await photo;
+    } catch (_) {} // scan() reports it
+    if (!active()) return;
+    if (busy()) {
+      retake = false;
+      continue;
+    }
+    retake = !await scan(photo);
+  }
 }
 
 /// Takes a photo the camera saves to its cache, reads it, then deletes the file: full photos are
@@ -52,17 +190,31 @@ Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
   }
 }
 
-/// Returns the same bytes on every capture.
+/// The shutter returns [bytes]; [capture] returns the [auto] photos in turn, then waits forever.
 class FakeCaptureSource implements CaptureSource {
-  FakeCaptureSource(this.bytes);
+  FakeCaptureSource(this.bytes, {List<Uint8List> auto = const [], this.hints = const Stream.empty()})
+      : _auto = List.of(auto);
 
   final Uint8List bytes;
+  final List<Uint8List> _auto;
+
+  /// The `retake` argument of every [capture] call.
+  final retakes = <bool>[];
+
+  @override
+  final Stream<String?> hints;
 
   @override
   Widget preview() => const SizedBox.expand();
 
   @override
-  Future<Uint8List> capture() async => bytes;
+  Future<Uint8List> capture({bool retake = false}) {
+    retakes.add(retake);
+    return _auto.isEmpty ? Completer<Uint8List>().future : Future.value(_auto.removeAt(0));
+  }
+
+  @override
+  Future<Uint8List> takeNow() async => bytes;
 
   @override
   Future<void> dispose() async {}

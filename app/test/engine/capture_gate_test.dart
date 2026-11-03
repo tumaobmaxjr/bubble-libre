@@ -91,6 +91,15 @@ void main() {
     expect(fires, 2);
   });
 
+  test('reset re-arms for the same sheet (a refused photo) or disarms (a manual shot), after 3 new frames', () {
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 3; i++) gate.feed(steady)], [false, false, true]);
+    gate.reset(armed: true);
+    expect([for (var i = 0; i < 3; i++) gate.feed(steady)], [false, false, true]);
+    gate.reset(armed: false);
+    expect([for (var i = 0; i < 5; i++) gate.feed(steady)].where((f) => f), isEmpty);
+  });
+
   test('a blurred or moving frame asks to hold still', () {
     final gate = CaptureGate();
     gate.feed(FrameInfo(steady.markers, 10, steady.size));

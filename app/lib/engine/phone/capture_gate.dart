@@ -61,6 +61,13 @@ class CaptureGate {
     return true;
   }
 
+  /// Arms the gate for the same sheet (its photo was refused) or disarms it (a manual shot of it was
+  /// just taken); either way the next fire needs [steadyFrames] new frames.
+  void reset({required bool armed}) {
+    _armed = armed;
+    _steady.clear();
+  }
+
   static bool _moved(FrameInfo a, FrameInfo b) {
     final limit = maxMoveFraction * math.max(b.size.width, b.size.height);
     final before = {for (final (id, c) in a.markers) id: c};

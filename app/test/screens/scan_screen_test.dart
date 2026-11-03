@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/engine/capture.dart';
 
 import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,5 +84,49 @@ void main() {
     expect(find.text('Unknown student'), findsOneWidget);
     final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect(sheets.single.studentRowId, isNull);
+  });
+
+  testWidgets('sheets the camera captures by itself are scanned without a tap', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final camera = FakeCaptureSource(Uint8List(0), auto: [Uint8List.fromList([1]), Uint8List.fromList([2])]);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([
+        () => outcome('004217', {'q1': 'A'}),
+        () => outcome('004218', {'q1': 'A'}),
+      ])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await settle(tester);
+    expect(find.text('2 of 2 scanned'), findsOneWidget);
+    expect(camera.retakes, [false, false, false]); // the third capture waits for the next sheet
+  });
+
+  testWidgets('a refused auto-capture shows the reason and re-arms the camera for the same sheet', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final camera = FakeCaptureSource(Uint8List(0), auto: [Uint8List.fromList([1])]);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await settle(tester);
+    expect(find.text('retake it, please'), findsOneWidget);
+    expect(camera.retakes, [false, true]);
+  });
+
+  testWidgets('the camera pane shows what the teacher should do', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final hints = StreamController<String?>.broadcast();
+    addTearDown(hints.close);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([])),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0), hints: hints.stream)),
+    ]);
+    expect(find.text('Hold the phone over the sheet'), findsOneWidget);
+    hints.add('Show all four corner squares');
+    await settle(tester);
+    expect(find.text('Show all four corner squares'), findsOneWidget);
   });
 }
