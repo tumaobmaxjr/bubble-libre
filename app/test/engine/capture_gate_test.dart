@@ -104,6 +104,15 @@ void main() {
     expect([for (var i = 0; i < 5; i++) gate.feed(steady)].where((f) => f), isEmpty);
   });
 
+  test('reset forgets frames without markers seen before it', () {
+    final gate = CaptureGate();
+    for (var i = 1; i < CaptureGate.leftFrames; i++) {
+      gate.feed(none);
+    }
+    gate.reset(armed: false); // a manual shot of the sheet coming back into view
+    expect([none, steady, steady, steady].where(gate.feed), isEmpty);
+  });
+
   test('a frame fed with fire: false tracks the sheet but leaves the gate armed', () {
     final gate = CaptureGate();
     expect([for (var i = 0; i < 6; i++) gate.feed(steady, fire: false)].where((f) => f), isEmpty);

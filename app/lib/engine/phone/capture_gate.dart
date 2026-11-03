@@ -83,6 +83,7 @@ class CaptureGate {
   void reset({required bool armed}) {
     _armed = armed;
     _steady.clear();
+    _gone = 0;
     if (!armed) hint = _taken;
   }
 
