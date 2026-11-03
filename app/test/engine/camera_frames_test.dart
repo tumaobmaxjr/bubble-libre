@@ -43,6 +43,7 @@ class FakeController extends Fake implements CameraController {
   FakeController(this.dir);
   final Directory dir;
   var streaming = true, failStart = false, starts = 0;
+  Completer<void>? holdPicture; // takePicture waits for it
 
   @override
   CameraValue get value => const CameraValue.uninitialized(
@@ -60,7 +61,10 @@ class FakeController extends Fake implements CameraController {
   }
 
   @override
-  Future<XFile> takePicture() async => XFile((File('${dir.path}/photo.jpg')..writeAsBytesSync([7, 8, 9])).path);
+  Future<XFile> takePicture() async {
+    await holdPicture?.future;
+    return XFile((File('${dir.path}/photo.jpg')..writeAsBytesSync([7, 8, 9])).path);
+  }
 }
 
 Future<void> flush() => Future<void>.delayed(Duration.zero);
@@ -108,6 +112,23 @@ void main() {
     await flush();
     expect(camera.streaming, isTrue);
     expect(camera.starts, 2);
+  });
+
+  test('capture() does not restart the image stream while a photo is being taken', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final camera = FakeController(dir)..holdPicture = Completer();
+    final source = CameraCaptureSource(camera);
+    final photo = source.takeNow();
+    await flush();
+    expect(camera.streaming, isFalse);
+    unawaited(source.capture());
+    await flush();
+    expect(camera.starts, 0);
+    camera.holdPicture!.complete();
+    expect(await photo, [7, 8, 9]);
+    expect(camera.starts, 1);
+    expect(camera.streaming, isTrue);
   });
 
   group('GatedCapture', () {

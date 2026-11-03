@@ -36,10 +36,12 @@ class CameraCaptureSource implements CaptureSource {
     _gated = GatedCapture<CameraImage>(
       analyze: _analyze,
       take: () async {
-        if (_controller.value.isStreamingImages) await _controller.stopImageStream();
+        _taking = true;
         try {
+          if (_controller.value.isStreamingImages) await _controller.stopImageStream();
           return await readAndDelete(_controller.takePicture);
         } finally {
+          _taking = false;
           await _startStream();
         }
       },
@@ -48,6 +50,7 @@ class CameraCaptureSource implements CaptureSource {
 
   final CameraController _controller;
   late final GatedCapture<CameraImage> _gated;
+  var _taking = false; // the stream is stopped for takePicture
 
   /// Off the UI isolate. Static, so the closure sent to the isolate holds only the frame.
   static Future<FrameInfo> _analyze(CameraImage img) => Isolate.run(() => analyzePreview(img));
@@ -78,7 +81,7 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> capture({bool retake = false}) {
-    unawaited(_startStream());
+    if (!_taking) unawaited(_startStream());
     return _gated.capture(retake: retake);
   }
 
