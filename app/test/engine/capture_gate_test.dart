@@ -104,6 +104,13 @@ void main() {
     expect([for (var i = 0; i < 5; i++) gate.feed(steady)].where((f) => f), isEmpty);
   });
 
+  test('a frame fed with fire: false tracks the sheet but leaves the gate armed', () {
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 6; i++) gate.feed(steady, fire: false)].where((f) => f), isEmpty);
+    expect(gate.hint, isNull);
+    expect(gate.feed(steady), isTrue); // already steady: fires on the first frame that may fire
+  });
+
   test('a blurred or moving frame asks to hold still', () {
     final gate = CaptureGate();
     gate.feed(FrameInfo(steady.markers, 10, steady.size));

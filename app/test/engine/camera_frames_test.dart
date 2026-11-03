@@ -194,29 +194,40 @@ void main() {
       expect(await retake, [2]);
     });
 
-    test('a sheet that steadied before capture() was called is taken at once', () async {
+    test('a sheet that steadied before capture() was called is taken on the next frame', () async {
       for (var i = 0; i < 3; i++) {
         await frame(steady());
       }
       expect(photos, 0);
-      expect(await g.capture(), [1]);
-    });
-
-    test('a fire older than one frame interval is dropped: the sheet is taken once steady again', () async {
-      for (var i = 0; i < 3; i++) {
-        await frame(steady());
-      }
-      now = now.add(const Duration(milliseconds: 600));
       final photo = g.capture();
-      await flush();
-      expect(photos, 0);
-      for (var i = 0; i < 3; i++) {
-        await frame(steady());
-      }
+      await frame(steady());
       expect(await photo, [1]);
     });
 
-    test('a fire is dropped when the sheet is no longer steady at capture()', () async {
+    test('a steady sheet nobody waited for is taken when capture() comes 3 s later, once', () async {
+      final hints = <String?>[];
+      g.hints.listen(hints.add);
+      for (var i = 0; i < 9; i++) {
+        await frame(steady()); // a scan is still running, or the replace dialog is open
+      }
+      expect(photos, 0);
+      expect(hints, isNot(contains('Got it, show the next sheet')));
+      final photo = g.capture();
+      await frame(steady());
+      expect(await photo, [1]);
+      await flush();
+      expect(hints.last, 'Got it, show the next sheet');
+      final next = g.capture();
+      var done = false;
+      unawaited(next.then((_) => done = true));
+      for (var i = 0; i < 5; i++) {
+        await frame(steady());
+      }
+      expect(done, isFalse);
+      expect(photos, 1);
+    });
+
+    test('a sheet that moved before capture() is taken once steady again', () async {
       for (var i = 0; i < 3; i++) {
         await frame(steady());
       }
@@ -231,11 +242,15 @@ void main() {
     });
 
     test('takeNow() shoots at once and the gate does not take that sheet again', () async {
+      final hints = <String?>[];
+      g.hints.listen(hints.add);
       final auto = g.capture();
       var done = false;
       unawaited(auto.then((_) => done = true));
       await frame(steady());
       expect(await g.takeNow(), [1]);
+      await flush();
+      expect(hints.last, 'Got it, show the next sheet');
       for (var i = 0; i < 5; i++) {
         await frame(steady());
       }
@@ -256,12 +271,13 @@ void main() {
     test('hints follow the gate; after a fire they say the sheet was taken until it re-arms', () async {
       final hints = <String?>[];
       g.hints.listen(hints.add);
+      unawaited(g.capture());
       await frame(FrameInfo(const [], 300, const Size(360, 640)));
       await frame(steady());
       expect(hints, ['Show all four corner squares', null]);
       await frame(steady());
       await frame(steady()); // fires
-      await frame(steady());
+      await flush();
       expect(hints.last, 'Got it, show the next sheet');
       for (var i = 0; i < CaptureGate.leftFrames; i++) {
         await frame(FrameInfo(const [], 300, const Size(360, 640)));
