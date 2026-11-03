@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
@@ -132,5 +133,17 @@ void main() {
     await settle(tester);
     final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
     expect(key['questions'], {'q1': {'answer': ['Science', 'Reading', 'Math']}});
+  });
+
+  testWidgets('the key sheet is captured by itself once it is steady', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
+        overrides: scanOverrides([() => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
+            auto: [Uint8List.fromList([1])]));
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    expect(find.text('? tap to fix'), findsNothing);
+    expect(saveEnabled(tester), isTrue);
   });
 }

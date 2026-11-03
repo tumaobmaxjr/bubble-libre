@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,17 +54,22 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     super.dispose();
   }
 
-  Future<void> _scan() async {
+  /// Reads the sheets the camera captures by itself, one after another.
+  void _autoScan(CaptureSource source) =>
+      autoScan(source, active: () => mounted, busy: () => _busy, scan: _scan);
+
+  /// Reads [photo] and saves the sheet; false, with the reason on the banner, if it was refused.
+  Future<bool> _scan(Future<Uint8List> photo) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
-      final source = await _source!;
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!;
-      final outcome = await ref.read(engineProvider).scan(await source.capture(), templateOf(quiz));
+      final outcome = await ref.read(engineProvider).scan(await photo, templateOf(quiz));
       await _save(db, outcome);
+      return true;
     } on ScanFailure catch (e) {
       _banner = e.message;
     } catch (_) {
@@ -71,6 +77,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
 
   /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
@@ -105,12 +112,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget build(BuildContext context) {
     final classId = _classListId;
     if (classId == null) return _pickClass();
-    _source ??= ref.read(captureProvider)();
+    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
     return Scaffold(
       backgroundColor: cameraDark, // shows round the drawer's top corners
       body: Column(
         children: [
-          Expanded(child: CameraPane(source: _source!, onShutter: _scan, busy: _busy, banner: _banner)),
+          Expanded(child: CameraPane(source: _source!, onShutter: () => _scan(_source!.then((s) => s.takeNow())), busy: _busy, banner: _banner)),
           Live(
             load: (db) async {
               final quiz = (await db.getQuiz(widget.quizId))!;

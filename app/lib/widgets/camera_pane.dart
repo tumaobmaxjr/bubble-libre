@@ -5,7 +5,7 @@ import '../theme.dart';
 
 const cameraDark = Color(0xFF3A3D40); // shown until the camera's picture arrives
 
-/// The camera picture with a hint, a message banner and the shutter.
+/// The camera picture with the auto-capture hint, a message banner and the shutter.
 class CameraPane extends StatelessWidget {
   const CameraPane({super.key, required this.source, required this.onShutter, this.busy = false, this.banner});
 
@@ -34,10 +34,15 @@ class CameraPane extends StatelessWidget {
                     children: [
                       if (Navigator.canPop(context)) BackButton(color: Colors.white),
                       Expanded(
-                        child: Text(
-                          snap.hasError ? 'Could not open the camera: ${snap.error}' : 'Hold the phone over the sheet',
-                          textAlign: TextAlign.center,
-                          style: white,
+                        child: StreamBuilder(
+                          stream: snap.data?.hints,
+                          builder: (context, hint) => Text(
+                            snap.hasError
+                                ? 'Could not open the camera: ${snap.error}'
+                                : hint.data ?? 'Hold the phone over the sheet',
+                            textAlign: TextAlign.center,
+                            style: white,
+                          ),
                         ),
                       ),
                       if (Navigator.canPop(context)) const SizedBox(width: 48),

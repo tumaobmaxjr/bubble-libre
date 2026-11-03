@@ -1,12 +1,12 @@
-// The whole v1 flow through the real screens, with fakes for the printer, camera, engine, file
-// picker and share menu. Runs as a widget test: flutter test integration_test/flow_test.dart
-import 'dart:typed_data';
+// The whole v1 flow through the real screens and the real phone engine, with fakes for the printer,
+// camera (photos from engine/tools/export_flow_fixtures.py), file picker and share menu.
+// Runs as a widget test: flutter test integration_test/flow_test.dart
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
-import 'package:bubblelibre/engine/engine.dart';
-import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/main.dart';
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
@@ -18,11 +18,7 @@ import '../test/screens/harness.dart';
 const key = {1: 'A', 2: 'B', 3: 'C', 4: 'D'}; // q1 A, q2 B, q3 C, q4 D, q5 A ...
 String answer(int q) => key[(q - 1) % 4 + 1]!;
 
-Map<String, Object?> sheet(String studentId, {int wrong = 0, Map<String, Object?> change = const {}}) => {
-      'student_id': studentId,
-      for (var q = 1; q <= 20; q++) 'q$q': q <= wrong ? (answer(q) == 'A' ? 'B' : 'A') : answer(q),
-      ...change,
-    };
+const _fixtures = 'integration_test/fixtures';
 
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).first);
@@ -49,17 +45,11 @@ void main() {
         }),
         pickCsvProvider.overrideWithValue(
             () async => 'id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n004219,Carla Santos\r\n'),
-        captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList([1, 2, 3]))),
-        engineProvider.overrideWithValue(StubEngine([
-          // Ana: all right.
-          () => ScanOutcome(responses: sheet('004217'), flags: []),
-          // Ben: q1 wrong, q7 unclear (the engine suggests C, the right answer).
-          () => ScanOutcome(
-              responses: sheet('004218', wrong: 1, change: {'q7': null}),
-              flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'C')]),
-          // Carla wrote her ID wrong: 5 wrong answers, matched by hand.
-          () => ScanOutcome(responses: sheet('004291', wrong: 5), flags: []),
-        ])),
+        // The camera captures three sheets by itself, read by the real engine: Ana all right; Ben q1
+        // wrong and q7 unclear (A erased next to C, the right answer); Carla wrote her ID wrong (004291)
+        // and has 5 wrong answers.
+        captureProvider.overrideWithValue(() async => FakeCaptureSource(File('$_fixtures/flow-ana.jpg').readAsBytesSync(),
+            auto: [for (final s in ['ana', 'ben', 'carla']) File('$_fixtures/flow-$s.jpg').readAsBytesSync()])),
         shareCsvProvider.overrideWithValue((csv, name) async => shared.add(csv)),
       ],
       child: const BubbleLibreApp(),
@@ -75,6 +65,10 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Math Quiz 3');
     await waitFor(tester, find.text('20 questions A–D'));
     await tapText(tester, '20 questions A–D');
+    // The photos are of the sheet Python lays out for this quiz; fail loudly if the app's differs.
+    final quiz = jsonDecode((await tester.runAsync(() => db.getQuiz(1)))!.templateJson) as Map<String, dynamic>;
+    final photographed = (jsonDecode(File('$_fixtures/flow.json').readAsStringSync()) as Map)['template'];
+    expect({...quiz}..remove('spec'), photographed);
     await tapText(tester, 'Print');
     expect(printed, ['Math Quiz 3']);
     expect(find.text('Edit a copy'), findsOneWidget);
@@ -112,10 +106,8 @@ void main() {
     await tapText(tester, 'Math Quiz 3');
     await tapText(tester, 'Scan');
     await tapText(tester, 'Period 3');
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byTooltip('Scan sheet'));
-      await settle(tester);
-    }
+    await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
+    await settle(tester);
     expect(find.text('2 of 3 scanned'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('1 to check'), findsNWidgets(2));

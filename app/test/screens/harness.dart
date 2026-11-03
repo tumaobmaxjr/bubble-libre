@@ -51,9 +51,9 @@ Future<void> settleImages(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Waits (in real time, up to 5 s) until [finder] finds something: for real I/O such as assets.
-Future<void> waitFor(WidgetTester tester, Finder finder) async {
-  for (var i = 0; i < 250 && finder.evaluate().isEmpty; i++) {
+/// Waits (in real time, up to [seconds]) until [finder] finds something: for real I/O such as assets.
+Future<void> waitFor(WidgetTester tester, Finder finder, {int seconds = 5}) async {
+  for (var i = 0; i < seconds * 50 && finder.evaluate().isEmpty; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
   }
