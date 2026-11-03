@@ -178,8 +178,8 @@
   "empty": 0.05,
   "filled": 0.623,
   "ghost": 0.136,
-  "low": 0.251,
-  "high": 0.423
+  "low": 0.25,
+  "high": 0.422
  },
  "template": "sample-quiz",
  "label": {

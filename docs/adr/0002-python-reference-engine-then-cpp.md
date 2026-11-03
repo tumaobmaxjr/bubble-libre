@@ -43,3 +43,5 @@ one language for the whole app; ArUco and `findHomography` on Android and iOS fr
 and the same OpenCV runs on the Linux test host, so the parity check against the reference
 engine runs under `flutter test` in CI. Point 3 above still holds: the Dart port must match the
 reference engine, and behaviour changes go into Python first.
+The engine pins the OpenCV the phone runs (`opencv-python-headless==4.13.0.92`, opencv_dart 2.2.2
+reports 4.13.0) so parity holds: OpenCV 5.0 finds different ArUco markers on the same real frame.

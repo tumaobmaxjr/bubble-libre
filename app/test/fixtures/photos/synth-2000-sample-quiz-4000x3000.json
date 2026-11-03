@@ -154,11 +154,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.033,
-  "filled": 0.781,
+  "empty": 0.032,
+  "filled": 0.78,
   "ghost": 0.145,
-  "low": 0.295,
-  "high": 0.519
+  "low": 0.294,
+  "high": 0.518
  },
  "template": "sample-quiz",
  "label": {

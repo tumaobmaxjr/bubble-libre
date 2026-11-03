@@ -83,9 +83,9 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.077,
+  "empty": 0.078,
   "filled": 0.536,
-  "ghost": 0.146,
+  "ghost": 0.147,
   "low": 0.238,
   "high": 0.375
  },

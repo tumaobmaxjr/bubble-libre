@@ -99,7 +99,7 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.068,
-  "filled": 0.369,
+  "filled": 0.37,
   "ghost": 0.113,
   "low": 0.174,
   "high": 0.264
