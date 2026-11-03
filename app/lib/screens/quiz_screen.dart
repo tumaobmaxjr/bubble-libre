@@ -180,6 +180,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         yellow: true),
                 ]),
               ),
+              if (!printed)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                  child: Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
+                ),
               if (classIds.length > 1)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),

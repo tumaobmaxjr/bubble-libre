@@ -26,6 +26,7 @@ void main() {
     ]);
     expect(find.text('Math Quiz 3'), findsOneWidget);
     expect(find.text('20 questions, A4'), findsOneWidget);
+    expect(find.text('Print one copy, then photocopy the rest.'), findsOneWidget);
     expect(find.byTooltip('Edit'), findsOneWidget);
     expect(find.text('Not yet'), findsOneWidget);
     await expectGuidelines(tester);
@@ -37,6 +38,7 @@ void main() {
     expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
     expect(find.byTooltip('Edit'), findsNothing);
     expect(find.text('Printed'), findsOneWidget);
+    expect(find.text('Print one copy, then photocopy the rest.'), findsNothing);
 
     await tester.tap(find.byTooltip('Edit a copy'));
     await settle(tester);
