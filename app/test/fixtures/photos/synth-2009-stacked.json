@@ -1,0 +1,7 @@
+{
+ "error": "markers disagree: the same marker appears twice (two sheets in the photo?)",
+ "template": "20-abcd",
+ "label": {
+  "refuse": "two sheets"
+ }
+}

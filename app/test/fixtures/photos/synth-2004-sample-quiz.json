@@ -1,0 +1,270 @@
+{
+ "template_id": 1,
+ "responses": {
+  "student_id": null,
+  "q41": "530",
+  "r1": [
+   "Science",
+   "Writing",
+   "Math",
+   "Reading"
+  ],
+  "m1": [
+   null,
+   null,
+   null
+  ],
+  "q1": null,
+  "q2": "D",
+  "q3": "B",
+  "q4": "B",
+  "q5": null,
+  "q6": "A",
+  "q7": "B",
+  "q8": "A",
+  "q9": "B",
+  "q10": "C",
+  "q11": null,
+  "q12": "D",
+  "q13": "C",
+  "q14": "D",
+  "q15": "A",
+  "q16": "C",
+  "q17": "D",
+  "q18": null,
+  "q19": null,
+  "q20": "C",
+  "q21": "T",
+  "q22": "F",
+  "q23": "F",
+  "q24": "T",
+  "q25": "T",
+  "q26": "T",
+  "q27": "T",
+  "q28": null,
+  "q29": "F",
+  "q30": "F",
+  "q31": [
+   "B",
+   "C",
+   "D"
+  ],
+  "q32": [],
+  "q33": [
+   "A",
+   "E"
+  ],
+  "q34": [
+   "B",
+   "C",
+   "D",
+   "E"
+  ],
+  "q35": [
+   "B"
+  ],
+  "q36": null,
+  "q37": "3",
+  "q38": null,
+  "q39": "1",
+  "q40": "1",
+  "q42": "C",
+  "q43": "A",
+  "q44": "B",
+  "q45": "B",
+  "q46": "B"
+ },
+ "flags": [
+  {
+   "question": "student_id",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     9,
+     3
+    ]
+   ],
+   "suggestion": "679966"
+  },
+  {
+   "question": "q1",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q5",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q11",
+   "reason": "erased",
+   "cells": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "suggestion": "B"
+  },
+  {
+   "question": "q19",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q28",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q38",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": "2"
+  }
+ ],
+ "markers_found": 4,
+ "thresholds": {
+  "empty": 0.05,
+  "filled": 0.623,
+  "ghost": 0.136,
+  "low": 0.25,
+  "high": 0.422
+ },
+ "template": "sample-quiz",
+ "label": {
+  "responses": {
+   "student_id": "679966",
+   "q41": "530",
+   "r1": [
+    "Science",
+    "Writing",
+    "Math",
+    "Reading"
+   ],
+   "m1": [
+    null,
+    null,
+    null
+   ],
+   "q1": "B",
+   "q2": "D",
+   "q3": "B",
+   "q4": "B",
+   "q5": "C",
+   "q6": "A",
+   "q7": "B",
+   "q8": "A",
+   "q9": "B",
+   "q10": "C",
+   "q11": "B",
+   "q12": "D",
+   "q13": "C",
+   "q14": "D",
+   "q15": "A",
+   "q16": "C",
+   "q17": "D",
+   "q18": null,
+   "q19": "B",
+   "q20": "C",
+   "q21": "T",
+   "q22": "F",
+   "q23": "F",
+   "q24": "T",
+   "q25": "T",
+   "q26": "T",
+   "q27": "T",
+   "q28": "T",
+   "q29": "F",
+   "q30": "F",
+   "q31": [
+    "B",
+    "C",
+    "D"
+   ],
+   "q32": [],
+   "q33": [
+    "A",
+    "E"
+   ],
+   "q34": [
+    "B",
+    "C",
+    "D",
+    "E"
+   ],
+   "q35": [
+    "B"
+   ],
+   "q36": null,
+   "q37": "3",
+   "q38": "2",
+   "q39": "1",
+   "q40": "1",
+   "q42": "C",
+   "q43": "A",
+   "q44": "B",
+   "q45": "B",
+   "q46": "B"
+  },
+  "expect_flags": [
+   "q1",
+   "q11",
+   "q19",
+   "q28",
+   "q38",
+   "q5"
+  ],
+  "ink": "pencil"
+ }
+}
