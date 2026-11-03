@@ -84,7 +84,7 @@ class CaptureGate {
     _armed = armed;
     _steady.clear();
     _gone = 0;
-    if (!armed) hint = _taken;
+    hint = armed ? null : _taken; // a re-armed gate must not keep saying "Got it"
   }
 
   static bool _moved(FrameInfo a, FrameInfo b) {

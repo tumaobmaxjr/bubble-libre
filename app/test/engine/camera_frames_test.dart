@@ -306,4 +306,20 @@ void main() {
       expect(hints.last, 'Show all four corner squares');
     });
   });
+
+  test('autoScan reads a photo that arrives while busy once the app is free, instead of dropping it', () async {
+    final source = FakeCaptureSource(Uint8List(0), auto: [Uint8List.fromList([7])]);
+    var busy = true, active = true;
+    final scanned = <int>[];
+    final done = autoScan(source, active: () => active, busy: () => busy, scan: (photo) async {
+      scanned.add((await photo).first);
+      active = false;
+      return true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(scanned, isEmpty); // still busy: not read yet
+    busy = false;
+    await done.timeout(const Duration(seconds: 2));
+    expect(scanned, [7]);
+  });
 }

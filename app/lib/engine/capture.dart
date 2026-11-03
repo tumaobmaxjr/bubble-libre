@@ -178,8 +178,9 @@ class GatedCapture<F> {
 }
 
 /// Hands each photo the camera captures by itself to [scan] while [active]. A photo that arrives
-/// while [busy] (a shutter photo of the same sheet is being read) is skipped. [scan] returns false
-/// when the photo was refused: then the gate re-arms for the same sheet.
+/// while [busy] (a shutter photo is being read) waits until the app is free: the gate only fires
+/// after a shutter shot once that sheet has left or was refused, so the photo is a sheet to read.
+/// [scan] returns false when the photo was refused: then the gate re-arms for the same sheet.
 Future<void> autoScan(CaptureSource source,
     {required bool Function() active,
     required bool Function() busy,
@@ -191,10 +192,11 @@ Future<void> autoScan(CaptureSource source,
       await photo;
     } catch (_) {} // scan() reports it
     if (!active()) return;
-    if (busy()) {
-      retake = false;
-      continue;
+    // shortcut: polls busy(); a change notifier would be exact, if this ever shows up in profiles
+    while (busy() && active()) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    if (!active()) return;
     retake = !await scan(photo);
   }
 }
