@@ -12,6 +12,7 @@ import '../widgets/charts.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'check_screen.dart';
+import 'item_analysis_screen.dart';
 import 'key_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
@@ -205,8 +206,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 ),
               const SizedBox(height: 16),
               RuledList(rows: [
-                // Task 11: open the Item analysis screen.
-                const RuledRow(title: Text('Item analysis'), trailing: Icon(Icons.chevron_right)),
+                RuledRow(
+                  title: const Text('Item analysis'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: selected == null ? null : () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: selected)),
+                ),
                 for (final classId in classIds)
                   RuledRow(
                     title: const Text('Students'),
