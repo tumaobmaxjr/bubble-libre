@@ -59,6 +59,28 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _quizDateMeta = const VerificationMeta(
+    'quizDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> quizDate = GeneratedColumn<DateTime>(
+    'quiz_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -66,6 +88,8 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
     templateJson,
     keyJson,
     printedAt,
+    quizDate,
+    createdAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -113,6 +137,18 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
         printedAt.isAcceptableOrUnknown(data['printed_at']!, _printedAtMeta),
       );
     }
+    if (data.containsKey('quiz_date')) {
+      context.handle(
+        _quizDateMeta,
+        quizDate.isAcceptableOrUnknown(data['quiz_date']!, _quizDateMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
     return context;
   }
 
@@ -142,6 +178,14 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}printed_at'],
       ),
+      quizDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}quiz_date'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      ),
     );
   }
 
@@ -157,12 +201,16 @@ class Quiz extends DataClass implements Insertable<Quiz> {
   final String templateJson;
   final String? keyJson;
   final DateTime? printedAt;
+  final DateTime? quizDate;
+  final DateTime? createdAt;
   const Quiz({
     required this.id,
     required this.name,
     required this.templateJson,
     this.keyJson,
     this.printedAt,
+    this.quizDate,
+    this.createdAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -175,6 +223,12 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     }
     if (!nullToAbsent || printedAt != null) {
       map['printed_at'] = Variable<DateTime>(printedAt);
+    }
+    if (!nullToAbsent || quizDate != null) {
+      map['quiz_date'] = Variable<DateTime>(quizDate);
+    }
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
     }
     return map;
   }
@@ -190,6 +244,12 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       printedAt: printedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(printedAt),
+      quizDate: quizDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quizDate),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
     );
   }
 
@@ -204,6 +264,8 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       templateJson: serializer.fromJson<String>(json['templateJson']),
       keyJson: serializer.fromJson<String?>(json['keyJson']),
       printedAt: serializer.fromJson<DateTime?>(json['printedAt']),
+      quizDate: serializer.fromJson<DateTime?>(json['quizDate']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
     );
   }
   @override
@@ -215,6 +277,8 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       'templateJson': serializer.toJson<String>(templateJson),
       'keyJson': serializer.toJson<String?>(keyJson),
       'printedAt': serializer.toJson<DateTime?>(printedAt),
+      'quizDate': serializer.toJson<DateTime?>(quizDate),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
     };
   }
 
@@ -224,12 +288,16 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     String? templateJson,
     Value<String?> keyJson = const Value.absent(),
     Value<DateTime?> printedAt = const Value.absent(),
+    Value<DateTime?> quizDate = const Value.absent(),
+    Value<DateTime?> createdAt = const Value.absent(),
   }) => Quiz(
     id: id ?? this.id,
     name: name ?? this.name,
     templateJson: templateJson ?? this.templateJson,
     keyJson: keyJson.present ? keyJson.value : this.keyJson,
     printedAt: printedAt.present ? printedAt.value : this.printedAt,
+    quizDate: quizDate.present ? quizDate.value : this.quizDate,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
   );
   Quiz copyWithCompanion(QuizzesCompanion data) {
     return Quiz(
@@ -240,6 +308,8 @@ class Quiz extends DataClass implements Insertable<Quiz> {
           : this.templateJson,
       keyJson: data.keyJson.present ? data.keyJson.value : this.keyJson,
       printedAt: data.printedAt.present ? data.printedAt.value : this.printedAt,
+      quizDate: data.quizDate.present ? data.quizDate.value : this.quizDate,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
 
@@ -250,13 +320,23 @@ class Quiz extends DataClass implements Insertable<Quiz> {
           ..write('name: $name, ')
           ..write('templateJson: $templateJson, ')
           ..write('keyJson: $keyJson, ')
-          ..write('printedAt: $printedAt')
+          ..write('printedAt: $printedAt, ')
+          ..write('quizDate: $quizDate, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, templateJson, keyJson, printedAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    templateJson,
+    keyJson,
+    printedAt,
+    quizDate,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -265,7 +345,9 @@ class Quiz extends DataClass implements Insertable<Quiz> {
           other.name == this.name &&
           other.templateJson == this.templateJson &&
           other.keyJson == this.keyJson &&
-          other.printedAt == this.printedAt);
+          other.printedAt == this.printedAt &&
+          other.quizDate == this.quizDate &&
+          other.createdAt == this.createdAt);
 }
 
 class QuizzesCompanion extends UpdateCompanion<Quiz> {
@@ -274,12 +356,16 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
   final Value<String> templateJson;
   final Value<String?> keyJson;
   final Value<DateTime?> printedAt;
+  final Value<DateTime?> quizDate;
+  final Value<DateTime?> createdAt;
   const QuizzesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.templateJson = const Value.absent(),
     this.keyJson = const Value.absent(),
     this.printedAt = const Value.absent(),
+    this.quizDate = const Value.absent(),
+    this.createdAt = const Value.absent(),
   });
   QuizzesCompanion.insert({
     this.id = const Value.absent(),
@@ -287,6 +373,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     required String templateJson,
     this.keyJson = const Value.absent(),
     this.printedAt = const Value.absent(),
+    this.quizDate = const Value.absent(),
+    this.createdAt = const Value.absent(),
   }) : name = Value(name),
        templateJson = Value(templateJson);
   static Insertable<Quiz> custom({
@@ -295,6 +383,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     Expression<String>? templateJson,
     Expression<String>? keyJson,
     Expression<DateTime>? printedAt,
+    Expression<DateTime>? quizDate,
+    Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -302,6 +392,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
       if (templateJson != null) 'template_json': templateJson,
       if (keyJson != null) 'key_json': keyJson,
       if (printedAt != null) 'printed_at': printedAt,
+      if (quizDate != null) 'quiz_date': quizDate,
+      if (createdAt != null) 'created_at': createdAt,
     });
   }
 
@@ -311,6 +403,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     Value<String>? templateJson,
     Value<String?>? keyJson,
     Value<DateTime?>? printedAt,
+    Value<DateTime?>? quizDate,
+    Value<DateTime?>? createdAt,
   }) {
     return QuizzesCompanion(
       id: id ?? this.id,
@@ -318,6 +412,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
       templateJson: templateJson ?? this.templateJson,
       keyJson: keyJson ?? this.keyJson,
       printedAt: printedAt ?? this.printedAt,
+      quizDate: quizDate ?? this.quizDate,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -339,6 +435,12 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     if (printedAt.present) {
       map['printed_at'] = Variable<DateTime>(printedAt.value);
     }
+    if (quizDate.present) {
+      map['quiz_date'] = Variable<DateTime>(quizDate.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
     return map;
   }
 
@@ -349,7 +451,9 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
           ..write('name: $name, ')
           ..write('templateJson: $templateJson, ')
           ..write('keyJson: $keyJson, ')
-          ..write('printedAt: $printedAt')
+          ..write('printedAt: $printedAt, ')
+          ..write('quizDate: $quizDate, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -1427,6 +1531,211 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
   }
 }
 
+class $PrefsTable extends Prefs with TableInfo<$PrefsTable, Pref> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PrefsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'prefs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Pref> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  Pref map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Pref(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $PrefsTable createAlias(String alias) {
+    return $PrefsTable(attachedDatabase, alias);
+  }
+}
+
+class Pref extends DataClass implements Insertable<Pref> {
+  final String key;
+  final String value;
+  const Pref({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  PrefsCompanion toCompanion(bool nullToAbsent) {
+    return PrefsCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory Pref.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Pref(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  Pref copyWith({String? key, String? value}) =>
+      Pref(key: key ?? this.key, value: value ?? this.value);
+  Pref copyWithCompanion(PrefsCompanion data) {
+    return Pref(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Pref(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Pref && other.key == this.key && other.value == this.value);
+}
+
+class PrefsCompanion extends UpdateCompanion<Pref> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const PrefsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PrefsCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<Pref> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PrefsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return PrefsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PrefsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDb extends GeneratedDatabase {
   _$AppDb(QueryExecutor e) : super(e);
   $AppDbManager get managers => $AppDbManager(this);
@@ -1434,6 +1743,7 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $ClassListsTable classLists = $ClassListsTable(this);
   late final $StudentsTable students = $StudentsTable(this);
   late final $SheetsTable sheets = $SheetsTable(this);
+  late final $PrefsTable prefs = $PrefsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1443,6 +1753,7 @@ abstract class _$AppDb extends GeneratedDatabase {
     classLists,
     students,
     sheets,
+    prefs,
   ];
 }
 
@@ -1452,6 +1763,8 @@ typedef $$QuizzesTableCreateCompanionBuilder = QuizzesCompanion Function({
   required String templateJson,
   Value<String?> keyJson,
   Value<DateTime?> printedAt,
+  Value<DateTime?> quizDate,
+  Value<DateTime?> createdAt,
 });
 typedef $$QuizzesTableUpdateCompanionBuilder = QuizzesCompanion Function({
   Value<int> id,
@@ -1459,6 +1772,8 @@ typedef $$QuizzesTableUpdateCompanionBuilder = QuizzesCompanion Function({
   Value<String> templateJson,
   Value<String?> keyJson,
   Value<DateTime?> printedAt,
+  Value<DateTime?> quizDate,
+  Value<DateTime?> createdAt,
 });
 
 final class $$QuizzesTableReferences
@@ -1515,6 +1830,16 @@ class $$QuizzesTableFilterComposer extends Composer<_$AppDb, $QuizzesTable> {
 
   ColumnFilters<DateTime> get printedAt => $composableBuilder(
     column: $table.printedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get quizDate => $composableBuilder(
+    column: $table.quizDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1576,6 +1901,16 @@ class $$QuizzesTableOrderingComposer extends Composer<_$AppDb, $QuizzesTable> {
     column: $table.printedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get quizDate => $composableBuilder(
+    column: $table.quizDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$QuizzesTableAnnotationComposer
@@ -1603,6 +1938,12 @@ class $$QuizzesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get printedAt =>
       $composableBuilder(column: $table.printedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get quizDate =>
+      $composableBuilder(column: $table.quizDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
   Expression<T> sheetsRefs<T extends Object>(
     Expression<T> Function($$SheetsTableAnnotationComposer a) f,
@@ -1663,12 +2004,16 @@ class $$QuizzesTableTableManager
                 Value<String> templateJson = const Value.absent(),
                 Value<String?> keyJson = const Value.absent(),
                 Value<DateTime?> printedAt = const Value.absent(),
+                Value<DateTime?> quizDate = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
               }) => QuizzesCompanion(
                 id: id,
                 name: name,
                 templateJson: templateJson,
                 keyJson: keyJson,
                 printedAt: printedAt,
+                quizDate: quizDate,
+                createdAt: createdAt,
               ),
           createCompanionCallback:
               ({
@@ -1677,12 +2022,16 @@ class $$QuizzesTableTableManager
                 required String templateJson,
                 Value<String?> keyJson = const Value.absent(),
                 Value<DateTime?> printedAt = const Value.absent(),
+                Value<DateTime?> quizDate = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
               }) => QuizzesCompanion.insert(
                 id: id,
                 name: name,
                 templateJson: templateJson,
                 keyJson: keyJson,
                 printedAt: printedAt,
+                quizDate: quizDate,
+                createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -2985,6 +3334,133 @@ typedef $$SheetsTableProcessedTableManager =
       SheetRow,
       PrefetchHooks Function({bool quizId, bool classListId, bool studentRowId})
     >;
+typedef $$PrefsTableCreateCompanionBuilder = PrefsCompanion Function({
+  required String key,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$PrefsTableUpdateCompanionBuilder = PrefsCompanion Function({
+  Value<String> key,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $$PrefsTableFilterComposer extends Composer<_$AppDb, $PrefsTable> {
+  $$PrefsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PrefsTableOrderingComposer extends Composer<_$AppDb, $PrefsTable> {
+  $$PrefsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PrefsTableAnnotationComposer extends Composer<_$AppDb, $PrefsTable> {
+  $$PrefsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$PrefsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $PrefsTable,
+          Pref,
+          $$PrefsTableFilterComposer,
+          $$PrefsTableOrderingComposer,
+          $$PrefsTableAnnotationComposer,
+          $$PrefsTableCreateCompanionBuilder,
+          $$PrefsTableUpdateCompanionBuilder,
+          (Pref, BaseReferences<_$AppDb, $PrefsTable, Pref>),
+          Pref,
+          PrefetchHooks Function()
+        > {
+  $$PrefsTableTableManager(_$AppDb db, $PrefsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PrefsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PrefsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PrefsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => PrefsCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) => PrefsCompanion.insert(key: key, value: value, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PrefsTable, Pref>(table),
+                  BaseReferences<_$AppDb, $PrefsTable, Pref>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PrefsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $PrefsTable,
+      Pref,
+      $$PrefsTableFilterComposer,
+      $$PrefsTableOrderingComposer,
+      $$PrefsTableAnnotationComposer,
+      $$PrefsTableCreateCompanionBuilder,
+      $$PrefsTableUpdateCompanionBuilder,
+      (Pref, BaseReferences<_$AppDb, $PrefsTable, Pref>),
+      Pref,
+      PrefetchHooks Function()
+    >;
 
 class $AppDbManager {
   final _$AppDb _db;
@@ -2997,4 +3473,6 @@ class $AppDbManager {
       $$StudentsTableTableManager(_db, _db.students);
   $$SheetsTableTableManager get sheets =>
       $$SheetsTableTableManager(_db, _db.sheets);
+  $$PrefsTableTableManager get prefs =>
+      $$PrefsTableTableManager(_db, _db.prefs);
 }
