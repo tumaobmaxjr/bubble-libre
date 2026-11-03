@@ -51,16 +51,20 @@ String flagSentence(Flag f, Question q, String? studentName) {
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {
-  const CheckScreen({super.key, required this.quizId, required this.classListId});
+  const CheckScreen({super.key, required this.quizId, required this.classListId, this.onlySheetId});
 
   final int quizId;
   final int classListId;
+
+  /// Check just this sheet, and go back when it is done.
+  final int? onlySheetId;
 
   @override
   ConsumerState<CheckScreen> createState() => _CheckScreenState();
 }
 
 class _CheckScreenState extends ConsumerState<CheckScreen> {
+  var _popped = false;
   var _done = 0; // checked in this visit, for "1 of 3"
   String? _itemKey;
   Object? _choice;
@@ -138,11 +142,19 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       builder: (context, (Template, List<SheetView>, ClassList, List<Student>) data) {
         final (t, sheets, list, students) = data;
         final items = <_Item>[
-          for (final s in sheets) ...[
+          for (final s in sheets)
+            if (widget.onlySheetId == null || s.row.id == widget.onlySheetId) ...[
             if (s.student == null) (s, null),
             for (final f in s.openFlags) (s, f),
           ]
         ];
+        if (items.isEmpty && widget.onlySheetId != null) {
+          if (!_popped) {
+            _popped = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? Navigator.maybePop(context) : null);
+          }
+          return const Scaffold();
+        }
         if (items.isEmpty) {
           return TitledPage(
             title: 'Check',

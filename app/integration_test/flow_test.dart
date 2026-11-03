@@ -108,12 +108,13 @@ void main() {
     await tapText(tester, 'Period 3');
     await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
-    expect(find.text('2 of 3 scanned'), findsOneWidget);
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text('1 to check'), findsNWidgets(2));
+    expect(find.text('2 scanned'), findsOneWidget);
+    expect(find.text('2 to check'), findsOneWidget);
+    expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
     // 5. Check both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
-    await tapText(tester, 'Check');
+    await tester.tap(find.byTooltip('Check'));
+    await settle(tester);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('A looks erased. Which did Ben mean?'), findsOneWidget);
     await tester.tap(find.text('C'));
@@ -123,7 +124,7 @@ void main() {
     await tapText(tester, 'Carla Santos');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
-    expect(find.text('3 of 3 scanned'), findsOneWidget);
+    expect(find.text('3 scanned'), findsOneWidget);
 
     // 6. Results and the CSV.
     await tester.pageBack();

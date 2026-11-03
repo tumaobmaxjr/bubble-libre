@@ -2,7 +2,6 @@ import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/bubble.dart';
 import 'package:bubblelibre/widgets/highlight.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
-import 'package:bubblelibre/widgets/tally.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,15 +97,5 @@ void main() {
     await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/ruled_rows.png'));
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-  });
-
-  testWidgets('tally', (tester) async {
-    await pumpGolden(
-      tester,
-      const Padding(padding: EdgeInsets.all(18), child: Tally(done: 12, total: 20)),
-      height: 120,
-    );
-    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/tally.png'));
-    expect(find.bySemanticsLabel('12 of 20'), findsOneWidget);
   });
 }

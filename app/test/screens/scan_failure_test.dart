@@ -14,13 +14,15 @@ void main() {
   testWidgets('the engine refuses a photo: its message is shown and nothing is saved', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
-        overrides: scanOverrides([() => throw ScanFailure('Only 3 markers found; retake it with the whole sheet in view.')]));
+        overrides: scanOverrides(feedback: fb, [() => throw ScanFailure('Only 3 markers found; retake it with the whole sheet in view.')]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Only 3 markers found; retake it with the whole sheet in view.'), findsOneWidget);
     expect(await savedResponses(tester, db, quiz), isEmpty);
-    expect(find.text('0 of 2 scanned'), findsOneWidget);
+    expect(find.text('0 scanned'), findsOneWidget);
+    expect(fb.signals, isEmpty);
     await expectGuidelines(tester);
   });
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,12 +10,12 @@ import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../engine/capture.dart';
 import '../engine/engine.dart';
+import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
-import '../widgets/tally.dart';
 import 'check_screen.dart';
 import 'class_lists_screen.dart';
 
@@ -47,9 +48,22 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<CaptureSource>? _source;
   var _busy = false;
   String? _banner;
+  SheetView? _result; // the latest saved sheet, shown as a card for a moment
+  String? _problem; // what is wrong with it, null if it is clean
+  Timer? _cardTimer;
+  var _mode = FeedbackMode.both;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(scanFeedbackProvider).mode().then((m) {
+      if (mounted) setState(() => _mode = m);
+    });
+  }
 
   @override
   void dispose() {
+    _cardTimer?.cancel();
     _source?.then((s) => s.dispose(), onError: (_) {});
     super.dispose();
   }
@@ -68,7 +82,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!;
       final outcome = await ref.read(engineProvider).scan(await photo, templateOf(quiz));
-      await _save(db, outcome);
+      final id = await _save(db, outcome);
+      if (id != null && mounted) await _showResult(db, quiz, id);
       return true;
     } on ScanFailure catch (e) {
       _banner = e.message;
@@ -80,13 +95,36 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     return false;
   }
 
+  /// Shows the card for sheet [id] (clean ~1.5 s, needs a check ~3 s) and signals; a newer result replaces it.
+  Future<void> _showResult(AppDb db, Quiz quiz, int id) async {
+    final sheet = (await sheetViews(db, quiz, classListId: _classListId)).where((v) => v.row.id == id).firstOrNull;
+    if (sheet == null || !mounted) return;
+    final flag = sheet.openFlags.firstOrNull;
+    final problem = flag != null
+        ? 'Check Q${templateOf(quiz).question(flag.questionId).label}'
+        : sheet.student == null
+            ? 'Student ID not on the list'
+            : null;
+    _cardTimer?.cancel();
+    setState(() {
+      _result = sheet;
+      _problem = problem;
+    });
+    _cardTimer = Timer(Duration(milliseconds: problem == null ? 1500 : 3000), () {
+      if (mounted) setState(() => _result = null);
+    });
+    // not awaited: the "check" signal waits between vibrations and must not hold up the next scan
+    ref.read(scanFeedbackProvider).signal(problem == null ? ScanSignal.saved : ScanSignal.needsCheck);
+  }
+
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
   /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
-  Future<void> _save(AppDb db, ScanOutcome o) async {
+  /// Returns the new sheet's id, or null if the first was kept.
+  Future<int?> _save(AppDb db, ScanOutcome o) async {
     final classId = _classListId!;
     final sid = o.responses['student_id'];
     final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
@@ -97,12 +135,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ? s.studentRowId == student.id
         : readId != null && s.studentRowId == null && jsonDecode(s.responsesJson)['student_id'] == readId;
     final earlier = (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && same(s)).toList();
-    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student?.name ?? 'ID $readId') != true)) return;
-    await db.transaction(() async {
+    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student?.name ?? 'ID $readId') != true)) return null;
+    return db.transaction(() async {
       for (final s in earlier) {
         await db.deleteSheet(s.id);
       }
-      await db.addSheet(
+      return db.addSheet(
         quizId: widget.quizId,
         classListId: classId,
         studentRowId: student?.id,
@@ -120,72 +158,129 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (classId == null) return _pickClass();
     _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
     return Scaffold(
-      backgroundColor: cameraBlack, // shows round the drawer's top corners
-      body: Column(
-        children: [
-          Expanded(child: CameraPane(source: _source!, onShutter: _shutter, busy: _busy, banner: _banner)),
-          Live(
-            load: (db) async {
-              final quiz = (await db.getQuiz(widget.quizId))!;
-              return (await db.studentsIn(classId), await sheetViews(db, quiz, classListId: classId));
-            },
-            builder: (context, (List<Student>, List<SheetView>) data) => _drawer(context, classId, data.$1, data.$2),
-          ),
-        ],
+      backgroundColor: cameraBlack,
+      body: CameraPane(
+        source: _source!,
+        onShutter: _shutter,
+        busy: _busy,
+        banner: _banner,
+        top: Live(
+          load: (db) async => sheetViews(db, (await db.getQuiz(widget.quizId))!, classListId: classId),
+          builder: (context, List<SheetView> sheets) => _counter(context, classId, sheets),
+        ),
+        card: _card(context, classId),
+        trailing: IconButton(
+          tooltip: 'Done',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          color: Colors.white,
+          icon: const Icon(Icons.check),
+          onPressed: () => Navigator.maybePop(context),
+        ),
       ),
     );
   }
 
-  Widget _drawer(BuildContext context, int classId, List<Student> students, List<SheetView> sheets) {
+  Widget _counter(BuildContext context, int classId, List<SheetView> sheets) {
     final matched = sheets.where((s) => s.student != null).length;
     final toCheck = sheets.fold(0, (n, s) => n + s.toCheck);
-    return Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .42),
-      padding: const EdgeInsets.only(top: 14),
-      decoration: BoxDecoration(
-        color: context.palette.paper,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Tally(done: matched, total: students.length),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 18, right: 6),
-            child: Row(
-              children: [
-                Expanded(child: Text('$matched of ${students.length} scanned', style: sheetText(13, color: context.palette.muted))),
-                if (toCheck > 0)
-                  TextButton(
-                    onPressed: () => Navigator.push(context,
+    final (icon, tip) = switch (_mode) {
+      FeedbackMode.both => (const [Icons.volume_up_outlined, Icons.vibration], 'Sound and vibration'),
+      FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
+      FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
+    };
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                child: Text('$matched scanned', style: sheetText(15, weight: FontWeight.w700, color: Colors.white)),
+              ),
+              if (toCheck > 0)
+                Tooltip(
+                  message: 'Check',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => Navigator.push(context,
                         MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: classId))),
-                    child: const Text('Check'),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Highlight(child: Text('$toCheck to check', style: sheetText(15, weight: FontWeight.w700))),
+                      ),
+                    ),
                   ),
+                ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: tip,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          color: Colors.white,
+          icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),
+          onPressed: () {
+            final next = FeedbackMode.values[(_mode.index + 1) % FeedbackMode.values.length];
+            setState(() => _mode = next);
+            ref.read(scanFeedbackProvider).setMode(next);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// The latest result above the thumb; null shows the banner or the hint instead.
+  Widget? _card(BuildContext context, int classId) {
+    final s = _result;
+    if (s == null || _banner != null) return null;
+    final p = context.palette;
+    final problem = _problem;
+    final fg = problem == null ? p.ink : p.onNeedsYou;
+    final score = s.score == null ? null : '${fmtNum(s.score!)}/${fmtNum(s.grade!.maxScore)}';
+    final card = Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: problem == null ? p.paper : p.needsYou, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        spacing: 10,
+        children: [
+          Icon(problem == null ? Icons.check_circle_outline : Icons.warning_amber_outlined, color: fg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.name, style: sheetText(17, weight: FontWeight.w800, color: fg)),
+                Text(problem ?? 'Saved', style: sheetText(15, color: fg)),
+                if (problem != null) Text('Tap to fix now', style: sheetText(15, weight: FontWeight.w700, color: fg)),
               ],
             ),
           ),
-          Flexible(
-            child: SingleChildScrollView(
-              child: RuledList(rows: [
-                for (final s in sheets.reversed) // newest first: the sheet just scanned is on top
-                  RuledRow(
-                    title: Text(s.name),
-                    trailing: s.toCheck > 0
-                        ? Highlight(child: Text('${s.toCheck} to check'))
-                        : s.score == null
-                            ? null
-                            : Text('${fmtNum(s.score!)}/${fmtNum(s.grade!.maxScore)}',
-                                style: sheetText(15, weight: FontWeight.w800)),
-                  ),
-              ]),
-            ),
-          ),
+          if (problem == null && score != null) Text(score, style: sheetText(20, weight: FontWeight.w800, color: fg)),
         ],
       ),
+    );
+    return Semantics(
+      liveRegion: true,
+      child: problem == null
+          ? card
+          : InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                _cardTimer?.cancel();
+                setState(() => _result = null);
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => CheckScreen(quizId: widget.quizId, classListId: classId, onlySheetId: s.row.id)));
+              },
+              child: card,
+            ),
     );
   }
 
