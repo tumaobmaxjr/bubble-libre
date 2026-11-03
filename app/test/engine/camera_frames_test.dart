@@ -1,6 +1,7 @@
 // Camera preview frames into the auto-capture gate: frame conversion and downscaling
 // (camera_frames.dart), and the pacing of GatedCapture (capture.dart).
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Size;
 
@@ -37,6 +38,31 @@ FrameInfo steady([double dx = 0]) => FrameInfo([
         (id, [for (var k = 0; k < 4; k++) Offset(10.0 * id % 300 + k + dx, 20.0 + k)])
     ], 300, const Size(360, 640));
 
+/// A camera whose image stream can fail to restart; its photos are files holding [7, 8, 9].
+class FakeController extends Fake implements CameraController {
+  FakeController(this.dir);
+  final Directory dir;
+  var streaming = true, failStart = false, starts = 0;
+
+  @override
+  CameraValue get value => const CameraValue.uninitialized(
+          CameraDescription(name: 'back', lensDirection: CameraLensDirection.back, sensorOrientation: 90))
+      .copyWith(isStreamingImages: streaming);
+
+  @override
+  Future<void> stopImageStream() async => streaming = false;
+
+  @override
+  Future<void> startImageStream(onLatestImageAvailable onAvailable) async {
+    starts++;
+    if (failStart) throw CameraException('stream', 'cannot restart');
+    streaming = true;
+  }
+
+  @override
+  Future<XFile> takePicture() async => XFile((File('${dir.path}/photo.jpg')..writeAsBytesSync([7, 8, 9])).path);
+}
+
 Future<void> flush() => Future<void>.delayed(Duration.zero);
 
 void main() {
@@ -61,6 +87,20 @@ void main() {
     expect(info.size, const Size(640, 360));
     expect(info.markers, hasLength(4));
     expect(info.sharpness, greaterThan(CaptureGate.minSharpness));
+  });
+
+  test('a photo is kept when the image stream fails to restart; the next capture() restarts it', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final camera = FakeController(dir)..failStart = true;
+    final source = CameraCaptureSource(camera);
+    expect(await source.takeNow(), [7, 8, 9]);
+    expect(camera.streaming, isFalse);
+    camera.failStart = false;
+    unawaited(source.capture());
+    await flush();
+    expect(camera.streaming, isTrue);
+    expect(camera.starts, 2);
   });
 
   group('GatedCapture', () {

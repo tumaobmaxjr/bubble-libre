@@ -28,7 +28,8 @@ abstract class CaptureSource {
 
 /// The back camera at high resolution, auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
-  CameraCaptureSource._(this._controller) {
+  @visibleForTesting
+  CameraCaptureSource(this._controller) {
     _gated = GatedCapture<CameraImage>(
       analyze: _analyze,
       take: () async {
@@ -36,7 +37,7 @@ class CameraCaptureSource implements CaptureSource {
         try {
           return await readAndDelete(_controller.takePicture);
         } finally {
-          await _controller.startImageStream(_gated.onFrame);
+          await _startStream();
         }
       },
     );
@@ -55,16 +56,26 @@ class CameraCaptureSource implements CaptureSource {
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
     final controller = CameraController(back, ResolutionPreset.high, enableAudio: false);
     await controller.initialize();
-    final source = CameraCaptureSource._(controller);
+    final source = CameraCaptureSource(controller);
     await controller.startImageStream(source._gated.onFrame);
     return source;
+  }
+
+  /// A failed restart must not lose the photo just taken: the next [capture] tries again.
+  Future<void> _startStream() async {
+    try {
+      if (!_controller.value.isStreamingImages) await _controller.startImageStream(_gated.onFrame);
+    } catch (_) {}
   }
 
   @override
   Widget preview() => CameraPreview(_controller);
 
   @override
-  Future<Uint8List> capture({bool retake = false}) => _gated.capture(retake: retake);
+  Future<Uint8List> capture({bool retake = false}) {
+    unawaited(_startStream());
+    return _gated.capture(retake: retake);
+  }
 
   @override
   Future<Uint8List> takeNow() => _gated.takeNow();
