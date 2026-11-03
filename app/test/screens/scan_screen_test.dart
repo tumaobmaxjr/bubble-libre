@@ -88,6 +88,24 @@ void main() {
     expect(find.text('Ben Cruz'), findsNothing);
   });
 
+  testWidgets('a clean sheet gets a Saved card with its score for about 1.5 s', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('18/20'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500)); // settle() already used a little of the 1.5 s
+    expect(find.text('Saved'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.text('Saved'), findsNothing);
+  });
+
   testWidgets('tap to fix now checks just that sheet', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -119,6 +137,7 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
+    expect(find.text('Tap to fix now'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -151,6 +170,7 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Unknown student'), findsOneWidget);
+    expect(find.text('Student ID not on the list'), findsOneWidget);
     final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect(sheets.single.studentRowId, isNull);
   });

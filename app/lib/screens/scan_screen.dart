@@ -83,7 +83,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       final quiz = (await db.getQuiz(widget.quizId))!;
       final outcome = await ref.read(engineProvider).scan(await photo, templateOf(quiz));
       final id = await _save(db, outcome);
-      if (id != null && mounted) await _showResult(db, quiz, id);
+      if (id != null && mounted) {
+        try {
+          await _showResult(db, quiz, id);
+        } catch (_) {} // the sheet is saved: a failed card must not look like a refused photo
+      }
       return true;
     } on ScanFailure catch (e) {
       _banner = e.message;
