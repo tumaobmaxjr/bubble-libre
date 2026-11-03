@@ -108,7 +108,7 @@ class StudentSheetScreen extends StatelessWidget {
         Expanded(child: Text(given.isEmpty ? 'Blank' : given, style: sheetText(15, weight: FontWeight.w800))),
       ]),
       subtitle: r.needsReview
-          ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs a check')))
+          ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs review')))
           : right
               ? null
               : Text('Key: ${keyAnswer(quiz.keyJson, r.questionId)}'),

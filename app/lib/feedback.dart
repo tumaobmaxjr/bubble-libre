@@ -28,19 +28,30 @@ class ScanFeedback {
     try {
       final m = await mode();
       final check = s == ScanSignal.needsCheck;
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      // Separate try blocks: a failed beep must not cancel the vibration, nor the reverse.
       if (m != FeedbackMode.vibrate) {
-        if (defaultTargetPlatform == TargetPlatform.android) {
-          await channel.invokeMethod('beep', check ? 'check' : 'saved');
-        } else {
-          await SystemSound.play(SystemSoundType.click);
-        }
+        try {
+          if (android) {
+            await channel.invokeMethod('beep', check ? 'check' : 'saved');
+          } else {
+            await SystemSound.play(SystemSoundType.click);
+          }
+        } catch (_) {}
       }
       if (m != FeedbackMode.sound) {
-        await HapticFeedback.heavyImpact();
-        if (check) {
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-          await HapticFeedback.heavyImpact();
-        }
+        try {
+          if (android) {
+            // HapticFeedback is faint on Android and silent if touch feedback is off.
+            await channel.invokeMethod('vibrate', check ? 'check' : 'saved');
+          } else {
+            await HapticFeedback.heavyImpact();
+            if (check) {
+              await Future<void>.delayed(const Duration(milliseconds: 120));
+              await HapticFeedback.heavyImpact();
+            }
+          }
+        } catch (_) {}
       }
     } catch (_) {
       // Feedback is a nicety; a failure here must not lose a scan.

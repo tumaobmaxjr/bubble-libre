@@ -155,6 +155,14 @@ class QuizSummary {
   }
 }
 
+/// The most recent sheet (newest, then highest id), or null if there are none.
+SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
+    ? null
+    : sheets.map((s) => s.row).reduce((a, b) {
+        final c = a.createdAt.compareTo(b.createdAt);
+        return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
+      });
+
 Future<List<QuizSummary>> quizSummaries(AppDb db) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c.name};
   final out = <QuizSummary>[];
@@ -163,10 +171,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db) async {
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
-      final last = sheets.map((s) => s.row).reduce((a, b) {
-        final c = a.createdAt.compareTo(b.createdAt);
-        return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
-      });
+      final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId] ?? '',
         scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,

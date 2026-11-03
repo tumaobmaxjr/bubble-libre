@@ -8,6 +8,7 @@ import '../data/stats.dart';
 import '../data/quiz_data.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
+import '../widgets/highlight.dart';
 import '../widgets/charts.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
@@ -55,7 +56,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
-  static String _day(DateTime d) => '${weekdays[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
+  static int _toCheck(List<SheetView> sheets, int classId) =>
+      sheets.where((s) => s.row.classListId == classId).fold(0, (n, s) => n + s.toCheck);
 
   Widget _tile(IconData icon, String title, String sub, VoidCallback onTap, {bool yellow = false}) {
     final p = context.palette;
@@ -126,12 +128,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final paper = t.widthMm < 212 ? 'A4' : 'Letter';
         final hasKey = quiz.keyJson != null;
         final classIds = {for (final s in sheets) s.row.classListId}.toList();
-        final latest = sheets.isEmpty
-            ? null
-            : sheets.map((s) => s.row).reduce((a, b) {
-                final c = a.createdAt.compareTo(b.createdAt);
-                return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
-              }).classListId;
+        final latest = latestSheet(sheets)?.classListId;
         final selected = classIds.contains(_classId) ? _classId : latest;
         final mine = [for (final s in sheets) if (s.row.classListId == selected) s];
         final st = classStats(mine);
@@ -147,7 +144,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 // A locked quiz is copied to edit: printed sheets must never be read against a changed layout.
                 tooltip: locked ? 'Edit a copy' : 'Edit',
                 onPressed: () => _open(SectionsEditorScreen(
-                    paper: spec['paper'] as String? ?? 'a4', spec: spec, quizId: locked ? null : quiz.id)),
+                    paper: spec['paper'] as String? ?? 'a4',
+                    spec: spec,
+                    quizId: locked ? null : quiz.id,
+                    quizDate: quiz.quizDate)),
               ),
           ],
           body: ListView(
@@ -161,7 +161,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       constraints: const BoxConstraints(minHeight: 48),
                       child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
                         Icon(Icons.calendar_today_outlined, size: 20, color: p.ink),
-                        Text(quiz.quizDate == null ? 'No date' : _day(quiz.quizDate!),
+                        Text(quiz.quizDate == null ? 'No date' : dayLabel(quiz.quizDate!),
                             style: sheetText(15, weight: FontWeight.w700)),
                       ]),
                     ),
@@ -216,6 +216,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     title: const Text('Students'),
                     subtitle: Text(
                         '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'student')}'),
+                    trailing: _toCheck(sheets, classId) > 0
+                        ? Highlight(child: Text('${_toCheck(sheets, classId)} to check'))
+                        : null,
                     onTap: () => _open(ResultsScreen(quizId: quiz.id, classListId: classId)),
                   ),
               ]),

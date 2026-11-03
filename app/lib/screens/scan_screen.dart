@@ -74,6 +74,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   /// Reads [photo] and saves the sheet; false, with the reason on the banner, if it was refused.
   Future<bool> _scan(Future<Uint8List> photo) async {
+    // The check screen is on top: drop the photo; the gate waits for the sheet to leave view.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return true;
     setState(() {
       _busy = true;
       _banner = null;
@@ -225,7 +227,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ),
         ),
         IconButton(
-          tooltip: tip,
+          tooltip: '$tip, tap to change',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           color: Colors.white,
           icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),

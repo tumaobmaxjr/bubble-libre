@@ -1,9 +1,14 @@
 package org.bubblelibre.bubblelibre
 
+import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,15 +16,39 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
+    private fun vibrate(pattern: LongArray) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, -1)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/feedback")
             .setMethodCallHandler { call, result ->
+                val check = call.arguments == "check"
+                if (call.method == "vibrate") {
+                    try {
+                        vibrate(if (check) longArrayOf(0, 60, 120, 60) else longArrayOf(0, 60))
+                        result.success(null)
+                    } catch (e: RuntimeException) {
+                        result.error("vibrate", e.message, null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "beep") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
-                val check = call.arguments == "check"
                 try {
                     val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
                     tone.startTone(

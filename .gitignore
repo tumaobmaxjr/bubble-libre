@@ -1,4 +1,7 @@
 
+# Kotlin compiler session files
+app/android/.kotlin/
+
 # Playwright
 node_modules/
 /test-results/

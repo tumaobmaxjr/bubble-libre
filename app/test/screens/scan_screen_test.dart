@@ -125,6 +125,31 @@ void main() {
     expect(find.byType(ScanScreen), findsOneWidget);
   });
 
+  testWidgets('the camera does not scan while the check screen is on top', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    final camera = _GatedCamera();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(fb),
+      engineProvider.overrideWithValue(StubEngine([
+        () => outcome('004218', {'q1': 'A'},
+            flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        () => outcome('004217', {'q1': 'A'}),
+      ])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.text('Tap to fix now'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+    camera.next.complete(Uint8List.fromList([9]));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), hasLength(1));
+    expect(fb.signals, [ScanSignal.needsCheck]);
+  });
+
   testWidgets('large text', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -146,10 +171,10 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([], feedback: fb));
-    await tester.tap(find.byTooltip('Sound and vibration'));
+    await tester.tap(find.byTooltip('Sound and vibration, tap to change'));
     await settle(tester);
     expect(await fb.mode(), FeedbackMode.sound);
-    expect(find.byTooltip('Sound only'), findsOneWidget);
+    expect(find.byTooltip('Sound only, tap to change'), findsOneWidget);
   });
 
   testWidgets('pick a class list first', (tester) async {
@@ -255,4 +280,17 @@ void main() {
     await settle(tester);
     expect(find.text('Show all four corner squares'), findsOneWidget);
   });
+}
+
+/// An auto-capturing camera whose next photo arrives when the test says so.
+class _GatedCamera extends FakeCaptureSource {
+  _GatedCamera() : super(Uint8List.fromList([1, 2, 3]));
+  final next = Completer<Uint8List>();
+  var _first = true;
+  @override
+  Future<Uint8List> capture({bool retake = false}) {
+    if (!_first) return Completer<Uint8List>().future; // later captures wait for the next sheet
+    _first = false;
+    return next.future;
+  }
 }

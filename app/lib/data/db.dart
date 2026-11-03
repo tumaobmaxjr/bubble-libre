@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -129,16 +128,6 @@ class AppDb extends _$AppDb {
 
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
-
-  /// An unprinted, key-less copy under a new template id (the key belongs to the old sheet).
-  Future<Quiz> copyQuiz(int id) async {
-    final q = await getQuiz(id);
-    if (q == null) throw StateError('no quiz $id');
-    final newId = await nextTemplateId();
-    final doc = jsonDecode(q.templateJson) as Map<String, dynamic>..['id'] = newId;
-    await addQuiz(id: newId, name: q.name, templateJson: jsonEncode(doc), quizDate: q.quizDate);
-    return (await getQuiz(newId))!;
-  }
 
   /// [load] now and again after every write to the database, for screens that show live data.
   // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.

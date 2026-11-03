@@ -53,6 +53,7 @@ void main() {
     final db = testDb(tester);
     final (quiz, sheet) = await _seed(tester, db, flagged: true);
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('needs review'), findsNWidgets(2)); // score status and the question pill
     await tester.tap(find.text('Fix'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);

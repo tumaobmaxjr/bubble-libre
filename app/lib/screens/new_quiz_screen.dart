@@ -77,7 +77,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               minTileHeight: 48,
               leading: Icon(Icons.calendar_today_outlined, color: context.palette.ink),
               title: Text('Quiz date', style: sheetText(15)),
-              trailing: Text('${weekdays[_date.weekday - 1]}, ${months[_date.month - 1]} ${_date.day}',
+              trailing: Text(dayLabel(_date),
                   style: sheetText(15, weight: FontWeight.w700)),
               onTap: _pickDate,
             ),

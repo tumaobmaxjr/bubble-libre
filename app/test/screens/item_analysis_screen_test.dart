@@ -63,6 +63,18 @@ void main() {
     expect(find.text('Saved as CSV'), findsOneWidget);
   });
 
+  testWidgets('a CSV that cannot be saved says so without the raw error', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
+      shareCsvProvider.overrideWithValue((csv, name) async => throw Exception('disk full')),
+    ]);
+    await tester.tap(find.text('Save as CSV'));
+    await settle(tester);
+    expect(find.text('Could not save the CSV. Try again.'), findsOneWidget);
+    expect(find.textContaining('disk full'), findsNothing);
+  });
+
   testWidgets('no finished sheets', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, sheets: false);

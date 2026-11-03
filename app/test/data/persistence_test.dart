@@ -64,7 +64,7 @@ void main() {
     expect(await db.nextTemplateId(), 1003);
   });
 
-  test('a printed quiz cannot be edited; copyQuiz gives a new id', () async {
+  test('a printed quiz cannot be edited', () async {
     final db = AppDb.memory();
     addTearDown(db.close);
     await _quiz(db, 10, name: 'Unit 4');
@@ -73,12 +73,6 @@ void main() {
 
     await db.markPrinted(10);
     expect(() => db.updateQuiz(10, name: 'x', templateJson: '{}'), throwsStateError);
-
-    final copy = await db.copyQuiz(10);
-    expect(copy.id, 11);
-    expect(copy.printedAt, isNull);
-    expect(jsonDecode(copy.templateJson)['id'], 11);
-    await db.updateQuiz(copy.id, name: 'Unit 4c', templateJson: copy.templateJson);
   });
 
   test('student ids are unique within a class list', () async {
@@ -143,14 +137,13 @@ void main() {
     expect((await db.getQuiz(await createQuiz(db, _spec)))!.quizDate, isNull);
   });
 
-  test('a printed quiz can still change its date, and a copy keeps it', () async {
+  test('a printed quiz can still change its date', () async {
     final db = AppDb.memory();
     addTearDown(db.close);
     final id = await createQuiz(db, _spec, quizDate: DateTime(2026, 11, 10));
     await db.markPrinted(id);
     await db.setQuizDate(id, DateTime(2026, 12, 1));
     expect((await db.getQuiz(id))!.quizDate, DateTime(2026, 12, 1));
-    expect((await db.copyQuiz(id)).quizDate, DateTime(2026, 12, 1));
   });
 
   test('prefs round-trip', () async {

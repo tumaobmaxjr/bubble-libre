@@ -10,6 +10,7 @@ void main() {
   const channel = MethodChannel('bubblelibre/feedback');
   late AppDb db;
   late List<Object?> beeps;
+  late List<Object?> vibes;
   late int haptics;
   var throwing = false;
 
@@ -17,10 +18,15 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     db = AppDb.memory();
     beeps = [];
+    vibes = [];
     haptics = 0;
     throwing = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (throwing) throw PlatformException(code: 'boom');
+      if (throwing && call.method == 'beep') throw PlatformException(code: 'boom');
+      if (call.method == 'vibrate') {
+        vibes.add(call.arguments);
+        return null;
+      }
       beeps.add(call.arguments);
       return null;
     });
@@ -39,7 +45,7 @@ void main() {
   test('both: saved beeps once and vibrates once', () async {
     await ScanFeedback(db).signal(ScanSignal.saved);
     expect(beeps, ['saved']);
-    expect(haptics, 1);
+    expect(vibes, ['saved']);
   });
 
   test('sound: needs check beeps, no haptic', () async {
@@ -47,7 +53,7 @@ void main() {
     await f.setMode(FeedbackMode.sound);
     await f.signal(ScanSignal.needsCheck);
     expect(beeps, ['check']);
-    expect(haptics, 0);
+    expect(vibes, isEmpty);
   });
 
   test('vibrate: needs check vibrates twice, no beep', () async {
@@ -55,6 +61,21 @@ void main() {
     await f.setMode(FeedbackMode.vibrate);
     await f.signal(ScanSignal.needsCheck);
     expect(beeps, isEmpty);
+    expect(vibes, ['check']);
+  });
+
+  test('a failing beep still vibrates in both mode', () async {
+    throwing = true;
+    await ScanFeedback(db).signal(ScanSignal.needsCheck);
+    expect(vibes, ['check']);
+  });
+
+  test('off Android, vibration falls back to haptic feedback', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final f = ScanFeedback(db);
+    await f.setMode(FeedbackMode.vibrate);
+    await f.signal(ScanSignal.needsCheck);
+    expect(vibes, isEmpty);
     expect(haptics, 2);
   });
 

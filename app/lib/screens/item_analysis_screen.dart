@@ -30,8 +30,8 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
     try {
       await ref.read(shareCsvProvider)(itemAnalysisCsv(items), '$name.csv');
       messenger.showSnackBar(const SnackBar(content: Text('Saved as CSV')));
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not save the CSV: $e')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not save the CSV. Try again.')));
     }
   }
 
