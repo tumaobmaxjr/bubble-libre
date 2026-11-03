@@ -49,8 +49,10 @@ void main() {
     await expectLater(engine.scan(photo, template), throwsA(isA<ScanFailure>()));
   });
 
-  test('fake capture source returns its fixed bytes', () async {
-    expect(await FakeCaptureSource(photo).capture(), photo);
+  test('fake capture source: the shutter returns its fixed bytes, capture() the auto photos in turn', () async {
+    final fake = FakeCaptureSource(photo, auto: [Uint8List.fromList([1])]);
+    expect(await fake.takeNow(), photo);
+    expect(await fake.capture(), [1]);
   });
 
   test('a camera photo is read, then deleted from the camera cache: full photos are never kept', () async {

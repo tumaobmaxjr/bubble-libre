@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -219,14 +220,23 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     super.dispose();
   }
 
-  Future<void> _shoot() async {
+  @override
+  void initState() {
+    super.initState();
+    // auto-capture once: a read key closes this screen, a refused photo re-arms the camera
+    _source.then((s) => autoScan(s, active: () => mounted, busy: () => _busy, scan: _shoot), onError: (_) {});
+  }
+
+  /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.
+  Future<bool> _shoot(Future<Uint8List> photo) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
-      final outcome = await ref.read(engineProvider).scan(await (await _source).capture(), widget.template);
+      final outcome = await ref.read(engineProvider).scan(await photo, widget.template);
       if (mounted) Navigator.pop(context, outcome);
+      return true;
     } on ScanFailure catch (e) {
       _banner = e.message;
     } catch (_) {
@@ -234,9 +244,15 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) =>
-      Scaffold(body: CameraPane(source: _source, onShutter: _shoot, busy: _busy, banner: _banner));
+      Scaffold(body: CameraPane(source: _source, onShutter: _shutter, busy: _busy, banner: _banner));
+
+  /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
+  Future<void> _shutter() async {
+    if (!await _shoot(_source.then((s) => s.takeNow()))) (await _source).rearm();
+  }
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,17 +54,22 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     super.dispose();
   }
 
-  Future<void> _scan() async {
+  /// Reads the sheets the camera captures by itself, one after another.
+  void _autoScan(CaptureSource source) =>
+      autoScan(source, active: () => mounted, busy: () => _busy, scan: _scan);
+
+  /// Reads [photo] and saves the sheet; false, with the reason on the banner, if it was refused.
+  Future<bool> _scan(Future<Uint8List> photo) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
-      final source = await _source!;
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!;
-      final outcome = await ref.read(engineProvider).scan(await source.capture(), templateOf(quiz));
+      final outcome = await ref.read(engineProvider).scan(await photo, templateOf(quiz));
       await _save(db, outcome);
+      return true;
     } on ScanFailure catch (e) {
       _banner = e.message;
     } catch (_) {
@@ -71,6 +77,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
+  }
+
+  /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
+  Future<void> _shutter() async {
+    if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
   /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
@@ -78,13 +90,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final classId = _classListId!;
     final sid = o.responses['student_id'];
     final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
-    final student = idUnclear || sid is! String || sid.isEmpty
-        ? null
-        : (await db.studentsIn(classId)).where((s) => s.studentId == sid).firstOrNull;
-    final earlier = student == null
-        ? const <SheetRow>[]
-        : (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && s.studentRowId == student.id).toList();
-    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student!.name) != true)) return;
+    final readId = idUnclear || sid is! String || sid.isEmpty ? null : sid;
+    final student = readId == null ? null : (await db.studentsIn(classId)).where((s) => s.studentId == readId).firstOrNull;
+    // the same sheet again: same student, or (not on the list) the same clearly read ID
+    bool same(SheetRow s) => student != null
+        ? s.studentRowId == student.id
+        : readId != null && s.studentRowId == null && jsonDecode(s.responsesJson)['student_id'] == readId;
+    final earlier = (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && same(s)).toList();
+    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student?.name ?? 'ID $readId') != true)) return;
     await db.transaction(() async {
       for (final s in earlier) {
         await db.deleteSheet(s.id);
@@ -105,12 +118,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget build(BuildContext context) {
     final classId = _classListId;
     if (classId == null) return _pickClass();
-    _source ??= ref.read(captureProvider)();
+    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
     return Scaffold(
       backgroundColor: cameraDark, // shows round the drawer's top corners
       body: Column(
         children: [
-          Expanded(child: CameraPane(source: _source!, onShutter: _scan, busy: _busy, banner: _banner)),
+          Expanded(child: CameraPane(source: _source!, onShutter: _shutter, busy: _busy, banner: _banner)),
           Live(
             load: (db) async {
               final quiz = (await db.getQuiz(widget.quizId))!;

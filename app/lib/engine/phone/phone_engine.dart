@@ -1,0 +1,107 @@
+/// The on-phone engine: `scan()` of engine/bubblelibre/scan.py, plus the name and flag crops the app
+/// keeps instead of the photo (ADR-0006). Held to the reference by test/engine/photo_parity_test.dart.
+library;
+
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:opencv_dart/opencv_dart.dart' as cv;
+
+import '../../sheet/template.dart';
+import '../engine.dart';
+import 'pipeline.dart';
+import 'read.dart';
+
+class PhoneEngine implements Engine {
+  /// Scanning a 12 MP photo takes seconds: keep it off the UI isolate.
+  @override
+  Future<ScanOutcome> scan(Uint8List jpeg, Template t) => Isolate.run(() => scanSync(jpeg, t));
+
+  ScanOutcome scanSync(Uint8List jpeg, Template t) {
+    // like cli.py: cv2.imread (color, EXIF orientation applied), then scan.py's BGR2GRAY
+    final color = cv.imdecode(jpeg, cv.IMREAD_COLOR);
+    if (color.isEmpty) {
+      color.dispose();
+      throw ScanFailure('cannot read image');
+    }
+    final cv.Mat gray;
+    try {
+      gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
+    } finally {
+      color.dispose();
+    }
+    cv.Mat? aligned, dark;
+    try {
+      final markers = detectMarkers(gray);
+      if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
+      identifyTemplate(markers, {t.id: t});
+      aligned = align(gray, t, markers);
+      dark = darknessMap(aligned, t.bubbleDiameterMm);
+      final shifts = localShifts(dark, t);
+      if (misaligned(shifts)) {
+        throw ScanFailure("the sheet doesn't line up (bent page or a blurry photo): "
+            'flatten the sheet, hold the phone still and retake it');
+      }
+      final contrast = outlineContrast(dark, t, shifts);
+      final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
+      final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
+
+      final responses = <String, Object?>{};
+      final flags = <Flag>[];
+      for (final q in t.questions) {
+        var (value, fl) = readQuestion(q, scores[q.id]!, th);
+        responses[q.id] = value;
+        if (contrast[q.id]! < lowContrast && fl.isEmpty) {
+          fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
+        }
+        flags.addAll(fl);
+      }
+      // When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
+      // confident blank; refuse the photo instead of returning results (ADR-0005).
+      if (needsRetake(flags, t.questions.length)) {
+        throw ScanFailure('photo too unclear to read reliably (most marks unclear): '
+            'retake it with even light and the sheet filling the frame');
+      }
+      final b = t.nameBox;
+      return ScanOutcome(
+        responses: responses,
+        flags: flags,
+        nameCropPng: b == null
+            ? null
+            : _png(aligned, pyRound(b.x * pxPerMm), pyRound(b.y * pxPerMm), pyRound(b.w * pxPerMm),
+                pyRound(b.h * pxPerMm)),
+        flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, t.question(f.questionId), f.cells)},
+      );
+    } finally {
+      gray.dispose();
+      aligned?.dispose();
+      dark?.dispose();
+    }
+  }
+}
+
+/// Close-up of the whole row of bubbles a flag is in, like export_app_fixtures.py `flag_crop`: a number
+/// or code (digit_columns), or a flag without cells, shows the whole question.
+Uint8List _flagCrop(cv.Mat aligned, Question q, List<(int, int)> cells) {
+  final rows = cells.isNotEmpty && q.readRule != 'digit_columns'
+      ? {for (final (r, _) in cells) r}
+      : {for (var r = 0; r < q.centers.length; r++) r};
+  final pts = [for (final r in rows) ...q.centers[r]];
+  const pad = 4.0; // mm around the outermost bubble centres
+  final x0 = math.max(0, ((pts.map((p) => p.dx).reduce(math.min) - pad) * pxPerMm).toInt());
+  final y0 = math.max(0, ((pts.map((p) => p.dy).reduce(math.min) - pad) * pxPerMm).toInt());
+  final x1 = ((pts.map((p) => p.dx).reduce(math.max) + pad) * pxPerMm).toInt();
+  final y1 = ((pts.map((p) => p.dy).reduce(math.max) + pad) * pxPerMm).toInt();
+  return _png(aligned, x0, y0, x1 - x0, y1 - y0);
+}
+
+/// PNG of a rectangle of [img], clamped to the image like a numpy slice.
+Uint8List _png(cv.Mat img, int x, int y, int w, int h) {
+  final x1 = math.min(x + w, img.cols), y1 = math.min(y + h, img.rows);
+  final crop = img.region(cv.Rect(x, y, x1 - x, y1 - y));
+  final (ok, png) = cv.imencode('.png', crop);
+  crop.dispose();
+  if (!ok) throw StateError('PNG encoding failed');
+  return png;
+}

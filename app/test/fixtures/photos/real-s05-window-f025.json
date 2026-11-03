@@ -1,0 +1,188 @@
+{
+ "template_id": 1002,
+ "responses": {
+  "student_id": "000301",
+  "q1": "A",
+  "q2": "C",
+  "q3": "A",
+  "q4": "B",
+  "q5": "D",
+  "q6": null,
+  "q7": "D",
+  "q8": "B",
+  "q9": "A",
+  "q10": "B",
+  "q11": "C",
+  "q12": "D",
+  "q13": "A",
+  "q14": "D",
+  "q15": null,
+  "q16": "A",
+  "q17": "A",
+  "q18": "B",
+  "q19": "C",
+  "q20": null,
+  "q21": "C",
+  "q22": "A",
+  "q23": "A",
+  "q24": "D",
+  "q25": "B",
+  "q26": "B",
+  "q27": "D",
+  "q28": "B",
+  "q29": "A",
+  "q30": "B",
+  "q31": "D",
+  "q32": "A",
+  "q33": null,
+  "q34": "D",
+  "q35": "C",
+  "q36": null,
+  "q37": "C",
+  "q38": "B",
+  "q39": "D",
+  "q40": "B",
+  "q41": "A",
+  "q42": "C",
+  "q43": null,
+  "q44": "B",
+  "q45": "B",
+  "q46": "B",
+  "q47": "A",
+  "q48": "D",
+  "q49": "D",
+  "q50": "B"
+ },
+ "flags": [
+  {
+   "question": "q6",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q15",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": "D"
+  },
+  {
+   "question": "q33",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": "C"
+  },
+  {
+   "question": "q36",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": "D"
+  },
+  {
+   "question": "q43",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": "D"
+  }
+ ],
+ "markers_found": 4,
+ "thresholds": {
+  "empty": 0.075,
+  "filled": 0.536,
+  "ghost": 0.145,
+  "low": 0.237,
+  "high": 0.375
+ },
+ "template": "50-abcd",
+ "label": {
+  "responses": {
+   "student_id": "000301",
+   "q1": "A",
+   "q2": "C",
+   "q3": "A",
+   "q4": "B",
+   "q5": "D",
+   "q6": null,
+   "q7": "D",
+   "q8": "B",
+   "q9": "A",
+   "q10": "B",
+   "q11": "C",
+   "q12": "D",
+   "q13": "A",
+   "q14": "D",
+   "q15": "D",
+   "q16": "A",
+   "q17": "A",
+   "q18": "B",
+   "q19": "C",
+   "q20": null,
+   "q21": "C",
+   "q22": "A",
+   "q23": "A",
+   "q24": "D",
+   "q25": "B",
+   "q26": "B",
+   "q27": "D",
+   "q28": "B",
+   "q29": "A",
+   "q30": "B",
+   "q31": "D",
+   "q32": "A",
+   "q33": "C",
+   "q34": "D",
+   "q35": "C",
+   "q36": "D",
+   "q37": "C",
+   "q38": "B",
+   "q39": "D",
+   "q40": "B",
+   "q41": "A",
+   "q42": "C",
+   "q43": "D",
+   "q44": "B",
+   "q45": "B",
+   "q46": "B",
+   "q47": "A",
+   "q48": "D",
+   "q49": "D",
+   "q50": "B"
+  },
+  "expect_flags": [
+   "q1",
+   "q15",
+   "q6"
+  ],
+  "ink": "pencil",
+  "marks": "printed"
+ }
+}

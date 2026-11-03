@@ -1,0 +1,169 @@
+{
+ "template": {
+  "format": 1,
+  "id": 1,
+  "name": "Math Quiz 3",
+  "page": {
+   "width_mm": 215.9,
+   "height_mm": 279.4
+  },
+  "bubble": {
+   "diameter_mm": 4.5,
+   "pitch_x_mm": 6.5,
+   "pitch_y_mm": 6.0
+  },
+  "marker": {
+   "size_mm": 12.0,
+   "margin_mm": 8.0
+  },
+  "name_field": {
+   "x_mm": 20,
+   "y_mm": 26,
+   "w_mm": 175.9,
+   "h_mm": 10
+  },
+  "blocks": [
+   {
+    "type": "code",
+    "id": "student_id",
+    "label": "Student ID",
+    "digits": 6,
+    "x_mm": 30.0,
+    "y_mm": 56.0,
+    "required": true
+   },
+   {
+    "type": "options",
+    "options": 4,
+    "title": "Choose one",
+    "x_mm": 29.0,
+    "y_mm": 139.0,
+    "first": 1,
+    "count": 20
+   }
+  ]
+ },
+ "reads": {
+  "ana": {
+   "template_id": 1,
+   "responses": {
+    "student_id": "004217",
+    "q1": "A",
+    "q2": "B",
+    "q3": "C",
+    "q4": "D",
+    "q5": "A",
+    "q6": "B",
+    "q7": "C",
+    "q8": "D",
+    "q9": "A",
+    "q10": "B",
+    "q11": "C",
+    "q12": "D",
+    "q13": "A",
+    "q14": "B",
+    "q15": "C",
+    "q16": "D",
+    "q17": "A",
+    "q18": "B",
+    "q19": "C",
+    "q20": "D"
+   },
+   "flags": [],
+   "markers_found": 4,
+   "thresholds": {
+    "empty": 0.029,
+    "filled": 0.622,
+    "ghost": 0.118,
+    "low": 0.237,
+    "high": 0.414
+   }
+  },
+  "ben": {
+   "template_id": 1,
+   "responses": {
+    "student_id": "004218",
+    "q1": "B",
+    "q2": "B",
+    "q3": "C",
+    "q4": "D",
+    "q5": "A",
+    "q6": "B",
+    "q7": null,
+    "q8": "D",
+    "q9": "A",
+    "q10": "B",
+    "q11": "C",
+    "q12": "D",
+    "q13": "A",
+    "q14": "B",
+    "q15": "C",
+    "q16": "D",
+    "q17": "A",
+    "q18": "B",
+    "q19": "C",
+    "q20": "D"
+   },
+   "flags": [
+    {
+     "question": "q7",
+     "reason": "erased",
+     "cells": [
+      [
+       0,
+       2
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "suggestion": "C"
+    }
+   ],
+   "markers_found": 4,
+   "thresholds": {
+    "empty": 0.027,
+    "filled": 0.607,
+    "ghost": 0.114,
+    "low": 0.23,
+    "high": 0.404
+   }
+  },
+  "carla": {
+   "template_id": 1,
+   "responses": {
+    "student_id": "004291",
+    "q1": "B",
+    "q2": "A",
+    "q3": "A",
+    "q4": "A",
+    "q5": "B",
+    "q6": "B",
+    "q7": "C",
+    "q8": "D",
+    "q9": "A",
+    "q10": "B",
+    "q11": "C",
+    "q12": "D",
+    "q13": "A",
+    "q14": "B",
+    "q15": "C",
+    "q16": "D",
+    "q17": "A",
+    "q18": "B",
+    "q19": "C",
+    "q20": "D"
+   },
+   "flags": [],
+   "markers_found": 4,
+   "thresholds": {
+    "empty": 0.077,
+    "filled": 0.634,
+    "ghost": 0.16,
+    "low": 0.272,
+    "high": 0.439
+   }
+  }
+ }
+}

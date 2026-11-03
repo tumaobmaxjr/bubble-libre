@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -132,5 +136,33 @@ void main() {
     await settle(tester);
     final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
     expect(key['questions'], {'q1': {'answer': ['Science', 'Reading', 'Math']}});
+  });
+
+  testWidgets('the key sheet is captured by itself once it is steady', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
+        overrides: scanOverrides([() => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
+            auto: [Uint8List.fromList([1])]));
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    expect(find.text('? tap to fix'), findsNothing);
+    expect(saveEnabled(tester), isTrue);
+  });
+
+  testWidgets('a refused shutter photo of the key re-arms the camera', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    final camera = FakeCaptureSource(Uint8List(0));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('retake it, please'), findsOneWidget);
+    expect(camera.rearms, 1);
   });
 }

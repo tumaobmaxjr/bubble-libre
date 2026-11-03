@@ -15,7 +15,7 @@ import 'package:share_plus/share_plus.dart';
 import 'data/db.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
-import 'engine/stub_engine.dart';
+import 'engine/phone/phone_engine.dart';
 
 final dbProvider = Provider<AppDb>((ref) {
   final db = AppDb(driftDatabase(name: 'bubblelibre'));
@@ -23,8 +23,7 @@ final dbProvider = Provider<AppDb>((ref) {
   return db;
 });
 
-// shortcut: no phone engine yet, so every scan is refused with this message; the phone engine plan replaces it.
-final engineProvider = Provider<Engine>((ref) => StubEngine(const []));
+final engineProvider = Provider<Engine>((ref) => PhoneEngine());
 
 final captureProvider = Provider<Future<CaptureSource> Function()>((ref) => CameraCaptureSource.open);
 

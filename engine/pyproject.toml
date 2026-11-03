@@ -3,7 +3,7 @@ name = "bubblelibre"
 version = "0.1.0"
 description = "BubbleLibre reference engine: generate and read bubble answer sheets"
 requires-python = ">=3.11"
-dependencies = ["opencv-python-headless>=4.8", "numpy>=1.26", "pillow>=10"]
+dependencies = ["opencv-python-headless==4.13.0.92", "numpy>=1.26", "pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

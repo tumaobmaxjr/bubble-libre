@@ -1,0 +1,132 @@
+// The auto-capture gate on real videos, from engine/tools/export_gate_fixtures.py: for every frame
+// (every 0.5 s, 360x640 uncompressed like a preview) Python's markers and sharpness plus the reference
+// engine's outcome on the full frame; a few lossless PNG frames hold analyzeFrame to Python.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show Offset, Size;
+
+import 'package:bubblelibre/engine/phone/capture_gate.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opencv_dart/opencv_dart.dart' as cv;
+
+const _dir = 'test/fixtures/gate';
+// s04-myphone-shadow is a hard negative: it rarely reads, so it only must never fire on a bad frame.
+const _videos = ['s01-myphone-window', 's03-myphone-lamp', 's04-myphone-window', 's04-myphone-shadow'];
+const _mustFire = ['s01-myphone-window', 's03-myphone-lamp', 's04-myphone-window'];
+
+Map<String, dynamic> _frames(String video) =>
+    jsonDecode(File('$_dir/$video.json').readAsStringSync()) as Map<String, dynamic>;
+
+FrameInfo _info(Map<String, dynamic> f) {
+  final size = (f['size'] as List).cast<num>();
+  return FrameInfo([
+    for (final m in f['markers'] as List)
+      ((m as List)[0] as int, [for (final p in m[1] as List) Offset((p as List)[0] as double, p[1] as double)])
+  ], (f['sharpness'] as num).toDouble(), Size(size[0].toDouble(), size[1].toDouble()));
+}
+
+void main() {
+  test('replaying real videos, the gate fires on frames the reference reads, never on bad ones', () {
+    final problems = <String>[];
+    for (final video in _videos) {
+      final frames = _frames(video);
+      final gate = CaptureGate();
+      final fires = <String>[];
+      for (final name in frames.keys.toList()..sort()) {
+        final f = frames[name] as Map<String, dynamic>;
+        if (!gate.feed(_info(f))) continue;
+        fires.add('$name ${f['outcome']}');
+        if (f['outcome'] != 'read_ok') problems.add('$video: fired on $name (${f['outcome']})');
+      }
+      // ignore: avoid_print
+      print('$video: ${frames.length} frames, ${fires.length} fires: ${fires.join(', ')}');
+      // each video shows one sheet: a second fire would capture it twice
+      if (_mustFire.contains(video) && fires.length != 1) problems.add('$video: fired ${fires.length} times');
+      if (!_mustFire.contains(video) && fires.isNotEmpty) problems.add('$video: fired on the hard negative');
+    }
+    expect(problems, isEmpty);
+  });
+
+  test('analyzeFrame sees what Python sees on preview frames', () {
+    final pngs = Directory(_dir).listSync().where((f) => f.path.endsWith('.png')).toList();
+    expect(pngs, hasLength(7));
+    for (final png in pngs) {
+      final stem = png.uri.pathSegments.last.replaceAll('.png', '');
+      final split = stem.lastIndexOf('-');
+      final want = _info(_frames(stem.substring(0, split))[stem.substring(split + 1)] as Map<String, dynamic>);
+      final gray = cv.imread(png.path, flags: cv.IMREAD_GRAYSCALE);
+      final got = analyzeFrame(gray);
+      gray.dispose();
+      expect(got.size, want.size, reason: stem);
+      expect(got.sharpness, closeTo(want.sharpness, want.sharpness * 0.01), reason: stem);
+      final wantById = {for (final (id, c) in want.markers) id: c};
+      expect({for (final (id, _) in got.markers) id}, wantById.keys.toSet(), reason: stem);
+      for (final (id, corners) in got.markers) {
+        for (var i = 0; i < 4; i++) {
+          expect((corners[i] - wantById[id]![i]).distance, lessThan(0.5), reason: '$stem marker $id corner $i');
+        }
+      }
+    }
+  });
+
+  final steady = _info(_frames('s04-myphone-window')['f021'] as Map<String, dynamic>);
+
+  test('the same steady frame 10 times fires once', () {
+    expect(steady.markers, hasLength(4));
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 10; i++) gate.feed(steady)].where((f) => f), hasLength(1));
+    expect(gate.hint, 'Got it, show the next sheet');
+  });
+
+  int fires(List<FrameInfo> frames) {
+    final gate = CaptureGate();
+    return frames.where(gate.feed).length;
+  }
+
+  final three = FrameInfo(steady.markers.take(3).toList(), steady.sharpness, steady.size);
+  final none = FrameInfo(const [], steady.sharpness, steady.size);
+
+  test('marker flicker on a sheet that stays (4,4,4,3,4,4,4) fires once', () {
+    expect(fires([steady, steady, steady, three, steady, steady, steady]), 1);
+  });
+
+  test('a sheet change (4,4,4, then leftFrames frames without markers, then 4,4,4) fires twice', () {
+    expect(fires([steady, steady, steady, for (var i = 0; i < CaptureGate.leftFrames; i++) none, steady, steady, steady]), 2);
+    expect(fires([steady, steady, steady, for (var i = 1; i < CaptureGate.leftFrames; i++) none, steady, steady, steady]), 1);
+  });
+
+  test('reset re-arms for the same sheet (a refused photo) or disarms (a manual shot), after 3 new frames', () {
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 3; i++) gate.feed(steady)], [false, false, true]);
+    gate.reset(armed: true);
+    expect([for (var i = 0; i < 3; i++) gate.feed(steady)], [false, false, true]);
+    gate.reset(armed: false);
+    expect([for (var i = 0; i < 5; i++) gate.feed(steady)].where((f) => f), isEmpty);
+  });
+
+  test('reset forgets frames without markers seen before it', () {
+    final gate = CaptureGate();
+    for (var i = 1; i < CaptureGate.leftFrames; i++) {
+      gate.feed(none);
+    }
+    gate.reset(armed: false); // a manual shot of the sheet coming back into view
+    expect([none, steady, steady, steady].where(gate.feed), isEmpty);
+  });
+
+  test('a frame fed with fire: false tracks the sheet but leaves the gate armed', () {
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 6; i++) gate.feed(steady, fire: false)].where((f) => f), isEmpty);
+    expect(gate.hint, isNull);
+    expect(gate.feed(steady), isTrue); // already steady: fires on the first frame that may fire
+  });
+
+  test('a blurred or moving frame asks to hold still', () {
+    final gate = CaptureGate();
+    gate.feed(FrameInfo(steady.markers, 10, steady.size));
+    expect(gate.hint, 'Hold still');
+    final moved = [for (final (id, c) in steady.markers) (id, [for (final p in c) p.translate(20, 0)])];
+    gate.feed(steady);
+    expect(gate.feed(FrameInfo(moved, steady.sharpness, steady.size)), isFalse);
+    expect(gate.hint, 'Hold still');
+  });
+}

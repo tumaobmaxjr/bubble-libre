@@ -1,0 +1,217 @@
+/// Read logic of the phone engine: thresholds, read rules and retake rules.
+///
+/// Line-by-line port of the same-named functions in engine/bubblelibre/scan.py, held to it by
+/// test/engine/read_parity_test.dart. Constants are copied from scan.py; change them there first
+/// (ADR-0002).
+library;
+
+import 'dart:math' as math;
+
+import '../../sheet/template.dart';
+import '../engine.dart';
+
+const double pxPerMm = 8.0;
+const double maxFlaggedFraction = 0.4;
+const int minRetakeFlags = 5;
+const photoReasons = {'ambiguous', 'low_contrast'};
+const double farShiftMm = 2.0;
+const double maxFarFraction = 0.1;
+const double lowContrast = 0.4;
+const double maxBoost = 2.5;
+
+class Thresholds {
+  Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
+
+  /// Typical fill score of an empty bubble / of a mark on this sheet.
+  final double empty, filled;
+
+  /// Above [ghost] an "empty" bubble still shows a trace; below [low] empty; at or above [high] a mark.
+  final double ghost, low, high;
+}
+
+bool needsRetake(List<Flag> flags, int nQuestions) {
+  final n = {for (final f in flags) if (photoReasons.contains(f.reason)) f.questionId}.length;
+  return n >= minRetakeFlags && n > maxFlaggedFraction * nQuestions;
+}
+
+/// The page doesn't fit the template well enough to trust any reading (ADR-0005).
+bool misaligned(Map<String, (double, double)> shifts) {
+  final far = shifts.values.where((s) => math.max(s.$1.abs(), s.$2.abs()) >= farShiftMm * pxPerMm).length;
+  return far >= maxFarFraction * math.max(shifts.length, 1);
+}
+
+/// Scale up fill scores where outlines show lost contrast. Only ever boosts, so it cannot hide a mark.
+Map<String, List<List<double>>> compensateContrast(
+    Map<String, List<List<double>>> scores, Map<String, double> contrast) {
+  return {
+    for (final MapEntry(key: qid, value: s) in scores.entries)
+      qid: () {
+        final k = (1.0 / math.max(contrast[qid]!, 1e-6)).clamp(1.0, maxBoost);
+        return [for (final row in s) [for (final v in row) v * k]];
+      }()
+  };
+}
+
+double _median(List<double> sorted) {
+  final n = sorted.length, m = n ~/ 2;
+  return n.isOdd ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+}
+
+Thresholds sheetThresholds(List<double> allScores) {
+  final s = [...allScores]..sort();
+  var empty = _median(s), filled = _median(s) + 0.6;
+  if (s.length >= 2) {
+    // 1-D Otsu: split that maximises between-class variance
+    var best = -1.0;
+    (double, double)? split;
+    final n = s.length;
+    final csum = <double>[];
+    for (final v in s) {
+      csum.add((csum.isEmpty ? 0.0 : csum.last) + v);
+    }
+    for (var i = 1; i < n; i++) {
+      final w0 = i / n, w1 = (n - i) / n;
+      final m0 = csum[i - 1] / i;
+      final m1 = (csum.last - csum[i - 1]) / (n - i);
+      final v = w0 * w1 * (m1 - m0) * (m1 - m0);
+      if (v > best) {
+        best = v;
+        split = (m0, m1);
+      }
+    }
+    if (split != null && split.$2 - split.$1 >= 0.2) {
+      // the "empty" cluster is the bulk of the sheet: use its median, robust to faint marks
+      final mid = (split.$1 + split.$2) / 2;
+      empty = _median([for (final v in s) if (v < mid) v]);
+      filled = split.$2;
+    }
+  }
+  final gap = filled - empty;
+  return Thresholds(
+    empty: empty,
+    filled: filled,
+    ghost: math.max(empty + 0.15 * gap, 0.08),
+    low: math.max(empty + 0.35 * gap, 0.15),
+    high: math.max(empty + 0.65 * gap, 0.25),
+  );
+}
+
+/// First index of the largest score among [cols], like Python's `max(cols, key=...)`.
+int _best(List<int> cols, List<double> scores) =>
+    cols.reduce((a, b) => scores[b] > scores[a] ? b : a);
+
+/// Read one row where exactly one mark is expected: (col, flag reason, cells involved, suggested col).
+(int?, String?, List<int>, int?) _readRow(List<double> scores, Thresholds th) {
+  final idx = List.generate(scores.length, (c) => c);
+  final filled = [for (final c in idx) if (scores[c] >= th.high) c];
+  final unsure = [for (final c in idx) if (th.low <= scores[c] && scores[c] < th.high) c];
+  final ghosts = [for (final c in idx) if (th.ghost <= scores[c] && scores[c] < th.low) c];
+  if (filled.length >= 2) return (null, 'multiple', [...filled, ...unsure], null);
+  if (filled.length == 1) {
+    if (unsure.isNotEmpty || ghosts.isNotEmpty) return (null, 'erased', [...filled, ...unsure, ...ghosts], filled[0]);
+    return (filled[0], null, [], null);
+  }
+  if (unsure.isNotEmpty) return (null, 'ambiguous', unsure, _best(unsure, scores));
+  // faint shading with no clear mark: not a confident blank, so flag it (ADR-0005)
+  if (ghosts.isNotEmpty) return (null, 'ambiguous', ghosts, _best(ghosts, scores));
+  return (null, null, [], null); // blank
+}
+
+(Object?, List<Flag>) readQuestion(Question q, List<List<double>> scores, Thresholds th) {
+  final flags = <Flag>[];
+  final rows = scores.length, cols = scores[0].length;
+
+  switch (q.readRule) {
+    case 'single':
+      final values = <String?>[];
+      for (var r = 0; r < rows; r++) {
+        final (col, reason, cells, sugg) = _readRow(scores[r], th);
+        values.add(col != null ? q.colLabels[col] : null);
+        if (reason != null) {
+          flags.add(Flag(questionId: q.id, reason: reason, cells: [for (final c in cells) (r, c)],
+              suggestion: sugg != null ? q.colLabels[sugg] : null));
+        } else if (col == null && q.required) {
+          flags.add(Flag(questionId: q.id, reason: 'blank', cells: []));
+        }
+      }
+      if (rows == 1) return (values[0], flags);
+      // a matrix suggestion is the whole row list with the guess filled in
+      return (values, [
+        for (final f in flags)
+          f.reason != 'blank' && f.cells.isNotEmpty
+              ? Flag(questionId: f.questionId, reason: f.reason, cells: f.cells,
+                  suggestion: [...values]..[f.cells[0].$1] = f.suggestion as String?)
+              : f
+      ]);
+
+    case 'multi':
+      final row = scores[0];
+      final chosen = [for (var c = 0; c < row.length; c++) if (row[c] >= th.high) q.colLabels[c]];
+      final unsure = [for (var c = 0; c < row.length; c++) if (th.low <= row[c] && row[c] < th.high) c];
+      if (unsure.isNotEmpty) {
+        flags.add(Flag(questionId: q.id, reason: 'ambiguous', cells: [for (final c in unsure) (0, c)], suggestion: chosen));
+        return (null, flags);
+      }
+      if (chosen.isEmpty && q.required) flags.add(Flag(questionId: q.id, reason: 'blank', cells: []));
+      return (chosen, flags);
+
+    case 'digit_columns':
+      final chars = <String>[], sugg = <String>[], reasons = <String>[];
+      final cells = <(int, int)>[];
+      for (var c = 0; c < cols; c++) {
+        final (r, reason, cs, s) = _readRow([for (final row in scores) row[c]], th);
+        if (reason != null) {
+          reasons.add(reason);
+          cells.addAll([for (final rr in cs) (rr, c)]);
+          chars.add('?');
+          sugg.add(s != null ? q.rowLabels[s] : '?');
+        } else if (r == null) {
+          chars.add(' ');
+          sugg.add(' ');
+        } else {
+          chars.add(q.rowLabels[r]);
+          sugg.add(q.rowLabels[r]);
+        }
+      }
+      // Python's str.strip(): labels are digits, so only the gap spaces are whitespace
+      final value = chars.join().trim();
+      // a gap between digits ("12 4") is suspicious
+      if (reasons.isEmpty && value.contains(' ')) {
+        reasons.add('ambiguous');
+        cells.addAll([for (var c = 0; c < chars.length; c++) if (chars[c] == ' ') (0, c)]);
+      }
+      if (reasons.isNotEmpty) {
+        final reason = reasons.contains('multiple') ? 'multiple' : reasons[0];
+        flags.add(Flag(questionId: q.id, reason: reason, cells: cells, suggestion: sugg.join().trim()));
+        return (null, flags);
+      }
+      if (value.isEmpty && q.required) flags.add(Flag(questionId: q.id, reason: 'blank', cells: []));
+      return (value, flags);
+
+    case 'ranking':
+      final positions = <String, int?>{};
+      for (var r = 0; r < rows; r++) {
+        final (col, reason, cells, sugg) = _readRow(scores[r], th);
+        if (reason != null) flags.add(Flag(questionId: q.id, reason: reason, cells: [for (final c in cells) (r, c)]));
+        positions[q.rowLabels[r]] = col ?? sugg;
+      }
+      if (flags.isNotEmpty) return (null, flags);
+      final used = positions.values.nonNulls.toList();
+      if (used.isEmpty) {
+        if (q.required) flags.add(Flag(questionId: q.id, reason: 'blank', cells: []));
+        return (null, flags);
+      }
+      if (used.length != rows || used.toSet().length != used.length) {
+        final dup = [
+          for (var r = 0; r < rows; r++)
+            if (positions[q.rowLabels[r]] != null) (r, positions[q.rowLabels[r]]!)
+        ];
+        flags.add(Flag(questionId: q.id, reason: 'invalid_rank', cells: dup));
+        return (null, flags);
+      }
+      // every position is set here; List.sort isn't stable but the positions are distinct
+      final order = positions.keys.toList()..sort((a, b) => positions[a]!.compareTo(positions[b]!));
+      return (order, flags);
+  }
+  throw ArgumentError("unknown read rule '${q.readRule}'");
+}

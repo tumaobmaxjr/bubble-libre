@@ -34,3 +34,14 @@ engine by fixtures it writes (`engine/tools/export_app_fixtures.py`,
 `engine/tools/export_grade_fixtures.py`). The scanner itself is not ported yet: the app reaches
 it through an `Engine` interface filled by a stub, and the scanner port (C++ through FFI, or Dart
 on an OpenCV binding, per the v1 app spec) is the next plan.
+
+## Note (2026-11-03): the phone scanner is a Dart port on opencv_dart
+
+The scanner is ported to **Dart on `opencv_dart`** (dartcv4, OpenCV compiled by native-assets
+hooks with only `imgcodecs`, `imgproc`, `calib3d`, `aruco`), not to C++ through FFI. Reasons:
+one language for the whole app; ArUco and `findHomography` on Android and iOS from one binding;
+and the same OpenCV runs on the Linux test host, so the parity check against the reference
+engine runs under `flutter test` in CI. Point 3 above still holds: the Dart port must match the
+reference engine, and behaviour changes go into Python first.
+The engine pins the OpenCV the phone runs (`opencv-python-headless==4.13.0.92`, opencv_dart 2.2.2
+reports 4.13.0) so parity holds: OpenCV 5.0 finds different ArUco markers on the same real frame.
