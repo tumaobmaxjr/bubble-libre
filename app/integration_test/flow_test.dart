@@ -90,7 +90,8 @@ void main() {
     // 3. A class list of 3 students, imported from CSV.
     await tester.pageBack();
     await settle(tester);
-    await tapText(tester, 'Class lists');
+    await tester.tap(find.byTooltip('Class lists'));
+    await settle(tester);
     await tapText(tester, 'New class list');
     await tester.enterText(find.byType(TextField), 'Period 3');
     await tapText(tester, 'Save');

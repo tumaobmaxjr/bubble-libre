@@ -20,8 +20,9 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, required this.title, this.subtitle, this.trailing, this.onTap});
+  const RuledRow({super.key, this.leading, required this.title, this.subtitle, this.trailing, this.onTap});
 
+  final Widget? leading;
   final Widget title;
   final Widget? subtitle;
   final Widget? trailing;
@@ -39,6 +40,7 @@ class RuledRow extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
+            ?leading,
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
