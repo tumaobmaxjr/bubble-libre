@@ -1,0 +1,112 @@
+import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/bubble.dart';
+import 'package:bubblelibre/widgets/highlight.dart';
+import 'package:bubblelibre/widgets/ruled.dart';
+import 'package:bubblelibre/widgets/tally.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> loadBundledFont() async {
+  final loader = FontLoader('Atkinson Hyperlegible Next')
+    ..addFont(rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
+  await loader.load();
+}
+
+Future<void> pumpGolden(WidgetTester tester, Widget child, {double height = 200}) async {
+  tester.view.physicalSize = Size(360, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: bubbleLibreTheme(),
+    home: Scaffold(body: SafeArea(child: child)),
+  ));
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  testWidgets('bubble states', (tester) async {
+    await pumpGolden(
+      tester,
+      const Padding(
+        padding: EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Row(spacing: 10, children: [
+              Bubble(label: 'A', state: BubbleState.empty),
+              Bubble(label: 'B', state: BubbleState.empty),
+              Bubble(label: 'C', state: BubbleState.empty),
+              Bubble(label: 'D', state: BubbleState.empty),
+            ]),
+            Row(spacing: 10, children: [
+              Bubble(label: 'A', state: BubbleState.filled),
+              Bubble(label: 'B', state: BubbleState.empty),
+              Bubble(label: 'C', state: BubbleState.faint),
+              Bubble(label: 'D', state: BubbleState.empty),
+            ]),
+            Row(spacing: 10, children: [
+              Bubble(label: 'A', state: BubbleState.faint),
+              Bubble(label: 'B', state: BubbleState.filled),
+              Bubble(label: 'C', state: BubbleState.filled),
+              Bubble(label: 'D', state: BubbleState.faint),
+            ]),
+          ],
+        ),
+      ),
+    );
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/bubble_states.png'));
+  });
+
+  testWidgets('bubble reports its label and state to screen readers', (tester) async {
+    await pumpGolden(tester, const Bubble(label: 'C', state: BubbleState.filled));
+    expect(find.bySemanticsLabel(RegExp('C, filled')), findsOneWidget);
+  });
+
+  testWidgets('tappable bubble is at least 48 dp', (tester) async {
+    await pumpGolden(tester, Center(child: Bubble(label: 'A', state: BubbleState.empty, onTap: () {})));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  });
+
+  testWidgets('ruled rows', (tester) async {
+    await pumpGolden(
+      tester,
+      RuledList(rows: [
+        RuledRow(
+          title: const Text('Math Quiz 3'),
+          subtitle: const Text('50 questions, Grade 8 Rizal'),
+          trailing: const Highlight(child: Text('2 to check')),
+          onTap: () {},
+        ),
+        RuledRow(
+          title: const Text('Science unit test'),
+          subtitle: const Text('20 questions, not scanned yet'),
+          onTap: () {},
+        ),
+        RuledRow(
+          title: const Text('Reading check'),
+          subtitle: const Text('10 True/False + 20 A–D'),
+          trailing: const Text('84%'),
+          onTap: () {},
+        ),
+      ]),
+      height: 260,
+    );
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/ruled_rows.png'));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+  });
+
+  testWidgets('tally', (tester) async {
+    await pumpGolden(
+      tester,
+      const Padding(padding: EdgeInsets.all(18), child: Tally(done: 12, total: 20)),
+      height: 120,
+    );
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/tally.png'));
+    expect(find.bySemanticsLabel('12 of 20'), findsOneWidget);
+  });
+}

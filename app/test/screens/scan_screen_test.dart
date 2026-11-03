@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+import 'scan_helpers.dart';
+
+const names = [
+  'Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Dan Lim', 'Ella Tan', 'Felix Go', 'Gina Ramos', 'Hugo Diaz',
+  'Ivy Bautista', 'Jon Aquino', 'Kara Lopez', 'Leo Garcia', 'Mia Torres', 'Nico Flores', 'Olga Navarro',
+  'Paolo Rivera', 'Rina Castro', 'Sam Mendoza', 'Tess Villanueva', 'Uma Pascual',
+];
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  testWidgets('scanning: camera, tally of the class and a running list', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db, students: [
+      for (final (i, n) in names.indexed) ('0042${(17 + i).toString().padLeft(2, '0')}', n)
+    ]);
+    // 10 sheets already scanned (all right), so the session goes on from 10 of 20.
+    await tester.runAsync(() async {
+      final students = await db.studentsIn(list);
+      for (final s in students.where((s) => !{'Ana Reyes', 'Ben Cruz'}.contains(s.name)).take(10)) {
+        await db.addSheet(
+            quizId: quiz,
+            classListId: list,
+            studentRowId: s.id,
+            responsesJson: jsonEncode({'student_id': s.studentId, for (var q = 1; q <= 20; q++) 'q$q': 'A'}),
+            flagsJson: '[]',
+            resolvedJson: '{}');
+      }
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
+          () => outcome('004218', {for (var q = 1; q <= 20; q++) 'q$q': 'A'},
+              flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+
+    expect(find.text('12 of 20 scanned'), findsOneWidget);
+    expect(find.text('18/20'), findsOneWidget);
+    expect(find.text('1 to check'), findsOneWidget);
+    expect(find.bySemanticsLabel('12 of 20'), findsOneWidget);
+    await expectGuidelines(tester);
+    await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_screen.png'));
+
+    await tester.tap(find.text('Check'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+  });
+
+  testWidgets('pick a class list first', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    expect(find.text('Pick a class'), findsOneWidget);
+    await tester.tap(find.text('Grade 8 Rizal'));
+    await settle(tester);
+    expect(find.text('0 of 2 scanned'), findsOneWidget);
+  });
+
+  testWidgets('a sheet whose ID is not on the class list is saved as unmatched', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('777777', {'q1': 'A'})]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Unknown student'), findsOneWidget);
+    final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
+    expect(sheets.single.studentRowId, isNull);
+  });
+}

@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/db.dart';
+import '../theme.dart';
+
+/// A screen with a big title, an optional line under it, and buttons pinned to the bottom.
+class TitledPage extends StatelessWidget {
+  const TitledPage({super.key, required this.title, this.subtitle, this.actions, required this.body, this.bottom});
+
+  final String title;
+  final String? subtitle;
+  final List<Widget>? actions;
+  final Widget body;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: subtitle == null ? 64 : 76,
+        titleSpacing: Navigator.canPop(context) ? 0 : 18,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, overflow: TextOverflow.ellipsis),
+            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: pencilText)),
+          ],
+        ),
+        actions: [...?actions, const SizedBox(width: 6)],
+      ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: body),
+            if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 20), child: bottom),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A short line of text where a list would be, saying what to do next.
+class EmptyNote extends StatelessWidget {
+  const EmptyNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
+        child: Text(text, style: sheetText(15, color: pencilText)),
+      );
+}
+
+/// Builds from [load], loaded again after every change to the database.
+class Live<T> extends ConsumerStatefulWidget {
+  const Live({super.key, required this.load, required this.builder});
+
+  final Future<T> Function(AppDb db) load;
+  final Widget Function(BuildContext context, T data) builder;
+
+  @override
+  ConsumerState<Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends ConsumerState<Live<T>> {
+  late final Stream<T> _stream = (() {
+    final db = ref.read(dbProvider);
+    return db.live(() => widget.load(db));
+  })();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<T>(
+        stream: _stream,
+        builder: (context, snap) {
+          if (snap.hasError) return EmptyNote('Could not load this: ${snap.error}');
+          return snap.hasData ? widget.builder(context, snap.data as T) : const SizedBox.shrink();
+        },
+      );
+}
+
+/// Asks for one line of text; null if the teacher cancels.
+Future<String?> askText(BuildContext context,
+    {required String title, required String label, required String action, String initial = ''}) {
+  final controller = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      void done() {
+        if (controller.text.trim().isNotEmpty) Navigator.pop(context, controller.text.trim());
+      }
+
+      return AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(labelText: label),
+          onSubmitted: (_) => done(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: done, child: Text(action)),
+        ],
+      );
+    },
+  );
+}

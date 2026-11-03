@@ -45,7 +45,7 @@ from one printed master.
    teacher swaps sheets under the phone. A running list shows each student's name (from the class
    list) and score, with a badge when something needs checking.
 7. **Check problems.** Two kinds:
-   - **Unclear marks** (the engine's flags): show a close-up of just those bubbles; the teacher taps
+   - **Unclear marks** (the engine's flags): show a close-up of the whole row, so the marks can be compared; the teacher taps
      the right answer or Blank.
    - **Unmatched student**: the Student ID is not in the class list, blank, or unclear. Show the
      cropped photo of the handwritten Name line; the teacher picks the student from the list.

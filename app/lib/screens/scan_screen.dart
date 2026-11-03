@@ -1,0 +1,199 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/db.dart';
+import '../data/quiz_data.dart';
+import '../engine/capture.dart';
+import '../engine/engine.dart';
+import '../theme.dart';
+import '../widgets/camera_pane.dart';
+import '../widgets/highlight.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
+import '../widgets/tally.dart';
+import 'check_screen.dart';
+import 'class_lists_screen.dart';
+
+/// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
+Future<bool?> askReplace(BuildContext context, String name) => showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$name is already scanned'),
+        content: const Text('Replace or keep the first?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep the first')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
+        ],
+      ),
+    );
+
+/// Exam day: pick the class, then scan the stack one sheet at a time.
+class ScanScreen extends ConsumerStatefulWidget {
+  const ScanScreen({super.key, required this.quizId, this.classListId});
+
+  final int quizId;
+  final int? classListId;
+
+  @override
+  ConsumerState<ScanScreen> createState() => _ScanScreenState();
+}
+
+class _ScanScreenState extends ConsumerState<ScanScreen> {
+  late int? _classListId = widget.classListId;
+  Future<CaptureSource>? _source;
+  var _busy = false;
+  String? _banner;
+
+  @override
+  void dispose() {
+    _source?.then((s) => s.dispose(), onError: (_) {});
+    super.dispose();
+  }
+
+  Future<void> _scan() async {
+    setState(() {
+      _busy = true;
+      _banner = null;
+    });
+    try {
+      final source = await _source!;
+      final db = ref.read(dbProvider);
+      final quiz = (await db.getQuiz(widget.quizId))!;
+      final outcome = await ref.read(engineProvider).scan(await source.capture(), templateOf(quiz));
+      await _save(db, outcome);
+    } on ScanFailure catch (e) {
+      _banner = e.message;
+    } catch (_) {
+      _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
+  Future<void> _save(AppDb db, ScanOutcome o) async {
+    final classId = _classListId!;
+    final sid = o.responses['student_id'];
+    final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
+    final student = idUnclear || sid is! String || sid.isEmpty
+        ? null
+        : (await db.studentsIn(classId)).where((s) => s.studentId == sid).firstOrNull;
+    final earlier = student == null
+        ? const <SheetRow>[]
+        : (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && s.studentRowId == student.id).toList();
+    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student!.name) != true)) return;
+    await db.transaction(() async {
+      for (final s in earlier) {
+        await db.deleteSheet(s.id);
+      }
+      await db.addSheet(
+        quizId: widget.quizId,
+        classListId: classId,
+        studentRowId: student?.id,
+        responsesJson: jsonEncode(o.responses),
+        flagsJson: flagsToJson(o.flags, o.flagCropsPng),
+        resolvedJson: '{}',
+        nameCrop: o.nameCropPng,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final classId = _classListId;
+    if (classId == null) return _pickClass();
+    _source ??= ref.read(captureProvider)();
+    return Scaffold(
+      backgroundColor: cameraDark, // shows round the drawer's top corners
+      body: Column(
+        children: [
+          Expanded(child: CameraPane(source: _source!, onShutter: _scan, busy: _busy, banner: _banner)),
+          Live(
+            load: (db) async {
+              final quiz = (await db.getQuiz(widget.quizId))!;
+              return (await db.studentsIn(classId), await sheetViews(db, quiz, classListId: classId));
+            },
+            builder: (context, (List<Student>, List<SheetView>) data) => _drawer(context, classId, data.$1, data.$2),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawer(BuildContext context, int classId, List<Student> students, List<SheetView> sheets) {
+    final matched = sheets.where((s) => s.student != null).length;
+    final toCheck = sheets.fold(0, (n, s) => n + s.toCheck);
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .42),
+      padding: const EdgeInsets.only(top: 14),
+      decoration: const BoxDecoration(
+        color: sheetWhite,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Tally(done: matched, total: students.length),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 18, right: 6),
+            child: Row(
+              children: [
+                Expanded(child: Text('$matched of ${students.length} scanned', style: sheetText(13, color: pencilText))),
+                if (toCheck > 0)
+                  TextButton(
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: classId))),
+                    child: const Text('Check'),
+                  ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              child: RuledList(rows: [
+                for (final s in sheets.reversed) // newest first: the sheet just scanned is on top
+                  RuledRow(
+                    title: Text(s.name),
+                    trailing: s.toCheck > 0
+                        ? Highlight(child: Text('${s.toCheck} to check'))
+                        : s.score == null
+                            ? null
+                            : Text('${fmtNum(s.score!)}/${fmtNum(s.grade!.maxScore)}',
+                                style: sheetText(15, weight: FontWeight.w800)),
+                  ),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pickClass() => Live(
+        load: (db) => db.allClassLists(),
+        builder: (context, List<ClassList> lists) => TitledPage(
+          title: 'Scan',
+          subtitle: 'Pick a class',
+          body: lists.isEmpty
+              ? const EmptyNote('Make a class list first, so each sheet is matched to a student.')
+              : SingleChildScrollView(
+                  child: RuledList(rows: [
+                    for (final c in lists) RuledRow(title: Text(c.name), onTap: () => setState(() => _classListId = c.id)),
+                  ]),
+                ),
+          bottom: lists.isEmpty
+              ? FilledButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassListsScreen())),
+                  child: const Text('Class lists'),
+                )
+              : null,
+        ),
+      );
+}

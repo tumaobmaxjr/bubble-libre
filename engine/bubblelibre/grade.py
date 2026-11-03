@@ -20,6 +20,7 @@ Questions missing from the key are recorded only.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -61,6 +62,10 @@ def load_key(path: str | Path) -> dict:
     return key
 
 
+def _digits(v: Any) -> bool:
+    return isinstance(v, str) and re.fullmatch(r"[0-9]+", v) is not None
+
+
 def score_question(response: Any, k: dict) -> float:
     """Fraction of the question's points earned, in [0, 1]."""
     rule = k.get("scoring", "exact")
@@ -70,6 +75,8 @@ def score_question(response: Any, k: dict) -> float:
     if rule == "exact":
         if isinstance(answer, list):
             return float(sorted(response) == sorted(answer)) if isinstance(response, list) else 0.0
+        if _digits(response) and _digits(answer):  # a number: "042" == "42"
+            return float(int(response) == int(answer))
         return float(response == answer)
     if rule == "partial":
         correct, chosen = set(answer), set(response)

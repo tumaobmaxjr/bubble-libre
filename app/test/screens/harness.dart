@@ -1,0 +1,86 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> loadBundledFont() async {
+  final loader = FontLoader('Atkinson Hyperlegible Next')
+    ..addFont(rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
+  await loader.load();
+  // Material icons, so goldens show the icons and not boxes.
+  final icons = File('${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/development/flutter'}'
+      '/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
+}
+
+/// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
+Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
+    {double height = 640, List<Override> overrides = const []}) async {
+  tester.view.physicalSize = Size(360, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [dbProvider.overrideWithValue(db), ...overrides],
+    child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(), home: screen),
+  ));
+  await settle(tester);
+}
+
+/// Lets database futures finish, then settles animations.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+/// Decodes every image on screen (real I/O), so goldens show them.
+Future<void> settleImages(WidgetTester tester) async {
+  for (final e in find.byType(Image).evaluate()) {
+    await tester.runAsync(() => precacheImage((e.widget as Image).image, e));
+  }
+  await tester.pumpAndSettle();
+}
+
+/// Waits (in real time, up to 5 s) until [finder] finds something: for real I/O such as assets.
+Future<void> waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 250 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+  expect(finder, findsWidgets);
+}
+
+/// An in-memory database closed after the test, once its widgets are gone.
+AppDb testDb(WidgetTester tester) {
+  final db = AppDb.memory();
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  });
+  return db;
+}
+
+Future<void> expectGuidelines(WidgetTester tester) async {
+  await expectLater(tester, meetsGuideline(textContrastGuideline));
+  await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+}
+
+Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String, dynamic>> sections,
+        {Map<String, dynamic>? key}) async =>
+    (await tester.runAsync(() async {
+      final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': sections});
+      if (key != null) await db.setKey(id, jsonEncode({'template_id': id, ...key}));
+      return id;
+    }))!;
+
+const abcd = {'type': 'options', 'options': 4};

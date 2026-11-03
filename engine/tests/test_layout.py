@@ -133,3 +133,18 @@ def test_layout_cli_reports_bad_specs_without_traceback(tmp_path, capsys, text):
     spec.write_text(text)
     assert main(["layout", str(spec), str(tmp_path / "out.json")]) == 1
     assert "spec.json" in capsys.readouterr().err
+
+
+def test_text_widths_do_not_depend_on_opencv(monkeypatch):
+    import cv2
+
+    from bubblelibre import layout
+
+    def no_cv2(*a, **k):
+        raise AssertionError("layout must not measure text with cv2")
+    monkeypatch.setattr(cv2, "getTextSize", no_cv2)
+    from_dict(layout_sheet(SPEC))
+    widths = layout.TEXT_WIDTHS["3.0"]
+    assert layout._text_mm("Ab", 3.0) == widths["A"] + widths["b"]
+    # a character missing from the table counts as the widest one: columns only grow
+    assert layout._text_mm("é", 3.0) == max(widths.values())

@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/db.dart';
+import '../data/export_csv.dart';
+import '../data/quiz_data.dart';
+import '../theme.dart';
+import '../widgets/highlight.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
+import 'check_screen.dart';
+
+/// The class's gradebook for one quiz, and Save as CSV.
+class ResultsScreen extends ConsumerWidget {
+  const ResultsScreen({super.key, required this.quizId, required this.classListId});
+
+  final int quizId;
+  final int classListId;
+
+  Future<void> _save(BuildContext context, WidgetRef ref, Quiz quiz, ClassList list, List<SheetView> sheets) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final name = '${quiz.name}, ${list.name}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
+    try {
+      await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz)), '$name.csv');
+      messenger.showSnackBar(const SnackBar(content: Text('Saved as CSV')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not save the CSV: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Live(
+      load: (db) async {
+        final quiz = (await db.getQuiz(quizId))!;
+        return (quiz, await db.getClassList(classListId), await sheetViews(db, quiz, classListId: classListId));
+      },
+      builder: (context, (Quiz, ClassList, List<SheetView>) data) {
+        final (quiz, list, sheets) = data;
+        final percents = [for (final s in sheets) ?s.percent];
+        final average = percents.isEmpty ? '' : ', average ${(percents.reduce((a, b) => a + b) / percents.length).round()}%';
+        return TitledPage(
+          title: quiz.name,
+          subtitle: '${list.name}, ${plural(sheets.length, 'student')}$average',
+          body: SingleChildScrollView(
+            child: RuledList(rows: [for (final s in byName(sheets)) _row(context, s)]),
+          ),
+          bottom: FilledButton(
+            onPressed: sheets.isEmpty ? null : () => _save(context, ref, quiz, list, sheets),
+            child: const Text('Save as CSV'),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, SheetView s) {
+    final score = s.score, percent = s.percent;
+    return RuledRow(
+      title: Text(s.name),
+      subtitle: Text(s.studentId.isEmpty ? 'No Student ID' : s.studentId),
+      trailing: score == null
+          ? const Highlight(child: Text('needs review'))
+          : Text(
+              '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
+              style: sheetText(15, weight: FontWeight.w800, color: percent != null && percent < 50 ? gradingRed : graphite),
+            ),
+      onTap: s.toCheck == 0
+          ? null
+          : () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: quizId, classListId: classListId))),
+    );
+  }
+}
