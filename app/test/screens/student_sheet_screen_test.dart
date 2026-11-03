@@ -1,0 +1,80 @@
+import 'dart:convert';
+
+import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:bubblelibre/screens/student_sheet_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false}) async {
+  final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: {
+    'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}
+  });
+  final sheet = (await tester.runAsync(() async {
+    final l = await db.addClassList('Grade 8');
+    final s = await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+    return db.addSheet(
+        quizId: quiz,
+        classListId: l,
+        studentRowId: s,
+        responsesJson: jsonEncode({'student_id': '004217', 'q1': 'A', 'q2': 'C', 'q3': 'A'}),
+        flagsJson: flagged
+            ? jsonEncode([
+                {'question': 'q3', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
+              ])
+            : '[]',
+        resolvedJson: '{}');
+  }))!;
+  return (quiz, sheet as int);
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  testWidgets('sheet: score, wrong answer with the key', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('2/3'), findsOneWidget);
+    expect(find.text('Q2'), findsOneWidget);
+    expect(find.text('C'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('wrong')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('right')), findsWidgets);
+    expect(find.textContaining('Key: A'), findsOneWidget);
+    expect(find.text('Fix'), findsNothing);
+    await expectGuidelines(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('sheet: Fix opens the check', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db, flagged: true);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    await tester.tap(find.text('Fix'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+  });
+
+  testWidgets('sheet: a missing sheet does not crash', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: 999));
+    expect(tester.takeException(), isNull);
+    expect(find.text('This sheet is gone.'), findsOneWidget);
+  });
+
+  for (final b in Brightness.values) {
+    testWidgets('sheet: text scale 2.0, $b', (tester) async {
+      final db = testDb(tester);
+      final (quiz, sheet) = await _seed(tester, db, flagged: true);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), brightness: b);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Fix'), findsOneWidget);
+    });
+  }
+}

@@ -1,0 +1,117 @@
+import 'package:flutter/material.dart';
+
+import '../data/db.dart';
+import '../data/grade.dart';
+import '../data/quiz_data.dart';
+import '../data/stats.dart';
+import '../theme.dart';
+import '../widgets/highlight.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
+import 'check_screen.dart';
+
+/// One student's sheet: the score, each question right or wrong, and Fix for open checks.
+class StudentSheetScreen extends StatelessWidget {
+  const StudentSheetScreen({super.key, required this.quizId, required this.sheetId});
+
+  final int quizId;
+  final int sheetId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Live(
+      load: (db) async {
+        final quiz = (await db.getQuiz(quizId))!;
+        final sheets = await sheetViews(db, quiz);
+        return (quiz, sheets.where((s) => s.row.id == sheetId).firstOrNull);
+      },
+      builder: (context, (Quiz, SheetView?) data) {
+        final (quiz, s) = data;
+        // Deleted or replaced by a re-scan.
+        if (s == null) return const TitledPage(title: 'Sheet', body: EmptyNote('This sheet is gone.'));
+        final p = context.palette;
+        final grade = s.grade, score = s.score, percent = s.percent;
+        final byId = {for (final q in grade?.questions ?? <QuestionScore>[]) q.questionId: q};
+        final crop = s.row.nameCrop;
+        return TitledPage(
+          title: s.name,
+          subtitle: s.studentId.isEmpty ? 'No Student ID' : s.studentId,
+          body: ListView(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+              child: score == null || grade == null
+                  ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs review')))
+                  : Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
+                      Text('${fmtNum(score)}/${fmtNum(grade.maxScore)}', style: sheetText(40, weight: FontWeight.w800)),
+                      Text('${percent!.round()}%',
+                          style: sheetText(20, weight: FontWeight.w800, color: percent < passPercent ? p.red : p.ink)),
+                    ]),
+            ),
+            // Evidence photo (issue #5) goes here.
+            if (crop != null)
+              Container(
+                margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: p.muted, width: 1.5),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Semantics(
+                  label: 'Handwritten name',
+                  image: true,
+                  child: Image.memory(crop, height: 56, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                ),
+              ),
+            RuledList(rows: [
+              for (final q in templateOf(quiz).questions)
+                if (byId[q.id] case final r? when r.maxPoints > 0) _row(context, quiz, q.label, r),
+            ]),
+          ]),
+          bottom: s.toCheck == 0
+              ? null
+              : FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.needsYou,
+                    foregroundColor: p.onNeedsYou,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Fix'),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => CheckScreen(quizId: quizId, classListId: s.row.classListId, onlySheetId: sheetId)),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, Quiz quiz, String label, QuestionScore r) {
+    final p = context.palette;
+    final resp = r.response;
+    final given = resp is List ? resp.join(', ') : '${resp ?? ''}';
+    final right = r.points >= r.maxPoints;
+    return RuledRow(
+      leading: r.needsReview
+          ? null
+          : Semantics(
+              label: right ? 'right' : 'wrong',
+              child: ExcludeSemantics(
+                child: Icon(right ? Icons.check_circle_outline : Icons.cancel_outlined, color: right ? p.ink : p.red),
+              ),
+            ),
+      title: Row(spacing: 12, children: [
+        Text('Q$label'),
+        Expanded(child: Text(given.isEmpty ? 'Blank' : given, style: sheetText(15, weight: FontWeight.w800))),
+      ]),
+      subtitle: r.needsReview
+          ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs a check')))
+          : right
+              ? null
+              : Text('Key: ${keyAnswer(quiz.keyJson, r.questionId)}'),
+    );
+  }
+}

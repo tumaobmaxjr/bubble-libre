@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,12 +48,6 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
         final shown = [...items];
         // sort is not stable, so break ties by question order explicitly.
         if (_mostMissed) shown.sort((a, b) => a.percent != b.percent ? a.percent.compareTo(b.percent) : items.indexOf(a).compareTo(items.indexOf(b)));
-        final questions = (jsonDecode(quiz.keyJson ?? '{}')['questions'] as Map?) ?? const {};
-        String key(ItemStat i) {
-          final a = (questions[i.questionId] as Map?)?['answer'];
-          return a is List ? a.join(', ') : '${a ?? ''}';
-        }
-
         return TitledPage(
           title: 'Item analysis',
           subtitle: '${quiz.name}, ${list.name}',
@@ -75,7 +67,7 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
                         onSelectionChanged: (s) => setState(() => _mostMissed = s.first),
                       ),
                     ),
-                    RuledList(rows: [for (final i in shown) _row(context, i, key(i))]),
+                    RuledList(rows: [for (final i in shown) _row(context, i, keyAnswer(quiz.keyJson, i.questionId))]),
                   ]),
                 ),
           bottom: FilledButton.icon(

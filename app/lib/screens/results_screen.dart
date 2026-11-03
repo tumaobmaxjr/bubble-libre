@@ -5,11 +5,12 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
+import '../data/stats.dart';
 import '../theme.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
-import 'check_screen.dart';
+import 'student_sheet_screen.dart';
 
 /// The class's gradebook for one quiz, and Save as CSV.
 class ResultsScreen extends ConsumerWidget {
@@ -64,12 +65,10 @@ class ResultsScreen extends ConsumerWidget {
           ? const Highlight(child: Text('needs review'))
           : Text(
               '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-              style: sheetText(15, weight: FontWeight.w800, color: percent != null && percent < 50 ? context.palette.red : context.palette.ink),
+              style: sheetText(15, weight: FontWeight.w800, color: percent != null && percent < passPercent ? context.palette.red : context.palette.ink),
             ),
-      onTap: s.toCheck == 0
-          ? null
-          : () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: quizId, classListId: classListId))),
+      onTap: () => Navigator.push(
+          context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: quizId, sheetId: s.row.id))),
     );
   }
 }

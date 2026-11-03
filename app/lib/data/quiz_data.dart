@@ -35,6 +35,12 @@ Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<Strin
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
 
+/// The key's answer for [questionId] as text ('' if none); a list answer is joined with ', '.
+String keyAnswer(String? keyJson, String questionId) {
+  final a = ((jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?)?['answer'];
+  return a is List ? a.join(', ') : '${a ?? ''}';
+}
+
 /// Questions the student answers (the Student ID is not one).
 int questionCount(Template t) => t.questions.where((q) => q.answerType != 'code').length;
 
