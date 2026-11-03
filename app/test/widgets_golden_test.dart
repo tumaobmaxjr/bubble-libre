@@ -100,12 +100,13 @@ void main() {
     await pumpGolden(
       tester,
       RuledList(rows: [
-        RuledRow(title: const Text('Ana Reyes'), subtitle: const Text('004217'), onTap: () {}),
-        RuledRow(title: const Text('Ben Cruz'), subtitle: const Text('004218'), onTap: () {}),
+        RuledRow(title: const Text('Ana Reyes'), subtitle: const Text('004217')),
+        RuledRow(title: const Text('Ben Cruz'), subtitle: const Text('004218')),
       ]),
     );
     expect(find.bySemanticsLabel(RegExp('Ana Reyes.*004217', dotAll: true)), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Ben Cruz.*004218', dotAll: true)), findsOneWidget);
+    // Rows stay separate nodes (a screen reader reads one row at a time).
     expect(find.bySemanticsLabel(RegExp('Ana Reyes.*Ben Cruz', dotAll: true)), findsNothing);
     handle.dispose();
   });

@@ -159,7 +159,8 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           return TitledPage(
             title: 'Check',
             body: const EmptyNote('Nothing left to check.'),
-            bottom: FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
+            bottom: FilledButton.icon(
+                onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.check), label: const Text('Done')),
           );
         }
         final (sheet, flag) = items.first;
@@ -220,7 +221,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           _photo(s.crops[f.questionId], 'Close-up of the marks'),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
-            child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+              Icon(Icons.flag_outlined, size: 20, color: context.palette.ink),
+              Expanded(child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15))),
+            ]),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16), // 16 + the bubble's 2 dp inset = 18
@@ -269,14 +273,18 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: () => _resolve(s, f, null), child: const Text('Leave blank')),
+              child: TextButton.icon(
+                  onPressed: () => _resolve(s, f, null),
+                  icon: const Icon(Icons.block_outlined),
+                  label: const Text('Leave blank')),
             ),
           ),
         ],
       ),
-      bottom: FilledButton(
+      bottom: FilledButton.icon(
         onPressed: canGoOn ? () => _resolve(s, f, answer()) : null,
-        child: Text(left == 0 ? 'Done' : 'Next ($left left)'),
+        icon: Icon(left == 0 ? Icons.check : Icons.arrow_forward),
+        label: Text(left == 0 ? 'Done' : 'Next ($left left)'),
       ),
     );
   }
