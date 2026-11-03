@@ -57,7 +57,9 @@ class CameraCaptureSource implements CaptureSource {
     final cameras = await availableCameras();
     if (cameras.isEmpty) throw CameraException('noCamera', 'This phone has no camera.');
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
-    final controller = CameraController(back, ResolutionPreset.high, enableAudio: false);
+    final controller = CameraController(back, ResolutionPreset.high,
+        enableAudio: false,
+        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
     await controller.initialize();
     final source = CameraCaptureSource(controller);
     await controller.startImageStream(source._gated.onFrame);

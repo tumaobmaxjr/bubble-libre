@@ -89,6 +89,13 @@ void main() {
     expect(info.sharpness, greaterThan(CaptureGate.minSharpness));
   });
 
+  test('a 4:3 preview frame keeps its aspect ratio, long side 640', () {
+    final png = cv.imread('test/fixtures/gate/s04-myphone-window-f021.png', flags: cv.IMREAD_GRAYSCALE);
+    final big = cv.resize(png, (960, 1280), interpolation: cv.INTER_CUBIC);
+    final info = analyzePreview(image(ImageFormatGroup.yuv420, 960, 1280, 960, big.data));
+    expect(info.size, const Size(480, 640));
+  });
+
   test('a photo is kept when the image stream fails to restart; the next capture() restarts it', () async {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));
