@@ -32,18 +32,33 @@ class CaptureGate {
   static const maxMoveFraction = 0.015; // of the frame's long side, between consecutive frames
   static const minSharpness = 150.0;
 
+  /// The sheet has left once this many frames in a row show no marker; then the gate re-arms. Marker
+  /// detection flickers on a sheet that stays (4, 3, 4; in shadow up to 4 frames with none), so fewer
+  /// missing frames do not mean a new sheet (ADR-0005 note).
+  static const leftFrames = 5;
+
   final _steady = <FrameInfo>[];
   bool _armed = true;
+  int _gone = 0;
 
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
 
+  /// Whether the last frames are [steadyFrames] steady, sharp frames with all four markers.
+  bool get steady => _steady.length == steadyFrames;
+
   /// True when this frame completes [steadyFrames] steady, sharp frames with all four markers.
-  /// After firing, the gate re-arms only after a frame with fewer than 4 markers (the next sheet).
+  /// After firing, the gate re-arms only once the sheet has left ([leftFrames]).
   bool feed(FrameInfo f) {
+    _gone = f.markers.isEmpty ? _gone + 1 : 0;
+    if (_gone >= leftFrames) _armed = true;
+    final fired = _feed(f);
+    return fired;
+  }
+
+  bool _feed(FrameInfo f) {
     if (f.markers.length < 4) {
       hint = 'Show all four corner squares';
-      _armed = true;
       _steady.clear();
       return false;
     }

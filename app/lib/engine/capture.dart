@@ -95,7 +95,8 @@ class GatedCapture<F> {
   final _hints = StreamController<String?>.broadcast();
   DateTime? _lastFrame;
   String? _hint;
-  var _analyzing = false, _taking = false, _fired = false;
+  var _analyzing = false, _taking = false;
+  DateTime? _firedAt; // a fire no capture() was waiting for yet
   Completer<Uint8List>? _waiting;
   Future<void> _lastTake = Future.value();
 
@@ -113,7 +114,7 @@ class GatedCapture<F> {
       final fired = _gate.feed(info);
       if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
       if (fired) {
-        _fired = true;
+        _firedAt = now;
         _deliver();
       }
     }, onError: (Object _) {
@@ -122,14 +123,18 @@ class GatedCapture<F> {
   }
 
   Future<Uint8List> capture({bool retake = false}) {
-    if (retake) _gate.reset(armed: true);
+    final firedAt = _firedAt;
+    if (retake || (firedAt != null && (_now().difference(firedAt) > CaptureGate.frameInterval || !_gate.steady))) {
+      _firedAt = null; // stale: the sheet may have moved since; take it once it is steady again
+      _gate.reset(armed: true);
+    }
     final waiting = _waiting = Completer<Uint8List>();
     _deliver();
     return waiting.future;
   }
 
   Future<Uint8List> takeNow() {
-    _fired = false;
+    _firedAt = null;
     _gate.reset(armed: false); // this sheet is taken: wait for the next one
     return _shoot();
   }
@@ -138,8 +143,8 @@ class GatedCapture<F> {
 
   void _deliver() {
     final waiting = _waiting;
-    if (!_fired || waiting == null) return;
-    _fired = false;
+    if (_firedAt == null || waiting == null) return;
+    _firedAt = null;
     _waiting = null;
     waiting.complete(_shoot());
   }

@@ -56,8 +56,7 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
 - **2026-11-03: auto-capture gate (`app/lib/engine/phone/capture_gate.dart`).** The camera takes the
   photo itself once 4 markers are found in 3 consecutive preview frames, fed one per 0.5 s
   (`CaptureGate.frameInterval`), with no marker corner moving more than 1.5% of the frame's long side
-  between them and sharpness (Laplacian variance) at least 150 in all three. It re-arms only after
-  a frame with fewer than 4 markers, so a sheet is not captured twice. Calibrated on the 15 corpus
+  between them and sharpness (Laplacian variance) at least 150 in all three. Calibrated on the 15 corpus
   videos (900 frames, downscaled to 360×640 like a preview, uncompressed): the gate fires in 12 videos, once on a
   frame the reference refuses (`s02-…-shadow` f025; the phone engine then asks for a retake), and
   never on a silent error (the corpus has none since the `misaligned` refusal). The planned 1%
@@ -65,3 +64,12 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   4 refused frames in 4 videos. A refused fire costs a retake; a silent error would cost a wrong
   grade, so the gate leans to waiting. `s04-…-shadow` (7 of 60 frames read) never fires and is
   kept in the test fixtures as the hard negative.
+- **2026-11-04: the gate re-arms only once the sheet has left.** Re-arming on any frame with fewer
+  than 4 markers captured one sheet up to 3 times: marker detection flickers 4, 3, 4 on a sheet that
+  stays (22 fires in the 15 videos, each showing one sheet; 3 in `s01-…-window`, `s04-…-window` and
+  `s01-…-lamp`). The gate now re-arms after 5 frames in a row (2.5 s) with no marker at all. In the
+  corpus a sheet that stays loses every marker for up to 4 frames (`s01-…-shadow`); re-arming after
+  2 such frames already gave one fire per video, 1 such frame gave a second fire in
+  `s02-…-shadow`. Now: 12 fires in 15 videos, exactly one in each of the 12 that fire, the same
+  one on a refused frame (`s02-…-shadow` f025, a retake) and 0 silent errors. The cost: between
+  sheets the camera must see no corner square for 2.5 s; on a real stack this is untested.

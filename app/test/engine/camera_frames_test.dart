@@ -125,7 +125,9 @@ void main() {
         await frame(steady());
       }
       expect(done, isFalse);
-      await frame(FrameInfo(steady().markers.take(2).toList(), 300, const Size(360, 640))); // next sheet
+      for (var i = 0; i < CaptureGate.leftFrames; i++) {
+        await frame(FrameInfo(const [], 300, const Size(360, 640))); // the sheet leaves
+      }
       for (var i = 0; i < 3; i++) {
         await frame(steady(5));
       }
@@ -151,6 +153,34 @@ void main() {
       }
       expect(photos, 0);
       expect(await g.capture(), [1]);
+    });
+
+    test('a fire older than one frame interval is dropped: the sheet is taken once steady again', () async {
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      now = now.add(const Duration(milliseconds: 600));
+      final photo = g.capture();
+      await flush();
+      expect(photos, 0);
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      expect(await photo, [1]);
+    });
+
+    test('a fire is dropped when the sheet is no longer steady at capture()', () async {
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      await frame(steady(30)); // moved
+      final photo = g.capture();
+      await flush();
+      expect(photos, 0);
+      for (var i = 0; i < 3; i++) {
+        await frame(steady(30));
+      }
+      expect(await photo, [1]);
     });
 
     test('takeNow() shoots at once and the gate does not take that sheet again', () async {
