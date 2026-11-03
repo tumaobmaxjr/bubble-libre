@@ -40,7 +40,9 @@ void main() {
       }
       // ignore: avoid_print
       print('$video: ${frames.length} frames, ${fires.length} fires: ${fires.join(', ')}');
-      if (_mustFire.contains(video) && fires.isEmpty) problems.add('$video: never fired');
+      // each video shows one sheet: a second fire would capture it twice
+      if (_mustFire.contains(video) && fires.length != 1) problems.add('$video: fired ${fires.length} times');
+      if (!_mustFire.contains(video) && fires.isNotEmpty) problems.add('$video: fired on the hard negative');
     }
     expect(problems, isEmpty);
   });
@@ -73,22 +75,24 @@ void main() {
     expect(steady.markers, hasLength(4));
     final gate = CaptureGate();
     expect([for (var i = 0; i < 10; i++) gate.feed(steady)].where((f) => f), hasLength(1));
-    expect(gate.hint, isNull);
+    expect(gate.hint, 'Got it, show the next sheet');
   });
 
-  test('steady, then a 2-marker frame, then steady again fires twice (re-arms)', () {
+  int fires(List<FrameInfo> frames) {
     final gate = CaptureGate();
-    final twoMarkers = FrameInfo(steady.markers.take(2).toList(), steady.sharpness, steady.size);
-    var fires = 0;
-    for (var i = 0; i < 5; i++) {
-      if (gate.feed(steady)) fires++;
-    }
-    expect(gate.feed(twoMarkers), isFalse);
-    expect(gate.hint, 'Show all four corner squares');
-    for (var i = 0; i < 5; i++) {
-      if (gate.feed(steady)) fires++;
-    }
-    expect(fires, 2);
+    return frames.where(gate.feed).length;
+  }
+
+  final three = FrameInfo(steady.markers.take(3).toList(), steady.sharpness, steady.size);
+  final none = FrameInfo(const [], steady.sharpness, steady.size);
+
+  test('marker flicker on a sheet that stays (4,4,4,3,4,4,4) fires once', () {
+    expect(fires([steady, steady, steady, three, steady, steady, steady]), 1);
+  });
+
+  test('a sheet change (4,4,4, then leftFrames frames without markers, then 4,4,4) fires twice', () {
+    expect(fires([steady, steady, steady, for (var i = 0; i < CaptureGate.leftFrames; i++) none, steady, steady, steady]), 2);
+    expect(fires([steady, steady, steady, for (var i = 1; i < CaptureGate.leftFrames; i++) none, steady, steady, steady]), 1);
   });
 
   test('reset re-arms for the same sheet (a refused photo) or disarms (a manual shot), after 3 new frames', () {

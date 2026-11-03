@@ -1,6 +1,7 @@
 /// Camera preview frames for the auto-capture gate.
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -27,11 +28,12 @@ cv.Mat grayFromCameraImage(CameraImage img) {
   }
 }
 
-/// [analyzeFrame] on the frame downscaled to 360x640 (640x360 if landscape), the size the gate was
-/// calibrated on (engine/tools/export_gate_fixtures.py), not the camera's full resolution.
+/// [analyzeFrame] on the frame downscaled to a long side of 640 (360x640 for a 16:9 frame), the size the
+/// gate was calibrated on (engine/tools/export_gate_fixtures.py), not the camera's full resolution.
 FrameInfo analyzePreview(CameraImage img) {
   final gray = grayFromCameraImage(img);
-  final size = gray.cols > gray.rows ? (640, 360) : (360, 640);
+  final scale = 640 / math.max(gray.cols, gray.rows);
+  final size = ((gray.cols * scale).round(), (gray.rows * scale).round());
   final small = cv.resize(gray, size, interpolation: cv.INTER_AREA);
   try {
     return analyzeFrame(small);

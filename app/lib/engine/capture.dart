@@ -20,6 +20,9 @@ abstract class CaptureSource {
   /// A photo now: the shutter button.
   Future<Uint8List> takeNow();
 
+  /// The last photo was refused: the gate takes the same sheet again once it is steady.
+  void rearm();
+
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
@@ -28,7 +31,8 @@ abstract class CaptureSource {
 
 /// The back camera at high resolution, auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
-  CameraCaptureSource._(this._controller) {
+  @visibleForTesting
+  CameraCaptureSource(this._controller) {
     _gated = GatedCapture<CameraImage>(
       analyze: _analyze,
       take: () async {
@@ -36,7 +40,7 @@ class CameraCaptureSource implements CaptureSource {
         try {
           return await readAndDelete(_controller.takePicture);
         } finally {
-          await _controller.startImageStream(_gated.onFrame);
+          await _startStream();
         }
       },
     );
@@ -53,21 +57,36 @@ class CameraCaptureSource implements CaptureSource {
     final cameras = await availableCameras();
     if (cameras.isEmpty) throw CameraException('noCamera', 'This phone has no camera.');
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
-    final controller = CameraController(back, ResolutionPreset.high, enableAudio: false);
+    final controller = CameraController(back, ResolutionPreset.high,
+        enableAudio: false,
+        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
     await controller.initialize();
-    final source = CameraCaptureSource._(controller);
+    final source = CameraCaptureSource(controller);
     await controller.startImageStream(source._gated.onFrame);
     return source;
+  }
+
+  /// A failed restart must not lose the photo just taken: the next [capture] tries again.
+  Future<void> _startStream() async {
+    try {
+      if (!_controller.value.isStreamingImages) await _controller.startImageStream(_gated.onFrame);
+    } catch (_) {}
   }
 
   @override
   Widget preview() => CameraPreview(_controller);
 
   @override
-  Future<Uint8List> capture({bool retake = false}) => _gated.capture(retake: retake);
+  Future<Uint8List> capture({bool retake = false}) {
+    unawaited(_startStream());
+    return _gated.capture(retake: retake);
+  }
 
   @override
   Future<Uint8List> takeNow() => _gated.takeNow();
+
+  @override
+  void rearm() => _gated.rearm();
 
   @override
   Stream<String?> get hints => _gated.hints;
@@ -95,7 +114,8 @@ class GatedCapture<F> {
   final _hints = StreamController<String?>.broadcast();
   DateTime? _lastFrame;
   String? _hint;
-  var _analyzing = false, _taking = false, _fired = false;
+  var _analyzing = false, _taking = false;
+  DateTime? _firedAt; // a fire no capture() was waiting for yet
   Completer<Uint8List>? _waiting;
   Future<void> _lastTake = Future.value();
 
@@ -113,7 +133,7 @@ class GatedCapture<F> {
       final fired = _gate.feed(info);
       if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
       if (fired) {
-        _fired = true;
+        _firedAt = now;
         _deliver();
       }
     }, onError: (Object _) {
@@ -122,24 +142,30 @@ class GatedCapture<F> {
   }
 
   Future<Uint8List> capture({bool retake = false}) {
-    if (retake) _gate.reset(armed: true);
+    final firedAt = _firedAt;
+    if (retake || (firedAt != null && (_now().difference(firedAt) > CaptureGate.frameInterval || !_gate.steady))) {
+      _firedAt = null; // stale: the sheet may have moved since; take it once it is steady again
+      _gate.reset(armed: true);
+    }
     final waiting = _waiting = Completer<Uint8List>();
     _deliver();
     return waiting.future;
   }
 
   Future<Uint8List> takeNow() {
-    _fired = false;
+    _firedAt = null;
     _gate.reset(armed: false); // this sheet is taken: wait for the next one
     return _shoot();
   }
+
+  void rearm() => _gate.reset(armed: true);
 
   Future<void> close() => _hints.close();
 
   void _deliver() {
     final waiting = _waiting;
-    if (!_fired || waiting == null) return;
-    _fired = false;
+    if (_firedAt == null || waiting == null) return;
+    _firedAt = null;
     _waiting = null;
     waiting.complete(_shoot());
   }
@@ -215,6 +241,12 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> takeNow() async => bytes;
+
+  /// How many times [rearm] was called.
+  var rearms = 0;
+
+  @override
+  void rearm() => rearms++;
 
   @override
   Future<void> dispose() async {}

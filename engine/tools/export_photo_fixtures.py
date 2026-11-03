@@ -5,18 +5,20 @@ FRAMES_DIR holds real video frames (`bubblelibre frames corpus/*.mp4 <dir>`; not
 sNN-<phone>-<light>-fNNN.jpg; their labels are LABELS_DIR/sNN.json (default: FRAMES_DIR's parent).
 Each <name>.json is the reference engine's `ScanResult.to_dict()` or {"error": "<ScanError text>"}, plus
 "template" (the app fixture test/fixtures/sheet_<template>.json the photo is scanned against) and
-"label" (the corpus or synthetic label). The reference scans the stored JPEG decoded as grayscale,
-exactly what the phone engine gets.
+"label" (the corpus or synthetic label). The reference scans the stored JPEG decoded like the CLI reads a
+photo (color, EXIF orientation applied, then BGR2GRAY in scan), exactly what the phone engine gets.
 """
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from bubblelibre.layout import layout_sheet
 from bubblelibre.render import render
@@ -27,6 +29,7 @@ from bubblelibre.template import from_dict
 ENGINE = Path(__file__).resolve().parent.parent
 OUT = ENGINE.parent / "app" / "test" / "fixtures" / "photos"
 SMOKE = "real-s02-lamp-f010"  # Task 1's smoke test photo: already committed, never rewritten
+EXIF = "s03-myphone-window-f045"  # stored as a phone saves it: color, rotated, EXIF orientation 6
 SYNTH_SEED = 2000
 SYNTH_DPI = 300
 # shortcut: small synthetic photos and lower JPEG quality keep the fixtures under 6 MB (desk noise
@@ -43,9 +46,9 @@ def templates() -> dict[str, dict]:
 
 
 def reference(jpeg: bytes, template: dict) -> dict:
-    gray = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_GRAYSCALE)
+    img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)  # like cli.py's cv2.imread
     try:
-        return scan(gray, from_dict(template)).to_dict()
+        return scan(img, from_dict(template)).to_dict()
     except ScanError as e:
         return {"error": str(e)}
 
@@ -105,6 +108,16 @@ def real_frames(frames: Path, labels: Path, sheets: dict) -> None:
         raise SystemExit(f"expected 9 refused frames, got {len(chosen) - 15}")
     for name, jpeg, doc, label in chosen:
         write(name, jpeg, {**doc, "template": "50-abcd", "label": json.loads(label.read_text())})
+    # a phone's own photo: color, pixels stored rotated 90 degrees counterclockwise, EXIF orientation 6 (turn
+    # clockwise to view)
+    sid, _phone, light, frame = EXIF.split("-")
+    rgb = cv2.cvtColor(cv2.imread(str(frames / f"{EXIF}.jpg")), cv2.COLOR_BGR2RGB)
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.fromarray(np.rot90(rgb).copy()).save(buf, "JPEG", quality=85, exif=exif.tobytes())
+    write(f"real-{sid}-{light}-{frame}-exif6", buf.getvalue(),
+          {**reference(buf.getvalue(), t), "template": "50-abcd", "label": json.loads((labels / f"{sid}.json").read_text())})
     # the smoke-test photo is a parity photo too, scanned as stored
     jpeg = (OUT / f"{SMOKE}.jpg").read_bytes()
     write(SMOKE, None, {**reference(jpeg, t), "template": "50-abcd",

@@ -1,6 +1,7 @@
 // Camera preview frames into the auto-capture gate: frame conversion and downscaling
 // (camera_frames.dart), and the pacing of GatedCapture (capture.dart).
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Size;
 
@@ -37,6 +38,31 @@ FrameInfo steady([double dx = 0]) => FrameInfo([
         (id, [for (var k = 0; k < 4; k++) Offset(10.0 * id % 300 + k + dx, 20.0 + k)])
     ], 300, const Size(360, 640));
 
+/// A camera whose image stream can fail to restart; its photos are files holding [7, 8, 9].
+class FakeController extends Fake implements CameraController {
+  FakeController(this.dir);
+  final Directory dir;
+  var streaming = true, failStart = false, starts = 0;
+
+  @override
+  CameraValue get value => const CameraValue.uninitialized(
+          CameraDescription(name: 'back', lensDirection: CameraLensDirection.back, sensorOrientation: 90))
+      .copyWith(isStreamingImages: streaming);
+
+  @override
+  Future<void> stopImageStream() async => streaming = false;
+
+  @override
+  Future<void> startImageStream(onLatestImageAvailable onAvailable) async {
+    starts++;
+    if (failStart) throw CameraException('stream', 'cannot restart');
+    streaming = true;
+  }
+
+  @override
+  Future<XFile> takePicture() async => XFile((File('${dir.path}/photo.jpg')..writeAsBytesSync([7, 8, 9])).path);
+}
+
 Future<void> flush() => Future<void>.delayed(Duration.zero);
 
 void main() {
@@ -61,6 +87,27 @@ void main() {
     expect(info.size, const Size(640, 360));
     expect(info.markers, hasLength(4));
     expect(info.sharpness, greaterThan(CaptureGate.minSharpness));
+  });
+
+  test('a 4:3 preview frame keeps its aspect ratio, long side 640', () {
+    final png = cv.imread('test/fixtures/gate/s04-myphone-window-f021.png', flags: cv.IMREAD_GRAYSCALE);
+    final big = cv.resize(png, (960, 1280), interpolation: cv.INTER_CUBIC);
+    final info = analyzePreview(image(ImageFormatGroup.yuv420, 960, 1280, 960, big.data));
+    expect(info.size, const Size(480, 640));
+  });
+
+  test('a photo is kept when the image stream fails to restart; the next capture() restarts it', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final camera = FakeController(dir)..failStart = true;
+    final source = CameraCaptureSource(camera);
+    expect(await source.takeNow(), [7, 8, 9]);
+    expect(camera.streaming, isFalse);
+    camera.failStart = false;
+    unawaited(source.capture());
+    await flush();
+    expect(camera.streaming, isTrue);
+    expect(camera.starts, 2);
   });
 
   group('GatedCapture', () {
@@ -125,7 +172,9 @@ void main() {
         await frame(steady());
       }
       expect(done, isFalse);
-      await frame(FrameInfo(steady().markers.take(2).toList(), 300, const Size(360, 640))); // next sheet
+      for (var i = 0; i < CaptureGate.leftFrames; i++) {
+        await frame(FrameInfo(const [], 300, const Size(360, 640))); // the sheet leaves
+      }
       for (var i = 0; i < 3; i++) {
         await frame(steady(5));
       }
@@ -153,6 +202,34 @@ void main() {
       expect(await g.capture(), [1]);
     });
 
+    test('a fire older than one frame interval is dropped: the sheet is taken once steady again', () async {
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      now = now.add(const Duration(milliseconds: 600));
+      final photo = g.capture();
+      await flush();
+      expect(photos, 0);
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      expect(await photo, [1]);
+    });
+
+    test('a fire is dropped when the sheet is no longer steady at capture()', () async {
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      await frame(steady(30)); // moved
+      final photo = g.capture();
+      await flush();
+      expect(photos, 0);
+      for (var i = 0; i < 3; i++) {
+        await frame(steady(30));
+      }
+      expect(await photo, [1]);
+    });
+
     test('takeNow() shoots at once and the gate does not take that sheet again', () async {
       final auto = g.capture();
       var done = false;
@@ -165,12 +242,31 @@ void main() {
       expect(done, isFalse);
     });
 
-    test('hints follow the gate', () async {
+    test('rearm() after a refused shutter photo lets the gate take the same sheet', () async {
+      final auto = g.capture();
+      await frame(steady());
+      expect(await g.takeNow(), [1]);
+      g.rearm();
+      for (var i = 0; i < 3; i++) {
+        await frame(steady());
+      }
+      expect(await auto, [2]);
+    });
+
+    test('hints follow the gate; after a fire they say the sheet was taken until it re-arms', () async {
       final hints = <String?>[];
       g.hints.listen(hints.add);
       await frame(FrameInfo(const [], 300, const Size(360, 640)));
       await frame(steady());
       expect(hints, ['Show all four corner squares', null]);
+      await frame(steady());
+      await frame(steady()); // fires
+      await frame(steady());
+      expect(hints.last, 'Got it, show the next sheet');
+      for (var i = 0; i < CaptureGate.leftFrames; i++) {
+        await frame(FrameInfo(const [], 300, const Size(360, 640)));
+      }
+      expect(hints.last, 'Show all four corner squares');
     });
   });
 }

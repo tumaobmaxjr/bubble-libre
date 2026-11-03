@@ -19,10 +19,16 @@ class PhoneEngine implements Engine {
   Future<ScanOutcome> scan(Uint8List jpeg, Template t) => Isolate.run(() => scanSync(jpeg, t));
 
   ScanOutcome scanSync(Uint8List jpeg, Template t) {
-    final gray = cv.imdecode(jpeg, cv.IMREAD_GRAYSCALE);
+    // like cli.py: cv2.imread (color, EXIF orientation applied), then scan.py's BGR2GRAY
+    final color = cv.imdecode(jpeg, cv.IMREAD_COLOR);
+    if (color.isEmpty) {
+      color.dispose();
+      throw ScanFailure('cannot read image');
+    }
+    final gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
+    color.dispose();
     cv.Mat? aligned, dark;
     try {
-      if (gray.isEmpty) throw ScanFailure('cannot read image');
       final markers = detectMarkers(gray);
       if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
       identifyTemplate(markers, {t.id: t});
