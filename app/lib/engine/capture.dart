@@ -36,10 +36,12 @@ class CameraCaptureSource implements CaptureSource {
     _gated = GatedCapture<CameraImage>(
       analyze: _analyze,
       take: () async {
-        if (_controller.value.isStreamingImages) await _controller.stopImageStream();
+        _taking = true;
         try {
+          if (_controller.value.isStreamingImages) await _controller.stopImageStream();
           return await readAndDelete(_controller.takePicture);
         } finally {
+          _taking = false;
           await _startStream();
         }
       },
@@ -48,6 +50,7 @@ class CameraCaptureSource implements CaptureSource {
 
   final CameraController _controller;
   late final GatedCapture<CameraImage> _gated;
+  var _taking = false; // the stream is stopped for takePicture
 
   /// Off the UI isolate. Static, so the closure sent to the isolate holds only the frame.
   static Future<FrameInfo> _analyze(CameraImage img) => Isolate.run(() => analyzePreview(img));
@@ -78,7 +81,7 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Future<Uint8List> capture({bool retake = false}) {
-    unawaited(_startStream());
+    if (!_taking) unawaited(_startStream());
     return _gated.capture(retake: retake);
   }
 
@@ -115,7 +118,6 @@ class GatedCapture<F> {
   DateTime? _lastFrame;
   String? _hint;
   var _analyzing = false, _taking = false;
-  DateTime? _firedAt; // a fire no capture() was waiting for yet
   Completer<Uint8List>? _waiting;
   Future<void> _lastTake = Future.value();
 
@@ -130,11 +132,13 @@ class GatedCapture<F> {
     analyze(frame).then((info) {
       _analyzing = false;
       if (_taking) return; // a manual shot started meanwhile; this frame is stale
-      final fired = _gate.feed(info);
-      if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
-      if (fired) {
-        _firedAt = now;
-        _deliver();
+      // no capture() waiting (a scan runs, a dialog is open): the gate must not use up the sheet
+      if (_gate.feed(info, fire: _waiting != null)) {
+        final waiting = _waiting!;
+        _waiting = null;
+        waiting.complete(_shoot()); // "Got it" shows once the photo is taken
+      } else {
+        _showHint();
       }
     }, onError: (Object _) {
       _analyzing = false; // a bad frame is skipped like a dropped one
@@ -142,18 +146,11 @@ class GatedCapture<F> {
   }
 
   Future<Uint8List> capture({bool retake = false}) {
-    final firedAt = _firedAt;
-    if (retake || (firedAt != null && (_now().difference(firedAt) > CaptureGate.frameInterval || !_gate.steady))) {
-      _firedAt = null; // stale: the sheet may have moved since; take it once it is steady again
-      _gate.reset(armed: true);
-    }
-    final waiting = _waiting = Completer<Uint8List>();
-    _deliver();
-    return waiting.future;
+    if (retake) _gate.reset(armed: true);
+    return (_waiting = Completer<Uint8List>()).future;
   }
 
   Future<Uint8List> takeNow() {
-    _firedAt = null;
     _gate.reset(armed: false); // this sheet is taken: wait for the next one
     return _shoot();
   }
@@ -162,12 +159,8 @@ class GatedCapture<F> {
 
   Future<void> close() => _hints.close();
 
-  void _deliver() {
-    final waiting = _waiting;
-    if (_firedAt == null || waiting == null) return;
-    _firedAt = null;
-    _waiting = null;
-    waiting.complete(_shoot());
+  void _showHint() {
+    if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
   }
 
   /// One photo at a time; no frames are analyzed meanwhile.
@@ -175,6 +168,9 @@ class GatedCapture<F> {
     final photo = _lastTake.then((_) {
       _taking = true;
       return take();
+    }).then((bytes) {
+      _showHint();
+      return bytes;
     }).whenComplete(() => _taking = false);
     _lastTake = photo.then((_) {}, onError: (_) {});
     return photo;

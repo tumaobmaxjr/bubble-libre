@@ -41,23 +41,24 @@ class CaptureGate {
   bool _armed = true;
   int _gone = 0;
 
+  static const _taken = 'Got it, show the next sheet';
+
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
 
-  /// Whether the last frames are [steadyFrames] steady, sharp frames with all four markers.
-  bool get steady => _steady.length == steadyFrames;
-
   /// True when this frame completes [steadyFrames] steady, sharp frames with all four markers.
-  /// After firing, the gate re-arms only once the sheet has left ([leftFrames]).
-  bool feed(FrameInfo f) {
+  /// After firing, the gate re-arms only once the sheet has left ([leftFrames]). With [fire] false
+  /// (no one would take the photo) the gate tracks the sheet but stays armed, so it fires on the
+  /// first steady frame fed with [fire] true.
+  bool feed(FrameInfo f, {bool fire = true}) {
     _gone = f.markers.isEmpty ? _gone + 1 : 0;
     if (_gone >= leftFrames) _armed = true;
-    final fired = _feed(f);
-    if (!_armed) hint = 'Got it, show the next sheet';
+    final fired = _feed(f, fire);
+    if (!_armed) hint = _taken;
     return fired;
   }
 
-  bool _feed(FrameInfo f) {
+  bool _feed(FrameInfo f, bool fire) {
     if (f.markers.length < 4) {
       hint = 'Show all four corner squares';
       _steady.clear();
@@ -72,7 +73,7 @@ class CaptureGate {
     hint = null;
     _steady.add(f);
     if (_steady.length > steadyFrames) _steady.removeAt(0);
-    if (!_armed || _steady.length < steadyFrames) return false;
+    if (!_armed || !fire || _steady.length < steadyFrames) return false;
     _armed = false;
     return true;
   }
@@ -82,6 +83,8 @@ class CaptureGate {
   void reset({required bool armed}) {
     _armed = armed;
     _steady.clear();
+    _gone = 0;
+    if (!armed) hint = _taken;
   }
 
   static bool _moved(FrameInfo a, FrameInfo b) {

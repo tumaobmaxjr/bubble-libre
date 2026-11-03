@@ -25,8 +25,12 @@ class PhoneEngine implements Engine {
       color.dispose();
       throw ScanFailure('cannot read image');
     }
-    final gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
-    color.dispose();
+    final cv.Mat gray;
+    try {
+      gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
+    } finally {
+      color.dispose();
+    }
     cv.Mat? aligned, dark;
     try {
       final markers = detectMarkers(gray);
