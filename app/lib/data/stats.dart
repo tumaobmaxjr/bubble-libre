@@ -1,0 +1,75 @@
+import '../sheet/template.dart';
+import 'quiz_data.dart';
+
+const passPercent = 75.0;
+
+class ClassStats {
+  const ClassStats(this.counted, this.waiting, this.passed, this.mps, this.highest, this.lowest, this.bands);
+
+  /// Sheets with a final score / sheets still waiting for a check.
+  final int counted, waiting, passed;
+
+  /// Mean percent score; highest and lowest are in points. Null when nothing is counted.
+  final double? mps, highest, lowest;
+
+  /// Ten bands: band i holds percents in [10i, 10i+10), with 100 in band 9.
+  final List<int> bands;
+}
+
+ClassStats classStats(List<SheetView> sheets) {
+  final bands = List.filled(10, 0);
+  final percents = <double>[], scores = <double>[];
+  for (final s in sheets) {
+    final p = s.percent, pts = s.score;
+    if (p == null || pts == null) continue;
+    percents.add(p);
+    scores.add(pts);
+    bands[(p ~/ 10).clamp(0, 9)]++;
+  }
+  final none = percents.isEmpty;
+  return ClassStats(
+    percents.length,
+    sheets.length - percents.length,
+    percents.where((p) => p >= passPercent).length,
+    none ? null : percents.reduce((a, b) => a + b) / percents.length,
+    none ? null : scores.reduce((a, b) => a > b ? a : b),
+    none ? null : scores.reduce((a, b) => a < b ? a : b),
+    bands,
+  );
+}
+
+class ItemStat {
+  const ItemStat(this.questionId, this.label, this.right, this.counted, this.topWrong, this.topWrongCount);
+  final String questionId, label;
+  final int right, counted;
+  final String? topWrong;
+  final int topWrongCount;
+
+  double get percent => counted == 0 ? 0 : 100 * right / counted;
+}
+
+List<ItemStat> itemAnalysis(List<SheetView> sheets, Template t) {
+  final done = [for (final s in sheets) if (s.score != null) s];
+  final out = <ItemStat>[];
+  for (final q in t.questions) {
+    var right = 0, counted = 0;
+    final wrong = <String, int>{};
+    for (final s in done) {
+      final qs = s.grade?.questions.where((x) => x.questionId == q.id).firstOrNull;
+      if (qs == null || qs.maxPoints <= 0) continue;
+      counted++;
+      if (qs.points == qs.maxPoints) {
+        right++;
+        continue;
+      }
+      final r = qs.response;
+      final text = switch (r) { null || '' => 'Blank', List l when l.isEmpty => 'Blank', List l => l.join(', '), _ => '$r' };
+      wrong[text] = (wrong[text] ?? 0) + 1;
+    }
+    if (counted == 0) continue;
+    // Ties go to the answer seen first.
+    final top = wrong.entries.fold<MapEntry<String, int>?>(null, (a, e) => a == null || e.value > a.value ? e : a);
+    out.add(ItemStat(q.id, q.label, right, counted, top?.key, top?.value ?? 0));
+  }
+  return out;
+}

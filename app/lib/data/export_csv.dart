@@ -2,6 +2,7 @@ import 'package:csv/csv.dart';
 
 import '../sheet/template.dart';
 import 'quiz_data.dart';
+import 'stats.dart';
 
 /// Results as CSV: one row per sheet, then one column per question. Score and percent stay blank
 /// while a sheet needs review, and an unchecked answer is written as REVIEW.
@@ -24,3 +25,9 @@ String resultsCsv(List<SheetView> sheets, Template t) {
       ]
   ]);
 }
+
+/// Item analysis as CSV: one row per question.
+String itemAnalysisCsv(List<ItemStat> items) => Csv().encode([
+      ['question', 'percent correct', 'most picked wrong answer', 'count'],
+      for (final i in items) [i.label, fmtNum((i.percent * 10).round() / 10), i.topWrong ?? '', i.topWrongCount],
+    ]);
