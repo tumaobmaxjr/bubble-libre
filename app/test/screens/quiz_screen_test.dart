@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
@@ -25,8 +26,8 @@ void main() {
     ]);
     expect(find.text('Math Quiz 3'), findsOneWidget);
     expect(find.text('20 questions, A4'), findsOneWidget);
-    expect(find.text('Print one copy, then photocopy the rest.'), findsOneWidget);
-    expect(find.text('Edit'), findsOneWidget);
+    expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(find.text('Not yet'), findsOneWidget);
     await expectGuidelines(tester);
 
     await tester.tap(find.text('Print'));
@@ -34,10 +35,10 @@ void main() {
     expect(printed.single.$2, 'Math Quiz 3');
     expect(String.fromCharCodes(printed.single.$1.take(4)), '%PDF');
     expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-    expect(find.text('Edit'), findsNothing);
-    expect(find.text('20 questions, A4, printed'), findsOneWidget);
+    expect(find.byTooltip('Edit'), findsNothing);
+    expect(find.text('Printed'), findsOneWidget);
 
-    await tester.tap(find.text('Edit a copy'));
+    await tester.tap(find.byTooltip('Edit a copy'));
     await settle(tester);
     expect(find.byType(SectionsEditorScreen), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget); // name field prefilled
@@ -54,7 +55,7 @@ void main() {
       await tester.tap(find.text('Print'));
       await settle(tester);
       expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-      expect(find.text('Edit a copy'), findsOneWidget);
+      expect(find.byTooltip('Edit a copy'), findsOneWidget);
     });
   }
 
@@ -62,15 +63,15 @@ void main() {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
     await pumpScreen(tester, db, QuizScreen(quizId: id));
-    expect(find.text('Edit a copy'), findsOneWidget);
-    expect(find.text('Edit'), findsNothing);
+    expect(find.byTooltip('Edit a copy'), findsOneWidget);
+    expect(find.byTooltip('Edit'), findsNothing);
   });
 
   testWidgets('Edit on an unprinted quiz saves over the same quiz', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 900);
-    await tester.tap(find.text('Edit'));
+    await tester.tap(find.byTooltip('Edit'));
     await settle(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Quiz name'), 'Quiz 2');
     await tester.ensureVisible(find.text('Save quiz'));
@@ -80,6 +81,110 @@ void main() {
     expect(all.single.name, 'Quiz 2');
     expect(questionCount(templateOf(all.single)), 5);
   });
+
+  // A 20-question quiz with a key of all A; each student of [rights] answered that many right.
+  Future<int> statsQuiz(WidgetTester tester, AppDb db, Map<String, List<int>> classes, {int flagged = 0}) async =>
+      (await tester.runAsync(() async {
+        final id = await createQuiz(db, {'name': 'Stats', 'sections': [{...abcd, 'count': 20}]});
+        await db.setQuizDate(id, DateTime(2026, 11, 4));
+        await db.setKey(id, jsonEncode({'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': 'A'}}}));
+        for (final MapEntry(key: name, value: rights) in classes.entries) {
+          final list = await db.addClassList(name);
+          for (final (i, right) in rights.indexed) {
+            final row = await db.addStudent(classListId: list, studentId: '00${list}0$i', name: 'S$list$i');
+            await db.addSheet(
+                quizId: id,
+                classListId: list,
+                studentRowId: row,
+                responsesJson: jsonEncode({for (var q = 1; q <= 20; q++) 'q$q': q <= right ? 'A' : 'B'}),
+                flagsJson: '[]',
+                resolvedJson: '{}');
+          }
+        }
+        for (var i = 0; i < flagged; i++) {
+          await db.addSheet(
+              quizId: id,
+              classListId: 1,
+              responsesJson: '{}',
+              flagsJson: jsonEncode([{'question': 'q1', 'reason': 'unclear', 'cells': [[0, 0]], 'suggestion': null}]),
+              resolvedJson: '{}');
+        }
+        return id;
+      }))!;
+
+  testWidgets('class statistics: MPS, chart, passed, highest and lowest', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20, 19, 15]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('Mean percentage score (MPS)'), findsOneWidget);
+    expect(find.text('3 passed'), findsOneWidget);
+    expect(find.text('20 highest'), findsOneWidget);
+    expect(find.text('15 lowest'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
+    expect(find.text('Period 3, 3 students'), findsOneWidget);
+    expect(find.text('Wed, Nov 4'), findsOneWidget);
+    expect(find.text('Item analysis'), findsOneWidget);
+    expect(find.text('Check'), findsNothing);
+    await expectGuidelines(tester);
+  });
+
+  testWidgets('a quiz with no sheets has an empty state and no chart', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, QuizScreen(quizId: id));
+    expect(find.text('No finished sheets yet'), findsOneWidget);
+    expect(find.text('No date'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsNothing);
+    expect(find.text('Set the answer key first'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Scan')).onPressed, isNull);
+  });
+
+  testWidgets('sheets waiting for a check show a Check tile and a waiting line', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 2);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('4 to check'), findsOneWidget); // 2 sheets, each a flag and an unmatched student
+    expect(find.text('2 waiting for a check'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+  });
+
+  testWidgets('tapping the date saves a new one, also on a printed quiz', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {});
+    await tester.runAsync(() => db.markPrinted(id));
+    await pumpScreen(tester, db, QuizScreen(quizId: id));
+    await tester.tap(find.text('Wed, Nov 4'));
+    await settle(tester);
+    await tester.tap(find.text('12'));
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.getQuiz(id)))!.quizDate, DateTime(2026, 11, 12));
+    expect(find.text('Thu, Nov 12'), findsOneWidget);
+  });
+
+  testWidgets('two classes get chips; the latest class is selected and switching changes the stats', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 1': [20, 20], 'Period 3': [15]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.text('75%'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Period 1'));
+    await settle(tester);
+    expect(find.text('100%'), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('large text, ${brightness.name}: no overflow and guidelines hold', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'Period 1': [20, 12], 'Period 3': [15]}, flagged: 1);
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, brightness: brightness);
+      expect(tester.takeException(), isNull);
+      await expectGuidelines(tester);
+    });
+  }
 
   test('a quiz with a saved key or a scanned sheet cannot be edited, only copied', () async {
     final db = AppDb.memory();

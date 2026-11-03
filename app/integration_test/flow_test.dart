@@ -71,7 +71,7 @@ void main() {
     expect({...quiz}..remove('spec'), photographed);
     await tapText(tester, 'Print');
     expect(printed, ['Math Quiz 3']);
-    expect(find.text('Edit a copy'), findsOneWidget);
+    expect(find.byTooltip('Edit a copy'), findsOneWidget);
 
     // 2. Type the key in.
     await tapText(tester, 'Answer key');
@@ -130,7 +130,7 @@ void main() {
     // 6. Results and the CSV.
     await tester.pageBack();
     await settle(tester);
-    await tapText(tester, 'Results');
+    await tapText(tester, 'Students');
     expect(find.text('Period 3, 3 students, average 90%'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('19/20'), findsOneWidget);
