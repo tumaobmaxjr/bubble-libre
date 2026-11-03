@@ -26,6 +26,9 @@ abstract class CaptureSource {
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
+  /// The torch (the camera's flash light) on or off.
+  Future<void> setTorch(bool on);
+
   Future<void> dispose();
 }
 
@@ -93,6 +96,15 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Stream<String?> get hints => _gated.hints;
+
+  @override
+  Future<void> setTorch(bool on) async {
+    try {
+      await _controller.setFlashMode(on ? FlashMode.torch : FlashMode.off);
+    } on CameraException {
+      // no flash on this device
+    }
+  }
 
   @override
   Future<void> dispose() async {
@@ -245,6 +257,12 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   void rearm() => rearms++;
+
+  /// Every [setTorch] call.
+  final torch = <bool>[];
+
+  @override
+  Future<void> setTorch(bool on) async => torch.add(on);
 
   @override
   Future<void> dispose() async {}

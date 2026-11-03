@@ -120,7 +120,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (classId == null) return _pickClass();
     _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
     return Scaffold(
-      backgroundColor: cameraDark, // shows round the drawer's top corners
+      backgroundColor: cameraBlack, // shows round the drawer's top corners
       body: Column(
         children: [
           Expanded(child: CameraPane(source: _source!, onShutter: _shutter, busy: _busy, banner: _banner)),

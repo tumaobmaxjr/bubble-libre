@@ -165,4 +165,21 @@ void main() {
     expect(find.text('retake it, please'), findsOneWidget);
     expect(camera.rearms, 1);
   });
+
+  testWidgets('the camera torch toggles on and off', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    final camera = FakeCaptureSource(Uint8List(0));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true]);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true, false]);
+  });
 }
