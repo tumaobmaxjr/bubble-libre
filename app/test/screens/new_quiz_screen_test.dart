@@ -67,4 +67,30 @@ void main() {
     await settle(tester);
     expect(find.byType(SectionsEditorScreen), findsOneWidget);
   });
+
+  testWidgets('the quiz date defaults to today', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 4, 15, 30)));
+    await waitFor(tester, find.text('20 questions A–D'));
+    expect(find.text('Quiz date'), findsOneWidget);
+    expect(find.text('Wed, Nov 4'), findsOneWidget);
+    await tester.tap(find.text('20 questions A–D'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.getQuiz(1)))!.quizDate, DateTime(2026, 11, 4));
+  });
+
+  testWidgets('a picked quiz date is saved with the quiz', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 4)));
+    await waitFor(tester, find.text('20 questions A–D'));
+    await tester.tap(find.text('Quiz date'));
+    await settle(tester);
+    await tester.tap(find.text('10'));
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.text('Tue, Nov 10'), findsOneWidget);
+    await tester.tap(find.text('20 questions A–D'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.getQuiz(1)))!.quizDate, DateTime(2026, 11, 10));
+  });
 }

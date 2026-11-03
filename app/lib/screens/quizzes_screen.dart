@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../theme.dart';
@@ -11,8 +12,6 @@ import 'class_lists_screen.dart';
 import 'new_quiz_screen.dart';
 import 'quiz_screen.dart';
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// Home: every quiz on the phone by date, Coming up then Done.
 class QuizzesScreen extends StatelessWidget {
@@ -99,7 +98,7 @@ class QuizzesScreen extends StatelessWidget {
   Widget _dateTile(BuildContext context, DateTime? d, DateTime t, bool done) {
     final p = context.palette;
     final isToday = d == t;
-    final top = d == null ? '' : isToday ? 'Today' : done ? _months[d.month - 1] : _weekdays[d.weekday - 1];
+    final top = d == null ? '' : isToday ? 'Today' : done ? months[d.month - 1] : weekdays[d.weekday - 1];
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 48),
       child: d == null
