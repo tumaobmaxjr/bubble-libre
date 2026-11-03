@@ -17,8 +17,8 @@ class SheetPreview extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: template.widthMm / template.heightMm,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: ruleLine, width: 1.5)),
-          child: CustomPaint(painter: _SheetPainter(template)),
+          decoration: BoxDecoration(color: context.palette.paper, border: Border.all(color: context.palette.rule, width: 1.5)),
+          child: CustomPaint(painter: _SheetPainter(template, context.palette)),
         ),
       ),
     );
@@ -26,18 +26,19 @@ class SheetPreview extends StatelessWidget {
 }
 
 class _SheetPainter extends CustomPainter {
-  _SheetPainter(this.t);
+  _SheetPainter(this.t, this.p);
+  final Palette p;
   final Template t;
 
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / t.widthMm; // px per mm
-    final ink = Paint()..color = graphite;
+    final ink = Paint()..color = p.ink;
     for (final square in t.markerSquaresMm().values) {
       canvas.drawRect(Rect.fromPoints(square[0] * k, square[2] * k), ink);
     }
     final line = Paint()
-      ..color = graphite
+      ..color = p.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = (0.25 * k).clamp(0.5, 2);
     final name = t.nameBox;
@@ -48,7 +49,7 @@ class _SheetPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(b.x * k, b.y * k, b.w * k, b.h * k), line);
     }
     // Text as grey bars: at this size letters would be unreadable noise.
-    final text = Paint()..color = faintMark;
+    final text = Paint()..color = p.rule;
     for (final s in t.texts) {
       final w = s.text.length * s.size * 0.55 * k, h = s.size * 0.6 * k;
       final x = switch (s.align) { 'center' => s.x * k - w / 2, 'right' => s.x * k - w, _ => s.x * k };
@@ -61,5 +62,5 @@ class _SheetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SheetPainter old) => old.t != t;
+  bool shouldRepaint(_SheetPainter old) => old.t != t || old.p != p;
 }

@@ -137,7 +137,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     return Container(
       key: ValueKey('key-${q.id}'),
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: ruleLine, width: 1.5))),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.palette.rule, width: 1.5))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

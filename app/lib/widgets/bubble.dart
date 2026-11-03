@@ -15,10 +15,11 @@ class Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final fill = switch (state) {
       BubbleState.empty => Colors.transparent,
-      BubbleState.filled => graphite,
-      BubbleState.faint => faintMark,
+      BubbleState.filled => p.ink,
+      BubbleState.faint => p.rule,
     };
     Widget bubble = Container(
       width: size,
@@ -27,14 +28,14 @@ class Bubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         shape: BoxShape.circle,
-        border: Border.all(color: graphite, width: size < 20 ? 1.5 : 2),
+        border: Border.all(color: p.ink, width: size < 20 ? 1.5 : 2),
       ),
       child: label == null
           ? null
           : Text(
               label!,
               style: sheetText(size * 14 / 34,
-                  weight: FontWeight.w700, color: state == BubbleState.filled ? sheetWhite : graphite),
+                  weight: FontWeight.w700, color: state == BubbleState.filled ? p.paper : p.ink),
             ),
     );
     if (onTap != null) {

@@ -165,11 +165,11 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(color: ruleLine, width: 1.5),
+          border: Border.all(color: context.palette.rule, width: 1.5),
           borderRadius: BorderRadius.circular(10),
         ),
         child: png == null
-            ? Text('No photo of this part of the sheet.', style: sheetText(14, color: pencilText))
+            ? Text('No photo of this part of the sheet.', style: sheetText(14, color: context.palette.muted))
             : Semantics(
                 label: label,
                 image: true,

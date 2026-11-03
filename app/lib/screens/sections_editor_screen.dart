@@ -277,7 +277,7 @@ class _ErrorText extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 6,
           children: [
-            const Icon(Icons.error_outline, size: 20, color: graphite),
+            Icon(Icons.error_outline, size: 20, color: context.palette.ink),
             Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700))),
           ],
         ),

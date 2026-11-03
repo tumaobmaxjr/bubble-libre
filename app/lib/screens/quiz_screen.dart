@@ -83,7 +83,7 @@ class QuizScreen extends ConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                child: Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: pencilText)),
+                child: Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: context.palette.muted)),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),

@@ -11,5 +11,8 @@ class BubbleLibreApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      MaterialApp(title: 'BubbleLibre', theme: bubbleLibreTheme(), home: const QuizzesScreen());
+      MaterialApp(title: 'BubbleLibre', theme: bubbleLibreTheme(),
+        darkTheme: bubbleLibreTheme(Brightness.dark),
+        themeMode: ThemeMode.system,
+        home: const QuizzesScreen());
 }

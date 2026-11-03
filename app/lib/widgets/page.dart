@@ -25,7 +25,7 @@ class TitledPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, overflow: TextOverflow.ellipsis),
-            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: pencilText)),
+            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
           ],
         ),
         actions: [...?actions, const SizedBox(width: 6)],
@@ -51,7 +51,7 @@ class EmptyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
-        child: Text(text, style: sheetText(15, color: pencilText)),
+        child: Text(text, style: sheetText(15, color: context.palette.muted)),
       );
 }
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// A yellow highlighter swipe behind [child]. Only for "to check" and "needs review".
+/// A yellow pill behind [child]. Only for "to check" and "needs review".
 class Highlight extends StatelessWidget {
   const Highlight({super.key, required this.child});
 
@@ -10,18 +10,13 @@ class Highlight extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return DecoratedBox(
-      // Hard colour stops: the marker covers the middle 76% of the line, like a real swipe.
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(2),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00FFE14D), Color(0x00FFE14D), highlighter, highlighter, Color(0x00FFE14D), Color(0x00FFE14D)],
-          stops: [0, .12, .12, .88, .88, 1],
-        ),
+      decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(6)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: DefaultTextStyle.merge(style: TextStyle(color: p.onNeedsYou), child: child),
       ),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: child),
     );
   }
 }

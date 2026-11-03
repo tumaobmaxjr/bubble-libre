@@ -142,9 +142,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .42),
       padding: const EdgeInsets.only(top: 14),
-      decoration: const BoxDecoration(
-        color: sheetWhite,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      decoration: BoxDecoration(
+        color: context.palette.paper,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -158,7 +158,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             padding: const EdgeInsets.only(left: 18, right: 6),
             child: Row(
               children: [
-                Expanded(child: Text('$matched of ${students.length} scanned', style: sheetText(13, color: pencilText))),
+                Expanded(child: Text('$matched of ${students.length} scanned', style: sheetText(13, color: context.palette.muted))),
                 if (toCheck > 0)
                   TextButton(
                     onPressed: () => Navigator.push(context,

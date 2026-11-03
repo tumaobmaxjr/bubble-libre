@@ -49,8 +49,8 @@ void main() {
     expect(find.text('46/50'), findsOneWidget);
     expect(find.text('needs review'), findsOneWidget);
     expect(find.text('004218'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('21/50')).style!.color, gradingRed);
-    expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(gradingRed));
+    expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
+    expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
     await expectGuidelines(tester);
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
 

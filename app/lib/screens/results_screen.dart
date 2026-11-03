@@ -64,7 +64,7 @@ class ResultsScreen extends ConsumerWidget {
           ? const Highlight(child: Text('needs review'))
           : Text(
               '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-              style: sheetText(15, weight: FontWeight.w800, color: percent != null && percent < 50 ? gradingRed : graphite),
+              style: sheetText(15, weight: FontWeight.w800, color: percent != null && percent < 50 ? context.palette.red : context.palette.ink),
             ),
       onTap: s.toCheck == 0
           ? null

@@ -10,12 +10,14 @@ double contrast(Color a, Color b) {
 void main() {
   // RuledRow merges title and subtitle semantics, which hides subtitle colour from
   // textContrastGuideline, so the text colours are checked directly here.
-  test('secondary text reaches WCAG AA on Sheet White', () {
-    expect(contrast(pencilText, sheetWhite), greaterThanOrEqualTo(4.5));
-    expect(bubbleLibreTheme().textTheme.bodySmall!.color, pencilText);
-  });
-
-  test('highlighted text reaches WCAG AA on the highlighter', () {
-    expect(contrast(graphite, highlighter), greaterThanOrEqualTo(4.5));
-  });
+  for (final (b, p) in [(Brightness.light, Palette.light), (Brightness.dark, Palette.dark)]) {
+    test('${b.name} palette reaches WCAG AA', () {
+      expect(contrast(p.ink, p.paper), greaterThanOrEqualTo(7));
+      expect(contrast(p.muted, p.paper), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.red, p.paper), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.onNeedsYou, p.needsYou), greaterThanOrEqualTo(4.5));
+      expect(bubbleLibreTheme(b).extension<Palette>(), p);
+      expect(bubbleLibreTheme(b).textTheme.bodySmall!.color, p.muted);
+    });
+  }
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-const _rule = BorderSide(color: ruleLine, width: 1.5);
+BorderSide _rule(BuildContext context) => BorderSide(color: context.palette.rule, width: 1.5);
 
 /// Rows ruled like a gradebook page, not cards. Not scrollable: put it in a scroll view when long.
 class RuledList extends StatelessWidget {
@@ -13,7 +13,7 @@ class RuledList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(border: Border(top: _rule)),
+      decoration: BoxDecoration(border: Border(top: _rule(context))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
     );
   }
@@ -35,7 +35,7 @@ class RuledRow extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: _rule)),
+        decoration: BoxDecoration(border: Border(bottom: _rule(context))),
         child: Row(
           spacing: 10,
           children: [

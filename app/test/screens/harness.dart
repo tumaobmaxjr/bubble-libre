@@ -23,13 +23,13 @@ Future<void> loadBundledFont() async {
 
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
-    {double height = 640, List<Override> overrides = const []}) async {
+    {double height = 640, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
   tester.view.physicalSize = Size(360, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
     overrides: [dbProvider.overrideWithValue(db), ...overrides],
-    child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(), home: screen),
+    child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(brightness), home: screen),
   ));
   await settle(tester);
 }

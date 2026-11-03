@@ -52,12 +52,12 @@ class CameraPane extends StatelessWidget {
                     Container(
                       margin: const EdgeInsets.fromLTRB(18, 8, 18, 0),
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: sheetWhite, borderRadius: BorderRadius.circular(14)),
+                      decoration: BoxDecoration(color: context.palette.paper, borderRadius: BorderRadius.circular(14)),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 10,
                         children: [
-                          const Icon(Icons.error_outline, color: graphite),
+                          Icon(Icons.error_outline, color: context.palette.ink),
                           Expanded(child: Text(banner!, style: sheetText(15))),
                         ],
                       ),
