@@ -1,8 +1,10 @@
+import cv2
 import numpy as np
 import pytest
 
 from bubblelibre import ScanError, TemplateError, scan
 from bubblelibre.render import render
+from bubblelibre.scan import detect_markers, identify_template
 from bubblelibre.synth import photograph
 from bubblelibre.template import decode_marker, from_dict
 
@@ -45,9 +47,13 @@ def test_any_three_markers_identify_the_template(covered):
     img = render(t300, DPI)
     if covered is not None:
         cover(img, t300, covered)
-    res = scan(shoot(img), {1: t1, 300: t300})
-    assert res.template_id == 300
-    assert res.markers_found == (4 if covered is None else 3)
+    photo = cv2.cvtColor(shoot(img), cv2.COLOR_BGR2GRAY)
+    assert identify_template(detect_markers(photo), {1: t1, 300: t300}).id == 300
+    if covered is None:
+        assert scan(photo, {1: t1, 300: t300}).markers_found == 4
+    else:  # identified, but 3 markers can't align it reliably: retake
+        with pytest.raises(ScanError, match="all four corner squares"):
+            scan(photo, {1: t1, 300: t300})
 
 
 def test_markers_from_two_templates_raise():

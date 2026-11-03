@@ -104,12 +104,20 @@ def test_pen_marks(t):
            {q: v for q, v in filled.labels.items() if q not in res.flagged()}
 
 
-def test_upside_down_photo_and_covered_marker(t):
+def test_upside_down_photo(t):
     img = marked(t, {("q1", 0, 2): "pencil", ("q42", 0, 5): "pencil"})
-    res = scan(shoot(img, rotate180=True, cover_corner=True), t)
-    assert res.markers_found == 3
+    res = scan(shoot(img, rotate180=True), t)
+    assert res.markers_found == 4
     assert res.responses["q1"] == "C"
     assert res.responses["q42"] == "F"
+
+
+def test_covered_marker_asks_for_a_retake(t):
+    """3 markers leave the far corner's perspective to guesswork: on real 720p video frames that
+    misread whole columns without a flag (corpus, 2026-11-03), so all 4 are required."""
+    img = marked(t, {("q1", 0, 2): "pencil"})
+    with pytest.raises(ScanError, match="all four corner squares"):
+        scan(shoot(img, rotate180=True, cover_corner=True), t)
 
 
 def test_problem_marks_are_flagged(t):
@@ -248,3 +256,14 @@ def test_evenly_washed_out_sheet_never_silently_blank(t):
     except ScanError:
         return  # asking for a retake is an acceptable outcome
     assert res.responses["q1"] == "A" or "q1" in res.flagged()
+
+
+def test_misaligned_page_asks_for_a_retake():
+    """Shifts near the search limit mean the grid could have snapped to the neighbouring bubble: on real
+    video frames (bent page, motion blur) every frame with silent errors had >= 16% of its questions
+    shifted >= 2 mm, while 95% of clean frames had under 10% (corpus, 2026-11-03)."""
+    from bubblelibre.scan import misaligned
+    far, near = (17.0, 3.0), (2.0, -1.0)  # px at 8 px/mm: 2.1 mm and 0.25 mm
+    assert misaligned({f"q{i}": far if i < 5 else near for i in range(50)})       # 10%
+    assert not misaligned({f"q{i}": far if i < 4 else near for i in range(50)})   # 8%
+    assert not misaligned({f"q{i}": (0.0, -15.0) for i in range(50)})              # 1.9 mm everywhere: fine

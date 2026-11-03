@@ -39,3 +39,8 @@ BubbleLibre reads only sheets it generated itself.
   templates in one block of 250 ids share their top markers, so two stacked sheets would otherwise
   be aligned on the wrong sheet's marker. Known limit: a photo mixing two sheets
   whose combined id is itself a known template is not caught by the ids alone.
+- **2026-11-03: all four markers are required to read a sheet.** Three markers still identify the
+  template, but the first real photos (720p video frames of the photo kit) showed that a homography
+  from 3 markers leaves the far corner's perspective to guesswork: hiding one marker on clean
+  4-marker frames turned 0 silent errors into 42–295. A photo with fewer than 4 markers is now
+  refused with "retake with all four corner squares in view"; auto-capture waits for 4.

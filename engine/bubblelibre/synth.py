@@ -206,6 +206,11 @@ def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), r
     rot = np.array([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
     quad = base @ rot.T + [cx, cy]
     quad += rng.normal(0, 0.03 * min(sw, sh), quad.shape)  # perspective (camera not square to the page)
+    # keep the whole sheet in view: a photo with a corner square cut off is a retake, not a test photo
+    margin = 0.01 * min(W, H)
+    half = np.abs(quad - [cx, cy]).max(axis=0)
+    fit = min(1.0, (cx - margin) / half[0], (W - cx - margin) / half[0], (cy - margin) / half[1], (H - cy - margin) / half[1])
+    quad = (quad - [cx, cy]) * fit + [cx, cy]
     src = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
     M = cv2.getPerspectiveTransform(src, quad.astype(np.float32))
 
