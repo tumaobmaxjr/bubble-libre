@@ -164,8 +164,8 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: context.palette.rule, width: 1.5),
+          color: png == null ? context.palette.paper : Colors.white,
+          border: Border.all(color: context.palette.muted, width: 1.5),
           borderRadius: BorderRadius.circular(10),
         ),
         child: png == null

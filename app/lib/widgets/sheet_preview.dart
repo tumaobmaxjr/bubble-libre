@@ -17,8 +17,8 @@ class SheetPreview extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: template.widthMm / template.heightMm,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: context.palette.paper, border: Border.all(color: context.palette.rule, width: 1.5)),
-          child: CustomPaint(painter: _SheetPainter(template, context.palette)),
+          decoration: BoxDecoration(color: Palette.light.paper, border: Border.all(color: Palette.light.rule, width: 1.5)),
+          child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
         ),
       ),
     );
@@ -48,8 +48,9 @@ class _SheetPainter extends CustomPainter {
     for (final b in t.boxes) {
       canvas.drawRect(Rect.fromLTWH(b.x * k, b.y * k, b.w * k, b.h * k), line);
     }
+    // A printed page stays white in dark mode: always the light palette.
     // Text as grey bars: at this size letters would be unreadable noise.
-    final text = Paint()..color = p.rule;
+    final text = Paint()..color = p.faint;
     for (final s in t.texts) {
       final w = s.text.length * s.size * 0.55 * k, h = s.size * 0.6 * k;
       final x = switch (s.align) { 'center' => s.x * k - w / 2, 'right' => s.x * k - w, _ => s.x * k };

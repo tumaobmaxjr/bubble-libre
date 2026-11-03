@@ -37,6 +37,9 @@ class Palette extends ThemeExtension<Palette> {
     onNeedsYou: Color(0xFF1A1A1A),
   );
 
+  /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
+  Color get faint => Color.lerp(paper, muted, .45)!;
+
   @override
   Palette copyWith({Color? paper, Color? ink, Color? muted, Color? rule, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou}) =>
       Palette(

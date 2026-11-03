@@ -19,7 +19,7 @@ class Bubble extends StatelessWidget {
     final fill = switch (state) {
       BubbleState.empty => Colors.transparent,
       BubbleState.filled => p.ink,
-      BubbleState.faint => p.rule,
+      BubbleState.faint => p.faint,
     };
     Widget bubble = Container(
       width: size,

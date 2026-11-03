@@ -15,6 +15,7 @@ void main() {
       expect(contrast(p.ink, p.paper), greaterThanOrEqualTo(7));
       expect(contrast(p.muted, p.paper), greaterThanOrEqualTo(4.5));
       expect(contrast(p.red, p.paper), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.faint, p.paper), greaterThanOrEqualTo(1.8));
       expect(contrast(p.onNeedsYou, p.needsYou), greaterThanOrEqualTo(4.5));
       expect(bubbleLibreTheme(b).extension<Palette>(), p);
       expect(bubbleLibreTheme(b).textTheme.bodySmall!.color, p.muted);

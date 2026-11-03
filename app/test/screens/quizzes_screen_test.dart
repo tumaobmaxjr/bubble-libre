@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Brightness;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -70,6 +71,8 @@ void main() {
     expect(find.text('84%'), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
+    await pumpScreen(tester, db, const QuizzesScreen(), brightness: Brightness.dark);
+    await expectGuidelines(tester);
 
     await tester.tap(find.text('Science unit test'));
     await settle(tester);
