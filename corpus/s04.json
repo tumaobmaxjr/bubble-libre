@@ -55,5 +55,6 @@
  "expect_flags": [
   "q2"
  ],
- "ink": "pen"
+ "ink": "pen",
+ "marks": "printed"
 }

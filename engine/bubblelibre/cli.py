@@ -109,7 +109,19 @@ def cmd_synth(a) -> int:
 def cmd_kit(a) -> int:
     from .kit import write_kit
     write_kit(a.spec, a.out_dir, a.count, a.seed)
-    print(f"wrote kit for {a.count} sheets to {a.out_dir}: print sheet.pdf, fill as fill-sheets.pdf says")
+    print(f"wrote kit for {a.count} sheets to {a.out_dir}: read how-to.pdf, print sheet.pdf and filled.pdf")
+    return 0
+
+
+def cmd_frames(a) -> int:
+    from .kit import extract_frames
+    for video in a.videos:
+        try:
+            n = extract_frames(video, a.out_dir, a.every)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        print(f"{video}: {n} photos")
     return 0
 
 
@@ -169,9 +181,15 @@ def main(argv=None) -> int:
     k = sub.add_parser("kit", help="printable sheet, fill instructions and labels for real photos")
     k.add_argument("spec", help="quiz spec JSON, e.g. sheets/50-abcd.json")
     k.add_argument("out_dir")
-    k.add_argument("--count", type=int, default=20)
+    k.add_argument("--count", type=int, default=5)
     k.add_argument("--seed", type=int, default=1)
     k.set_defaults(fn=cmd_kit)
+
+    f = sub.add_parser("frames", help="turn kit videos (sNN-<phone>-<light>.mp4) into labelled photos")
+    f.add_argument("videos", nargs="+")
+    f.add_argument("out_dir")
+    f.add_argument("--every", type=float, default=0.5, help="seconds between saved frames")
+    f.set_defaults(fn=cmd_frames)
 
     e = sub.add_parser("eval", help="measure accuracy over a labelled corpus directory")
     e.add_argument("corpus")
