@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bubblelibre import load, scan
+from bubblelibre import ScanError, load, scan
 from bubblelibre.scan import Thresholds, read_question
 from bubblelibre.render import render
 from bubblelibre.synth import Distortion, bend_sheet, fill, photograph, sample_distortion
@@ -73,21 +73,32 @@ def test_bend_is_zero_at_the_page_edges_and_peaks_mid_page():
     assert edge.size and abs(edge[0] - 200) <= 1
 
 
-@pytest.mark.parametrize("d", [
-    Distortion(curl_mm=2.5, curl_axis="x", curl_sign=1.0),
-    Distortion(curl_mm=2.5, curl_axis="y", curl_sign=-1.0),
-    Distortion(curl_mm=2.5, curl_axis="y", curl_sign=1.0),  # fails with a 1.5 mm local-shift search
-])
-def test_page_bend_of_2_5_mm_reads_exactly(t, d):
+BENDS = [("x", 1.0), ("y", -1.0), ("y", 1.0)]
+
+
+@pytest.mark.parametrize("axis,sign", BENDS)
+def test_page_bend_of_2_mm_reads_exactly(t, axis, sign):
     rng = np.random.default_rng(21)
     filled = fill(t, rng, dpi=DPI)
+    d = Distortion(curl_mm=2.0, curl_axis=axis, curl_sign=sign)
     res = scan(photograph(filled.image, rng, size=PHOTO, distortion=d, dpi=DPI), t)
     flagged = res.flagged()
     wrong = [q for q, want in filled.labels.items() if q not in flagged and res.responses[q] != want]
     assert wrong == []
 
 
-@pytest.mark.parametrize("seed", [31, 32])
+@pytest.mark.parametrize("axis,sign", BENDS)
+def test_page_bend_of_2_5_mm_asks_for_a_retake(t, axis, sign):
+    """Synthetic 2.5 mm bends used to read, but on real video frames shifts past 2 mm misread whole
+    columns, so a page this bent is refused (scan.misaligned)."""
+    rng = np.random.default_rng(21)
+    filled = fill(t, rng, dpi=DPI)
+    d = Distortion(curl_mm=2.5, curl_axis=axis, curl_sign=sign)
+    with pytest.raises(ScanError, match="doesn't line up"):
+        scan(photograph(filled.image, rng, size=PHOTO, distortion=d, dpi=DPI), t)
+
+
+@pytest.mark.parametrize("seed", [32, 33])  # pencil, pen; 31 is a bent page now refused for a retake
 def test_hard_photos_have_no_silent_errors(t, seed):
     rng = np.random.default_rng(seed)
     filled = fill(t, rng, dpi=DPI, ink="pen" if seed % 2 else "pencil", hard=True)

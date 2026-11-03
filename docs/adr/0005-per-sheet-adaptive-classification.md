@@ -45,3 +45,11 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   22% flagged. Known open case: a sheet washed out *evenly* has no local contrast reference and can
   still read a faded mark as blank (`test_evenly_washed_out_sheet_never_silently_blank`, strict
   xfail); calibrating this needs real photocopies and overexposed photos (ADR-0007).
+- **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
+  720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
+  motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past
+  2 mm are close to half the bubble spacing). Every frame with silent errors had at least 16% of its
+  questions shifted 2 mm or more; 95% of clean frames had under 10%. A photo with 10% or more of
+  its questions shifted 2 mm or more is now refused ("the sheet doesn't line up", `misaligned`).
+  After: 0 silent errors, 51% of frames read (the rest are retakes: corner out of view, blur, bend).
+  Synthetic 2.5 mm page bends, which used to read, are now refused; 2 mm bends still read exactly.

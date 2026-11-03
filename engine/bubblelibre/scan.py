@@ -114,7 +114,7 @@ def identify_template(markers: list[tuple[int, np.ndarray]],
     if len(high) > 1 or len(low) > 1:
         raise ScanError(f"markers disagree: top markers say {sorted(high)}, bottom markers say {sorted(low)}")
     if not high or not low:
-        raise ScanError(f"only {len(markers)} of 4 markers found; need at least 3")
+        raise ScanError(f"only {len(markers)} of 4 corner squares found; retake with all four corner squares in view")
     tid = high.pop() * MARKER_BLOCK + low.pop()
     if tid in templates:
         return templates[tid]
@@ -127,7 +127,8 @@ def identify_template(markers: list[tuple[int, np.ndarray]],
 
 
 def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]) -> tuple[np.ndarray, int]:
-    """Warp the photo into template space at PX_PER_MM. Needs at least 3 of the 4 markers."""
+    """Warp the photo into template space at PX_PER_MM. Needs all 4 markers: with 3, the far corner's
+    perspective is guesswork and real video frames misread whole columns without a flag (ADR-0001)."""
     wanted = {mid: c for c, mid in t.marker_ids().items()}
     squares = t.marker_squares_mm()
     src, dst, found = [], [], set()
@@ -136,8 +137,8 @@ def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]) 
             found.add(wanted[mid])
             src.append(pts)
             dst.append(squares[wanted[mid]] * PX_PER_MM)
-    if len(found) < 3:
-        raise ScanError(f"only {len(found)} of 4 markers found; need at least 3")
+    if len(found) < 4:
+        raise ScanError(f"only {len(found)} of 4 corner squares found; retake with all four corner squares in view")
     H, _ = cv2.findHomography(np.concatenate(src), np.concatenate(dst), cv2.RANSAC, 4.0)
     if H is None:
         raise ScanError("could not compute alignment")
@@ -225,6 +226,16 @@ PHOTO_REASONS = ("ambiguous", "low_contrast")  # flags a better photo could fix;
 def needs_retake(flags: list[Flag], n_questions: int) -> bool:
     n = len({f.question_id for f in flags if f.reason in PHOTO_REASONS})
     return n >= MIN_RETAKE_FLAGS and n > MAX_FLAGGED_FRACTION * n_questions
+
+
+FAR_SHIFT_MM = 2.0          # a local shift this large is close to half the bubble spacing: it may have snapped
+MAX_FAR_FRACTION = 0.1      # to the neighbouring bubble; this share of such questions means a bent or blurred page
+
+
+def misaligned(shifts: dict[str, tuple[float, float]]) -> bool:
+    """The page doesn't fit the template well enough to trust any reading (ADR-0005)."""
+    far = sum(max(abs(dx), abs(dy)) >= FAR_SHIFT_MM * PX_PER_MM for dx, dy in shifts.values())
+    return far >= MAX_FAR_FRACTION * max(len(shifts), 1)
 LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
 MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
 
@@ -421,6 +432,9 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     aligned, n_found = align(gray, t, markers)
     dark = darkness_map(aligned, t.bubble_d_mm)
     shifts = local_shifts(dark, t)
+    if misaligned(shifts):
+        raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
+                        "flatten the sheet, hold the phone still and retake it")
     contrast = outline_contrast(dark, t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))

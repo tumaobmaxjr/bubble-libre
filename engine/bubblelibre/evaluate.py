@@ -84,6 +84,8 @@ def evaluate_dir(corpus: str | Path, templates: Mapping[int, Template]) -> Repor
         if photo.suffix.lower() not in PHOTO_SUFFIXES:
             continue
         label_path = photo.with_suffix(".json")
+        if not label_path.exists():  # photos of kit sheets: s07-pixel7-lamp.jpg -> s07.json
+            label_path = photo.parent / (photo.stem.split("-")[0] + ".json")
         if not label_path.exists():
             continue
         report.photos += 1
