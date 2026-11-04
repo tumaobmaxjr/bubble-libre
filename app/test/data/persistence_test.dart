@@ -448,6 +448,15 @@ void main() {
       expect(await db.classesOf(two), [a]);
     });
 
+    test('setQuizClasses keeps a class that still has sheets', () async {
+      final id = await createQuiz(db, _spec);
+      await sheet(id, a);
+      await db.setQuizClasses(id, [b]);
+      expect(await db.classesOf(id), [a, b]);
+      await db.setQuizClasses(id, []);
+      expect(await db.classesOf(id), [a]);
+    });
+
     test('a sheet scanned for an unassigned class puts that class on the quiz', () async {
       final id = await createQuiz(db, _spec);
       await db.setQuizClasses(id, [a]);

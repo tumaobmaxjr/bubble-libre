@@ -241,11 +241,16 @@ class AppDb extends _$AppDb {
       .map((c) => c.classListId)
       .toList();
 
+  /// A class that still has sheets on the quiz stays, whatever [classListIds] says: classesOf always covers them.
   Future<void> setQuizClasses(int quizId, List<int> classListIds) => transaction(() async {
         await (delete(quizClasses)..where((c) => c.quizId.equals(quizId))).go();
         for (final id in classListIds) {
           await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: id));
         }
+        await customStatement(
+            'INSERT OR IGNORE INTO quiz_classes (quiz_id, class_list_id) '
+            'SELECT DISTINCT quiz_id, class_list_id FROM sheets WHERE quiz_id = ?',
+            [quizId]);
       });
 
   /// Deletes the quiz and its sheets; the database deletes their photos and the quiz's assignments.
