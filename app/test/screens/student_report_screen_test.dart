@@ -248,7 +248,7 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('Not scanned 1'));
+    await tester.tap(find.text('1 missing'));
     await settle(tester);
     await tester.tap(find.text('Ben Cruz'));
     await settle(tester);

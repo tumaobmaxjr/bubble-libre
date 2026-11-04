@@ -254,7 +254,7 @@ void main() {
     await tester.tap(find.text('Hard items'));
     await settle(tester);
     expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
-    expect(find.text('Quiz · Grade 8 Rizal · 1 sheet scanned'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal'), findsOneWidget);
   });
 
   testWidgets('Scan key sheet in the footer replaces what was typed with what was read', (tester) async {

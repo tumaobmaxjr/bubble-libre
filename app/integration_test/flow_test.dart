@@ -101,22 +101,23 @@ void main() {
     expect(find.text('? tap to fix'), findsNothing);
     await tapText(tester, 'Save key');
     expect(find.byTooltip(quizOptionsLabel), findsOneWidget);
-    expect(find.text('Printed'), findsOneWidget);
     expect(find.text('Set'), findsOneWidget);
-    expect(find.text('0 / 3'), findsOneWidget);
+    expect(find.text('0/3'), findsNWidgets(2)); // the strip and the class row
 
     // 4. Scan 3 sheets: one with a flag, one unmatched.
-    await tapText(tester, 'Scan Period 3');
+    await tester.tap(find.byTooltip('Scan Period 3 sheets'));
+    await settle(tester);
     await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
     expect(find.text('2 / 3'), findsOneWidget);
-    expect(find.text('2 to check'), findsOneWidget);
+    expect(find.byTooltip('2 sheets to check'), findsOneWidget);
     expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
     // 5. To check opens Results; its strip opens Check for both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
-    await tapText(tester, '2 to check');
-    expect(find.text('Period 3 · 2 of 3 sheets scanned'), findsOneWidget);
-    await tester.tap(find.byTooltip('Check'));
+    await tester.tap(find.byTooltip('2 sheets to check'));
+    await settle(tester);
+    expect(find.text('2/3'), findsOneWidget); // sheets scanned, in the Results header
+    await tester.tap(find.byTooltip('2 sheets to check'));
     await settle(tester);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('A looks erased. Which did Ben mean?'), findsOneWidget);
@@ -129,14 +130,15 @@ void main() {
     await tapText(tester, 'Done');
 
     // 6. Results and the CSV.
-    expect(find.text('Period 3 · 3 of 3 sheets scanned'), findsOneWidget);
+    expect(find.text('Period 3'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
-    expect(find.text('3 / 3', findRichText: true), findsOneWidget); // passed, at 70%
+    expect(find.text('3/3', findRichText: true), findsNWidgets(2)); // sheets scanned, and passed at 70%
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);
     expect(find.text('19/20', skipOffstage: false), findsOneWidget);
     expect(find.text('15/20', skipOffstage: false), findsOneWidget);
     expect(find.textContaining('needs a check', skipOffstage: false), findsNothing);
-    await tapText(tester, 'Export');
+    await tester.tap(find.byTooltip('Export results'));
+    await settle(tester);
     expect(find.text('Saved as CSV'), findsOneWidget);
 
     final rows = Csv().decode(shared.single);
@@ -187,11 +189,11 @@ void main() {
     await tapText(tester, 'Delete');
     expect(find.text('Its 3 sheets are removed from Math Quiz 3. The quiz stays.'), findsOneWidget);
     await tapText(tester, 'Delete class and 3 sheets');
-    expect(find.text('0 classes · 0 students'), findsOneWidget);
+    expect(find.text('0 classes'), findsOneWidget);
     await tapText(tester, 'Quizzes');
     await tapText(tester, 'Math Quiz 3');
     expect(find.text('Set'), findsOneWidget); // the key stays too
-    expect(find.text('0 / 0'), findsOneWidget);
+    expect(find.text('0/0'), findsOneWidget);
     expect(find.text('Period 3'), findsNothing);
     expect(find.text('Scan'), findsOneWidget); // no class left to name
     expect((await tester.runAsync(() => db.select(db.quizClasses).get()))!, isEmpty);
