@@ -49,18 +49,15 @@ class StudentSheetScreen extends StatelessWidget {
             ),
             // Evidence photo (issue #5) goes here.
             if (crop != null)
-              Container(
-                margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: p.muted, width: 1.5),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
                 child: Semantics(
                   label: 'Handwritten name',
                   image: true,
-                  child: Image.memory(crop, height: 56, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: _paper(context, Image.memory(crop, width: double.infinity, fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium)),
+                  ),
                 ),
               ),
             RuledList(rows: [
@@ -88,6 +85,14 @@ class StudentSheetScreen extends StatelessWidget {
       },
     );
   }
+
+  /// A photo of white paper glares on the dark page: there it is inverted, light handwriting on dark.
+  Widget _paper(BuildContext context, Widget photo) => Theme.of(context).brightness == Brightness.light
+      ? photo
+      : ColorFiltered(
+          colorFilter: const ColorFilter.matrix([-1, 0, 0, 0, 255, 0, -1, 0, 0, 255, 0, 0, -1, 0, 255, 0, 0, 0, 1, 0]),
+          child: photo,
+        );
 
   Widget _row(BuildContext context, Quiz quiz, String label, QuestionScore r) {
     final p = context.palette;

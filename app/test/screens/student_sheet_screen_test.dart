@@ -7,7 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
-Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false}) async {
+// A 1x1 grey PNG, standing in for the photographed name.
+final _crop = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGPYAAAAsgCxVQroKgAAAABJRU5ErkJggg==');
+
+Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false, bool crop = false}) async {
   final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: {
     'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}
   });
@@ -24,7 +27,8 @@ Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false}
                 {'question': 'q3', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
               ])
             : '[]',
-        resolvedJson: '{}');
+        resolvedJson: '{}',
+        nameCrop: crop ? _crop : null);
   }))!;
   return (quiz, sheet as int);
 }
@@ -48,6 +52,20 @@ void main() {
     await expectGuidelines(tester);
     semantics.dispose();
   });
+
+  for (final b in Brightness.values) {
+    testWidgets('sheet: the name crop sits on the page, with no box, ${b.name}', (tester) async {
+      final db = testDb(tester);
+      final (quiz, sheet) = await _seed(tester, db, crop: true);
+      await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), brightness: b);
+      final image = find.byType(Image);
+      expect(image, findsOneWidget);
+      expect(find.ancestor(of: image, matching: find.byWidgetPredicate((w) => w is Container && w.decoration != null)), findsNothing);
+      // Dark mode inverts the bright paper instead of glaring: dark page, light handwriting.
+      expect(find.ancestor(of: image, matching: find.byType(ColorFiltered)), b == Brightness.dark ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('sheet: Fix opens the check', (tester) async {
     final db = testDb(tester);
