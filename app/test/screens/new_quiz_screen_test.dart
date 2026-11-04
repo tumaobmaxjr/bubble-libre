@@ -83,26 +83,59 @@ void main() {
     expect(await tester.runAsync(() => db.classesOf(1)), [malunggay]);
   });
 
-  testWidgets('the longest quiz, 100 questions A to E, fits on both papers', (tester) async {
-    final db = testDb(tester);
-    await tester.runAsync(() => db.setPref('paper', 'a4'));
-    await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
-    await tester.enterText(_name(), 'Long');
-    await _tap(tester, '100');
-    await _tap(tester, 'A to E');
-    expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+  for (final (paper, label) in const [('a4', 'A4'), ('letter', 'Letter')]) {
+    testWidgets('on $label, 100 questions A to C fit', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', paper));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'Long');
+      await _tap(tester, '100');
+      await _tap(tester, 'A to C');
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+      expect(find.text('100 questions · no class yet · prints 1 sheet on $label'), findsOneWidget);
+    });
+  }
 
-    await tester.runAsync(() => db.setPref('paper', 'letter'));
-    await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
-    await tester.enterText(_name(), 'Long');
-    await _tap(tester, '100');
-    await _tap(tester, 'A to E');
-    expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
-  });
+  for (final (paper, label, choices, limit) in const [
+    ('a4', 'A4', 'A to D', 88),
+    ('a4', 'A4', 'A to E', 66),
+    ('letter', 'Letter', 'A to D', 80),
+    ('letter', 'Letter', 'A to E', 80),
+  ]) {
+    testWidgets('$choices on $label stops at $limit questions and says so', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', paper));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'Long');
+      await _tap(tester, choices);
+      await _tap(tester, '100');
+      final message = find.text('$choices fits up to $limit questions on $label.');
+      expect(message, findsNWidgets(2)); // by the count and in the footer
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNull);
 
-  for (final bad in ['0', '101', '']) {
+      await _tap(tester, 'Custom');
+      await tester.enterText(_custom(), '${limit + 1}');
+      await settle(tester);
+      expect(message, findsNWidgets(2));
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
+
+      await tester.enterText(_custom(), '$limit');
+      await settle(tester);
+      expect(message, findsNothing);
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+      expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNotNull);
+    });
+  }
+
+  for (final (bad, message) in const [
+    ('0', 'Type any number from 1 to 88.'),
+    ('', 'Type any number from 1 to 88.'),
+    ('101', 'A to D fits up to 88 questions on A4.'),
+  ]) {
     testWidgets('custom count "$bad" disables Create and Save draft', (tester) async {
       final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Quiz');
       await _tap(tester, 'Custom');
@@ -110,13 +143,30 @@ void main() {
       await settle(tester);
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
       expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNull);
-      expect(find.text('Type any number from 1 to 100.'), findsOneWidget);
+      expect(find.text(message), findsNWidgets(2));
 
-      await tester.enterText(_custom(), '100');
+      await tester.enterText(_custom(), '88');
       await settle(tester);
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
     });
   }
+
+  testWidgets('even where more would fit, a quiz stops at 100 questions', (tester) async {
+    final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('paper', 'a4'));
+    await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+    await tester.enterText(_name(), 'Quiz');
+    await _tap(tester, 'T / F');
+    await _tap(tester, 'Custom');
+    expect(find.text('Type any number that fits. The answer sheet prints with exactly that many rows.'), findsOneWidget);
+    await tester.enterText(_custom(), '101');
+    await settle(tester);
+    expect(find.text('True / False fits up to 100 questions on A4.'), findsNWidgets(2));
+    expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
+    await tester.enterText(_custom(), '100');
+    await settle(tester);
+    expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+  });
 
   testWidgets('an empty name disables Create', (tester) async {
     final db = testDb(tester);

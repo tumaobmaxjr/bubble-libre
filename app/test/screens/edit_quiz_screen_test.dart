@@ -127,6 +127,7 @@ void main() {
     await tester.enterText(_custom(), '101');
     await settle(tester);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+    expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
   });
 
   group('a printed quiz', () {
@@ -270,14 +271,20 @@ void main() {
     expect(specOf(await _get(tester, db, id))!['sections'], hasLength(2));
   });
 
-  testWidgets('an old quiz past 100 questions can still change its pass mark', (tester) async {
-    final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Old', [{...abcd, 'count': 60}, {...abcd, 'count': 60}]);
-    await _pump(tester, db, id);
-    await _tap(tester, '80%');
-    await _tap(tester, 'Save changes');
-    expect((await _get(tester, db, id)).passPercent, 80);
-  });
+  for (final (what, sections) in const <(String, List<Map<String, dynamic>>)>[
+    ('two sections', [{'type': 'true_false', 'count': 60}, {'type': 'true_false', 'count': 60}]),
+    ('one section', [{'type': 'true_false', 'count': 120}]),
+  ]) {
+    testWidgets('an old quiz past 100 questions, $what, can still change its pass mark', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Old', sections);
+      await _pump(tester, db, id);
+      expect(find.textContaining('fits up to'), findsNothing); // it is not being changed
+      await _tap(tester, '80%');
+      await _tap(tester, 'Save changes');
+      expect((await _get(tester, db, id)).passPercent, 80);
+    });
+  }
 
   testWidgets('Edit key opens the answer key', (tester) async {
     final db = testDb(tester);

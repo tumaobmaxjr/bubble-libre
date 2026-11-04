@@ -121,6 +121,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   values: v,
                   heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
+                  countError: v.error,
                   classes: [
                     for (final (i, (c, size)) in lists.indexed)
                       ClassChoice(id: c.id, name: c.name, detail: plural(size, 'student'), shownFirst: i < 3),
@@ -138,11 +139,10 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   /// The PDF is one sheet to photocopy, so the footer says that rather than a sheet per student.
   String _summary(QuizFormValues v, List<(ClassList, int)> lists) {
     final students = lists.where((l) => v.classIds.contains(l.$1.id)).fold(0, (n, l) => n + l.$2);
-    final paper = v.base['paper'] == 'a4' ? 'A4' : 'Letter';
     return [
       plural(totalQuestions(v.sections), 'question'),
       if (v.classIds.isEmpty) 'no class yet' else ...[plural(v.classIds.length, 'class', 'classes'), plural(students, 'student')],
-      'prints 1 sheet on $paper',
+      'prints 1 sheet on ${paperName(v.base)}',
     ].join(' · ');
   }
 

@@ -180,6 +180,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   heading: 'Edit quiz · ${d.quiz.name}',
                   editing: true,
                   countNote: locked ? _printedNote(d.quiz) : null,
+                  countError: changed ? v.error : null,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
                   classes: [
                     for (final (c, _) in d.lists)

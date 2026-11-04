@@ -7,6 +7,8 @@ import '../widgets/quiz_form.dart';
 /// The types this screen offers; A to C stays on a section that already has it.
 const _trueFalse = 0;
 
+const _addRadius = 14.0;
+
 const _wordsForParts = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 /// Quiz sections: mix question types in one quiz. Returns the sections, or null on Cancel.
@@ -73,7 +75,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
     final parts = plain.length <= _wordsForParts.length ? _wordsForParts[plain.length - 1] : '${plain.length}';
     var next = 1;
     return FormPage(
-      closeIcon: Icons.arrow_back,
+      closeIcon: Icons.chevron_left,
       closeLabel: 'Back',
       eyebrow: widget.heading,
       title: 'Sections',
@@ -98,30 +100,34 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
         }(),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              side: BorderSide(color: p.muted),
+          child: CustomPaint(
+            foregroundPainter: _DashedBox(p.muted),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_addRadius)),
+                side: BorderSide.none,
+              ),
+              onPressed: () => setState(() => _sections.add((_uid++, {'type': 'options', 'options': 4, 'count': 10}))),
+              child: const Text('Add a section'),
             ),
-            onPressed: () => setState(() => _sections.add((_uid++, {'type': 'options', 'options': 4, 'count': 10}))),
-            child: const Text('Add a section'),
           ),
         ),
         Container(
           margin: const EdgeInsets.fromLTRB(18, 18, 18, 0),
           decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _stat('Total', Text('$total', style: _statStyle)),
-            _stat('Pass mark', Text('${widget.passPercent}%', style: _statStyle)),
-            _stat(
-                'To pass',
-                Text.rich(TextSpan(style: _statStyle, children: [
-                  TextSpan(text: '${toPass(total, widget.passPercent)}'),
-                  TextSpan(text: ' of $total', style: sheetText(14, color: p.muted)),
-                ]))),
-          ]),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _stat('Total', Text('$total', style: _statStyle), left: 0, rule: true),
+              _stat('Pass mark', Text('${widget.passPercent}%', style: _statStyle), rule: true),
+              _stat(
+                  'To pass',
+                  Text.rich(TextSpan(style: _statStyle, children: [
+                    TextSpan(text: '${toPass(total, widget.passPercent)}'),
+                    TextSpan(text: ' of $total', style: sheetText(14, weight: FontWeight.w800, color: p.muted).copyWith(letterSpacing: -0.28)),
+                  ]))),
+            ]),
+          ),
         ),
       ],
     );
@@ -129,11 +135,15 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
 
   TextStyle get _statStyle => sheetText(24, weight: FontWeight.w800).copyWith(letterSpacing: -0.48);
 
-  Widget _stat(String label, Widget value) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: sheetText(13, color: context.palette.muted)),
-          value,
-        ]),
+  Widget _stat(String label, Widget value, {double left = 10, bool rule = false}) => Expanded(
+        child: Container(
+          padding: EdgeInsets.fromLTRB(left, 11, 10, 11),
+          decoration: rule ? BoxDecoration(border: Border(right: BorderSide(color: context.palette.hairline))) : null,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: sheetText(12, color: context.palette.muted)),
+            value,
+          ]),
+        ),
       );
 
   Widget _card(int i, int uid, Map<String, dynamic> s, int first) {
@@ -187,7 +197,8 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
           const SizedBox(height: 12),
           Row(spacing: 8, children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // The field reaches under the word "questions", so the tap target is 48 and the card stays as drawn.
+              child: Stack(children: [
                 Semantics(
                   label: 'Questions in section $section',
                   child: TextField(
@@ -196,11 +207,23 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
                     keyboardType: TextInputType.number,
                     style: sheetText(26, weight: FontWeight.w800).copyWith(height: 1.1),
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                    decoration: const InputDecoration.collapsed(hintText: '0'),
+                    decoration: const InputDecoration(
+                      hintText: '0',
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.only(bottom: 20),
+                    ),
                     onChanged: (text) => setState(() => s['count'] = int.tryParse(text) ?? 0),
                   ),
                 ),
-                Text('questions', style: sheetText(13, color: p.muted)),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: IgnorePointer(child: Text('questions', style: sheetText(13, color: p.muted))),
+                ),
               ]),
             ),
             StepButton(
@@ -218,4 +241,26 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
       ]),
     );
   }
+}
+
+/// Flutter has no dashed border: the canvas draws Add a section with one.
+class _DashedBox extends CustomPainter {
+  const _DashedBox(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke;
+    final box = RRect.fromRectAndRadius((Offset.zero & size).deflate(0.5), const Radius.circular(_addRadius));
+    for (final line in (Path()..addRRect(box)).computeMetrics()) {
+      for (var at = 0.0; at < line.length; at += 7) {
+        canvas.drawPath(line.extractPath(at, at + 4), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBox old) => old.color != color;
 }

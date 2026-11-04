@@ -47,20 +47,37 @@ String sectionsLine(List<Map<String, dynamic>> sections) =>
 /// The fewest right answers that pass: the score's percent must reach the mark, never round up to it.
 int toPass(int total, int percent) => (total * percent + 99) ~/ 100;
 
+/// The paper's name as printed in messages. A spec without one is laid out on A4.
+String paperName(Map<String, dynamic> base) => base['paper'] == 'letter' ? 'Letter' : 'A4';
+
 /// Why these sections cannot make a quiz, or null. [base] is the spec's paper and Student ID digits.
 String? sectionsError(List<Map<String, dynamic>> sections, Map<String, dynamic> base) {
+  bool fits(List<Map<String, dynamic>> s) {
+    try {
+      layoutSheet({...base, 'sections': s, 'id': 0});
+      return true;
+    } on TemplateError {
+      return false;
+    }
+  }
+
+  const noRoom = 'These questions do not fit on one page.';
   final total = totalQuestions(sections);
-  final one = sections.length == 1;
-  if (total > 100) return one ? 'Type any number from 1 to 100.' : 'A quiz can have at most 100 questions.';
-  if (sections.any((s) => questionsIn(s) < 1)) {
-    return one ? 'Type any number from 1 to 100.' : 'Each section needs at least one question.';
+  if (sections.length > 1) {
+    if (total > 100) return 'A quiz can have at most 100 questions.';
+    if (sections.any((s) => questionsIn(s) < 1)) return 'Each section needs at least one question.';
+    return fits(sections) ? null : noRoom;
   }
-  try {
-    layoutSheet({...base, 'sections': sections, 'id': 0});
-    return null;
-  } on TemplateError {
-    return 'These questions do not fit on one page.';
+  final section = sections.single;
+  if (!splittable.contains(section['type'])) return fits(sections) ? null : noRoom;
+  if (total >= 1 && total <= 100 && fits(sections)) return null;
+  var limit = 100;
+  while (limit > 1 && !fits([{...section, 'count': limit}])) {
+    limit--;
   }
+  return total < 1
+      ? 'Type any number from 1 to $limit.'
+      : '${sectionLabel(section)} fits up to $limit questions on ${paperName(base)}.';
 }
 
 /// The same questions, whichever order each section's keys are in.
@@ -208,6 +225,7 @@ class StepButton extends StatelessWidget {
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
         style: IconButton.styleFrom(
+          foregroundColor: context.palette.ink,
           fixedSize: const Size(48, 48),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           side: BorderSide(color: context.palette.outline),
@@ -319,6 +337,7 @@ class QuizForm extends StatefulWidget {
     required this.classes,
     required this.editing,
     this.countNote,
+    this.countError,
     this.answerKey,
     this.keyMethod,
   });
@@ -330,6 +349,9 @@ class QuizForm extends StatefulWidget {
   final List<ClassChoice> classes;
   final bool editing;
   final String? countNote;
+
+  /// What is wrong with the questions, shown by the count.
+  final String? countError;
 
   /// Edit quiz's row, above the classes.
   final Widget? answerKey;
@@ -475,11 +497,12 @@ class _QuizFormState extends State<QuizForm> {
                 ),
               ),
               Expanded(
-                child: Text('Type any number from 1 to 100. The answer sheet prints with exactly that many rows.',
+                child: Text('Type any number that fits. The answer sheet prints with exactly that many rows.',
                     style: sheetText(13, color: p.muted)),
               ),
             ]),
           ),
+        if (widget.countError != null) Padding(padding: const EdgeInsets.only(top: 8), child: FormError(widget.countError!)),
         if (widget.countNote != null)
           Padding(padding: const EdgeInsets.only(top: 8), child: Text(widget.countNote!, style: sheetText(13, color: p.muted))),
       ]);

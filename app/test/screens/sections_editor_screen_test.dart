@@ -81,13 +81,30 @@ void main() {
 
   testWidgets('sections totalling more than 100 cannot be used', (tester) async {
     final db = testDb(tester);
-    await _open(tester, db, [{...abcd, 'count': 95}])();
+    await _open(tester, db, [{'type': 'true_false', 'count': 95}])();
     await _tap(tester, 'Add a section'); // 10 more
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use these sections')).onPressed, isNull);
     expect(find.text('A quiz can have at most 100 questions.'), findsOneWidget);
     await tester.enterText(_count(1), '5');
     await settle(tester);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use these sections')).onPressed, isNotNull);
+  });
+
+  testWidgets('one section past what fits names the limit', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, [{'type': 'options', 'options': 5, 'count': 67}])();
+    expect(find.text('A to E fits up to 66 questions on A4.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use these sections')).onPressed, isNull);
+    await tester.enterText(_count(0), '66');
+    await settle(tester);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use these sections')).onPressed, isNotNull);
+  });
+
+  testWidgets('mixed sections that do not fit on the page cannot be used', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, [{'type': 'options', 'options': 5, 'count': 50}, {...abcd, 'count': 50}])();
+    expect(find.text('These questions do not fit on one page.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use these sections')).onPressed, isNull);
   });
 
   testWidgets('an empty section cannot be used', (tester) async {
