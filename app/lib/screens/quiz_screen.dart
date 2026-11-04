@@ -129,6 +129,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     paper: spec['paper'] as String? ?? 'a4',
                     spec: spec,
                     quizId: locked ? null : quiz.id,
+                    copyOf: locked ? quiz.id : null,
                     quizDate: quiz.quizDate)),
               ),
           ],

@@ -45,14 +45,16 @@ const _labels = {
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
 /// Step 2: Build your own. Sections in, a laid-out sheet out; the app places every bubble.
-/// With [quizId] it edits that (unprinted) quiz; otherwise saving makes a new quiz.
+/// With [quizId] it edits that (unprinted) quiz; with [copyOf] saving makes a copy of that quiz, with its
+/// pass mark, classes and key; otherwise saving makes a new quiz.
 class SectionsEditorScreen extends ConsumerStatefulWidget {
-  const SectionsEditorScreen({super.key, required this.paper, this.name = '', this.spec, this.quizId, this.quizDate});
+  const SectionsEditorScreen({super.key, required this.paper, this.name = '', this.spec, this.quizId, this.copyOf, this.quizDate});
 
   final String paper;
   final String name;
   final Map<String, dynamic>? spec;
   final int? quizId;
+  final int? copyOf;
 
   /// Only a new quiz takes it; editing keeps the quiz's own date.
   final DateTime? quizDate;
@@ -111,9 +113,16 @@ class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
 
   Future<void> _save() async {
     final db = ref.read(dbProvider);
-    final id = widget.quizId;
+    final id = widget.quizId, copyOf = widget.copyOf, date = widget.quizDate;
     if (id == null) {
-      final newId = await createQuiz(db, _spec, quizDate: widget.quizDate);
+      final int newId;
+      if (copyOf == null) {
+        newId = await createQuiz(db, _spec, quizDate: date);
+      } else {
+        newId = await db.duplicateQuiz(copyOf, name: _spec['name'] as String);
+        await updateQuizSpec(db, newId, _spec);
+        if (date != null) await db.setQuizDate(newId, date);
+      }
       if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: newId)));
     } else {
       await updateQuizSpec(db, id, _spec);

@@ -60,8 +60,11 @@ void main() {
 
   testWidgets('Edit a copy keeps the quiz date', (tester) async {
     final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
-    await tester.runAsync(() => db.setQuizDate(id, DateTime(2026, 11, 4)));
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await tester.runAsync(() async {
+      await db.setQuizDate(id, DateTime(2026, 11, 4));
+      await db.markPrinted(id);
+    });
     await pumpScreen(tester, db, QuizScreen(quizId: id));
     await tester.tap(find.byTooltip('Edit a copy'));
     await settle(tester);
@@ -83,12 +86,76 @@ void main() {
     });
   }
 
-  testWidgets('a quiz with a saved key is locked', (tester) async {
+  group('Edit a copy', () {
+    late AppDb db;
+    late int original, classA, classB;
+    const key = {'questions': {'q1': {'answer': 'A'}}};
+
+    Future<void> openEditor(WidgetTester tester) async {
+      db = testDb(tester);
+      original = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: key);
+      await tester.runAsync(() async {
+        classA = await db.addClassList('A');
+        classB = await db.addClassList('B');
+        await db.setPassPercent(original, 60);
+        await db.setQuizClasses(original, [classA, classB]);
+        await db.setQuizDate(original, DateTime(2026, 11, 4));
+        await db.markPrinted(original);
+      });
+      await pumpScreen(tester, db, QuizScreen(quizId: original), height: 900);
+      await tester.tap(find.byTooltip('Edit a copy'));
+      await settle(tester);
+    }
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Save quiz'));
+      await tester.tap(find.text('Save quiz'));
+      await settle(tester);
+    }
+
+    testWidgets('keeps pass mark, classes, date and key, and opens the copy', (tester) async {
+      await openEditor(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Quiz name'), 'Quiz 2');
+      await save(tester);
+      final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
+      expect(copyId, original + 1);
+      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
+      expect(copy.name, 'Quiz 2');
+      expect(copy.passPercent, 60);
+      expect(copy.quizDate, DateTime(2026, 11, 4));
+      expect(copy.printedAt, isNull);
+      expect(jsonDecode(copy.keyJson!)['template_id'], copyId);
+      expect(await tester.runAsync(() => db.classesOf(copyId)), [classA, classB]);
+      expect((await tester.runAsync(() => db.getQuiz(original)))!.name, 'Quiz');
+    });
+
+    testWidgets('a new layout drops the key, and keeps pass mark and classes', (tester) async {
+      await openEditor(tester);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Questions'), '15');
+      await save(tester);
+      final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
+      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
+      expect(questionCount(templateOf(copy)), 15);
+      expect(templateOf(copy).id, copyId);
+      expect(copy.keyJson, isNull);
+      expect(copy.passPercent, 60);
+      expect(await tester.runAsync(() => db.classesOf(copyId)), [classA, classB]);
+    });
+
+    testWidgets('going back without saving adds nothing', (tester) async {
+      await openEditor(tester);
+      await tester.pageBack();
+      await settle(tester);
+      expect(await tester.runAsync(db.allQuizzes), hasLength(1));
+    });
+  });
+
+  testWidgets('a saved key does not lock an unprinted quiz', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
     await pumpScreen(tester, db, QuizScreen(quizId: id));
-    expect(find.byTooltip('Edit a copy'), findsOneWidget);
-    expect(find.byTooltip('Edit'), findsNothing);
+    expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(find.byTooltip('Edit a copy'), findsNothing);
   });
 
   testWidgets('Edit on an unprinted quiz saves over the same quiz', (tester) async {
@@ -403,16 +470,54 @@ void main() {
     });
   }
 
-  test('a quiz with a saved key or a scanned sheet cannot be edited, only copied', () async {
+  group('editing a quiz with a key', () {
+    late AppDb db;
+    late int id;
+    Map<String, dynamic> spec(String name, int count) => {'name': name, 'sections': [{...abcd, 'count': count}]};
+
+    setUp(() async {
+      db = AppDb.memory();
+      addTearDown(db.close);
+      id = await createQuiz(db, spec('Quiz', 5));
+      await db.setKey(id, '{"questions": {"q1": {"answer": "A"}}}');
+    });
+
+    test('a new name keeps the typed key', () async {
+      await updateQuizSpec(db, id, spec('New name', 5));
+      final q = (await db.getQuiz(id))!;
+      expect(q.name, 'New name');
+      expect(q.keyJson, isNotNull);
+    });
+
+    test('filling in what the spec left to defaults is not a new layout', () async {
+      await updateQuizSpec(db, id, {...spec('Quiz', 5), 'paper': 'a4', 'student_id_digits': 6});
+      expect((await db.getQuiz(id))!.keyJson, isNotNull);
+    });
+
+    test('a new layout drops the key', () async {
+      await updateQuizSpec(db, id, spec('Quiz', 15));
+      final q = (await db.getQuiz(id))!;
+      expect(questionCount(templateOf(q)), 15);
+      expect(q.keyJson, isNull);
+    });
+
+    test('a duplicate of a keyed quiz can be edited', () async {
+      final copy = await db.duplicateQuiz(id, name: 'Copy');
+      await updateQuizSpec(db, copy, spec('Copy', 15));
+      expect(questionCount(templateOf((await db.getQuiz(copy))!)), 15);
+    });
+  });
+
+  test('a printed or scanned quiz cannot be edited, only copied', () async {
     final db = AppDb.memory();
     addTearDown(db.close);
-    final keyed = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
-    await db.setKey(keyed, '{"questions": {"q1": {"answer": "A"}}}');
-    expect(() => updateQuizSpec(db, keyed, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
+    final printed = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
+    await db.markPrinted(printed);
+    await expectLater(updateQuizSpec(db, printed, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
 
     final scanned = await createQuiz(db, {'name': 'Quiz', 'sections': [{...abcd, 'count': 5}]});
     await db.addSheet(
         quizId: scanned, classListId: await db.addClassList('P'), responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
-    expect(() => updateQuizSpec(db, scanned, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
+    await expectLater(updateQuizSpec(db, scanned, {'name': 'Quiz', 'sections': [{...abcd, 'count': 15}]}), throwsStateError);
   });
 }
