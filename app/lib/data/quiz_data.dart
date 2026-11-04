@@ -118,6 +118,19 @@ List<SheetView> byName(List<SheetView> sheets) => [...sheets]..sort((a, b) => (a
     ? (a.student == null ? 1 : -1)
     : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+/// High to low, ties by name; sheets with no score yet last, by name.
+List<SheetView> byScore(List<SheetView> sheets) {
+  final named = byName(sheets);
+  return [
+    ...[for (final s in named) if (s.percent != null) s]
+      ..sort((a, b) {
+        final c = b.percent!.compareTo(a.percent!);
+        return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      }),
+    for (final s in named) if (s.percent == null) s,
+  ];
+}
+
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 

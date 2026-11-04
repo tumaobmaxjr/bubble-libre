@@ -9,6 +9,7 @@ import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,7 +56,9 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
 
-    expect(find.text('12 scanned'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal'), findsOneWidget);
+    expect(find.text('12 / 20'), findsOneWidget);
+    expect(find.bySemanticsLabel('12 of 20 sheets scanned'), findsOneWidget);
     expect(find.text('Ben Cruz'), findsOneWidget);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('1 to check'), findsOneWidget);
@@ -63,9 +66,55 @@ void main() {
     await expectGuidelines(tester);
     await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_screen.png'));
 
-    await tester.tap(find.byTooltip('Check'));
+    // To check opens the class's Results, as the canvas links it.
+    await tester.tap(find.text('1 to check'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsOneWidget);
+    expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, list);
+  });
+
+  testWidgets('the to check button counts sheets, not flags, and is gone at none', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {'q1': 'A'}),
+          () => outcome('004218', {'q1': 'A'}, flags: [
+                Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A'),
+                Flag(questionId: 'q8', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A'),
+              ]),
+        ]));
+    expect(find.textContaining('to check'), findsNothing);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.textContaining('to check'), findsNothing);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('1 to check'), findsOneWidget);
+  });
+
+  testWidgets('an unmatched sheet is not counted as scanned, and a class with no students does not divide by 0', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db, students: []);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('777777', {'q1': 'A'})]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('0 / 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the X stops scanning', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, Builder(builder: (context) => FilledButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanScreen(quizId: quiz, classListId: list))),
+      child: const Text('Open'),
+    )), overrides: scanOverrides([]));
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Stop scanning'));
+    await settle(tester);
+    expect(find.byType(ScanScreen), findsNothing);
   });
 
   testWidgets('a newer result replaces the card and keeps its own time', (tester) async {
@@ -89,7 +138,7 @@ void main() {
     expect(find.text('Ben Cruz'), findsNothing);
   });
 
-  testWidgets('a clean sheet gets a Saved card with its score for about 1.5 s', (tester) async {
+  testWidgets('a clean sheet gets a saved card with its ID, score and percent for about 1.5 s', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
@@ -99,12 +148,13 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Ana Reyes'), findsOneWidget);
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('ID 004217 · saved, show the next sheet'), findsOneWidget);
     expect(find.text('18/20'), findsOneWidget);
+    expect(find.text('90%'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 500)); // settle() already used a little of the 1.5 s
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('ID 004217 · saved, show the next sheet'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1500));
-    expect(find.text('Saved'), findsNothing);
+    expect(find.text('ID 004217 · saved, show the next sheet'), findsNothing);
   });
 
   testWidgets('tap to fix now checks just that sheet', (tester) async {
@@ -189,7 +239,7 @@ void main() {
     expect(find.text('2 students, none scanned yet'), findsOneWidget);
     await tester.tap(find.text('Grade 8 Rizal'));
     await settle(tester);
-    expect(find.text('0 scanned'), findsOneWidget);
+    expect(find.text('0 / 2'), findsOneWidget);
   });
 
   for (final (brightness, name) in [(Brightness.light, 'scan_picker'), (Brightness.dark, 'scan_picker_dark')]) {
@@ -275,7 +325,7 @@ void main() {
       captureProvider.overrideWithValue(() async => camera),
     ]);
     await settle(tester);
-    expect(find.text('2 scanned'), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
     expect(camera.retakes, [false, false, false]); // the third capture waits for the next sheet
   });
 

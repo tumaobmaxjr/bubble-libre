@@ -1,115 +1,294 @@
 import 'dart:convert';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/charts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+const privacy = 'Exports include full student names and IDs. Share them only with school staff.';
+
+/// A quiz of [count] questions and a class: each of [students] is (id, name, right answers or null for no
+/// sheet, flagged).
+Future<(int, int)> seed(WidgetTester tester, AppDb db, List<(String, String, int?, bool)> students,
+    {int count = 20, int pass = 70, List<int>? points, String name = 'Math Quiz 3', String className = 'Grade 8 Rizal'}) async {
+  final quiz = await seedQuiz(tester, db, name, [{...abcd, 'count': count}], key: {
+    'questions': {
+      for (var i = 1; i <= count; i++) 'q$i': {'answer': 'A', if (points != null) 'points': points[i - 1]}
+    }
+  });
+  final list = (await tester.runAsync(() async {
+    await db.setPassPercent(quiz, pass);
+    final l = await db.addClassList(className);
+    for (final (id, student, right, flagged) in students) {
+      final s = await db.addStudent(classListId: l, studentId: id, name: student);
+      if (right == null) continue;
+      await db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: s,
+          responsesJson: jsonEncode({'student_id': id, for (var q = 1; q <= count; q++) 'q$q': q <= right ? 'A' : 'B'}),
+          flagsJson: flagged
+              ? jsonEncode([
+                  {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
+                ])
+              : '[]',
+          resolvedJson: '{}');
+    }
+    return l;
+  }))!;
+  return (quiz, list);
+}
+
+List<String> rowNames(WidgetTester tester, List<String> all) {
+  final found = [for (final n in all) if (find.text(n, skipOffstage: false).evaluate().isNotEmpty) n];
+  double y(String n) => tester.getTopLeft(find.text(n, skipOffstage: false)).dy;
+  return found..sort((a, b) => y(a).compareTo(y(b)));
+}
+
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('results: a ruled gradebook, red only for failing, Save as CSV', (tester) async {
+  testWidgets('results: strip, distribution, rows, Export at the top and the privacy line', (tester) async {
     final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 50}], key: {
-      'questions': {for (var i = 1; i <= 50; i++) 'q$i': {'answer': 'A'}}
-    });
-    final list = (await tester.runAsync(() async {
-      final l = await db.addClassList('Grade 8 Rizal');
-      for (final (id, name, right, flagged) in [
-        ('004217', 'Ana Reyes', 46, false),
-        ('004218', 'Ben Cruz', 40, true),
-        ('004219', 'Carla Santos', 50, false),
-        ('004220', 'Dan Lim', 21, false),
-      ]) {
-        final s = await db.addStudent(classListId: l, studentId: id, name: name);
-        await db.addSheet(
-            quizId: quiz,
-            classListId: l,
-            studentRowId: s,
-            responsesJson: jsonEncode({'student_id': id, for (var q = 1; q <= 50; q++) 'q$q': q <= right ? 'A' : 'B'}),
-            flagsJson: flagged
-                ? jsonEncode([
-                    {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
-                  ])
-                : '[]',
-            resolvedJson: '{}');
-      }
-      return l;
-    }))!;
+    final (quiz, list) = await seed(tester, db, [
+      ('004217', 'Ana Reyes', 46, false),
+      ('004218', 'Ben Cruz', 40, true),
+      ('004219', 'Carla Santos', 50, false),
+      ('004220', 'Dan Lim', 21, false),
+      ('004221', 'Ella Tan', null, false),
+    ], count: 50);
     final shared = <(String, String)>[];
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
     ]);
 
+    expect(find.text('RESULTS'), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal, 4 sheets'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal · 4 of 5 sheets scanned'), findsOneWidget);
+    expect(find.text('Class average'), findsOneWidget);
     expect(find.text('78%'), findsOneWidget); // (46 + 50 + 21 of 50) / 3: the sheet to check does not count
-    expect(find.text('Class average (MPS)'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
-    expect(find.text('2 passed'), findsOneWidget);
+    expect(find.text('2 / 3', findRichText: true), findsOneWidget);
+    expect(find.text('Score distribution'), findsOneWidget);
+    expect(find.text('Pass mark 70%'), findsOneWidget);
+    expect(find.text('ID 004217 · passed'), findsOneWidget);
     expect(find.text('46/50'), findsOneWidget);
-    expect(find.text('needs review'), findsOneWidget);
-    expect(find.text('004218'), findsOneWidget);
+    expect(find.text('ID 004218 · needs a check'), findsOneWidget);
+    expect(find.text('1 to check'), findsOneWidget);
+    expect(find.text('ID 004220 · below pass'), findsOneWidget);
+    expect(find.text('Not scanned 1'), findsOneWidget);
+    expect(find.text(privacy), findsOneWidget);
     expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
+    expect(tester.widget<Text>(find.text('ID 004220 · below pass')).style!.color, Palette.light.red);
     expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
-    await expectGuidelines(tester);
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
+    await expectGuidelines(tester);
 
-    // Any row opens the student's sheet.
+    // Any row opens the student's sheet until the report card exists.
     await tester.tap(find.text('Ana Reyes'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('Save as CSV'));
+    await tester.tap(find.text('Export'));
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
   });
 
-  testWidgets('results: no average or chart before any sheet is finished', (tester) async {
+  testWidgets('Not scanned lists the class\'s students without a sheet', (tester) async {
     final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
-      'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'Ana Reyes', 18, false),
+      ('3', 'Dan Lim', null, false),
+      ('2', 'Carla Santos', null, false),
+    ]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Dan Lim'), findsNothing);
+    await tester.tap(find.text('Not scanned 2'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsNothing);
+    expect(rowNames(tester, ['Carla Santos', 'Dan Lim']), ['Carla Santos', 'Dan Lim']);
+    expect(find.text('ID 3'), findsOneWidget);
+  });
+
+  testWidgets('a student scanned in another quiz is still not scanned in this one', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', null, false)]);
+    await tester.runAsync(() async {
+      final other = await seedQuizRaw(db);
+      final student = (await db.studentsIn(list)).single;
+      await db.addSheet(quizId: other, classListId: list, studentRowId: student.id, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     });
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Not scanned 1'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal · 0 of 1 sheets scanned'), findsOneWidget);
+  });
+
+  testWidgets('By score sorts high to low with needs-a-check last', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'Ana Reyes', 12, false),
+      ('2', 'Ben Cruz', 19, true),
+      ('3', 'Carla Santos', 20, false),
+      ('4', 'Dan Lim', 15, false),
+      ('5', 'Ella Tan', 15, false),
+    ]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
+    const all = ['Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Dan Lim', 'Ella Tan'];
+    expect(rowNames(tester, all), all); // By name first
+    await tester.tap(find.text('By score'));
+    await settle(tester);
+    expect(rowNames(tester, all), ['Carla Santos', 'Dan Lim', 'Ella Tan', 'Ana Reyes', 'Ben Cruz']);
+  });
+
+  testWidgets('bands count 5 sheets correctly at each boundary (49, 50, 69, 70, 90)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'A', 1, false), // 49
+      ('2', 'B', 2, false), // 50
+      ('3', 'C', 3, false), // 69
+      ('4', 'D', 4, false), // 70
+      ('5', 'E', 5, false), // 90
+    ], count: 6, points: [49, 1, 19, 1, 20, 10]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    for (final label in ['<50\n1', '50–69\n2', '70–79\n1', '80–89\n0', '90+\n1']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(
+        find.bySemanticsLabel('Score distribution out of 5 students: 1 below 50 percent, 2 from 50 to 69, '
+            '1 from 70 to 79, 0 from 80 to 89, 1 from 90 to 100'),
+        findsOneWidget);
+  });
+
+  group('the distribution reads the quiz\'s own pass mark', () {
+    for (final (mark, fraction) in [(50, .2), (60, .3), (70, .4), (75, .5), (100, 1.0)]) {
+      testWidgets('at $mark the line sits ${fraction * 100}% across, the bands keep their labels', (tester) async {
+        await pumpScreen(tester, testDb(tester), ScoreBands(bands: const [1, 1, 1, 1, 1], passPercent: mark));
+        final chart = tester.getRect(find.byType(ScoreBands));
+        final line = tester.getRect(find.byKey(const ValueKey('pass-line')));
+        expect(line.right - chart.left, closeTo(chart.width * fraction, .01));
+        for (final label in ['<50\n1', '50–69\n1', '70–79\n1', '80–89\n1', '90+\n1']) {
+          expect(find.text(label), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('a 65 mark: the same sheet is below pass there and passed at 50', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 12, false)], pass: 65);
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+      expect(find.text('Pass mark 65%'), findsOneWidget);
+      expect(find.text('ID 1 · below pass'), findsOneWidget);
+      expect(find.text('0 / 1', findRichText: true), findsOneWidget);
+      await tester.runAsync(() => db.setPassPercent(quiz, 50));
+      await settle(tester);
+      expect(find.text('Pass mark 50%'), findsOneWidget);
+      expect(find.text('ID 1 · passed'), findsOneWidget);
+      expect(find.text('1 / 1', findRichText: true), findsOneWidget);
+    });
+  });
+
+  group('To check on the strip', () {
+    testWidgets('counts sheets, not flags, and opens Check for this class', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false), ('2', 'Ben Cruz', 18, true), ('3', 'Carla Santos', 18, true)]);
+      await tester.runAsync(() async {
+        await db.addSheet(
+            quizId: quiz,
+            classListId: list,
+            responsesJson: jsonEncode({'student_id': '9'}),
+            flagsJson: jsonEncode([
+              {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'},
+              {'question': 'q8', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'},
+            ]),
+            resolvedJson: '{}');
+      });
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+      expect(find.text('3'), findsOneWidget); // Ben, Carla, the unmatched sheet: 3 sheets, with 5 things to check
+      final target = find.byTooltip('Check');
+      expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+      await tester.tap(target);
+      await settle(tester);
+      expect(tester.widget<CheckScreen>(find.byType(CheckScreen)).classListId, list);
+    });
+
+    testWidgets('at 0 is not tappable', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false)]);
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+      expect(find.text('0'), findsOneWidget);
+      expect(find.byTooltip('Check'), findsNothing);
+    });
+
+    testWidgets('still there when no sheet is finished, with no average or chart', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, []);
+      await tester.runAsync(
+          () => db.addSheet(quizId: quiz, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}'));
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+      expect(find.text('78%'), findsNothing);
+      expect(find.text('Score distribution'), findsNothing);
+      expect(find.text('No Student ID · needs a check'), findsOneWidget);
+      expect(find.byTooltip('Check'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a quiz with no key says neither passed nor below pass, and asks for no check', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}]);
     final list = (await tester.runAsync(() async {
       final l = await db.addClassList('C');
-      await db.addSheet(quizId: quiz, classListId: l, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana Reyes');
+      await db.addSheet(quizId: quiz, classListId: l, studentRowId: s, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
       return l;
     }))!;
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('Class average (MPS)'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('Score chart')), findsNothing);
-    expect(find.text('needs review'), findsOneWidget);
+    expect(find.text('ID 1'), findsOneWidget);
+    expect(find.textContaining('to check'), findsNothing);
+  });
+
+  testWidgets('no sheets yet: Export is off, the class is still listed as Not scanned', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', null, false)]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Export')).onPressed, isNull);
+    expect(find.text('Class average'), findsNothing);
+    expect(find.text('Not scanned 1'), findsOneWidget);
   });
 
   testWidgets('results: below the quiz\'s pass mark is red, at it is not', (tester) async {
     final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
-      'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
-    });
-    final list = (await tester.runAsync(() async {
-      final l = await db.addClassList('C');
-      for (final (id, right) in [('1', 6), ('2', 7)]) {
-        final s = await db.addStudent(classListId: l, studentId: id, name: 'S$id');
-        await db.addSheet(
-            quizId: quiz,
-            classListId: l,
-            studentRowId: s,
-            responsesJson: jsonEncode({'student_id': id, for (var q = 1; q <= 10; q++) 'q$q': q <= right ? 'A' : 'B'}),
-            flagsJson: '[]',
-            resolvedJson: '{}');
-      }
-      return l;
-    }))!;
+    final (quiz, list) = await seed(tester, db, [('1', 'S1', 6, false), ('2', 'S2', 7, false)], count: 10);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(tester.widget<Text>(find.text('6/10')).style!.color, Palette.light.red);
     expect(tester.widget<Text>(find.text('7/10')).style!.color, isNot(Palette.light.red));
   });
+
+  testWidgets('large text does not overflow', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false), ('2', 'Ben Cruz', 18, true)]);
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('results: dark', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false), ('2', 'Ben Cruz', 18, true), ('3', 'Dan Lim', 8, false)]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), brightness: Brightness.dark);
+    await expectGuidelines(tester);
+  });
 }
+
+Future<int> seedQuizRaw(AppDb db) => createQuiz(db, {'name': 'Other', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 5}]});

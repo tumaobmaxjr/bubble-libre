@@ -21,7 +21,7 @@ void main() {
     await settle(tester);
     expect(find.text('Only 3 markers found; retake it with the whole sheet in view.'), findsOneWidget);
     expect(await savedResponses(tester, db, quiz), isEmpty);
-    expect(find.text('0 scanned'), findsOneWidget);
+    expect(find.text('0 / 2'), findsOneWidget);
     expect(fb.signals, isEmpty);
     await expectGuidelines(tester);
   });

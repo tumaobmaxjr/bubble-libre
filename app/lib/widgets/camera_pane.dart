@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../engine/capture.dart';
 import '../theme.dart';
 
-/// The full-screen camera picture (always dark, whatever the theme) with a back button, an optional
-/// [top] widget, a message card or the auto-capture hint, and a bottom bar: torch, shutter, [trailing].
+/// What sits on the camera picture: the top row's buttons and pill.
+const cameraScrim = Color(0xB80D0F10);
+
+/// The camera picture (always dark, whatever the theme) with a back button or [leading], an optional [top]
+/// widget, a message card or the auto-capture hint, and below it a bar: torch, shutter, [trailing].
 class CameraPane extends StatefulWidget {
   const CameraPane({
     super.key,
@@ -12,6 +15,7 @@ class CameraPane extends StatefulWidget {
     required this.onShutter,
     this.busy = false,
     this.banner,
+    this.leading,
     this.top,
     this.card,
     this.trailing,
@@ -23,6 +27,9 @@ class CameraPane extends StatefulWidget {
 
   /// A message from the last capture, e.g. the engine's reason for refusing the photo.
   final String? banner;
+
+  /// Replaces the back button.
+  final Widget? leading;
 
   /// Beside the back button, in the top row.
   final Widget? top;
@@ -65,98 +72,128 @@ class _CameraPaneState extends State<CameraPane> {
         future: widget.source,
         builder: (context, snap) {
           final source = _source = snap.data;
-          return Stack(
-            fit: StackFit.expand,
+          return Column(
             children: [
-              if (source != null) source.preview(),
-              SafeArea(
-                child: Column(
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Row(
-                      children: [
-                        if (Navigator.canPop(context)) const BackButton(color: Colors.white),
-                        if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
-                      ],
+                    if (source != null) source.preview(),
+                    Positioned(
+                      left: 44,
+                      right: 44,
+                      top: 140,
+                      bottom: 148,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.white54, width: 2),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
                     ),
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: widget.card ??
-                          (widget.banner != null
-                              ? Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration:
-                                      BoxDecoration(color: context.palette.paper, borderRadius: BorderRadius.circular(14)),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 10,
-                                    children: [
-                                      Icon(Icons.error_outline, color: context.palette.ink),
-                                      Expanded(child: Text(widget.banner!, style: sheetText(15))),
-                                    ],
-                                  ),
-                                )
-                              : StreamBuilder(
-                                  stream: source?.hints,
-                                  builder: (context, hint) => Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                                    child: Text(
-                                      snap.hasError
-                                          ? 'Could not open the camera: ${snap.error}'
-                                          : hint.data ?? 'Hold the phone over the sheet',
-                                      textAlign: TextAlign.center,
-                                      style: white,
-                                    ),
-                                  ),
-                                )),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-                      child: Row(
+                    SafeArea(
+                      bottom: false,
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: IconButton(
-                                tooltip: 'Torch',
-                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                color: Colors.white,
-                                icon: Icon(_torch ? Icons.flashlight_on_outlined : Icons.flashlight_off_outlined),
-                                onPressed: source == null ? null : () => _toggleTorch(source),
-                              ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              spacing: 8,
+                              children: [
+                                widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
+                                if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
+                              ],
                             ),
                           ),
-                          Semantics(
-                            button: true,
-                            child: Tooltip(
-                              message: 'Scan sheet',
-                              child: InkResponse(
-                                onTap: snap.hasData && !widget.busy ? widget.onShutter : null,
-                                radius: 40,
-                                child: Container(
-                                  width: 72,
-                                  height: 72,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 4),
-                                  ),
-                                  padding: const EdgeInsets.all(5),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: widget.busy ? Colors.white54 : Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          const Spacer(),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            child: widget.card ??
+                                (widget.banner != null
+                                    ? Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration:
+                                            BoxDecoration(color: context.palette.paper, borderRadius: BorderRadius.circular(14)),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          spacing: 10,
+                                          children: [
+                                            Icon(Icons.error_outline, color: context.palette.ink),
+                                            Expanded(child: Text(widget.banner!, style: sheetText(15))),
+                                          ],
+                                        ),
+                                      )
+                                    : StreamBuilder(
+                                        stream: source?.hints,
+                                        builder: (context, hint) => Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                                          child: Text(
+                                            snap.hasError
+                                                ? 'Could not open the camera: ${snap.error}'
+                                                : hint.data ?? 'Hold the phone over the sheet',
+                                            textAlign: TextAlign.center,
+                                            style: white,
+                                          ),
+                                        ),
+                                      )),
                           ),
-                          Expanded(child: Align(alignment: Alignment.centerRight, child: widget.trailing)),
                         ],
                       ),
                     ),
                   ],
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            tooltip: 'Torch',
+                            style: IconButton.styleFrom(
+                              fixedSize: const Size(52, 52),
+                              backgroundColor: const Color(0xFF23262A),
+                              disabledBackgroundColor: const Color(0xFF23262A),
+                            ),
+                            color: Colors.white,
+                            icon: Icon(_torch ? Icons.flashlight_on_outlined : Icons.flashlight_off_outlined),
+                            onPressed: source == null ? null : () => _toggleTorch(source),
+                          ),
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        child: Tooltip(
+                          message: 'Scan sheet',
+                          child: InkResponse(
+                            onTap: snap.hasData && !widget.busy ? widget.onShutter : null,
+                            radius: 40,
+                            child: Container(
+                              width: 76,
+                              height: 76,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 4),
+                              ),
+                              padding: const EdgeInsets.all(5),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: widget.busy ? Colors.white54 : Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Align(alignment: Alignment.centerRight, child: widget.trailing)),
+                    ],
+                  ),
                 ),
               ),
             ],

@@ -12,6 +12,9 @@ class ClassStats {
 
   /// Ten bands: band i holds percents in [10i, 10i+10), with 100 in band 9.
   final List<int> bands;
+
+  /// The Results chart's bands: <50, 50–69, 70–79, 80–89, 90+.
+  List<int> get resultBands => [bands.take(5).fold(0, (a, b) => a + b), bands[5] + bands[6], bands[7], bands[8], bands[9]];
 }
 
 ClassStats classStats(List<SheetView> sheets, int passPercent) {

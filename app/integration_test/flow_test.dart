@@ -110,11 +110,13 @@ void main() {
     await tapText(tester, 'Period 3');
     await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
-    expect(find.text('2 scanned'), findsOneWidget);
+    expect(find.text('2 / 3'), findsOneWidget);
     expect(find.text('2 to check'), findsOneWidget);
     expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
-    // 5. Check both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
+    // 5. To check opens Results; its strip opens Check for both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
+    await tapText(tester, '2 to check');
+    expect(find.text('Period 3 · 2 of 3 sheets scanned'), findsOneWidget);
     await tester.tap(find.byTooltip('Check'));
     await settle(tester);
     expect(find.text('Check Q7'), findsOneWidget);
@@ -126,19 +128,15 @@ void main() {
     await tapText(tester, 'Carla Santos');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
-    expect(find.text('3 scanned'), findsOneWidget);
 
     // 6. Results and the CSV.
-    await tester.pageBack();
-    await settle(tester);
-    await tapText(tester, 'Period 3');
-    expect(find.text('Period 3, 3 sheets'), findsOneWidget);
+    expect(find.text('Period 3 · 3 of 3 sheets scanned'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);
     expect(find.text('19/20', skipOffstage: false), findsOneWidget);
     expect(find.text('15/20', skipOffstage: false), findsOneWidget);
-    expect(find.text('needs review', skipOffstage: false), findsNothing);
-    await tapText(tester, 'Save as CSV');
+    expect(find.textContaining('needs a check', skipOffstage: false), findsNothing);
+    await tapText(tester, 'Export');
     expect(find.text('Saved as CSV'), findsOneWidget);
 
     final rows = Csv().decode(shared.single);
