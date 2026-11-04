@@ -221,6 +221,21 @@ void main() {
     });
   });
 
+  testWidgets('a rebuild while covered does not leave the title against the edge after going back', (tester) async {
+    final db = testDb(tester);
+    await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+    await tester.tap(find.byTooltip('New quiz'));
+    await settle(tester);
+    await seedQuiz(tester, db, 'Another', [{...abcd, 'count': 10}]); // Home reloads under the form
+    await settle(tester);
+    await tester.tap(find.byTooltip('Close and discard'));
+    await settle(tester);
+    expect(find.byType(NewQuizScreen), findsNothing);
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+  });
+
   testWidgets('New quiz, the + in the title, opens its screen', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const QuizzesScreen());

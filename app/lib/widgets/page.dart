@@ -23,7 +23,7 @@ class TitledPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: subtitle == null ? 72 : 88,
-        titleSpacing: Navigator.canPop(context) ? 0 : 18,
+        titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal ?? false ? 0 : 18,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
