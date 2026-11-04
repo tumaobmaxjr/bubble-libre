@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete a class</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#8C8E8C}
+a{color:#1B1E21;text-decoration:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: rgba(27,30,33,.55); color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+
+  <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: #C4C6C3"></div>
+  <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: rgba(27,30,33,.5)"></div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #FBFBF8; border-radius: 22px 22px 0 0; padding: 12px 20px 26px; box-sizing: border-box">
+    <div style="margin: 0 auto 14px; width: 40px; height: 4px; border-radius: 2px; background: #C9CCD0"></div>
+
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B3261E" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 8.5v5M12 17h.01"></path><circle cx="12" cy="12" r="9"></circle></svg>
+      <h2 style="margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2">Delete Grade 8 Kamagong?</h2>
+    </div>
+
+    <div style="font-size: 16px; line-height: 1.5; margin-top: 12px">This cannot be undone. Deleting the class also deletes everything scanned for it.</div>
+
+    <div style="margin-top: 14px; border-top: 1px solid #E3E5E1">
+      <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #E3E5E1; font-size: 15px"><span style="color: #5A5F65">Students on the list</span><b>38</b></div>
+      <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #E3E5E1; font-size: 15px"><span style="color: #5A5F65">Scanned sheets</span><b>38</b></div>
+      <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #E3E5E1; font-size: 15px"><span style="color: #5A5F65">Quizzes affected</span><b>Filipino quiz 2</b></div>
+    </div>
+
+    <div style="font-size: 14px; line-height: 1.45; color: #5A5F65; margin-top: 12px">Scores and sheet photos go too. Export the results first if you might need them later.</div>
+
+    <a href="Results.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 14px; border: 1px solid #C9CCD0; border-radius: 999px; color: #1B1E21; font-size: 16px; font-weight: 700">Export results first</a>
+
+    <a href="Classes.dc.html" style="display: flex; align-items: center; justify-content: center; height: 56px; margin-top: 10px; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-size: 17px; font-weight: 700">Keep this class</a>
+
+    <a href="Classes.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 8px; border: 1px solid #B3261E; border-radius: 999px; color: #B3261E; font-size: 16px; font-weight: 700">Delete class and 38 sheets</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
