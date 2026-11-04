@@ -12,12 +12,15 @@ import '../widgets/highlight.dart';
 import '../widgets/charts.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/sheet_preview.dart';
 import 'check_screen.dart';
 import 'item_analysis_screen.dart';
 import 'key_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
 import 'sections_editor_screen.dart';
+
+enum _Step { check, print, key, scan }
 
 /// One quiz: its date, what is left to do, and how the class did.
 class QuizScreen extends ConsumerStatefulWidget {
@@ -59,55 +62,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   static int _toCheck(List<SheetView> sheets, int classId) =>
       sheets.where((s) => s.row.classListId == classId).fold(0, (n, s) => n + s.toCheck);
 
-  Widget _tile(IconData icon, String title, String sub, VoidCallback onTap, {bool yellow = false}) {
-    final p = context.palette;
-    final fg = yellow ? p.onNeedsYou : p.ink;
-    return SizedBox(
-      width: (MediaQuery.sizeOf(context).width - 36 - 8) / 2,
-      child: Material(
-        color: yellow ? p.needsYou : p.soft,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(icon, color: fg),
-              const SizedBox(height: 6),
-              Text(title, style: sheetText(15, weight: FontWeight.w800, color: fg)),
-              Text(sub, style: sheetText(14, color: fg)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _stats(ClassStats st) {
-    final p = context.palette;
-    if (st.counted == 0) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-        child: Text('No finished sheets yet', style: sheetText(15, color: p.muted)),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${st.mps!.round()}%', style: sheetText(44, weight: FontWeight.w800)),
-        Text('Mean percentage score (MPS)', style: sheetText(14, color: p.muted)),
-        const SizedBox(height: 12),
-        ScoreBands(bands: st.bands),
-        const SizedBox(height: 12),
-        Wrap(spacing: 18, runSpacing: 4, children: [
-          for (final t in ['${st.passed} passed', '${fmtNum(st.highest!)} highest', '${fmtNum(st.lowest!)} lowest'])
-            Text(t, style: sheetText(15, weight: FontWeight.w700)),
-        ]),
-      ]),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Live(
@@ -134,6 +88,34 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final st = classStats(mine);
         final toCheck = mine.fold(0, (n, s) => n + s.toCheck);
         final created = quiz.createdAt;
+        void print() => _print(quiz);
+        void key() => _open(KeyScreen(quizId: quiz.id));
+        void scan() => _open(ScanScreen(quizId: quiz.id, classListId: selected));
+        final className = selected == null ? null : lists[selected]!.name;
+        // Sheets can be scanned from copies of an unprinted quiz: then Print is not the next step.
+        final step = toCheck > 0
+            ? _Step.check
+            : !printed && sheets.isEmpty
+                ? _Step.print
+                : !hasKey
+                    ? _Step.key
+                    : _Step.scan;
+        final (nextIcon, nextLabel, nextTap, status) = switch (step) {
+          _Step.check => (
+              Icons.fact_check_outlined,
+              'Check',
+              () => _open(CheckScreen(quizId: quiz.id, classListId: selected!)),
+              '${plural(toCheck, 'item')} to check on ${plural(mine.where((s) => s.toCheck > 0).length, 'sheet')}',
+            ),
+          _Step.print => (Icons.print_outlined, 'Print', print, 'Not printed yet'),
+          _Step.key => (Icons.key_outlined, 'Answer key', key, 'Answer key not set'),
+          _Step.scan => (
+              Icons.document_scanner_outlined,
+              className == null ? 'Scan' : 'Scan $className',
+              scan,
+              mine.isEmpty ? 'Ready to scan' : '${plural(mine.length, 'sheet')} scanned, none to check',
+            ),
+        };
         return TitledPage(
           title: quiz.name,
           subtitle: '${plural(questionCount(t), 'question')}, $paper',
@@ -169,23 +151,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   if (created != null) Text('Made ${months[created.month - 1]} ${created.day}', style: sheetText(14, color: p.muted)),
                 ]),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  _tile(Icons.print_outlined, 'Print', printed ? 'Printed' : 'Not yet', () => _print(quiz)),
-                  _tile(Icons.key_outlined, 'Answer key', hasKey ? 'Set' : 'Not set yet',
-                      () => _open(KeyScreen(quizId: quiz.id))),
-                  if (toCheck > 0)
-                    _tile(Icons.fact_check_outlined, 'Check', '$toCheck to check',
-                        () => _open(CheckScreen(quizId: quiz.id, classListId: selected!)),
-                        yellow: true),
-                ]),
-              ),
-              if (!printed)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                  child: Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
-                ),
               if (classIds.length > 1)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
@@ -198,44 +163,68 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       ),
                   ]),
                 ),
-              _stats(st),
-              if (st.waiting > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                  child: Text('${st.waiting} waiting for a check', style: sheetText(14, color: p.muted)),
-                ),
-              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+                  Text(status, style: sheetText(20, weight: FontWeight.w800)),
+                  if (step == _Step.print) Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
+                ]),
+              ),
+              if (st.counted > 0) ClassSummary(st),
               RuledList(rows: [
-                RuledRow(
-                  title: const Text('Item analysis'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: selected == null ? null : () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: selected)),
-                ),
+                if (step != _Step.print)
+                  RuledRow(icon: Icons.print_outlined, title: const Text('Print'), subtitle: Text(printed ? 'Printed' : 'Not yet'), onTap: print),
+                if (step != _Step.key)
+                  RuledRow(icon: Icons.key_outlined, title: const Text('Answer key'), subtitle: Text(hasKey ? 'Set' : 'Not set yet'), onTap: key),
+                if (step != _Step.scan)
+                  RuledRow(
+                    icon: Icons.document_scanner_outlined,
+                    title: Text('Scan', style: hasKey ? null : TextStyle(color: p.muted)),
+                    subtitle: !hasKey ? const Text('Set the answer key first') : className == null ? null : Text(className),
+                    onTap: hasKey ? scan : null,
+                  ),
+                // Scan starts in the selected class; a class with no sheets yet has no chip to select.
+                if (hasKey && selected != null && lists.length > 1)
+                  RuledRow(
+                    icon: Icons.document_scanner_outlined,
+                    title: const Text('Scan another class'),
+                    onTap: () => _open(ScanScreen(quizId: quiz.id)),
+                  ),
+                if (selected != null)
+                  RuledRow(
+                    icon: Icons.analytics_outlined,
+                    title: const Text('Item analysis'),
+                    onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: selected)),
+                  ),
                 for (final classId in classIds)
                   RuledRow(
+                    icon: Icons.groups_outlined,
                     title: const Text('Students'),
                     subtitle: Text(
-                        '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'student')}'),
-                    trailing: _toCheck(sheets, classId) > 0
+                        '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'sheet')}'),
+                    // The selected class's count is in the status line above.
+                    trailing: classId != selected && _toCheck(sheets, classId) > 0
                         ? Highlight(child: Text('${_toCheck(sheets, classId)} to check'))
                         : null,
                     onTap: () => _open(ResultsScreen(quizId: quiz.id, classListId: classId)),
                   ),
               ]),
+              if (st.counted == 0)
+                Padding(padding: const EdgeInsets.all(18), child: SheetPreview(t)),
             ],
           ),
-          bottom: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FilledButton.icon(
-              icon: const Icon(Icons.document_scanner_outlined),
-              label: const Text('Scan'),
-              onPressed: hasKey ? () => _open(ScanScreen(quizId: quiz.id)) : null,
+          bottom: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(64),
+              textStyle: sheetText(19, weight: FontWeight.w800),
+              iconSize: 24,
+              backgroundColor: toCheck > 0 ? p.needsYou : null,
+              foregroundColor: toCheck > 0 ? p.onNeedsYou : null,
             ),
-            if (!hasKey)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text('Set the answer key first', textAlign: TextAlign.center, style: sheetText(15, color: p.muted)),
-              ),
-          ]),
+            icon: Icon(nextIcon),
+            label: Text(nextLabel),
+            onPressed: nextTap,
+          ),
         );
       },
     );

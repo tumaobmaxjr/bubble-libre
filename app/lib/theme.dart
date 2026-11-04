@@ -40,6 +40,9 @@ class Palette extends ThemeExtension<Palette> {
   /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
   Color get faint => Color.lerp(paper, muted, .45)!;
 
+  /// The small tone step that tells list rows apart, in place of a rule.
+  Color get band => Color.lerp(paper, soft, .5)!;
+
   @override
   Palette copyWith({Color? paper, Color? ink, Color? muted, Color? rule, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou}) =>
       Palette(
@@ -134,7 +137,14 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
     ),
-    dividerTheme: DividerThemeData(color: p.rule, thickness: 1.5, space: 1.5),
+    chipTheme: ChipThemeData(
+      backgroundColor: p.soft,
+      selectedColor: p.ink,
+      checkmarkColor: p.paper,
+      side: BorderSide.none,
+      labelStyle: sheetText(15, weight: FontWeight.w700)
+          .copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? p.paper : p.ink)),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: p.ink,
@@ -148,7 +158,8 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.ink,
-        side: BorderSide(color: p.ink, width: 1.5),
+        backgroundColor: p.soft,
+        side: BorderSide.none,
         textStyle: button,
         shape: shape,
         padding: padding,
@@ -159,7 +170,7 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       style: SegmentedButton.styleFrom(
         selectedBackgroundColor: p.ink,
         selectedForegroundColor: p.paper,
-        side: BorderSide(color: p.ink),
+        side: BorderSide.none,
       ),
     ),
     textButtonTheme: TextButtonThemeData(

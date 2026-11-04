@@ -4,12 +4,23 @@ import 'dart:typed_data';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/sheet_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+import 'scan_helpers.dart';
+
+/// The one large action pinned at the bottom of the page.
+Finder next() => find.byType(FilledButton);
+String nextLabel(WidgetTester tester) =>
+    tester.widget<Text>(find.descendant(of: next(), matching: find.byType(Text))).data!;
 
 void main() {
   setUpAll(loadBundledFont);
@@ -28,7 +39,8 @@ void main() {
     expect(find.text('20 questions, A4'), findsOneWidget);
     expect(find.text('Print one copy, then photocopy the rest.'), findsOneWidget);
     expect(find.byTooltip('Edit'), findsOneWidget);
-    expect(find.text('Not yet'), findsOneWidget);
+    expect(find.text('Not printed yet'), findsOneWidget);
+    expect(tester.widget<FilledButton>(next()).onPressed, isNotNull);
     await expectGuidelines(tester);
 
     await tester.tap(find.text('Print'));
@@ -129,36 +141,170 @@ void main() {
     final id = await statsQuiz(tester, db, {'Period 3': [20, 19, 15]});
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
     expect(find.text('90%'), findsOneWidget);
-    expect(find.text('Mean percentage score (MPS)'), findsOneWidget);
+    expect(find.text('Class average (MPS)'), findsOneWidget);
     expect(find.text('3 passed'), findsOneWidget);
     expect(find.text('20 highest'), findsOneWidget);
     expect(find.text('15 lowest'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
-    expect(find.text('Period 3, 3 students'), findsOneWidget);
+    expect(find.text('Period 3, 3 sheets'), findsOneWidget);
     expect(find.text('Wed, Nov 4'), findsOneWidget);
     expect(find.text('Item analysis'), findsOneWidget);
-    expect(find.text('Check'), findsNothing);
+    expect(nextLabel(tester), isNot('Check'));
     await expectGuidelines(tester);
+  });
+
+  testWidgets('the Students row counts sheets: unmatched sheets are not students', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Malunggay': [20, 20]}, flagged: 3);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('Malunggay, 5 sheets'), findsOneWidget);
+    expect(find.textContaining('students'), findsNothing);
   });
 
   testWidgets('a quiz with no sheets has an empty state and no chart', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, QuizScreen(quizId: id));
-    expect(find.text('No finished sheets yet'), findsOneWidget);
+    expect(find.text('Not printed yet'), findsOneWidget);
     expect(find.text('No date'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Score chart')), findsNothing);
+    expect(find.byType(SheetPreview), findsOneWidget); // the sheet fills the page until there are scores
     expect(find.text('Set the answer key first'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Scan')).onPressed, isNull);
+    await tester.tap(find.text('Scan')); // the row is there, but waits for the key
+    await settle(tester);
+    expect(find.byType(ScanScreen), findsNothing);
   });
 
-  testWidgets('sheets waiting for a check show a Check tile and a waiting line', (tester) async {
+  testWidgets('the large action is the next step, and the other steps stay reachable as rows', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000,
+        overrides: [printPdfProvider.overrideWithValue((pdf, name) async => true)]);
+
+    expect(nextLabel(tester), 'Print');
+    expect(find.text('Answer key'), findsOneWidget);
+    expect(find.text('Print'), findsOneWidget); // only the button
+    expect(find.byIcon(Icons.fact_check_outlined), findsNothing);
+
+    await tester.runAsync(() => db.markPrinted(id));
+    await settle(tester);
+    expect(nextLabel(tester), 'Answer key');
+    expect(find.text('Answer key not set'), findsOneWidget);
+    expect(find.text('Print'), findsOneWidget); // now a row, so it can be printed again
+    expect(find.text('Printed'), findsOneWidget);
+    await tester.tap(find.text('Print'));
+    await settle(tester);
+
+    await tester.runAsync(() => db.setKey(id, '{"questions": {}}'));
+    await settle(tester);
+    expect(nextLabel(tester), 'Scan');
+    expect(find.text('Ready to scan'), findsOneWidget);
+    expect(find.text('Set'), findsOneWidget);
+    await tester.tap(find.text('Answer key'));
+    await settle(tester);
+    expect(find.byType(KeyScreen), findsOneWidget);
+  });
+
+  testWidgets('sheets to check make Check the large action, in yellow', (tester) async {
     final db = testDb(tester);
     final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 2);
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-    expect(find.text('4 to check'), findsNWidgets(2)); // the Check tile and the Students row; // 2 sheets, each a flag and an unmatched student
-    expect(find.text('2 waiting for a check'), findsOneWidget);
+    expect(nextLabel(tester), 'Check');
+    expect(find.text('Scan'), findsOneWidget); // a row: scanning can go on with sheets still to check
+    expect(tester.widget<FilledButton>(next()).style!.backgroundColor!.resolve({}), Palette.light.needsYou);
+    await tester.tap(next());
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+  });
+
+  testWidgets('finished sheets: the large action is Scan, in the usual colour', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.byType(SheetPreview), findsNothing);
+    expect(find.text('1 sheet scanned, none to check'), findsOneWidget);
+    expect(nextLabel(tester), 'Scan Period 3');
+  });
+
+  testWidgets('Scan starts in the class selected on the page', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 1': [20], 'Period 3': [15]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Period 1'));
+    await settle(tester);
+    expect(nextLabel(tester), 'Scan Period 1');
+    await tester.tap(next());
+    await settle(tester);
+    expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 1);
+    expect(find.text('Pick a class'), findsNothing);
+    expect(find.text('1 scanned'), findsOneWidget);
+  });
+
+  testWidgets('with sheets to check, the Scan row also stays in the selected class', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 1);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    await tester.tap(find.text('Scan'));
+    await settle(tester);
+    expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 1);
+  });
+
+  testWidgets('with no class selected yet, Scan asks which class', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
+    await tester.runAsync(() async {
+      await db.markPrinted(id);
+      await db.addClassList('Period 1');
+    });
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    expect(nextLabel(tester), 'Scan');
+    expect(find.text('Scan another class'), findsNothing);
+    await tester.tap(next());
+    await settle(tester);
+    expect(find.text('Pick a class'), findsOneWidget);
+  });
+
+  testWidgets('a class with no sheets yet can still be scanned: Scan another class opens the picker', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 1': [20]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    expect(find.text('Scan another class'), findsNothing); // Period 1 is the only class
+    await tester.runAsync(() => db.addClassList('Period 3'));
+    await settle(tester);
+    await tester.tap(find.text('Scan another class'));
+    await settle(tester);
+    expect(find.text('Pick a class'), findsOneWidget);
+    await tester.tap(find.text('Period 3'));
+    await settle(tester);
+    expect(find.text('0 scanned'), findsOneWidget);
+  });
+
+  testWidgets('the to-check count of the selected class shows once, saying what and where', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 2);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    // 2 sheets, each a flag and an unmatched student.
+    expect(find.text('4 items to check on 2 sheets'), findsOneWidget);
+    expect(find.textContaining('to check'), findsOneWidget);
+    expect(find.textContaining('waiting'), findsNothing);
     expect(find.text('100%'), findsOneWidget);
+  });
+
+  testWidgets('one item on one sheet reads in the singular', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]});
+    await tester.runAsync(() async {
+      final s = (await db.sheetsFor(id)).single;
+      await db.addSheet(
+          quizId: id,
+          classListId: s.classListId,
+          studentRowId: s.studentRowId,
+          responsesJson: '{}',
+          flagsJson: jsonEncode([{'question': 'q1', 'reason': 'unclear', 'cells': [[0, 0]], 'suggestion': null}]),
+          resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('1 item to check on 1 sheet'), findsOneWidget);
   });
 
   testWidgets('tapping the date saves a new one, also on a printed quiz', (tester) async {
@@ -208,8 +354,29 @@ void main() {
           resolvedJson: '{}');
     });
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-    expect(find.text('Check'), findsNothing); // the selected class has nothing to check
+    expect(nextLabel(tester), isNot('Check')); // the selected class has nothing to check
     expect(find.text('2 to check'), findsOneWidget); // one flag + one unmatched student, on the Period 1 row
+  });
+
+  for (final (brightness, name) in [(Brightness.light, 'quiz_screen'), (Brightness.dark, 'quiz_screen_dark')]) {
+    testWidgets('golden: two classes, sheets to check, ${brightness.name}', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'Period 1': [20, 12, 16, 18], 'Period 3': [15]}, flagged: 1);
+      await tester.runAsync(() => db.setQuizDate(id, DateTime(2026, 11, 4)));
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 800, brightness: brightness);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Period 1'));
+      await settle(tester);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/$name.png'));
+    });
+  }
+
+  testWidgets('golden: nothing scanned yet shows the sheet, dark', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+    await tester.runAsync(() => db.markPrinted(id));
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 800, brightness: Brightness.dark);
+    await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/quiz_screen_empty_dark.png'));
   });
 
   for (final brightness in Brightness.values) {

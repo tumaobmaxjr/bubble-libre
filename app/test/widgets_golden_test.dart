@@ -95,6 +95,23 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   });
 
+  testWidgets('rows are told apart by a tone step on every other row, not by a rule', (tester) async {
+    await pumpGolden(
+      tester,
+      RuledList(rows: [
+        for (final n in ['Ana', 'Ben', 'Carla']) RuledRow(title: Text(n)),
+      ]),
+    );
+    final borders = tester.widgetList<Container>(find.byType(Container)).map((c) => c.decoration).whereType<BoxDecoration>();
+    expect(borders.where((d) => d.border != null), isEmpty);
+    expect(tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)).where((d) => (d.decoration as BoxDecoration).border != null), isEmpty);
+    final band = Palette.light.band;
+    Color? tone(String n) => tester.widget<Material>(find.ancestor(of: find.text(n), matching: find.byType(Material)).first).color;
+    expect(tone('Ben'), band);
+    expect(tone('Ana'), isNot(band));
+    expect(tone('Carla'), isNot(band));
+  });
+
   testWidgets('each ruled row is one semantics node, title and subtitle together', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpGolden(

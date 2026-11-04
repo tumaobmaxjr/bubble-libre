@@ -172,14 +172,11 @@ class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
           for (final (i, (uid, sec)) in _sections.indexed) ...[
-            const Divider(),
-            const SizedBox(height: 8),
+            const SizedBox(height: 24),
             _section(i, uid, sec, firsts[i]),
-            const SizedBox(height: 8),
           ],
-          const Divider(),
+          const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(

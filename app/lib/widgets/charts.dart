@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/quiz_data.dart' show fmtNum;
 import '../data/stats.dart' as stats;
 import '../theme.dart';
 
@@ -24,7 +25,7 @@ class ScoreBands extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final pass = compact ? null : passPercent;
-    final height = compact ? 28.0 : 72.0;
+    final height = compact ? 28.0 : 120.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
@@ -70,6 +71,31 @@ class ScoreBands extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How a class did: the class average set large, the score chart, passed, highest and lowest.
+class ClassSummary extends StatelessWidget {
+  const ClassSummary(this.st, {super.key});
+
+  final stats.ClassStats st;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('${st.mps!.round()}%', style: sheetText(72, weight: FontWeight.w800).copyWith(height: 1.05, letterSpacing: -1)),
+        Text('Class average (MPS)', style: sheetText(14, color: context.palette.muted)),
+        const SizedBox(height: 16),
+        ScoreBands(bands: st.bands),
+        const SizedBox(height: 12),
+        Wrap(spacing: 18, runSpacing: 4, children: [
+          for (final t in ['${st.passed} passed', '${fmtNum(st.highest!)} highest', '${fmtNum(st.lowest!)} lowest'])
+            Text(t, style: sheetText(15, weight: FontWeight.w700)),
+        ]),
+      ]),
     );
   }
 }

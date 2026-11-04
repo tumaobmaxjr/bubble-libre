@@ -132,7 +132,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           ],
           body: ListView.builder(
             itemCount: questions.length,
-            itemBuilder: (context, i) => _row(questions[i], answers[questions[i].id]),
+            itemBuilder: (context, i) => _row(questions[i], answers[questions[i].id], band: i.isOdd),
           ),
           bottom: FilledButton.icon(
               onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null,
@@ -143,13 +143,13 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     );
   }
 
-  Widget _row(Question q, Object? answer) {
+  Widget _row(Question q, Object? answer, {required bool band}) {
     final multi = q.answerType == 'multi_select';
     final bubbles = q.answerType != 'numerical' && q.answerType != 'ranking';
     return Container(
       key: ValueKey('key-${q.id}'),
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.palette.rule, width: 1.5))),
+      decoration: band ? BoxDecoration(color: context.palette.band) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

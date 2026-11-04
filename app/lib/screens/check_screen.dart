@@ -179,11 +179,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         decoration: BoxDecoration(
           // White on purpose: the photo is of a real paper sheet.
           color: png == null ? context.palette.paper : Colors.white,
-          border: Border.all(color: context.palette.muted, width: 1.5),
           borderRadius: BorderRadius.circular(10),
         ),
         child: png == null
-            ? Text('No photo of this part of the sheet.', style: sheetText(14, color: context.palette.muted))
+            ? Text('No photo of this part of the sheet.', style: sheetText(15, weight: FontWeight.w700, color: context.palette.ink))
             : Semantics(
                 label: label,
                 image: true,

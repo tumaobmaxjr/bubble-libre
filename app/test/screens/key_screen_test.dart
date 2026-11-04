@@ -6,6 +6,7 @@ import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,6 +20,18 @@ bool saveEnabled(WidgetTester tester) =>
 
 void main() {
   setUpAll(loadBundledFont);
+
+  testWidgets('key rows have a tone step, not a rule', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    BoxDecoration? deco(String qid) => tester.widget<Container>(find.byKey(ValueKey('key-$qid'))).decoration as BoxDecoration?;
+    expect(deco('q1')?.border, isNull);
+    expect(deco('q2')?.color, Palette.light.band);
+    expect(deco('q2')?.border, isNull);
+  });
 
   testWidgets('scanned key: unclear marks are "? tap to fix" and block Save key until fixed', (tester) async {
     final db = testDb(tester);
