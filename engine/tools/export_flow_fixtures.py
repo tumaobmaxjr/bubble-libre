@@ -2,8 +2,8 @@
 
 Run from engine/: .venv/bin/python tools/export_flow_fixtures.py
 
-The flow test (app/integration_test/flow_test.dart) makes "Math Quiz 3" from the ready-made
-"20 questions A–D" sheet as the first quiz of an empty database (template id 1, letter paper in the
+The flow test (app/integration_test/flow_test.dart) makes "Math Quiz 3" with New quiz's defaults
+(20 questions, A to D) as the first quiz of an empty database (template id 1, letter paper in the
 test's en_US locale), then scans three sheets with the real phone engine. This lays out the same sheet,
 fills it like the test's story and checks the reference engine reads each photo exactly as the test
 asserts. flow.json holds the template (the test fails loudly if the app's layout differs) and the

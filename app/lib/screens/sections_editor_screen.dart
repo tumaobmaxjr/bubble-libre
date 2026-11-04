@@ -1,285 +1,266 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app_state.dart';
-import '../data/quiz_data.dart';
-import '../sheet/layout.dart';
-import '../sheet/template.dart';
 import '../theme.dart';
-import '../widgets/page.dart';
-import '../widgets/sheet_preview.dart';
-import 'quiz_screen.dart';
+import '../widgets/quiz_form.dart';
 
-const _types = {
-  'options': 'Choose one',
-  'true_false': 'True / False',
-  'multi_select': 'Select all that apply',
-  'numerical': 'Number',
-  'matrix': 'Grid',
-  'ranking': 'Ranking',
-  'ordinal_scale': 'Rating scale',
-};
+/// The types this screen offers; A to C stays on a section that already has it.
+const _trueFalse = 0;
 
-const _defaults = <String, Map<String, dynamic>>{
-  'options': {'count': 10, 'options': 4},
-  'true_false': {'count': 10},
-  'multi_select': {'count': 5, 'options': 5},
-  'numerical': {'digits': 3},
-  'matrix': {'rows': ['1', '2', '3'], 'columns': ['A', 'B', 'C']},
-  'ranking': {'items': ['A', 'B', 'C', 'D']},
-  'ordinal_scale': {'count': 5, 'min': 1, 'max': 5},
-};
+const _addRadius = 14.0;
 
-const _labels = {
-  'count': 'Questions',
-  'options': 'Choices',
-  'digits': 'Digits',
-  'min': 'Lowest',
-  'max': 'Highest',
-  'rows': 'Rows',
-  'columns': 'Columns',
-  'items': 'Items',
-};
+const _wordsForParts = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
-const _oneQuestion = {'numerical', 'matrix', 'ranking'};
+/// Quiz sections: mix question types in one quiz. Returns the sections, or null on Cancel.
+class SectionsEditorScreen extends StatefulWidget {
+  const SectionsEditorScreen({super.key, required this.heading, required this.base, required this.sections, required this.passPercent});
 
-/// Step 2: Build your own. Sections in, a laid-out sheet out; the app places every bubble.
-/// With [quizId] it edits that (unprinted) quiz; otherwise saving makes a new quiz.
-class SectionsEditorScreen extends ConsumerStatefulWidget {
-  const SectionsEditorScreen({super.key, required this.paper, this.name = '', this.spec, this.quizId, this.quizDate});
+  final String heading;
 
-  final String paper;
-  final String name;
-  final Map<String, dynamic>? spec;
-  final int? quizId;
-
-  /// Only a new quiz takes it; editing keeps the quiz's own date.
-  final DateTime? quizDate;
+  /// The spec's paper and Student ID digits, to check the sections fit.
+  final Map<String, dynamic> base;
+  final List<Map<String, dynamic>> sections;
+  final int passPercent;
 
   @override
-  ConsumerState<SectionsEditorScreen> createState() => _SectionsEditorState();
+  State<SectionsEditorScreen> createState() => _SectionsEditorState();
 }
 
-class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
-  late final _name = TextEditingController(text: widget.spec?['name'] as String? ?? widget.name);
-  late var _paper = widget.spec?['paper'] as String? ?? widget.paper;
-  late var _digits = widget.spec?['student_id_digits'] as int? ?? 6;
+class _SectionsEditorState extends State<SectionsEditorScreen> {
   var _uid = 0;
   late final List<(int, Map<String, dynamic>)> _sections = [
-    for (final s in (widget.spec?['sections'] as List?)?.cast<Map>() ??
-        [
-          {'type': 'options', 'options': 4, 'count': 20}
-        ])
-      (_uid++, Map<String, dynamic>.of(s.cast<String, dynamic>())),
+    for (final s in widget.sections) (_uid++, Map<String, dynamic>.of(s)),
   ];
-
-  Template? _preview;
-  String? _error;
-  int? _errorSection;
+  final _counts = <int, TextEditingController>{};
 
   @override
-  void initState() {
-    super.initState();
-    _layout();
-  }
-
-  Map<String, dynamic> get _spec => {
-        'name': _name.text.trim(),
-        'paper': _paper,
-        'student_id_digits': _digits,
-        'sections': [for (final (_, s) in _sections) s],
-      };
-
-  /// Lays the sheet out again; keeps the last good preview while a section does not fit.
-  void _layout() {
-    try {
-      _preview = Template.fromJson(layoutSheet({..._spec, 'id': 0}));
-      _error = _errorSection = null;
-    } on TemplateError catch (e) {
-      final m = RegExp(r'^section (\d+) \([^)]*\):? ?(.*)$').firstMatch(e.message);
-      final text = m == null ? e.message : m[2]!;
-      _error = text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
-      _errorSection = m == null ? null : int.parse(m[1]!);
+  void dispose() {
+    for (final c in _counts.values) {
+      c.dispose();
     }
+    super.dispose();
   }
 
-  void _change(VoidCallback f) => setState(() {
-        f();
-        _layout();
+  List<Map<String, dynamic>> get _plain => [for (final (_, s) in _sections) s];
+
+  /// A section this screen can change; any other is kept as it is.
+  static bool _editable(Map<String, dynamic> s) =>
+      s['type'] == 'true_false' || (s['type'] == 'options' && const {3, 4, 5}.contains(s['options']));
+
+  static int _choice(Map<String, dynamic> s) => s['type'] == 'true_false' ? _trueFalse : s['options'] as int;
+
+  void _setChoice(int i, int c) => setState(() {
+        final s = _sections[i].$2;
+        if (c == _trueFalse) {
+          s['type'] = 'true_false';
+          s.remove('options');
+        } else {
+          s['type'] = 'options';
+          s['options'] = c;
+        }
       });
 
-  Future<void> _save() async {
-    final db = ref.read(dbProvider);
-    final id = widget.quizId;
-    if (id == null) {
-      final newId = await createQuiz(db, _spec, quizDate: widget.quizDate);
-      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: newId)));
-    } else {
-      await updateQuizSpec(db, id, _spec);
-      if (mounted) Navigator.pop(context);
-    }
-  }
+  void _step(int uid, Map<String, dynamic> s, int by) => setState(() {
+        final n = ((s['count'] as int? ?? 0) + by).clamp(1, 100);
+        s['count'] = n;
+        _counts[uid]?.text = '$n';
+      });
 
   @override
   Widget build(BuildContext context) {
-    final canSave = _error == null && _name.text.trim().isNotEmpty;
-    final firsts = <int>[];
+    final p = context.palette;
+    final plain = _plain;
+    final total = totalQuestions(plain);
+    final error = sectionsError(plain, widget.base);
+    final parts = plain.length <= _wordsForParts.length ? _wordsForParts[plain.length - 1] : '${plain.length}';
     var next = 1;
-    for (final (_, sec) in _sections) {
-      firsts.add(next);
-      next += _oneQuestion.contains(sec['type']) ? 1 : ((sec['count'] as int?) ?? 0).clamp(0, 1 << 20);
-    }
-    return TitledPage(
-      title: widget.quizId == null ? 'Build your own' : 'Edit quiz',
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        children: [
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Quiz name'),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: Text('Paper', style: sheetText(15))),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'a4', label: Text('A4')),
-                  ButtonSegment(value: 'letter', label: Text('Letter')),
-                ],
-                selected: {_paper},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => _change(() => _paper = s.single),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              Expanded(child: Text('Student ID digits', style: sheetText(15))),
-              IconButton(
-                tooltip: 'Fewer Student ID digits',
-                icon: const Icon(Icons.remove),
-                onPressed: _digits > 4 ? () => _change(() => _digits--) : null,
-              ),
-              SizedBox(width: 28, child: Text('$_digits', textAlign: TextAlign.center, style: sheetText(16, weight: FontWeight.w700))),
-              IconButton(
-                tooltip: 'More Student ID digits',
-                icon: const Icon(Icons.add),
-                onPressed: _digits < 12 ? () => _change(() => _digits++) : null,
-              ),
-            ],
-          ),
-          for (final (i, (uid, sec)) in _sections.indexed) ...[
-            const SizedBox(height: 24),
-            _section(i, uid, sec, firsts[i]),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _change(() => _sections.add((_uid++, {'type': 'options', ..._defaults['options']!}))),
-              icon: const Icon(Icons.add),
-              label: const Text('Add section'),
-            ),
-          ),
-          if (_error != null && _errorSection == null) _ErrorText(_error!),
-          const SizedBox(height: 12),
-          Text('Preview', style: sheetText(16, weight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          if (_preview != null)
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260),
-                child: Opacity(opacity: _error == null ? 1 : .4, child: SheetPreview(_preview!)),
-              ),
-            ),
-          const SizedBox(height: 16),
-        ],
-      ),
-      bottom: FilledButton(onPressed: canSave ? _save : null, child: const Text('Save quiz')),
-    );
-  }
-
-  Widget _section(int i, int uid, Map<String, dynamic> sec, int first) {
-    final type = sec['type'] as String;
-    final count = (sec['count'] as int?) ?? 0;
-    final range = _oneQuestion.contains(type)
-        ? 'Question $first'
-        : count <= 1
-            ? 'Question $first'
-            : 'Questions $first–${first + count - 1}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return FormPage(
+      closeIcon: Icons.chevron_left,
+      closeLabel: 'Back',
+      eyebrow: widget.heading,
+      title: 'Sections',
+      summary: error != null
+          ? FormError(error)
+          : Text('${sectionsLine(plain)} · one answer sheet, $parts ${plain.length == 1 ? 'part' : 'parts'}',
+              style: sheetText(13, color: p.muted)),
+      secondary: 'Cancel',
+      onSecondary: () => Navigator.pop(context),
+      primary: 'Use these sections',
+      onPrimary: error == null ? () => Navigator.pop(context, plain) : null,
       children: [
-        Row(
-          children: [
-            // Its own semantics node, so the contrast check measures the heading, not the whole section.
-            Expanded(
-                child: Semantics(
-                    container: true, header: true, child: Text(range, style: sheetText(15, weight: FontWeight.w700)))),
-            if (_sections.length > 1)
-              IconButton(
-                tooltip: 'Remove this section',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _change(() => _sections.removeAt(i)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+          child: Text('Mix question types in one quiz. Each section gets its own type and number of questions, and prints in this order.',
+              style: sheetText(15, color: p.muted)),
+        ),
+        for (final (i, (uid, s)) in _sections.indexed) ...() {
+          final first = next;
+          next += questionsIn(s);
+          return [_card(i, uid, s, first)];
+        }(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+          child: CustomPaint(
+            foregroundPainter: _DashedBox(p.muted),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_addRadius)),
+                side: BorderSide.none,
               ),
-          ],
+              onPressed: () => setState(() => _sections.add((_uid++, {'type': 'options', 'options': 4, 'count': 10}))),
+              child: const Text('Add a section'),
+            ),
+          ),
         ),
-        DropdownButton<String>(
-          value: type,
-          isExpanded: true,
-          items: [for (final MapEntry(:key, :value) in _types.entries) DropdownMenuItem(value: key, child: Text(value))],
-          onChanged: (t) => _change(() => _sections[i] = (uid, {'type': t!, ..._defaults[t]!})),
+        Container(
+          margin: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+          decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _stat('Total', Text('$total', style: _statStyle), left: 0, rule: true),
+              _stat('Pass mark', Text('${widget.passPercent}%', style: _statStyle), rule: true),
+              _stat(
+                  'To pass',
+                  Text.rich(TextSpan(style: _statStyle, children: [
+                    TextSpan(text: '${toPass(total, widget.passPercent)}'),
+                    TextSpan(text: ' of $total', style: sheetText(14, weight: FontWeight.w800, color: p.muted).copyWith(letterSpacing: -0.28)),
+                  ]))),
+            ]),
+          ),
         ),
-        Wrap(
-          spacing: 12,
-          children: [
-            for (final field in _defaults[type]!.keys)
-              SizedBox(
-                width: _defaults[type]![field] is List ? double.infinity : 96,
-                child: _field(i, uid, type, field, sec[field]),
-              ),
-          ],
-        ),
-        if (_errorSection == i) _ErrorText(_error!),
       ],
     );
   }
 
-  Widget _field(int i, int uid, String type, String field, Object? value) {
-    final isList = value is List;
-    return TextFormField(
-      key: ValueKey('$uid-$type-$field'),
-      initialValue: isList ? value.join(', ') : '${value ?? ''}',
-      keyboardType: isList ? TextInputType.text : TextInputType.number,
-      inputFormatters: isList ? null : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-      decoration: InputDecoration(labelText: _labels[field], helperText: isList ? 'Separate with commas' : null),
-      onChanged: (text) => _change(() {
-        _sections[i].$2[field] = isList
-            ? [for (final s in text.split(',')) if (s.trim().isNotEmpty) s.trim()]
-            : int.tryParse(text) ?? 0;
-      }),
+  TextStyle get _statStyle => sheetText(24, weight: FontWeight.w800).copyWith(letterSpacing: -0.48);
+
+  Widget _stat(String label, Widget value, {double left = 10, bool rule = false}) => Expanded(
+        child: Container(
+          padding: EdgeInsets.fromLTRB(left, 11, 10, 11),
+          decoration: rule ? BoxDecoration(border: Border(right: BorderSide(color: context.palette.hairline))) : null,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final line in [Text(label, style: sheetText(12, color: context.palette.muted)), value])
+              FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: line),
+          ]),
+        ),
+      );
+
+  Widget _card(int i, int uid, Map<String, dynamic> s, int first) {
+    final p = context.palette;
+    final n = questionsIn(s);
+    final editable = _editable(s);
+    final section = i + 1;
+    final count = s['count'] as int? ?? 0;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Section $section', style: sheetText(17, weight: FontWeight.w800)),
+              Text(n <= 1 ? 'Question $first' : 'Questions $first to ${first + n - 1}', style: sheetText(13, color: p.muted)),
+            ]),
+          ),
+          if (editable && _sections.length > 1)
+            StepButton(
+              icon: Icons.delete_outline,
+              label: 'Remove section $section',
+              onPressed: () => setState(() {
+                _sections.removeAt(i);
+                _counts.remove(uid)?.dispose();
+              }),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        Text(editable ? 'Question type' : 'Question type (kept as it is)',
+            style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+        const SizedBox(height: 6),
+        if (editable)
+          PillChoice<int>(
+            options: [
+              (_trueFalse, 'True / False'),
+              if (s['options'] == 3) (3, 'A to C'),
+              (4, 'A to D'),
+              (5, 'A to E'),
+            ],
+            current: _choice(s),
+            onPick: (c) => _setChoice(i, c),
+          )
+        else ...[
+          Text(sectionLabel(s), style: sheetText(15, weight: FontWeight.w700)),
+          Text(n == 1 ? '1 question' : '$n questions', style: sheetText(13, color: p.muted)),
+        ],
+        if (editable) ...[
+          const SizedBox(height: 12),
+          Row(spacing: 8, children: [
+            Expanded(
+              // The field reaches under the word "questions", so the tap target is 48 and the card stays as drawn.
+              child: Stack(children: [
+                Semantics(
+                  label: 'Questions in section $section',
+                  child: TextField(
+                    key: ValueKey('section-count-$i'),
+                    controller: _counts.putIfAbsent(uid, () => TextEditingController(text: '$count')),
+                    keyboardType: TextInputType.number,
+                    style: sheetText(26, weight: FontWeight.w800).copyWith(height: 1.1),
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                    decoration: const InputDecoration(
+                      hintText: '0',
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.only(bottom: 20),
+                    ),
+                    onChanged: (text) => setState(() => s['count'] = int.tryParse(text) ?? 0),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: IgnorePointer(child: Text('questions', style: sheetText(13, color: p.muted))),
+                ),
+              ]),
+            ),
+            StepButton(
+              icon: Icons.remove,
+              label: 'Fewer questions in section $section',
+              onPressed: count <= 1 ? null : () => _step(uid, s, -1),
+            ),
+            StepButton(
+              icon: Icons.add,
+              label: 'More questions in section $section',
+              onPressed: count >= 100 ? null : () => _step(uid, s, 1),
+            ),
+          ]),
+        ],
+      ]),
     );
   }
 }
 
-class _ErrorText extends StatelessWidget {
-  const _ErrorText(this.text);
-  final String text;
+/// Flutter has no dashed border: the canvas draws Add a section with one.
+class _DashedBox extends CustomPainter {
+  const _DashedBox(this.color);
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 6,
-          children: [
-            Icon(Icons.error_outline, size: 20, color: context.palette.ink),
-            Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700))),
-          ],
-        ),
-      );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke;
+    final box = RRect.fromRectAndRadius((Offset.zero & size).deflate(0.5), const Radius.circular(_addRadius));
+    for (final line in (Path()..addRRect(box)).computeMetrics()) {
+      for (var at = 0.0; at < line.length; at += 7) {
+        canvas.drawPath(line.extractPath(at, at + 4), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBox old) => old.color != color;
 }

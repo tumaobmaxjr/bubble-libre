@@ -1,0 +1,454 @@
+import 'dart:convert';
+
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+const _tall = 1800.0;
+const _key = {'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': 'B'}}};
+
+Finder _name() => find.byKey(const ValueKey('quiz-name'));
+Finder _custom() => find.byKey(const ValueKey('custom-count'));
+
+Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text).last);
+  await settle(tester);
+}
+
+Future<void> _pump(WidgetTester tester, AppDb db, int id) async {
+  await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditQuizScreen(quizId: id))),
+    child: const Text('Quiz page'),
+  )), height: _tall);
+  await _tap(tester, 'Quiz page');
+}
+
+Future<Quiz> _get(WidgetTester tester, AppDb db, int id) async => (await tester.runAsync(() => db.getQuiz(id)))!;
+
+Future<int> _sheet(WidgetTester tester, AppDb db, int quiz, int cls) async => (await tester.runAsync(() async {
+      return db.addSheet(quizId: quiz, classListId: cls, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    }))!;
+
+class _FailingDb extends AppDb {
+  _FailingDb() : super.memory();
+  var fail = false;
+
+  @override
+  Future<void> setPassPercent(int quizId, int percent) => fail ? Future.error(StateError('disk full')) : super.setPassPercent(quizId, percent);
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  testWidgets('the form opens with the quiz as it is', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: _key);
+    await tester.runAsync(() async {
+      await db.setPassPercent(id, 60);
+      await db.setQuizDate(id, DateTime(2026, 11, 4));
+    });
+    await _pump(tester, db, id);
+    expect(find.text('Nothing changes until you save'), findsOneWidget);
+    expect(find.text('EDIT QUIZ'), findsOneWidget);
+    expect(tester.widget<TextField>(_name()).controller!.text, 'Math Quiz 3');
+    expect(find.text('60%'), findsWidgets);
+    expect(find.text('12 of 20 right to pass'), findsOneWidget);
+    expect(find.text('Wed, Nov 4, 2026'), findsOneWidget);
+    expect(find.text('2 of 20 answers set'), findsOneWidget);
+    expect(find.text('T / F'), findsOneWidget);
+    expect(find.text('Sheets were printed with 20 rows. A different number means printing new sheets and scanning again.'), findsNothing);
+  });
+
+  group('changing the questions of a keyed, unprinted quiz', () {
+    Future<int> open(WidgetTester tester, AppDb db) async {
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}], key: _key);
+      await _pump(tester, db, id);
+      await _tap(tester, '50');
+      await _tap(tester, 'Save changes');
+      return id;
+    }
+
+    testWidgets('asks first, and Keep the questions saves nothing', (tester) async {
+      final db = testDb(tester);
+      final id = await open(tester, db);
+      expect(find.text('Change the questions?'), findsOneWidget);
+      expect(find.text('This clears the answer key, because the questions no longer match it.'), findsOneWidget);
+      await _tap(tester, 'Keep the questions');
+      expect(find.byType(EditQuizScreen), findsOneWidget); // the teacher stays on the form
+      final q = await _get(tester, db, id);
+      expect(questionCount(templateOf(q)), 20);
+      expect(q.keyJson, isNotNull);
+    });
+
+    testWidgets('Change and clear key saves the new count without the key', (tester) async {
+      final db = testDb(tester);
+      final id = await open(tester, db);
+      await _tap(tester, 'Change and clear key');
+      expect(find.byType(EditQuizScreen), findsNothing);
+      final q = await _get(tester, db, id);
+      expect(questionCount(templateOf(q)), 50);
+      expect(q.keyJson, isNull);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+    });
+
+    testWidgets('going to another count and back asks nothing and keeps the key', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}], key: _key);
+      await _pump(tester, db, id);
+      await _tap(tester, '50');
+      await _tap(tester, 'T / F');
+      await _tap(tester, '20');
+      await _tap(tester, 'A to D');
+      await _tap(tester, 'Save changes');
+      expect(find.text('Change the questions?'), findsNothing);
+      expect((await _get(tester, db, id)).keyJson, isNotNull);
+    });
+  });
+
+  testWidgets('an unprinted quiz without a key changes its questions without asking', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await _tap(tester, 'T / F');
+    await _tap(tester, 'Custom');
+    await tester.enterText(_custom(), '35');
+    await settle(tester);
+    await _tap(tester, 'Save changes');
+    expect(find.text('Change the questions?'), findsNothing);
+    final t = templateOf(await _get(tester, db, id));
+    expect(questionCount(t), 35);
+    expect(t.question('q1').answerType, 'true_false');
+  });
+
+  testWidgets('a bad custom count cannot be saved', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await _tap(tester, 'Custom');
+    await tester.enterText(_custom(), '101');
+    await settle(tester);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+    expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
+  });
+
+  group('a printed quiz', () {
+    late AppDb db;
+    late int id, classA, classB, sheet;
+
+    Future<void> seed(WidgetTester tester) async {
+      db = testDb(tester);
+      id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}], key: _key);
+      await tester.runAsync(() async {
+        classA = await db.addClassList('A');
+        classB = await db.addClassList('B');
+        await db.setPassPercent(id, 60);
+        await db.setQuizClasses(id, [classA]);
+        await db.setQuizDate(id, DateTime(2026, 11, 4));
+        await db.markPrinted(id);
+      });
+      sheet = await _sheet(tester, db, id, classA);
+      await _pump(tester, db, id);
+    }
+
+    testWidgets('says its sheets are printed', (tester) async {
+      await seed(tester);
+      expect(find.text('Sheets were printed with 20 rows. A different number means printing new sheets and scanning again.'), findsOneWidget);
+    });
+
+    testWidgets('a new count warns to reprint; Keep the questions saves nothing', (tester) async {
+      await seed(tester);
+      await _tap(tester, '50');
+      await _tap(tester, 'Save changes');
+      expect(find.text('Print new sheets?'), findsOneWidget);
+      expect(find.text('Sheets were printed with 20 rows. A different number means printing new sheets and scanning again.'), findsWidgets);
+      await _tap(tester, 'Keep the questions');
+      expect(find.byType(EditQuizScreen), findsOneWidget);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+    });
+
+    testWidgets('Make a new copy leaves the original and its sheets untouched and opens the copy', (tester) async {
+      await seed(tester);
+      final before = await _get(tester, db, id);
+      await tester.enterText(_name(), 'Quiz B');
+      await _tap(tester, '50');
+      await _tap(tester, '75%');
+      await _tap(tester, 'Add another class');
+      await _tap(tester, 'B');
+      await _tap(tester, 'Save changes');
+      await _tap(tester, 'Make a new copy');
+
+      final after = await _get(tester, db, id);
+      expect(after.name, before.name);
+      expect(after.templateJson, before.templateJson);
+      expect(after.keyJson, before.keyJson);
+      expect(after.passPercent, before.passPercent);
+      expect(after.printedAt, before.printedAt);
+      expect(await tester.runAsync(() => db.classesOf(id)), [classA]);
+      expect((await tester.runAsync(() => db.sheetsFor(id)))!.map((s) => s.id), [sheet]);
+
+      final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
+      expect(copyId, id + 1);
+      final copy = await _get(tester, db, copyId);
+      expect(copy.name, 'Quiz B (copy)');
+      expect(questionCount(templateOf(copy)), 50);
+      expect(templateOf(copy).id, copyId);
+      expect(copy.keyJson, isNull);
+      expect(copy.printedAt, isNull);
+      expect(copy.passPercent, 75);
+      expect(copy.quizDate, DateTime(2026, 11, 4));
+      expect(await tester.runAsync(() => db.classesOf(copyId)), [classA, classB]);
+      expect(await tester.runAsync(() => db.sheetsFor(copyId)), isEmpty);
+    });
+
+    testWidgets('name, pass mark, classes and date save to the same quiz without asking', (tester) async {
+      await seed(tester);
+      final before = await _get(tester, db, id);
+      await tester.enterText(_name(), 'Renamed');
+      await _tap(tester, '75%');
+      await _tap(tester, 'Add another class');
+      await _tap(tester, 'B');
+      await _tap(tester, 'Wed, Nov 4, 2026');
+      await tester.tap(find.text('10'));
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+
+      expect(find.text('Print new sheets?'), findsNothing);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+      final q = await _get(tester, db, id);
+      expect(q.name, 'Renamed');
+      expect(templateOf(q).name, 'Renamed');
+      expect(q.passPercent, 75);
+      expect(q.quizDate, DateTime(2026, 11, 10));
+      expect(q.keyJson, before.keyJson);
+      expect(q.printedAt, before.printedAt);
+      expect(await tester.runAsync(() => db.classesOf(id)), [classA, classB]);
+    });
+
+    testWidgets('warns about re-scoring and the footer says how many', (tester) async {
+      await seed(tester);
+      expect(find.text('1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'), findsOneWidget);
+      expect(find.text('Saving re-scores 1 sheet and refreshes its report card'), findsOneWidget);
+    });
+
+    testWidgets('a class with sheets cannot be unticked', (tester) async {
+      await seed(tester);
+      expect(find.text('1 sheet scanned'), findsOneWidget);
+      final box = find.descendant(of: find.byKey(ValueKey('class-$classA')), matching: find.byType(Checkbox));
+      expect(tester.widget<Checkbox>(box).value, isTrue);
+      expect(tester.widget<Checkbox>(box).onChanged, isNull);
+      await _tap(tester, 'A');
+      await _tap(tester, 'Save changes');
+      expect(await tester.runAsync(() => db.classesOf(id)), [classA]);
+    });
+  });
+
+  testWidgets('a class without sheets can be unticked and says Not scanned yet', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    final cls = await tester.runAsync(() async {
+      final c = await db.addClassList('A');
+      await db.setQuizClasses(id, [c]);
+      return c;
+    });
+    await _pump(tester, db, id);
+    expect(find.text('Not scanned yet'), findsOneWidget);
+    final box = find.descendant(of: find.byKey(ValueKey('class-$cls')), matching: find.byType(Checkbox));
+    expect(tester.widget<Checkbox>(box).onChanged, isNotNull);
+    await _tap(tester, 'A');
+    await _tap(tester, 'Save changes');
+    expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
+  });
+
+  testWidgets('a quiz with several sections shows Edit sections and keeps them', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    expect(find.text('Number of questions'), findsNothing);
+    expect(find.text('Choices per question'), findsNothing);
+    expect(find.text('Edit sections'), findsOneWidget);
+    expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
+    await _tap(tester, 'Save changes');
+    expect(specOf(await _get(tester, db, id))!['sections'], hasLength(2));
+  });
+
+  for (final (what, sections) in const <(String, List<Map<String, dynamic>>)>[
+    ('two sections', [{'type': 'true_false', 'count': 60}, {'type': 'true_false', 'count': 60}]),
+    ('one section', [{'type': 'true_false', 'count': 120}]),
+  ]) {
+    testWidgets('an old quiz past 100 questions, $what, can still change its pass mark', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Old', sections);
+      await _pump(tester, db, id);
+      expect(find.textContaining('fits up to'), findsNothing); // it is not being changed
+      await _tap(tester, '80%');
+      await _tap(tester, 'Save changes');
+      expect((await _get(tester, db, id)).passPercent, 80);
+    });
+  }
+
+  testWidgets('Edit key opens the answer key', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await _tap(tester, 'Edit key');
+    expect(find.byType(KeyScreen), findsOneWidget);
+  });
+
+  testWidgets('a key saved while editing is not lost by Save changes', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Renamed');
+    await tester.runAsync(() => db.setKey(id, jsonEncode({'template_id': id, ..._key})));
+    await settle(tester);
+    expect(find.text('2 of 20 answers set'), findsOneWidget);
+    await _tap(tester, 'Save changes');
+    final q = await _get(tester, db, id);
+    expect(q.name, 'Renamed');
+    expect(q.keyJson, isNotNull);
+  });
+
+  testWidgets('Cancel saves nothing', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Gone');
+    await _tap(tester, '80%');
+    await _tap(tester, 'Cancel');
+    final q = await _get(tester, db, id);
+    expect(q.name, 'Quiz');
+    expect(q.passPercent, 70);
+  });
+
+  testWidgets('a double tap on Save changes leaves once', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Renamed');
+    await settle(tester);
+    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Quiz page'), findsOneWidget); // not popped past the page it came from
+    expect((await _get(tester, db, id)).name, 'Renamed');
+  });
+
+  testWidgets('a write that fails says so and stays on the form, and Save works again', (tester) async {
+    final db = _FailingDb();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Renamed');
+    await settle(tester);
+    db.fail = true;
+    await _tap(tester, 'Save changes');
+    expect(find.text('Could not save. Try again.'), findsOneWidget);
+    expect(find.byType(EditQuizScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    db.fail = false;
+    await tester.pump(const Duration(seconds: 5)); // the message sits over the footer until it goes
+    await settle(tester);
+    await _tap(tester, 'Save changes');
+    expect(find.text('Quiz page'), findsOneWidget);
+    expect((await _get(tester, db, id)).name, 'Renamed');
+  });
+
+  group('Danger zone', () {
+    testWidgets('Delete this quiz opens the delete sheet; Keep this quiz stays on the form', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      expect(find.text('Danger zone'), findsOneWidget);
+      await _tap(tester, 'Delete this quiz');
+      expect(find.byType(DeleteQuizSheet), findsOneWidget);
+      await _tap(tester, 'Keep this quiz');
+      expect(find.byType(EditQuizScreen), findsOneWidget);
+    });
+
+    testWidgets('deleting from the form removes the quiz and returns Home', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() async {
+        final c = await db.addClassList('A');
+        await db.addSheet(quizId: id, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      });
+      await _pump(tester, db, id);
+      await _tap(tester, 'Delete this quiz');
+      await _tap(tester, 'Delete quiz and 1 sheet');
+      expect(find.byType(EditQuizScreen), findsNothing);
+      expect(find.text('Quiz page'), findsOneWidget); // the first route
+      expect(await tester.runAsync(() => db.getQuiz(id)), isNull);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Student ID digits', () {
+    IconButton button(WidgetTester tester, String tooltip) =>
+        tester.widget<IconButton>(find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)).first);
+
+    testWidgets('an unprinted quiz can change them, and keeps its key without asking', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 2}], key: _key);
+      await _pump(tester, db, id);
+      await tester.tap(find.byTooltip('More ID digits'));
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(find.text('Change the questions?'), findsNothing);
+      final q = await _get(tester, db, id);
+      expect(studentIdDigits(q), 7);
+      expect(templateOf(q).questions.firstWhere((q) => q.id == 'student_id').colLabels, hasLength(7));
+      expect(jsonDecode(q.keyJson!)['questions'], _key['questions']);
+    });
+
+    testWidgets('a printed quiz\'s digits cannot change', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() => db.markPrinted(id));
+      await _pump(tester, db, id);
+      expect(button(tester, 'More ID digits').onPressed, isNull);
+      expect(button(tester, 'Fewer ID digits').onPressed, isNull);
+      expect(find.text('Locked: sheets are out there'), findsOneWidget);
+    });
+
+    testWidgets('a scanned quiz\'s digits cannot change', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      final cls = await tester.runAsync(() => db.addClassList('A'));
+      await _sheet(tester, db, id, cls!);
+      await _pump(tester, db, id);
+      expect(button(tester, 'More ID digits').onPressed, isNull);
+    });
+  });
+
+  for (final (brightness, golden) in [(Brightness.light, 'edit_quiz_screen'), (Brightness.dark, 'edit_quiz_screen_dark')]) {
+    testWidgets('Edit quiz meets the guidelines and looks right: $golden', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: _key);
+      final cls = await tester.runAsync(() async {
+        final a = await db.addClassList('Grade 8 Malunggay');
+        final b = await db.addClassList('Grade 8 Kamagong');
+        await db.setQuizClasses(id, [a, b]);
+        await db.setQuizDate(id, DateTime(2026, 11, 4));
+        await db.markPrinted(id);
+        return a;
+      });
+      await _sheet(tester, db, id, cls!);
+      await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: _tall, brightness: brightness);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$golden.png'));
+    });
+  }
+}

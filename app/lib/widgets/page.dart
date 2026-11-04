@@ -5,12 +5,18 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../theme.dart';
 
+/// System text big enough that two things side by side no longer fit on a small phone.
+bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13;
+
 /// A screen with a big title, an optional line under it, and buttons pinned to the bottom.
 class TitledPage extends StatelessWidget {
-  const TitledPage({super.key, required this.title, this.subtitle, this.actions, required this.body, this.bottom});
+  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.actions, required this.body, this.bottom});
 
   final String title;
   final String? subtitle;
+
+  /// Instead of [subtitle], for a line with icons.
+  final Widget? subtitleWidget;
   final List<Widget>? actions;
   final Widget body;
   final Widget? bottom;
@@ -19,8 +25,8 @@ class TitledPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: subtitle == null ? 72 : 88,
-        titleSpacing: Navigator.canPop(context) ? 0 : 18,
+        toolbarHeight: subtitle == null && subtitleWidget == null ? 72 : 88,
+        titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal ?? false ? 0 : 18,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -29,6 +35,7 @@ class TitledPage extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: sheetText(30, weight: FontWeight.w800, color: context.palette.ink).copyWith(letterSpacing: -0.3)),
             if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
+            ?subtitleWidget,
           ],
         ),
         actions: [...?actions, const SizedBox(width: 6)],
@@ -46,15 +53,34 @@ class TitledPage extends StatelessWidget {
   }
 }
 
+/// The small tracked heading above a group of rows.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(18, 26, 18, 8)});
+  final String text;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Text(text.toUpperCase(),
+            semanticsLabel: text,
+            style: sheetText(13, weight: FontWeight.w700, color: context.palette.muted).copyWith(letterSpacing: 0.78)),
+      );
+}
+
 /// A short line of text where a list would be, saying what to do next.
 class EmptyNote extends StatelessWidget {
   const EmptyNote(this.text, {super.key});
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
-        child: Text(text, style: sheetText(15, color: context.palette.muted)),
+  // Aligned, so that as a whole page body the note's area stays the text's size, not down to the next rule.
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
+          child: Text(text, style: sheetText(15, color: context.palette.muted)),
+        ),
       );
 }
 
@@ -83,6 +109,50 @@ class _LiveState<T> extends ConsumerState<Live<T>> {
           return snap.hasData ? widget.builder(context, snap.data as T) : const SizedBox.shrink();
         },
       );
+}
+
+/// A bottom sheet that scrolls when its content does not fit: large text on a small phone.
+Future<void> showPaperSheet(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SingleChildScrollView(child: builder(context)),
+    );
+
+/// The yellow-edged note that says what a change will do.
+class NoteBox extends StatelessWidget {
+  const NoteBox(this.text, {super.key, this.size = 14, this.margin = EdgeInsets.zero});
+  final String text;
+  final double size;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: margin,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(color: p.note, border: Border(left: BorderSide(color: p.needsYou, width: 3))),
+      child: Text(text, style: sheetText(size, color: p.ink)),
+    );
+  }
+}
+
+/// A red-outlined pill for what cannot be undone.
+class DangerButton extends StatelessWidget {
+  const DangerButton(this.label, {super.key, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final red = context.palette.red;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(foregroundColor: red, side: BorderSide(color: red), minimumSize: const Size(48, 52)),
+      onPressed: onPressed,
+      child: Text(label),
+    );
+  }
 }
 
 /// Asks for one line of text; null if the teacher cancels.

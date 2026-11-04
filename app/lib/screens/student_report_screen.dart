@@ -1,0 +1,186 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/dates.dart';
+import '../data/quiz_data.dart';
+import '../data/report.dart';
+import '../sheet/report_card_pdf.dart';
+import '../theme.dart';
+import '../widgets/charts.dart';
+import '../widgets/highlight.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
+import 'student_sheet_screen.dart';
+
+/// One student's report card: only their own scores, never a class average.
+class StudentReportScreen extends ConsumerStatefulWidget {
+  const StudentReportScreen({super.key, required this.studentRowId});
+
+  final int studentRowId;
+
+  @override
+  ConsumerState<StudentReportScreen> createState() => _StudentReportScreenState();
+}
+
+class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
+  var _exporting = false; // a double tap must not open the print or share menu twice
+
+  Future<void> _export(StudentReport r, String sendFailed, Future<void> Function(Uint8List pdf, String name) send) async {
+    if (_exporting) return;
+    _exporting = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final region = defaultPaper(View.of(context).platformDispatcher.locale);
+    var failure = 'Could not make the PDF. Try again.';
+    try {
+      final paper = await ref.read(dbProvider).getPref('paper') ?? region;
+      final pdf = await reportCardPdf(r, paper: paper);
+      failure = sendFailed;
+      await send(pdf, '${r.student.name} report card'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failure)));
+    } finally {
+      _exporting = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Live(
+      load: (db) => studentReport(db, widget.studentRowId),
+      builder: (context, StudentReport r) {
+        final p = context.palette;
+        return Scaffold(
+          appBar: AppBar(),
+          body: SafeArea(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Eyebrow('Report card', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Text(r.student.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Text('ID ${r.student.studentId} · ${r.className}', style: sheetText(15, color: p.muted)),
+                    ),
+                    _strip(context, r),
+                    const SizedBox(height: 22),
+                    RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
+                    if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
+                    if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
+                    if (r.rows.any((q) => q.result == ReportResult.noKey)) _note(context, 'A quiz with no answer key is left out of the average.'),
+                    if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
+                  ]),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: p.hairline),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+                  Text('Exports include full student names and IDs. Share them only with school staff.',
+                      style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+                  Row(spacing: 10, children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
+                        onPressed: () => _export(r, 'Could not open the share menu. Try again.', (pdf, name) => ref.read(sharePdfProvider)(pdf, '$name.pdf')),
+                        child: const Text('Share PDF'),
+                      ),
+                    ),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _export(r, 'Could not open printing. Try again.', (pdf, name) => ref.read(printPdfProvider)(pdf, name)),
+                        child: const Text('Print'),
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _note(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+        child: Text(text, style: sheetText(13, color: context.palette.muted).copyWith(height: 1.45)),
+      );
+
+  /// Average, quizzes taken and the latest quiz's pass mark.
+  Widget _strip(BuildContext context, StudentReport r) {
+    final p = context.palette;
+    final big = sheetText(28, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.5);
+    final average = r.average, latest = r.latest;
+    final none = Text('—', semanticsLabel: 'None yet', style: big);
+    Widget cell(String label, Widget value, EdgeInsets padding) => Expanded(
+          child: MergeSemantics(
+            child: Padding(
+              padding: padding,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+                Text(label, style: sheetText(12, color: p.muted)),
+                value,
+              ]),
+            ),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 20, 18, 0),
+      decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          cell('Average', average == null ? none : AverageText(average, passPercent: latest?.passPercent ?? 0, size: 28),
+              const EdgeInsets.fromLTRB(0, 12, 10, 12)),
+          VerticalDivider(width: 1, thickness: 1, color: p.hairline),
+          cell('Quizzes taken', Text('${r.taken} of ${r.assigned}', style: big), const EdgeInsets.fromLTRB(10, 12, 10, 12)),
+          VerticalDivider(width: 1, thickness: 1, color: p.hairline),
+          cell('Pass mark', latest == null ? none : Text(r.passPercents.length > 1 ? 'Varies' : '${latest.passPercent}%', style: big),
+              const EdgeInsets.fromLTRB(10, 12, 0, 12)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, StudentReport r, ReportRow q) {
+    final p = context.palette;
+    final d = q.date;
+    final detail = switch (q.result) {
+      ReportResult.passed || ReportResult.below => '${fmtNum(q.right!)} of ${fmtNum(q.total!)} right',
+      ReportResult.missed => 'no sheet scanned',
+      ReportResult.toCheck => 'sheet needs a check',
+      ReportResult.noKey => 'answer key not set',
+      ReportResult.notMatched => 'a sheet here has an unclear ID',
+      ReportResult.notScanned => 'not scanned yet',
+    };
+    final percent = q.percent, sheetId = q.sheetId;
+    final below = q.result == ReportResult.below;
+    final label = r.resultLabel(q);
+    return RuledRow(
+      title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+      subtitle: Text(d == null ? detail : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 2, children: [
+          percent == null
+              ? Text('—', semanticsLabel: 'No score', style: sheetText(20, weight: FontWeight.w800, color: p.muted))
+              : Text('${shownPercent(percent, q.quiz.passPercent)}%', style: sheetText(20, weight: FontWeight.w800, color: below ? p.red : p.ink)),
+          q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
+              ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
+              : Text(label,
+                  style: below || q.result == ReportResult.missed
+                      ? sheetText(12, weight: FontWeight.w800, color: p.red)
+                      : sheetText(12, weight: FontWeight.w700, color: p.muted)),
+        ]),
+        if (sheetId != null) Icon(Icons.chevron_right, size: 17, color: p.muted),
+      ]),
+      onTap: sheetId == null
+          ? null
+          : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.quiz.id, sheetId: sheetId))),
+    );
+  }
+}

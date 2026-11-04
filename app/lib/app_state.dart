@@ -7,24 +7,53 @@ import 'dart:typed_data';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data/db.dart';
+import 'data/import_csv.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
 import 'feedback.dart';
 
+/// The phone's database file.
+final dbFileProvider = Provider<Future<File> Function()>(
+    (ref) => () async => File('${(await getApplicationDocumentsDirectory()).path}/bubblelibre.sqlite'));
+
 final dbProvider = Provider<AppDb>((ref) {
-  final db = AppDb(driftDatabase(name: 'bubblelibre'));
+  final file = ref.read(dbFileProvider);
+  final db = AppDb(driftDatabase(
+      name: 'bubblelibre', native: DriftNativeOptions(databasePath: () async => (await file()).path)));
   ref.onDispose(db.close);
   return db;
 });
 
-final scanFeedbackProvider = Provider<ScanFeedback>((ref) => ScanFeedback(ref.read(dbProvider)));
+/// Light, Dark or System, in pref `theme`. New installs start on Light.
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  /// Done when the stored choice is in [state]: the app waits for it, so a Dark phone never flashes Light.
+  late Future<void> loaded;
+
+  @override
+  ThemeMode build() {
+    loaded = ref.watch(dbProvider).getPref('theme').then<void>((v) {
+      if (ref.mounted) state = ThemeMode.values.asNameMap()[v] ?? ThemeMode.light;
+    }).catchError((Object _) {}); // an unreadable database must still open the app; its screens say what is wrong
+    return ThemeMode.light;
+  }
+
+  Future<void> set(ThemeMode mode) async {
+    state = mode;
+    await ref.read(dbProvider).setPref('theme', mode.name);
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
+
+final scanFeedbackProvider = Provider<ScanFeedback>((ref) => ScanFeedback(ref.watch(dbProvider)));
 
 final engineProvider = Provider<Engine>((ref) => PhoneEngine());
 
@@ -38,7 +67,7 @@ final printPdfProvider = Provider<Future<bool> Function(Uint8List pdf, String na
 final pickCsvProvider = Provider<Future<String?> Function()>((ref) => () async {
       final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt']);
       if (files.isEmpty) return null;
-      return utf8.decode(await files.first.xFile.readAsBytes(), allowMalformed: true);
+      return decodeCsvBytes(await files.first.xFile.readAsBytes());
     });
 
 /// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the
@@ -48,15 +77,171 @@ final shareCsvProvider = Provider<Future<void> Function(String csv, String fileN
         dir: await getTemporaryDirectory(),
         share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
 
-/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to
-/// [share]. The file must outlive share(): the receiving app may read it later. Earlier shared
-/// CSVs are deleted first, so at most one copy of results is ever left on the phone.
+/// Writes the report card to one file on the phone and opens the share menu; nothing is sent unless
+/// the teacher sends it (ADR-0006).
+final sharePdfProvider = Provider<Future<void> Function(List<int> pdf, String fileName)>((ref) => (pdf, fileName) async =>
+    shareExportFile(pdf, fileName,
+        dir: await getTemporaryDirectory(),
+        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/pdf')]))));
+
+final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTemporaryDirectory);
+
+/// Opens the share menu for a backup file; nothing is sent unless the teacher sends it (ADR-0006).
+final shareBackupProvider = Provider<Future<void> Function(String path)>(
+    (ref) => (path) => SharePlus.instance.share(
+        ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])));
+
+/// The path of a backup file the teacher picks, or null if they cancel.
+final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () async {
+      // Any file type: phones do not know .sqlite, so a filter would hide the backup.
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      return files.isEmpty ? null : files.first.path;
+    });
+
+/// Free bytes on the disk holding [dir], or null if they cannot be read (then a full disk shows as a write error).
+final freeSpaceProvider = Provider<Future<int?> Function(Directory dir)>((ref) => (dir) async {
+      try {
+        final out = await Process.run('df', ['-Pk', dir.path]);
+        final kb = int.tryParse((out.stdout as String).trim().split('\n').last.split(RegExp(r'\s+'))[3]);
+        return out.exitCode == 0 && kb != null ? kb * 1024 : null;
+      } catch (_) {
+        return null;
+      }
+    });
+
+/// Removes the copies the picker made of files the teacher picked.
+final clearPickedFilesProvider = Provider<Future<void> Function()>((ref) => FilePicker.clearTemporaryFiles);
+
+/// A restore failed and the old database could not be put back: it is kept as `<db>.old`, and
+/// [recoverDbFiles] brings it back at the next launch.
+class RestoreRollbackFailed implements Exception {
+  const RestoreRollbackFailed();
+}
+
+/// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
+/// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;
+/// if even that fails, throws [RestoreRollbackFailed].
+final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => (path) async {
+      final live = await ref.read(dbFileProvider)();
+      final incoming = File('${live.path}.restoring');
+      final old = File('${live.path}.old');
+      if (await old.exists()) throw const RestoreRollbackFailed(); // the only good copy: never overwrite it
+      var swapped = false;
+      try {
+        await File(path).copy(incoming.path);
+        await _flush(incoming);
+        // Sheets printed since the backup are out there: the restored database must not reuse their ids.
+        var highestId = 0;
+        try {
+          highestId = await ref.read(dbProvider).highestTemplateId();
+        } catch (_) {} // a phone too damaged to say must still be able to restore: it is the way back
+        await ref.read(dbProvider).close();
+        await live.copy(old.path);
+        await _flush(old);
+        await incoming.rename(live.path); // atomic: a crash leaves one whole database or the other
+        swapped = true;
+        ref.invalidate(dbProvider);
+        final restored = ref.read(dbProvider);
+        // opening it runs the migrations
+        if (await restored.highestTemplateId() < highestId) await restored.retireTemplateIds(highestId);
+      } catch (_) {
+        if (swapped) {
+          try {
+            await ref.read(dbProvider).close();
+          } catch (_) {} // the rename back matters more
+          try {
+            await _putBack(old, live);
+          } catch (_) {
+            ref.invalidate(dbProvider);
+            throw const RestoreRollbackFailed();
+          }
+        } else {
+          await _deleteQuietly(old); // the live file was not touched, so this is only a copy
+        }
+        ref.invalidate(dbProvider);
+        rethrow;
+      } finally {
+        await _deleteQuietly(incoming);
+      }
+      await _deleteQuietly(old);
+    });
+
+/// Run before the database opens: finishes what a killed restore left, and removes backups and
+/// exports lingering in [cache]. A `.old` file is deleted only once the live file is known to work. Throws if
+/// that could not be decided or `.old` could not be put back; `.old` is then kept for the next launch.
+Future<void> recoverDbFiles(File live, Directory cache) async {
+  // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
+  // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
+  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup']) {
+    await _deleteQuietly(Directory('${cache.path}/$name'));
+  }
+  await _deleteQuietly(File('${live.path}.restoring'));
+  final old = File('${live.path}.old');
+  if (!await old.exists()) return;
+  if (await _opens(live)) {
+    await _deleteQuietly(old);
+  } else {
+    await _putBack(old, live);
+  }
+}
+
+/// True if [file] is one of our databases and upgrades: sqlite would happily "open" a missing or
+/// empty file as a new, empty database.
+Future<bool> _opens(File file) async {
+  final probe = AppDb.memory();
+  try {
+    if (!await file.exists() || await probe.backupContents(file.path) == null) return false;
+  } finally {
+    await probe.close();
+  }
+  final db = AppDb.open(file);
+  try {
+    await db.getPref('theme'); // opening it runs the migrations
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    await db.close().catchError((Object _) {});
+  }
+}
+
+Future<void> _putBack(File old, File live) async {
+  // sqlite would replay a journal left by the file being replaced onto the good copy.
+  for (final suffix in ['-journal', '-wal', '-shm']) {
+    await _deleteQuietly(File('${live.path}$suffix'));
+  }
+  await old.rename(live.path);
+}
+
+Future<void> _flush(File file) async {
+  final open = await file.open(mode: FileMode.append);
+  try {
+    await open.flush();
+  } finally {
+    await open.close();
+  }
+}
+
+Future<void> _deleteQuietly(FileSystemEntity entity) async {
+  try {
+    if (await entity.exists()) await entity.delete(recursive: true);
+  } catch (_) {} // a leftover the next launch tries again
+}
+
+/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to [share].
 Future<void> shareCsvFile(String csv, String fileName,
+        {required Directory dir, required Future<void> Function(String path) share}) =>
+    shareExportFile([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)], fileName, dir: dir, share: share);
+
+/// Writes [bytes] to [dir] and hands the file to [share]. The file must outlive share(): the receiving
+/// app may read it later. Earlier exports are deleted first and [recoverDbFiles] clears the last one at the
+/// next launch; until then this file and share_plus's copy of it are on the phone.
+Future<void> shareExportFile(List<int> bytes, String fileName,
     {required Directory dir, required Future<void> Function(String path) share}) async {
   final shared = Directory('${dir.path}/shared-csv');
   if (await shared.exists()) await shared.delete(recursive: true);
   await shared.create(recursive: true);
   final file = File('${shared.path}/$fileName');
-  await file.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]);
+  await file.writeAsBytes(bytes);
   await share(file.path);
 }

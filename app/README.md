@@ -1,12 +1,15 @@
 # BubbleLibre app
 
-The Flutter app: make a quiz, print it, set the answer key, load a class list, scan the stack,
-check what the engine was unsure about, see the results and save them as CSV. Offline by
-construction (ADR-0006): no `INTERNET` permission, no network packages, fonts bundled.
+The Flutter app: make a quiz with its pass mark and classes, print it, set the answer key, scan
+the stack, check what the engine was unsure about, see the results and item analysis, save them
+as CSV and print or share each student's report card. Offline by construction (ADR-0006): no
+`INTERNET` permission, no network packages, fonts bundled.
 
-Scanning sits behind the `Engine` interface (`lib/engine/`). Until the phone engine exists,
-`StubEngine` fills it: in the app every scan is refused with a message, in tests it returns
-scan outputs recorded from the Python reference engine.
+The design is the canvas copied into `docs/superpowers/specs/2026-11-04-app-design-v2/`.
+
+Scanning sits behind the `Engine` interface (`lib/engine/`). The app uses `PhoneEngine`
+(`lib/engine/phone/`, on opencv_dart). `StubEngine` is for tests only: it returns scan outputs
+recorded from the Python reference engine.
 
 ## Results CSV in a spreadsheet
 
@@ -31,8 +34,10 @@ flutter test                                               # unit, widget and go
 flutter test -d flutter-tester integration_test/flow_test.dart   # the whole flow, headless
 ```
 
-The flow test runs as a widget test with fakes (printer, camera, engine, file picker, share
-menu); `-d flutter-tester` keeps it off a real device. Widget tests also check
+The flow test runs as a widget test with the real `PhoneEngine` reading fixture photos, and fakes
+for the printer, camera, file picker and share menu; `-d flutter-tester` keeps it off a real
+device. The first test run in a fresh checkout compiles OpenCV, which takes about 25 minutes and
+needs CMake on `PATH` (`$HOME/Android/Sdk/cmake/3.22.1/bin`). Widget tests also check
 `textContrastGuideline` and `androidTapTargetGuideline`.
 
 Goldens live in `test/goldens/` and `test/screens/goldens/`. After a deliberate visual change,
@@ -48,16 +53,22 @@ fixtures the engine writes. Never edit expected values by hand; regenerate them:
 cd ../engine
 .venv/bin/python tools/export_app_fixtures.py    # templates, layouts, scans, ArUco bits, text widths
 .venv/bin/python tools/export_grade_fixtures.py  # grading cases
+.venv/bin/python tools/export_read_fixtures.py   # the phone engine's read logic
+.venv/bin/python tools/export_flow_fixtures.py   # the flow test's quiz and photos
 ```
 
-The ready-made sheets in `assets/sheets/` are copies of `engine/sheets/`; a test fails if they
-drift apart.
+`assets/sheets/` holds copies of `engine/sheets/`, not bundled into the app; a test fails if they
+drift apart. The photo and capture-gate fixtures (`export_photo_fixtures.py`,
+`export_gate_fixtures.py`) also need a folder of real video frames.
 
 ## Layout
 
-- `lib/screens/`: one file per screen. `lib/widgets/`: Bubble, Highlight, RuledList, Tally,
-  SheetPreview, CameraPane and the page frame.
-- `lib/data/`: SQLite storage (drift), grading, class-list CSV import, results CSV export, and
-  `quiz_data.dart` (what the screens show about quizzes and sheets).
-- `lib/sheet/`: template, automatic layout and the printable PDF.
+- `lib/screens/`: one file per screen; `home_shell.dart` holds the bottom tabs (Quizzes, Classes,
+  Settings). `lib/widgets/`: Bubble, Highlight, RuledList, charts, SwipeActions, SheetPreview,
+  CameraPane, the shared quiz form, the option and delete sheets, and the page frame.
+- `lib/data/`: SQLite storage (drift), grading, class-list CSV import, results CSV export,
+  `quiz_data.dart` (what the screens show about quizzes and sheets), `stats.dart` (class and item
+  statistics) and `report.dart` (report cards).
+- `lib/engine/`: the `Engine` interface, the phone engine and the capture gate.
+- `lib/sheet/`: template, automatic layout, the printable sheet PDF and the report card PDF.
 - `lib/app_state.dart`: Riverpod providers for everything a test swaps for a fake.

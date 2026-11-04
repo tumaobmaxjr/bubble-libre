@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -16,6 +18,7 @@ class Quizzes extends Table {
   DateTimeColumn get printedAt => dateTime().nullable()();
   DateTimeColumn get quizDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().nullable()();
+  IntColumn get passPercent => integer().withDefault(const Constant(70))();
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -24,6 +27,7 @@ class Quizzes extends Table {
 class ClassLists extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
+  TextColumn get color => text().nullable()(); // #RRGGBB; null shows a stable pick, see classColor
 }
 
 @DataClassName('Student')
@@ -62,6 +66,14 @@ class SheetPhotos extends Table {
   Set<Column> get primaryKey => {sheetId};
 }
 
+/// The classes taking a quiz, scanned yet or not.
+class QuizClasses extends Table {
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  IntColumn get classListId => integer().references(ClassLists, #id, onDelete: KeyAction.cascade)();
+  @override
+  Set<Column> get primaryKey => {quizId, classListId};
+}
+
 class Prefs extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -69,36 +81,142 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, Prefs])
+/// A colour a class can be saved with: #RRGGBB.
+bool isClassColor(String s) => RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(s);
+
+void _checkColor(String? color) {
+  if (color != null && !isClassColor(color)) throw ArgumentError.value(color, 'color', 'must be #RRGGBB');
+}
+
+/// Compares IDs when a spreadsheet may have dropped the leading zeros: 004217 and 4217 are the same student.
+String studentIdKey(String id) => id.replaceFirst(RegExp(r'^0+'), '');
+
+/// The student with [id]: the exact ID, else the only one equal ignoring leading zeros. Two such are never guessed between.
+Student? studentWithId(List<Student> students, String id) {
+  final exact = students.where((s) => s.studentId == id).firstOrNull;
+  if (exact != null) return exact;
+  final alike = students.where((s) => studentIdKey(s.studentId) == studentIdKey(id)).toList();
+  return alike.length == 1 ? alike.single : null;
+}
+
+const _accents = {'àáâãäå': 'a', 'ç': 'c', 'èéêë': 'e', 'ìíîï': 'i', 'ñ': 'n', 'òóôõö': 'o', 'ùúûü': 'u', 'ýÿ': 'y'};
+final _plain = {for (final e in _accents.entries) for (final c in e.key.split('')) c: e.value};
+final _accented = RegExp('[${_accents.keys.join()}]');
+final _combiningMarks = RegExp('[\u0300-\u036f]'); // a file may spell ñ as n + a combining tilde
+
+/// A name for searching and sorting: lower case, without accents, so "nunez" finds "Nuñez".
+String foldName(String name) =>
+    name.toLowerCase().replaceAll(_combiningMarks, '').replaceAllMapped(_accented, (m) => _plain[m[0]]!);
+
+/// The Student ID read on the sheet; null when it was flagged or left blank.
+String? clearlyReadId(SheetRow sheet) {
+  final id = jsonDecode(sheet.responsesJson)['student_id'];
+  final flagged = (jsonDecode(sheet.flagsJson) as List).any((f) => f['question'] == 'student_id');
+  return flagged || id is! String || id.isEmpty ? null : id;
+}
+
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            await m.addColumn(quizzes, quizzes.quizDate);
-            await m.addColumn(quizzes, quizzes.createdAt);
-            await m.createTable(prefs);
-            // date old quizzes by when they were printed, else their first scan, so Home can sort them
-            await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
-                '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
-          }
-          if (from < 3) await m.createTable(sheetPhotos);
-        },
+        // Drift runs this outside a transaction: a kill or full disk midway would leave "duplicate column"
+        // on every later launch. The version goes inside too: drift's own stamp comes after the commit.
+        onUpgrade: (m, from, to) => transaction(() async {
+              if (from < 2) {
+                await m.addColumn(quizzes, quizzes.quizDate);
+                await m.addColumn(quizzes, quizzes.createdAt);
+                await m.createTable(prefs);
+                // date old quizzes by when they were printed, else their first scan, so Home can sort them
+                await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
+                    '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
+              }
+              if (from < 3) await m.createTable(sheetPhotos);
+              if (from < 4) {
+                await m.addColumn(quizzes, quizzes.passPercent);
+                // 75 was the one pass mark before v4: old quizzes keep the grades they had
+                await customStatement('UPDATE quizzes SET pass_percent = 75');
+                await m.createTable(quizClasses);
+                await customStatement(
+                    'INSERT INTO quiz_classes (quiz_id, class_list_id) SELECT DISTINCT quiz_id, class_list_id FROM sheets');
+              }
+              if (from < 5) await m.addColumn(classLists, classLists.color);
+              await customStatement('PRAGMA user_version = $to');
+            }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
 
-  /// max(existing) + 1, within 0..62499.
-  Future<int> nextTemplateId() async {
+  /// Writes a whole copy of the database, photos included, to the new file [path].
+  Future<void> backupTo(String path) => customStatement('VACUUM INTO ?', [path]);
+
+  /// How many quizzes and sheets the backup at [path] holds; null if it is not an intact BubbleLibre
+  /// database this version of the app can open. Throws if [path] could not be examined, such as
+  /// when this database is busy: that says nothing about the file.
+  Future<({int quizzes, int sheets})?> backupContents(String path) async {
+    await _detachBackup(); // one that failed to detach last time would block the ATTACH
+    try {
+      await customStatement('ATTACH DATABASE ? AS backup', [path]);
+    } catch (e) {
+      // By message: on the phone the error arrives wrapped, from the database's isolate.
+      if ('$e'.contains('not a database') || '$e'.contains('malformed')) return null;
+      rethrow;
+    }
+    Future<Object?> value(String sql) async => (await customSelect(sql).getSingle()).data.values.first;
+    try {
+      final version = await value('PRAGMA backup.user_version') as int;
+      if (version < 1 || version > schemaVersion) return null;
+      for (final table in [
+        'quizzes', 'class_lists', 'students', 'sheets',
+        if (version >= 2) 'prefs',
+        if (version >= 3) 'sheet_photos',
+        if (version >= 4) 'quiz_classes',
+      ]) {
+        await customSelect('SELECT * FROM backup.$table LIMIT 0').get();
+      }
+      if (version >= 5) await customSelect('SELECT color FROM backup.class_lists LIMIT 0').get();
+      if (await value('PRAGMA backup.quick_check') != 'ok') return null;
+      return (
+        quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
+        sheets: await value('SELECT COUNT(*) FROM backup.sheets') as int,
+      );
+    } catch (e) {
+      if ('$e'.contains('locked')) rethrow;
+      return null; // sqlite could not read it: not a database, a damaged one, or a table missing
+    } finally {
+      await _detachBackup();
+    }
+  }
+
+  Future<void> _detachBackup() async {
+    try {
+      await customStatement('DETACH DATABASE backup');
+    } catch (_) {} // nothing attached, or sqlite refused: the answer does not depend on it
+  }
+
+  /// The highest template id that may be on printed sheets: a live quiz's or a deleted one's. The
+  /// scanner only checks the marker id, so a reused id would grade an old sheet against a new key.
+  Future<int> highestTemplateId() async {
     final maxId = quizzes.id.max();
     final top = await (selectOnly(quizzes)..addColumns([maxId])).map((r) => r.read(maxId)).getSingle();
-    final next = (top ?? 0) + 1;
+    return max(top ?? 0, await _retiredTemplateId());
+  }
+
+  Future<int> _retiredTemplateId() async => int.tryParse(await getPref('highest_deleted_template_id') ?? '') ?? 0;
+
+  /// Keeps ids up to [id] from being used again; never lowers the mark.
+  Future<void> retireTemplateIds(int id) => transaction(() async {
+        if (id > await _retiredTemplateId()) await setPref('highest_deleted_template_id', '$id');
+      });
+
+  /// One above every id ever used, within 0..62499.
+  Future<int> nextTemplateId() async {
+    final next = await highestTemplateId() + 1;
     if (next > maxTemplateId) throw StateError('no template ids left');
     return next;
   }
@@ -113,18 +231,38 @@ class AppDb extends _$AppDb {
 
   Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
 
-  /// A quiz is locked once it is printed, has a key or has a scanned sheet: sheets out there must
-  /// never be read against a changed layout.
-  static bool isLocked(Quiz q, {required bool scanned}) => q.printedAt != null || q.keyJson != null || scanned;
+  /// A quiz is locked once it is printed or has a scanned sheet: sheets out there must never be read
+  /// against a changed layout.
+  static bool isLocked(Quiz q, {required bool scanned}) => q.printedAt != null || scanned;
 
-  /// A locked quiz cannot be edited: edit a copy instead. The key is dropped: it belongs to the old layout.
+  static String _layoutOf(String templateJson) =>
+      jsonEncode({...jsonDecode(templateJson) as Map<String, dynamic>, 'name': null, 'spec': null});
+
+  /// A locked quiz cannot be edited: edit a copy instead. A new layout drops the key, which belongs to
+  /// the old one; a new name keeps it.
   Future<void> updateQuiz(int id, {required String name, required String templateJson}) async {
     final q = await getQuiz(id);
     if (q == null) throw StateError('no quiz $id');
     final scanned = (await (select(sheets)..where((s) => s.quizId.equals(id))..limit(1)).get()).isNotEmpty;
     if (isLocked(q, scanned: scanned)) throw StateError('quiz $id is locked; copy it to edit');
-    await (update(quizzes)..where((r) => r.id.equals(id)))
-        .write(QuizzesCompanion(name: Value(name), templateJson: Value(templateJson), keyJson: const Value(null)));
+    await (update(quizzes)..where((r) => r.id.equals(id))).write(QuizzesCompanion(
+        name: Value(name),
+        templateJson: Value(templateJson),
+        keyJson: _layoutOf(q.templateJson) == _layoutOf(templateJson) ? const Value.absent() : const Value(null)));
+  }
+
+  /// Allowed on locked quizzes: the name is not part of the layout, so the template is not laid out again.
+  Future<void> renameQuiz(int id, String name) async {
+    final q = await getQuiz(id);
+    if (q == null) throw StateError('no quiz $id');
+    final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
+    await (update(quizzes)..where((r) => r.id.equals(id))).write(QuizzesCompanion(
+        name: Value(name),
+        templateJson: Value(jsonEncode({
+          ...template,
+          'name': name,
+          if (template['spec'] case final Map<String, dynamic> spec) 'spec': {...spec, 'name': name},
+        }))));
   }
 
   Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
@@ -143,13 +281,94 @@ class AppDb extends _$AppDb {
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
 
+  Future<void> setPassPercent(int quizId, int percent) async {
+    if (percent < 1 || percent > 100) throw ArgumentError.value(percent, 'percent', 'must be 1 to 100');
+    await (update(quizzes)..where((r) => r.id.equals(quizId))).write(QuizzesCompanion(passPercent: Value(percent)));
+  }
+
+  /// The ids of the classes taking the quiz.
+  Future<List<int>> classesOf(int quizId) async => (await (select(quizClasses)
+            ..where((c) => c.quizId.equals(quizId))
+            ..orderBy([(c) => OrderingTerm.asc(c.classListId)]))
+          .get())
+      .map((c) => c.classListId)
+      .toList();
+
+  /// The quizzes the class is taking.
+  Future<List<Quiz>> quizzesOfClass(int classListId) async {
+    final ids = await (select(quizClasses)..where((c) => c.classListId.equals(classListId))).map((c) => c.quizId).get();
+    return (select(quizzes)
+          ..where((q) => q.id.isIn(ids))
+          ..orderBy([(q) => OrderingTerm.asc(q.id)]))
+        .get();
+  }
+
+  /// A class that still has sheets on the quiz stays, whatever [classListIds] says: classesOf always covers them.
+  /// A class deleted while the quiz form was open is skipped.
+  Future<void> setQuizClasses(int quizId, List<int> classListIds) => transaction(() async {
+        await (delete(quizClasses)..where((c) => c.quizId.equals(quizId))).go();
+        final live = {for (final c in await allClassLists()) c.id};
+        for (final id in classListIds.where(live.contains)) {
+          await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: id));
+        }
+        await customStatement(
+            'INSERT OR IGNORE INTO quiz_classes (quiz_id, class_list_id) '
+            'SELECT DISTINCT quiz_id, class_list_id FROM sheets WHERE quiz_id = ?',
+            [quizId]);
+      });
+
+  /// Deletes the quiz and its sheets; the database deletes their photos and the quiz's assignments.
+  Future<void> deleteQuiz(int quizId) => transaction(() async {
+        await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
+        await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
+        await retireTemplateIds(quizId);
+      });
+
+  /// Deletes the class with its sheets and students; the database deletes the photos and assignments.
+  /// Quizzes stay, with their other classes' sheets.
+  Future<void> deleteClassList(int id) => transaction(() async {
+        await (delete(sheets)..where((s) => s.classListId.equals(id))).go();
+        await (delete(students)..where((s) => s.classListId.equals(id))).go();
+        await (delete(classLists)..where((c) => c.id.equals(id))).go();
+      });
+
+  /// A scanned sheet is never lost: the student's sheets go back to unmatched.
+  Future<void> deleteStudent(int id) => transaction(() async {
+        await (update(sheets)..where((s) => s.studentRowId.equals(id)))
+            .write(const SheetsCompanion(studentRowId: Value(null)));
+        await (delete(students)..where((s) => s.id.equals(id))).go();
+      });
+
+  /// A new unprinted, undated quiz with the same questions, key, pass mark and classes, and no sheets.
+  /// The layout does not depend on the id or name, so it is copied, not laid out again.
+  Future<int> duplicateQuiz(int quizId, {required String name}) => transaction(() async {
+        final q = await getQuiz(quizId);
+        if (q == null) throw StateError('no quiz $quizId');
+        final id = await nextTemplateId();
+        final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
+        await into(quizzes).insert(QuizzesCompanion.insert(
+          id: Value(id),
+          name: name,
+          templateJson: jsonEncode({
+            ...template,
+            'id': id,
+            'name': name,
+            if (template['spec'] case final Map<String, dynamic> spec) 'spec': {...spec, 'name': name},
+          }),
+          keyJson: Value(q.keyJson == null ? null : jsonEncode({...jsonDecode(q.keyJson!) as Map<String, dynamic>, 'template_id': id})),
+          passPercent: Value(q.passPercent),
+          createdAt: Value(DateTime.now()),
+        ));
+        await setQuizClasses(id, await classesOf(quizId));
+        return id;
+      });
+
   /// [load] now and again after every write to the database, for screens that show live data.
-  // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.
+  // shortcut: reloads on every write; upgrade when classes exceed a few hundred sheets.
   Stream<T> live<T>(Future<T> Function() load) async* {
     yield await load();
-    await for (final _ in tableUpdates()) {
-      yield await load();
-    }
+    // yield*, not await for: a cancel must stop it now, or a closed screen loads once more on the next write (and throws if its row was deleted).
+    yield* tableUpdates().asyncMap((_) => load());
   }
 
   Future<List<Quiz>> allQuizzes() => (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.id)])).get();
@@ -158,21 +377,40 @@ class AppDb extends _$AppDb {
 
   Future<ClassList> getClassList(int id) => (select(classLists)..where((c) => c.id.equals(id))).getSingle();
 
-  Future<void> renameClassList(int id, String name) =>
-      (update(classLists)..where((c) => c.id.equals(id))).write(ClassListsCompanion(name: Value(name)));
+  /// Leaves the colour as it is unless given one.
+  Future<void> renameClassList(int id, String name, {String? color}) async {
+    _checkColor(color);
+    await (update(classLists)..where((c) => c.id.equals(id)))
+        .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
+  }
 
   Future<List<Student>> allStudents() => select(students).get();
 
-  Future<int> addClassList(String name) => into(classLists).insert(ClassListsCompanion.insert(name: name));
+  Future<int> addClassList(String name, {String? color}) async {
+    _checkColor(color);
+    return into(classLists).insert(ClassListsCompanion.insert(name: name, color: Value(color)));
+  }
 
-  Future<int> addStudent({required int classListId, required String studentId, required String name}) =>
-      into(students).insert(
-          StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+  /// Also gives the new student the class's unmatched sheets that clearly read their ID, the newest on each quiz:
+  /// a sheet scanned before they were on the list would otherwise never be theirs.
+  Future<int> addStudent({required int classListId, required String studentId, required String name}) => transaction(() async {
+        final id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+        final classmates = await studentsIn(classListId);
+        final quizzesDone = <int>{};
+        for (final s in (await sheetsOfClass(classListId)).reversed.where((s) => s.studentRowId == null)) {
+          final read = clearlyReadId(s);
+          if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
+        }
+        return id;
+      });
 
-  Future<List<Student>> studentsIn(int classListId) => (select(students)
-        ..where((s) => s.classListId.equals(classListId))
-        ..orderBy([(s) => OrderingTerm.asc(s.name)]))
-      .get();
+  /// By name, as [foldName] sorts it: SQL's own order would put "Ángel" after "Zoe" and "ana".
+  Future<List<Student>> studentsIn(int classListId) async =>
+      (await (select(students)..where((s) => s.classListId.equals(classListId))).get())
+        ..sort((a, b) {
+          final c = foldName(a.name).compareTo(foldName(b.name));
+          return c != 0 ? c : a.id.compareTo(b.id); // List.sort is not stable
+        });
 
   Future<int> addSheet({
     required int quizId,
@@ -194,6 +432,9 @@ class AppDb extends _$AppDb {
           resolvedJson: resolvedJson,
           nameCrop: Value(nameCrop),
         ));
+        // scanning a class puts it on the quiz, so classesOf always covers the quiz's sheets
+        await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: classListId),
+            mode: InsertMode.insertOrIgnore);
         if (photo != null) await into(sheetPhotos).insert(SheetPhotosCompanion.insert(sheetId: Value(id), webp: photo));
         return id;
       });
@@ -201,6 +442,26 @@ class AppDb extends _$AppDb {
   /// The sheet's evidence photo; null for a sheet scanned before photos were kept.
   Future<Uint8List?> sheetPhoto(int sheetId) async =>
       (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
+
+  /// The class's sheets on every quiz, oldest first, without their name crops: reports read them all on every reload.
+  Future<List<SheetRow>> sheetsOfClass(int classListId) {
+    final q = selectOnly(sheets)
+      ..addColumns([sheets.id, sheets.quizId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson, sheets.resolvedJson, sheets.createdAt])
+      ..where(sheets.classListId.equals(classListId))
+      ..orderBy([OrderingTerm.asc(sheets.id)]);
+    return q
+        .map((r) => SheetRow(
+              id: r.read(sheets.id)!,
+              quizId: r.read(sheets.quizId)!,
+              classListId: classListId,
+              studentRowId: r.read(sheets.studentRowId),
+              responsesJson: r.read(sheets.responsesJson)!,
+              flagsJson: r.read(sheets.flagsJson)!,
+              resolvedJson: r.read(sheets.resolvedJson)!,
+              createdAt: r.read(sheets.createdAt)!,
+            ))
+        .get();
+  }
 
   Future<void> deleteSheet(int id) => (delete(sheets)..where((s) => s.id.equals(id))).go();
 

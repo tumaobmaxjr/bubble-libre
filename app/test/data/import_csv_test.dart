@@ -2,6 +2,24 @@ import 'package:bubblelibre/data/import_csv.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Peña survives from a UTF-8 file and from an Excel latin1 file', () {
+    expect(decodeCsvBytes([0x50, 0x65, 0xC3, 0xB1, 0x61]), 'Peña');
+    expect(decodeCsvBytes([0x50, 0x65, 0xF1, 0x61]), 'Peña');
+    final fromExcel = decodeCsvBytes([...'004217,Pe'.codeUnits, 0xF1, 0x61, 0x0D, 0x0A]);
+    expect(parseClassListCsv(fromExcel).students.single.name, 'Peña');
+  });
+
+  test('4217 and 004217 in one file are the same student; the first row is kept, as typed', () {
+    final r = parseClassListCsv('004217,Ana\n4217,Ana Again\n');
+    expect(r.students.single.studentId, '004217');
+    expect(r.problems.duplicates, ['4217']);
+  });
+
+  test('a UTF-8 BOM is still handled after decoding', () {
+    final text = decodeCsvBytes([0xEF, 0xBB, 0xBF, ...'004217,Ana\n'.codeUnits]);
+    expect(parseClassListCsv(text).students.single.studentId, '004217');
+  });
+
   test('header skipped, Windows line endings, zeros kept, quoted comma, duplicate and blank reported', () {
     final r = parseClassListCsv('id,name\r\n'
         '004217,Ana Reyes\r\n'

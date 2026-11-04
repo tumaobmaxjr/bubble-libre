@@ -13,10 +13,12 @@ import '../engine/engine.dart';
 import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
-import '../widgets/highlight.dart';
+import '../widgets/charts.dart';
+import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import 'check_screen.dart';
 import 'class_lists_screen.dart';
+import 'results_screen.dart';
 
 /// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
 Future<bool?> askReplace(BuildContext context, String name) => showDialog<bool>(
@@ -49,6 +51,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   String? _banner;
   SheetView? _result; // the latest saved sheet, shown as a card for a moment
   String? _problem; // what is wrong with it, null if it is clean
+  var _passPercent = 0; // of the quiz, for the card's percent
   Timer? _cardTimer;
   var _mode = FeedbackMode.both;
 
@@ -113,6 +116,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     setState(() {
       _result = sheet;
       _problem = problem;
+      _passPercent = quiz.passPercent;
     });
     _cardTimer = Timer(Duration(milliseconds: problem == null ? 1500 : 3000), () {
       if (mounted) setState(() => _result = null);
@@ -133,7 +137,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final sid = o.responses['student_id'];
     final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
     final readId = idUnclear || sid is! String || sid.isEmpty ? null : sid;
-    final student = readId == null ? null : (await db.studentsIn(classId)).where((s) => s.studentId == readId).firstOrNull;
+    final student = readId == null ? null : studentWithId(await db.studentsIn(classId), readId);
     // the same sheet again: same student, or (not on the list) the same clearly read ID
     bool same(SheetRow s) => student != null
         ? s.studentRowId == student.id
@@ -169,65 +173,68 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         onShutter: _shutter,
         busy: _busy,
         banner: _banner,
-        top: Live(
-          load: (db) async => sheetViews(db, (await db.getQuiz(widget.quizId))!, classListId: classId),
-          builder: (context, List<SheetView> sheets) => _counter(context, classId, sheets),
-        ),
-        card: _card(context, classId),
-        trailing: IconButton(
-          tooltip: 'Done',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        leading: IconButton(
+          tooltip: 'Stop scanning',
+          style: IconButton.styleFrom(fixedSize: const Size(48, 48), backgroundColor: cameraScrim),
           color: Colors.white,
-          icon: const Icon(Icons.check),
+          icon: const Icon(Icons.close),
           onPressed: () => Navigator.maybePop(context),
         ),
+        top: Live(load: (db) => _progress(db, classId), builder: _counter),
+        card: _card(context),
+        trailing: Live(load: (db) => _progress(db, classId), builder: _toCheckButton),
       ),
     );
   }
 
-  Widget _counter(BuildContext context, int classId, List<SheetView> sheets) {
+  /// The class, its size and its sheets.
+  Future<(ClassList, int, List<SheetView>)> _progress(AppDb db, int classId) async => (
+        await db.getClassList(classId),
+        (await db.studentsIn(classId)).length,
+        await sheetViews(db, (await db.getQuiz(widget.quizId))!, classListId: classId),
+      );
+
+  Widget _counter(BuildContext context, (ClassList, int, List<SheetView>) data) {
+    final (list, size, sheets) = data;
     final matched = sheets.where((s) => s.student != null).length;
-    final toCheck = sheets.fold(0, (n, s) => n + s.toCheck);
+    final text = sheetText(13, weight: FontWeight.w700, color: Colors.white);
     final (icon, tip) = switch (_mode) {
       FeedbackMode.both => (const [Icons.volume_up_outlined, Icons.vibration], 'Sound and vibration'),
       FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
       FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
+      FeedbackMode.off => (const [Icons.notifications_off_outlined], 'No sound or vibration'),
     };
     return Row(
+      spacing: 8,
       children: [
         Expanded(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                child: Text('$matched scanned', style: sheetText(15, weight: FontWeight.w700, color: Colors.white)),
-              ),
-              if (toCheck > 0)
-                Tooltip(
-                  message: 'Check',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: classId))),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Highlight(child: Text('$toCheck to check', style: sheetText(15, weight: FontWeight.w700))),
-                      ),
-                    ),
-                  ),
+          child: Semantics(
+            label: '$matched of $size sheets scanned',
+            excludeSemantics: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(color: cameraScrim, borderRadius: BorderRadius.circular(14)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
+                Row(spacing: 8, children: [
+                  ClassDot(list),
+                  Expanded(child: Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: text)),
+                  Text('$matched / $size', style: text),
+                ]),
+                LinearProgressIndicator(
+                  value: size == 0 ? 0 : matched / size,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                  color: context.palette.needsYou,
+                  backgroundColor: Colors.white30,
+                  stopIndicatorColor: Colors.transparent,
                 ),
-            ],
+              ]),
+            ),
           ),
         ),
         IconButton(
           tooltip: '$tip, tap to change',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48), backgroundColor: cameraScrim),
           color: Colors.white,
           icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),
           onPressed: () {
@@ -240,33 +247,90 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
+  /// The yellow pill to the class's Results; nothing while no sheet waits for a check.
+  Widget _toCheckButton(BuildContext context, (ClassList, int, List<SheetView>) data) {
+    final (list, _, sheets) = data;
+    final toCheck = sheets.where((s) => s.toCheck > 0).length;
+    if (toCheck == 0) return const SizedBox.shrink();
+    final p = context.palette;
+    final label = '${plural(toCheck, 'sheet')} to check';
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: p.needsYou,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId, classListId: list.id))),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52, minWidth: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  widthFactor: 1,
+                  child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                    Icon(Icons.flag_outlined, size: 20, color: p.onNeedsYou),
+                    Text('$toCheck', style: sheetText(18, weight: FontWeight.w800, color: p.onNeedsYou)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The latest result above the thumb; null shows the banner or the hint instead.
-  Widget? _card(BuildContext context, int classId) {
+  Widget? _card(BuildContext context) {
+    final classId = _classListId!;
     final s = _result;
     if (s == null || _banner != null) return null;
     final p = context.palette;
     final problem = _problem;
     final fg = problem == null ? p.ink : p.onNeedsYou;
     final score = s.score == null ? null : '${fmtNum(s.score!)}/${fmtNum(s.grade!.maxScore)}';
+    final percent = s.percent;
     final card = Container(
       constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: problem == null ? p.paper : p.needsYou, borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(color: problem == null ? p.paper : p.needsYou, borderRadius: BorderRadius.circular(18)),
       child: Row(
-        spacing: 10,
+        spacing: 12,
         children: [
-          Icon(problem == null ? Icons.check_circle_outline : Icons.warning_amber_outlined, color: fg),
+          problem == null
+              ? Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
+                  child: Icon(Icons.check, size: 22, color: p.paper),
+                )
+              : Icon(Icons.warning_amber_outlined, color: fg),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(s.name, style: sheetText(17, weight: FontWeight.w800, color: fg)),
-                Text(problem ?? 'Saved', style: sheetText(15, color: fg)),
+                if (problem != null)
+                  Text(problem, style: sheetText(15, color: fg))
+                else
+                  Text('${s.studentId} · Saved',
+                      semanticsLabel: 'ID ${s.studentId}, saved. Show the next sheet', style: sheetText(12, color: p.muted)),
                 if (problem != null) Text('Tap to fix now', style: sheetText(15, weight: FontWeight.w700, color: fg)),
               ],
             ),
           ),
-          if (problem == null && score != null) Text(score, style: sheetText(20, weight: FontWeight.w800, color: fg)),
+          if (problem == null && score != null)
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(score, style: sheetText(22, weight: FontWeight.w800, color: fg).copyWith(height: 1.1)),
+              if (percent != null) Text('${shownPercent(percent, _passPercent)}%', style: sheetText(12, color: p.muted)),
+            ]),
         ],
       ),
     );

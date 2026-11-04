@@ -64,6 +64,21 @@ void main() {
     expect(vibes, ['check']);
   });
 
+  test('off: no beep and no vibration', () async {
+    final f = ScanFeedback(db);
+    await f.setMode(FeedbackMode.off);
+    await f.signal(ScanSignal.needsCheck);
+    expect(beeps, isEmpty);
+    expect(vibes, isEmpty);
+  });
+
+  test('a mode is what its beep and vibrate switches say', () {
+    expect(FeedbackMode.of(beeps: true, vibrates: true), FeedbackMode.both);
+    expect(FeedbackMode.of(beeps: true, vibrates: false), FeedbackMode.sound);
+    expect(FeedbackMode.of(beeps: false, vibrates: true), FeedbackMode.vibrate);
+    expect(FeedbackMode.of(beeps: false, vibrates: false), FeedbackMode.off);
+  });
+
   test('a failing beep still vibrates in both mode', () async {
     throwing = true;
     await ScanFeedback(db).signal(ScanSignal.needsCheck);

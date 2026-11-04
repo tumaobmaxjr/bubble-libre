@@ -1,101 +1,107 @@
 import 'package:flutter/material.dart';
 
-import '../data/quiz_data.dart' show fmtNum;
-import '../data/stats.dart' as stats;
+import '../data/quiz_data.dart' show plural;
 import '../theme.dart';
 
-/// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. Bands that end
-/// at or below the pass mark are red. [passPercent] null hides the pass line.
+/// A percent to show. Floored below the mark: 69.57 must not read "70%" at a 70 mark.
+int shownPercent(double percent, int passPercent) => percent < passPercent ? percent.floor() : percent.round();
+
+/// A class's average, red below the pass mark.
+class AverageText extends StatelessWidget {
+  const AverageText(this.average, {super.key, required this.passPercent, this.size = 20});
+
+  final double average;
+  final int passPercent;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final below = average < passPercent;
+    final shown = shownPercent(average, passPercent);
+    return Text('$shown%',
+        semanticsLabel: 'Average $shown percent${below ? ', below the pass mark' : ''}',
+        style: sheetText(size, weight: FontWeight.w800, color: below ? context.palette.red : context.palette.ink));
+  }
+}
+
+/// Score distribution over the five [bands] of Results, whatever the pass mark. A band is red when every
+/// score it holds is below [passPercent]; the line stands at the real percent on this uneven scale.
 class ScoreBands extends StatelessWidget {
-  const ScoreBands({super.key, required this.bands, this.compact = false, this.passPercent = stats.passPercent});
+  const ScoreBands({super.key, required this.bands, required this.passPercent});
 
   final List<int> bands;
-  final bool compact;
-  final double? passPercent;
+  final int passPercent;
 
-  String get _label {
-    final parts = [
-      for (var i = 0; i < bands.length; i++)
-        if (bands[i] > 0) '${i * 10} to ${i == 9 ? 100 : i * 10 + 9}%: ${bands[i] == 1 ? '1 student' : '${bands[i]} students'}'
-    ];
-    return 'Score chart: ${parts.isEmpty ? 'no scores yet' : parts.join(', ')}';
+  static const _labels = ['<50', '50s–60s', '70s', '80s', '90+'];
+  static const _edges = [0, 50, 70, 80, 90, 100];
+
+  String get _label =>
+      'Score distribution out of ${plural(bands.fold(0, (a, b) => a + b), 'student')}: ${bands[0]} below 50 percent, '
+      '${bands[1]} from 50 to 69, ${bands[2]} from 70 to 79, ${bands[3]} from 80 to 89, ${bands[4]} from 90 to 100. '
+      'Pass mark $passPercent percent.';
+
+  /// The band holding the pass mark, which carries the ▲.
+  int get _markBand => _edges.lastIndexWhere((e) => e <= passPercent).clamp(0, _labels.length - 1);
+
+  /// Where [passPercent] falls across the chart, 0 to 1: each band is a fifth of it.
+  double get _line {
+    final i = _markBand;
+    return (i + (passPercent - _edges[i]) / (_edges[i + 1] - _edges[i])) / _labels.length;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final pass = compact ? null : passPercent;
-    final height = compact ? 28.0 : 120.0;
+    const height = 74.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
       excludeSemantics: true,
-      child: SizedBox(
-        width: compact ? 56 : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: height,
-              child: Stack(children: [
-                Row(
-                  spacing: compact ? 2 : 4,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < bands.length; i++)
-                      Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: height,
+            child: Stack(children: [
+              Row(
+                spacing: 8,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < bands.length; i++)
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
                         child: Container(
                           // An empty band keeps a thin base mark so the scale stays readable.
                           height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.rule : (i * 10 + 10 <= (passPercent ?? stats.passPercent) ? p.red : p.ink),
+                          color: bands[i] == 0 ? p.hairline : (i < 4 && _edges[i + 1] <= passPercent ? p.red : p.ink),
                         ),
                       ),
-                  ],
-                ),
-                if (pass != null)
-                  Positioned.fill(
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: pass / 100,
-                      child: Align(alignment: Alignment.centerRight, child: Container(width: 1.5, color: p.muted)),
                     ),
-                  ),
-              ]),
-            ),
-            if (pass != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('75% pass', style: sheetText(12, color: p.muted)),
+                ],
               ),
-          ],
-        ),
+              Positioned.fill(
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: _line,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(key: const ValueKey('pass-line'), width: 1.5, color: p.muted),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 6),
+          Row(spacing: 8, children: [
+            for (var i = 0; i < bands.length; i++)
+              Expanded(
+                child: Text('${_labels[i]}${i == _markBand ? ' ▲ pass' : ''}\n${bands[i]}', textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
+              ),
+          ]),
+        ],
       ),
-    );
-  }
-}
-
-/// How a class did: the class average set large, the score chart, passed, highest and lowest.
-class ClassSummary extends StatelessWidget {
-  const ClassSummary(this.st, {super.key});
-
-  final stats.ClassStats st;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('${st.mps!.round()}%', style: sheetText(72, weight: FontWeight.w800).copyWith(height: 1.05, letterSpacing: -1)),
-        Text('Class average (MPS)', style: sheetText(14, color: context.palette.muted)),
-        const SizedBox(height: 16),
-        ScoreBands(bands: st.bands),
-        const SizedBox(height: 12),
-        Wrap(spacing: 18, runSpacing: 4, children: [
-          for (final t in ['${st.passed} passed', '${fmtNum(st.highest!)} highest', '${fmtNum(st.lowest!)} lowest'])
-            Text(t, style: sheetText(15, weight: FontWeight.w700)),
-        ]),
-      ]),
     );
   }
 }

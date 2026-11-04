@@ -35,6 +35,9 @@ Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<Strin
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
 
+/// How many digits the sheet has for the Student ID.
+int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;
+
 /// The key's answer for [questionId] as text ('' if none); a list answer is joined with ', '.
 String keyAnswer(String? keyJson, String questionId) {
   final a = ((jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?)?['answer'];
@@ -45,6 +48,10 @@ String keyAnswer(String? keyJson, String questionId) {
 int questionCount(Template t) => t.questions.where((q) => q.answerType != 'code').length;
 
 String plural(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
+
+/// "A", "A and B", "A, B and C".
+String joinNames(List<String> names) =>
+    names.length == 1 ? names.single : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
 /// 46.0 -> "46", 2.5 -> "2.5"
 String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
@@ -81,10 +88,6 @@ class SheetView {
       for (final f in flagsFromJson(row.flagsJson))
         if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
     ];
-    crops = {
-      for (final f in (jsonDecode(row.flagsJson) as List).cast<Map<String, dynamic>>())
-        if (f['crop_png'] case final String png) f['question'] as String: base64Decode(png)
-    };
     grade = key == null ? null : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
   }
 
@@ -92,7 +95,12 @@ class SheetView {
   final Student? student; // null until the sheet is matched to the class list
   late final Map<String, Object?> responses;
   late final List<Flag> openFlags;
-  late final Map<String, Uint8List> crops; // flagged question id -> close-up PNG
+
+  /// Flagged question id -> close-up PNG. Lazy: only the check screen looks at them.
+  late final Map<String, Uint8List> crops = {
+    for (final f in (jsonDecode(row.flagsJson) as List).cast<Map<String, dynamic>>())
+      if (f['crop_png'] case final String png) f['question'] as String: base64Decode(png)
+  };
   late final Grade? grade;
 
   int get toCheck => openFlags.length + (student == null ? 1 : 0);
@@ -113,25 +121,89 @@ class SheetView {
   String get studentId => student?.studentId ?? (responses['student_id'] as String? ?? '');
 }
 
+int _nameOrder(SheetView a, SheetView b) {
+  final c = foldName(a.name).compareTo(foldName(b.name));
+  return c != 0 ? c : a.row.id.compareTo(b.row.id); // List.sort is not stable
+}
+
 /// By name, unknown students last.
-List<SheetView> byName(List<SheetView> sheets) => [...sheets]..sort((a, b) => (a.student == null) != (b.student == null)
-    ? (a.student == null ? 1 : -1)
-    : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+List<SheetView> byName(List<SheetView> sheets) =>
+    [...sheets]..sort((a, b) => (a.student == null) != (b.student == null) ? (a.student == null ? 1 : -1) : _nameOrder(a, b));
+
+/// High to low, ties by name; sheets with no score yet last, by name.
+List<SheetView> byScore(List<SheetView> sheets) {
+  final named = byName(sheets);
+  return [
+    ...[for (final s in named) if (s.percent != null) s]
+      ..sort((a, b) {
+        final c = b.percent!.compareTo(a.percent!);
+        return c != 0 ? c : _nameOrder(a, b);
+      }),
+    for (final s in named) if (s.percent == null) s,
+  ];
+}
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 
-Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId}) async {
-  final students = {for (final s in await db.allStudents()) s.id: s};
-  final key = quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+Map<String, dynamic>? keyOf(Quiz quiz) => quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+
+/// True if the quiz's template and key can be read.
+bool quizParses(Quiz quiz) {
+  try {
+    templateOf(quiz);
+    keyOf(quiz);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// A sheet that can't be read, or null; [onBad] gets its key `s<id>` (the backup leaves it out and counts it).
+SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? key, void Function(String)? onBad) {
+  try {
+    return SheetView(r, student, key);
+  } catch (_) {
+    if (onBad == null) rethrow;
+    onBad('s${r.id}');
+    return null;
+  }
+}
+
+/// [students] by row id, when the caller has them already. With [onBad], a sheet that can't be read is left out.
+Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
+    {int? classListId, Map<int, Student>? students, void Function(String)? onBad}) async {
+  final byId = students ?? {for (final s in await db.allStudents()) s.id: s};
+  final key = keyOf(quiz);
   return [
     for (final r in await db.sheetsFor(quiz.id))
-      if (classListId == null || r.classListId == classListId) SheetView(r, students[r.studentRowId], key)
+      if (classListId == null || r.classListId == classListId)
+        ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
   ];
 }
 
+/// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
+/// sheets with something left to check.
+class ClassProgress {
+  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck})
+      : id = list.id,
+        name = list.name;
+  final ClassList list;
+  final int id, scanned, total, toCheck;
+  final String name;
+
+  int get left => total > scanned ? total - scanned : 0;
+  bool get unfinished => left > 0 || toCheck > 0;
+}
+
+/// quizDate, else createdAt; date only. Null for old quizzes with neither.
+DateTime? quizDay(Quiz quiz) {
+  final d = quiz.quizDate ?? quiz.createdAt;
+  return d == null ? null : DateTime(d.year, d.month, d.day);
+}
+
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass});
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const []});
   final Quiz quiz;
   final int questions;
   final List<String> classNames;
@@ -140,19 +212,21 @@ class QuizSummary {
   /// The class of the most recent sheet: how many of its students have a sheet matched.
   final ({String name, int scanned, int total})? latestClass;
 
-  /// quizDate, else createdAt; date only. Null for old quizzes with neither.
-  DateTime? get day {
-    final d = quiz.quizDate ?? quiz.createdAt;
-    return d == null ? null : DateTime(d.year, d.month, d.day);
-  }
+  /// Every class taking the quiz, scanned yet or not.
+  final List<ClassProgress> classes;
 
-  int get toCheck => sheets.fold(0, (n, s) => n + s.toCheck);
+  DateTime? get day => quizDay(quiz);
+
+  /// Sheets with something left to check.
+  int get toCheck => sheets.where((s) => s.toCheck > 0).length;
 
   /// Mean percent of the sheets with a final score, or null if there are none.
   double? get average {
     final p = [for (final s in sheets) ?s.percent];
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
+
+  bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }
 
 /// The most recent sheet (newest, then highest id), or null if there are none.
@@ -163,43 +237,94 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
         return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
       });
 
-Future<List<QuizSummary>> quizSummaries(AppDb db) async {
-  final lists = {for (final c in await db.allClassLists()) c.id: c.name};
+/// Every quiz, or just [only].
+Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
+  final lists = {for (final c in await db.allClassLists()) c.id: c};
+  final students = {for (final s in await db.allStudents()) s.id: s};
+  final sizes = <int, int>{};
+  for (final s in students.values) {
+    sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
+  }
   final out = <QuizSummary>[];
-  for (final q in await db.allQuizzes()) {
-    final sheets = await sheetViews(db, q);
-    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
+  for (final q in only != null ? [only] : await db.allQuizzes()) {
+    if (onBad != null && !quizParses(q)) {
+      onBad('q${q.id}');
+      continue;
+    }
+    final sheets = await sheetViews(db, q, students: students, onBad: onBad);
+    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
       latest = (
-        name: lists[last.classListId] ?? '',
+        name: lists[last.classListId]?.name ?? '',
         scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
         total: (await db.studentsIn(last.classListId)).length,
       );
     }
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest));
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
+      for (final id in await db.classesOf(q.id))
+        if (lists[id] case final list?)
+          ClassProgress(
+            list: list,
+            scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
+            total: sizes[id] ?? 0,
+            toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
+          )
+    ]));
   }
   return out;
 }
 
 String todo(QuizSummary q) {
-  if (q.quiz.printedAt == null) return 'Not printed yet';
+  if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
   if (q.quiz.keyJson == null) return 'Answer key not set';
   final c = q.latestClass;
   return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
 }
 
-/// Coming up: today or later, soonest first. Done: the rest, newest first, undated last.
-({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
-  final t = DateTime(today.year, today.month, today.day);
+/// The class to go on with: the unfinished one scanned last, else the first with no sheets yet. Null if all are finished.
+ClassProgress? classToGoOn(QuizSummary quiz) {
+  final left = quiz.classes.where((c) => c.unfinished).toList();
+  if (left.isEmpty) return null;
+  final lastLeft = latestSheet([
+    for (final s in quiz.sheets) if (left.any((c) => c.id == s.row.classListId)) s
+  ]);
+  return left.firstWhere((c) => c.id == lastLeft?.classListId, orElse: () => left.first);
+}
+
+/// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and its [classToGoOn].
+({QuizSummary quiz, ClassProgress cls})? inProgress(List<QuizSummary> all) {
+  final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
+  final last = latestSheet([for (final q in open) ...q.sheets]);
+  if (last == null) return null;
+  final quiz = open.firstWhere((q) => q.quiz.id == last.quizId);
+  return (quiz: quiz, cls: classToGoOn(quiz)!);
+}
+
+/// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.
+String homeLine(QuizSummary q) {
+  final n = q.classNames.length;
+  final line = q.sheets.isNotEmpty
+      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.sheets.length, 'sheet')}'
+      : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
+  return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
+}
+
+/// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
+({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
   // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
-  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]
-    ..sort((a, b) => a.day!.compareTo(b.day!) != 0 ? a.day!.compareTo(b.day!) : a.quiz.id.compareTo(b.quiz.id));
+  int undatedLast(QuizSummary a, QuizSummary b) => (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0);
+  int soonestFirst(QuizSummary a, QuizSummary b) {
+    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : a.day!.compareTo(b.day!);
+    return byDay != 0 ? byDay : a.quiz.id.compareTo(b.quiz.id);
+  }
   int newestFirst(QuizSummary a, QuizSummary b) {
-    final byDay = a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!);
+    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : b.day!.compareTo(a.day!);
     return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
   }
-  final done = [for (final q in all) if (!up.contains(q)) q]..sort(newestFirst);
-  return (comingUp: up, done: done);
+  return (
+    comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(soonestFirst),
+    done: [for (final q in all) if (q.sheets.isNotEmpty) q]..sort(newestFirst),
+  );
 }

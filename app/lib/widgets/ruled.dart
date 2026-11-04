@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Gradebook rows, every other one a tone step darker so the eye can follow a row across.
+/// Rows with a 1 px hairline above, between and below them.
 /// Not scrollable: put it in a scroll view when long.
 class RuledList extends StatelessWidget {
   const RuledList({super.key, required this.rows});
@@ -11,9 +11,10 @@ class RuledList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final line = Divider(height: 1, thickness: 1, color: context.palette.hairline);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final (i, row) in rows.indexed)
-        i.isOdd ? Material(color: context.palette.band, child: row) : row,
+      for (final row in rows) ...[line, row],
+      if (rows.isNotEmpty) line,
     ]);
   }
 }

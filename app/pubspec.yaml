@@ -46,6 +46,7 @@ dependencies:
   file_picker: ^13.3.2
   share_plus: ^13.3.1
   opencv_dart: ^2.2.2
+  archive: ^4.6.0
 
 dev_dependencies:
   flutter_test:
@@ -83,8 +84,6 @@ flutter:
   # ArUco DICT_5X5_1000 marker bits, written by engine/tools/export_app_fixtures.py.
   assets:
     - assets/aruco_5x5_1000.json
-    # Ready-made sheets: copies of engine/sheets/, kept in step by test/screens/new_quiz_screen_test.dart.
-    - assets/sheets/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

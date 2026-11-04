@@ -1,4 +1,17 @@
+import 'dart:convert';
+
 import 'package:csv/csv.dart';
+
+import 'db.dart' show studentIdKey;
+
+/// UTF-8 if the file is valid UTF-8, else latin1: Excel's plain "CSV" is windows-1252, the same for ñ and accents.
+String decodeCsvBytes(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return latin1.decode(bytes);
+  }
+}
 
 class ImportedStudent {
   const ImportedStudent(this.studentId, this.name);
@@ -29,7 +42,7 @@ final _digits = RegExp(r'^\d+$');
   }
   final students = <ImportedStudent>[];
   final problems = ImportProblems();
-  final seen = <String>{};
+  final seen = <String>{}; // by studentIdKey
   for (var i = 0; i < rows.length; i++) {
     final id = rows[i].isEmpty ? '' : '${rows[i][0]}'.trim();
     final name = rows[i].length < 2 ? '' : '${rows[i][1]}'.trim();
@@ -40,7 +53,7 @@ final _digits = RegExp(r'^\d+$');
       problems.badIds.add(i + 1);
     } else if (name.isEmpty) {
       problems.noNames.add(i + 1);
-    } else if (!seen.add(id)) {
+    } else if (!seen.add(studentIdKey(id))) {
       problems.duplicates.add(id);
     } else {
       students.add(ImportedStudent(id, name));

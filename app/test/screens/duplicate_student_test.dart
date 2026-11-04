@@ -7,6 +7,16 @@ import 'scan_helpers.dart';
 void main() {
   setUpAll(loadBundledFont);
 
+  testWidgets('a scan matches a student whose ID lost its leading zeros', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db, students: const [('4217', 'Ana Reyes')]);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', {'q1': 'A'})]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.studentRowId, isNotNull);
+  });
+
   for (final (choice, kept) in [('Keep the first', 'A'), ('Replace', 'B')]) {
     testWidgets('same student scanned twice, "$choice" keeps exactly one sheet', (tester) async {
       final db = testDb(tester);
@@ -29,7 +39,7 @@ void main() {
       final saved = await savedResponses(tester, db, quiz);
       expect(saved, hasLength(1));
       expect(saved.single['q1'], kept);
-      expect(find.text('1 scanned'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
     });
   }
 }

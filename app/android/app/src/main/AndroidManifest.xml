@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- allowBackup: ADR-0006. Auto Backup would copy student data and sheet photos to the cloud. -->
     <application
-        android:label="bubblelibre"
+        android:label="BubbleLibre"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

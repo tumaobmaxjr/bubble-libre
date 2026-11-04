@@ -21,7 +21,7 @@ void main() {
     await settle(tester);
     expect(find.text('Only 3 markers found; retake it with the whole sheet in view.'), findsOneWidget);
     expect(await savedResponses(tester, db, quiz), isEmpty);
-    expect(find.text('0 scanned'), findsOneWidget);
+    expect(find.text('0 / 2'), findsOneWidget);
     expect(fb.signals, isEmpty);
     await expectGuidelines(tester);
   });
@@ -44,7 +44,7 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz),
         overrides: scanOverrides([() => throw StateError('internal detail')]));
-    await tester.tap(find.byTooltip('Scan again'));
+    await tester.tap(find.text('Scan key sheet'));
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
@@ -57,7 +57,7 @@ void main() {
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, QuizScreen(quizId: id),
         overrides: [printPdfProvider.overrideWithValue((pdf, name) async => throw StateError('internal detail'))]);
-    await tester.tap(find.text('Print'));
+    await tester.tap(find.byTooltip('Print answer sheets'));
     await settle(tester);
     expect(find.text('Could not print. Try again.'), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);

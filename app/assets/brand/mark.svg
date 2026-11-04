@@ -1,0 +1,9 @@
+<!-- The BubbleLibre mark, option A "Bubble grid" (spec: Logo.dc.html): four answer bubbles, one marked yellow.
+     Up to 32 px use mark-small.svg (ring stroke 3, bubbles r 4.9/4.8). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <rect width="44" height="44" rx="11" fill="#1B1E21"/>
+  <circle cx="14" cy="15" r="4.6" fill="#FFE14D"/>
+  <circle cx="30" cy="15" r="4.4" fill="none" stroke="#FBFBF8" stroke-width="2"/>
+  <circle cx="14" cy="30" r="4.4" fill="none" stroke="#FBFBF8" stroke-width="2"/>
+  <circle cx="30" cy="30" r="4.6" fill="#FBFBF8"/>
+</svg>

@@ -6,54 +6,59 @@ class Palette extends ThemeExtension<Palette> {
     required this.paper,
     required this.ink,
     required this.muted,
-    required this.rule,
+    required this.hairline,
+    required this.outline,
     required this.soft,
     required this.red,
     required this.needsYou,
     required this.onNeedsYou,
+    required this.note,
   });
 
-  final Color paper, ink, muted, rule, soft, red, needsYou, onNeedsYou;
+  final Color paper, ink, muted, hairline, outline, soft, red, needsYou, onNeedsYou, note;
 
   static const light = Palette(
     paper: Color(0xFFFBFBF8),
-    ink: Color(0xFF22262A),
-    muted: Color(0xFF62686E),
-    rule: Color(0xFFE4E6E8),
-    soft: Color(0xFFECEDEB),
+    ink: Color(0xFF1B1E21),
+    muted: Color(0xFF5A5F65),
+    hairline: Color(0xFFE3E5E1),
+    outline: Color(0xFFC9CCD0),
+    soft: Color(0xFFF2F3F0),
     red: Color(0xFFB3261E),
     needsYou: Color(0xFFFFE14D),
     onNeedsYou: Color(0xFF1A1A1A),
+    note: Color(0xFFFDFBEE),
   );
 
   static const dark = Palette(
     paper: Color(0xFF151718),
     ink: Color(0xFFF2F1EC),
     muted: Color(0xFFA3A7AB),
-    rule: Color(0xFF2A2D30),
+    hairline: Color(0xFF2A2D30),
+    outline: Color(0xFF45494D),
     soft: Color(0xFF24272A),
     red: Color(0xFFFF8A7A),
     needsYou: Color(0xFFFFE14D),
     onNeedsYou: Color(0xFF1A1A1A),
+    note: Color(0xFF2A2716),
   );
 
   /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
   Color get faint => Color.lerp(paper, muted, .45)!;
 
-  /// The small tone step that tells list rows apart, in place of a rule.
-  Color get band => Color.lerp(paper, soft, .5)!;
-
   @override
-  Palette copyWith({Color? paper, Color? ink, Color? muted, Color? rule, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou}) =>
+  Palette copyWith({Color? paper, Color? ink, Color? muted, Color? hairline, Color? outline, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou, Color? note}) =>
       Palette(
         paper: paper ?? this.paper,
         ink: ink ?? this.ink,
         muted: muted ?? this.muted,
-        rule: rule ?? this.rule,
+        hairline: hairline ?? this.hairline,
+        outline: outline ?? this.outline,
         soft: soft ?? this.soft,
         red: red ?? this.red,
         needsYou: needsYou ?? this.needsYou,
         onNeedsYou: onNeedsYou ?? this.onNeedsYou,
+        note: note ?? this.note,
       );
 
   @override
@@ -63,11 +68,13 @@ class Palette extends ThemeExtension<Palette> {
           paper: Color.lerp(paper, other.paper, t)!,
           ink: Color.lerp(ink, other.ink, t)!,
           muted: Color.lerp(muted, other.muted, t)!,
-          rule: Color.lerp(rule, other.rule, t)!,
+          hairline: Color.lerp(hairline, other.hairline, t)!,
+          outline: Color.lerp(outline, other.outline, t)!,
           soft: Color.lerp(soft, other.soft, t)!,
           red: Color.lerp(red, other.red, t)!,
           needsYou: Color.lerp(needsYou, other.needsYou, t)!,
           onNeedsYou: Color.lerp(onNeedsYou, other.onNeedsYou, t)!,
+          note: Color.lerp(note, other.note, t)!,
         );
 }
 
@@ -98,7 +105,6 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
   final button = sheetText(16, weight: FontWeight.w700);
   final shape = const StadiumBorder();
   const padding = EdgeInsets.all(15);
-  const minSize = Size(48, 54);
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
@@ -119,14 +125,14 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       error: p.red,
       onError: p.paper,
       outline: p.muted,
-      outlineVariant: p.rule,
+      outlineVariant: p.hairline,
     ),
     textTheme: TextTheme(
       headlineSmall: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
-      titleMedium: sheetText(16, weight: FontWeight.w700, color: p.ink),
+      titleMedium: sheetText(17, weight: FontWeight.w700, color: p.ink),
       bodyLarge: sheetText(15, color: p.ink),
       bodyMedium: sheetText(14, color: p.ink),
-      bodySmall: sheetText(12, color: p.muted),
+      bodySmall: sheetText(13, color: p.muted),
       labelLarge: button,
     ),
     appBarTheme: AppBarTheme(
@@ -137,13 +143,13 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
     ),
-    chipTheme: ChipThemeData(
-      backgroundColor: p.soft,
-      selectedColor: p.ink,
-      checkmarkColor: p.paper,
-      side: BorderSide.none,
-      labelStyle: sheetText(15, weight: FontWeight.w700)
-          .copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? p.paper : p.ink)),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.paper,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: p.outline,
+      dragHandleSize: const Size(40, 4),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -152,25 +158,17 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
         textStyle: button,
         shape: shape,
         padding: padding,
-        minimumSize: minSize,
+        minimumSize: const Size(48, 56),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.ink,
-        backgroundColor: p.soft,
-        side: BorderSide.none,
+        side: BorderSide(color: p.outline),
         textStyle: button,
         shape: shape,
-        padding: padding,
-        minimumSize: minSize,
-      ),
-    ),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: p.ink,
-        selectedForegroundColor: p.paper,
-        side: BorderSide.none,
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+        minimumSize: const Size(48, 48),
       ),
     ),
     textButtonTheme: TextButtonThemeData(

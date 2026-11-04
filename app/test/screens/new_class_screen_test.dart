@@ -1,0 +1,203 @@
+import 'dart:io';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/class_list_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
+import 'package:bubblelibre/widgets/class_dot.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+const _tall = 1100.0;
+
+Finder _name() => find.byKey(const ValueKey('class-name'));
+Finder _hex() => find.byKey(const ValueKey('class-hex'));
+
+/// Opens the screen from a page, so popping it can be seen.
+Future<void> _open(WidgetTester tester, AppDb db, {int classCount = 0, String? csv}) async {
+  await pumpScreen(
+    tester,
+    db,
+    Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(classCount: classCount))),
+      child: const Text('Classes'),
+    )),
+    height: _tall,
+    overrides: [pickCsvProvider.overrideWithValue(() async => csv)],
+  );
+  await tester.tap(find.text('Classes'));
+  await settle(tester);
+}
+
+FilledButton _create(WidgetTester tester) => tester.widget<FilledButton>(find.ancestor(of: find.text('Create class'), matching: find.byType(FilledButton)));
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  test('the palette is the canvas\'s ten colours', () {
+    expect(classPalette, const {
+      'Moss': '#3E8E5E', 'Sky': '#3A7BD5', 'Clay': '#D0663B', 'Amber': '#C99A1E', 'Plum': '#8E57B5',
+      'Teal': '#1F8F8F', 'Rose': '#CC4F7A', 'Olive': '#7A8B2E', 'Navy': '#2E4A7A', 'Slate': '#6B7480',
+    });
+  });
+
+  group('classColor', () {
+    test('is the stored colour', () {
+      expect(classColor(const ClassList(id: 3, name: 'A', color: '#123ABC')), const Color(0xFF123ABC));
+    });
+
+    test('a class with no colour picks from the palette by id', () {
+      expect(classColor(const ClassList(id: 10, name: 'A')), const Color(0xFF3E8E5E));
+      expect(classColor(const ClassList(id: 11, name: 'A')), const Color(0xFF3A7BD5));
+      expect(classColor(const ClassList(id: 19, name: 'A')), const Color(0xFF6B7480));
+    });
+
+    test('a bad colour, as from an edited backup, falls back to the same pick and does not throw', () {
+      expect(classColor(const ClassList(id: 11, name: 'A', color: 'oops')), classColor(const ClassList(id: 11, name: 'A')));
+    });
+
+    test('a class with no colour keeps the same colour across restarts', () async {
+      final dir = Directory.systemTemp.createTempSync('bl_colour');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/app.sqlite');
+      var db = AppDb.open(file);
+      await db.addClassList('Zeta');
+      final id = await db.addClassList('Alpha');
+      final before = classColor(await db.getClassList(id));
+      await db.close();
+
+      db = AppDb.open(file);
+      addTearDown(db.close);
+      await db.addClassList('Beta'); // other classes coming or going must not shift it
+      expect(classColor(await db.getClassList(id)), before);
+      expect((await db.getClassList(id)).color, isNull);
+    });
+  });
+
+  testWidgets('create a class with a custom colour', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    expect(_create(tester).onPressed, isNull); // no name yet
+    await tester.enterText(_name(), '  Grade 8 Sampaguita ');
+    await tester.enterText(_hex(), '#12ab9f');
+    await settle(tester);
+    expect(find.text('Grade 8 Sampaguita'), findsOneWidget); // the preview, the name beside its dot
+    final preview = tester.widget<ClassDot>(find.byType(ClassDot).last);
+    expect(classColor(preview.c), const Color(0xFF12AB9F));
+
+    await tester.tap(find.text('Create class'));
+    await settle(tester);
+    expect(find.text('Classes'), findsOneWidget); // popped
+    final c = (await tester.runAsync(db.allClassLists))!.single;
+    expect(c.name, 'Grade 8 Sampaguita');
+    expect(c.color, '#12AB9F');
+  });
+
+  testWidgets('a hex typed without its # is understood', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    await tester.enterText(_name(), 'A');
+    await tester.enterText(_hex(), '12ab9f');
+    await settle(tester);
+    await tester.tap(find.text('Create class'));
+    await settle(tester);
+    expect((await tester.runAsync(db.allClassLists))!.single.color, '#12AB9F');
+  });
+
+  testWidgets('an invalid hex cannot be saved', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    await tester.enterText(_name(), 'Grade 8');
+    await tester.enterText(_hex(), '#12');
+    await settle(tester);
+    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget);
+    expect(_create(tester).onPressed, isNull);
+    await tester.tap(find.text('Create class'), warnIfMissed: false);
+    await settle(tester);
+    expect(await tester.runAsync(db.allClassLists), isEmpty);
+    await tester.tap(find.text('Type names'), warnIfMissed: false); // nor by the other ways out
+    await settle(tester);
+    expect(await tester.runAsync(db.allClassLists), isEmpty);
+  });
+
+  testWidgets('a swatch sets the colour and the hex; only the chosen one is marked', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    await tester.tap(find.bySemanticsLabel('Rose'));
+    await settle(tester);
+    expect(tester.widget<TextField>(_hex()).controller!.text, '#CC4F7A');
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2)); // the swatch's and Create class's
+    await tester.enterText(_hex(), '#123456');
+    await settle(tester);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget); // no swatch is that colour
+  });
+
+  testWidgets('the hue slider changes the colour', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    final before = tester.widget<TextField>(_hex()).controller!.text;
+    await tester.tap(find.byType(Slider));
+    await settle(tester);
+    final after = tester.widget<TextField>(_hex()).controller!.text;
+    expect(after, isNot(before));
+    expect(isClassColor(after), isTrue);
+    expect(classColor(tester.widget<ClassDot>(find.byType(ClassDot).last).c), hexColor(after));
+  });
+
+  testWidgets('each new class starts on the next colour', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, classCount: 11);
+    expect(tester.widget<TextField>(_hex()).controller!.text, classPalette['Sky']);
+  });
+
+  testWidgets('Type names makes the class and opens it to add students', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    await tester.enterText(_name(), 'Grade 8');
+    await settle(tester);
+    await tester.tap(find.text('Type names'));
+    await settle(tester);
+    expect(find.byType(ClassListScreen), findsOneWidget);
+    expect(find.text('No students yet'), findsOneWidget);
+    expect((await tester.runAsync(db.allClassLists))!.single.color, isNotNull);
+  });
+
+  testWidgets('Import CSV makes the class with its students and colour', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, csv: 'student_id,name\n004217,Ana Reyes\n');
+    await tester.enterText(_name(), 'Grade 8');
+    await settle(tester);
+    await tester.tap(find.text('Import CSV'));
+    await settle(tester);
+    expect(find.text('Imported 1 student'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.byType(ClassListScreen), findsOneWidget);
+    final c = (await tester.runAsync(db.allClassLists))!.single;
+    expect((await tester.runAsync(() => db.studentsIn(c.id)))!.single.studentId, '004217');
+  });
+
+  testWidgets('a CSV with no students, or none picked, leaves no class behind', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, csv: 'student_id,name\n');
+    await tester.enterText(_name(), 'Grade 8');
+    await settle(tester);
+    await tester.tap(find.text('Import CSV'));
+    await settle(tester);
+    expect(await tester.runAsync(db.allClassLists), isEmpty);
+  });
+
+  for (final (brightness, golden) in [(Brightness.light, 'new_class_screen'), (Brightness.dark, 'new_class_screen_dark')]) {
+    testWidgets('New class meets the guidelines and looks right: $golden', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewClassScreen(classCount: 5), height: _tall, brightness: brightness);
+      await tester.enterText(_name(), 'Grade 8 Sampaguita');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(NewClassScreen), matchesGoldenFile('goldens/$golden.png'));
+    });
+  }
+}

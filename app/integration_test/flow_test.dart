@@ -1,4 +1,4 @@
-// The whole v1 flow through the real screens and the real phone engine, with fakes for the printer,
+// The whole v2 flow through the real screens and the real phone engine, with fakes for the printer,
 // camera (photos from engine/tools/export_flow_fixtures.py), file picker and share menu.
 // Runs as a widget test: flutter test integration_test/flow_test.dart
 import 'dart:convert';
@@ -8,6 +8,7 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/main.dart';
+import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,7 +31,7 @@ Future<void> tapText(WidgetTester tester, String text) async {
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('new quiz, print, key, class list, scan, check, results, CSV', (tester) async {
+  testWidgets('class, new quiz, print, key, scan, check, results, CSV, report, delete the class', (tester) async {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -61,22 +62,35 @@ void main() {
       await tester.runAsync(db.close);
     });
 
-    // 1. New quiz from a ready-made sheet, then print it.
-    await tapText(tester, 'New quiz');
-    await tester.enterText(find.byType(TextField), 'Math Quiz 3');
-    await waitFor(tester, find.text('20 questions A–D'));
-    await tapText(tester, '20 questions A–D');
+    // 1. A class list of 3 students, imported from CSV.
+    await tapText(tester, 'Classes');
+    await tester.tap(find.byTooltip('New class'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('class-name')), 'Period 3');
+    await settle(tester);
+    await tapText(tester, 'Import CSV');
+    expect(find.text('Imported 3 students'), findsOneWidget);
+    await tapText(tester, 'OK');
+    await tester.pageBack();
+    await settle(tester);
+    await tapText(tester, 'Quizzes');
+
+    // 2. New quiz: 20 A to D and 70% are the defaults, one class ticked, printed as it is created.
+    await tester.tap(find.byTooltip('New quiz'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 3');
+    await settle(tester);
+    expect(find.text('14 of 20 right to pass'), findsOneWidget);
+    await tapText(tester, 'Period 3');
+    expect(find.text('20 questions · 1 class · 3 students · prints 1 sheet on Letter'), findsOneWidget);
+    await tapText(tester, 'Create and print');
     // The photos are of the sheet Python lays out for this quiz; fail loudly if the app's differs.
     final quiz = jsonDecode((await tester.runAsync(() => db.getQuiz(1)))!.templateJson) as Map<String, dynamic>;
     final photographed = (jsonDecode(File('$_fixtures/flow.json').readAsStringSync()) as Map)['template'];
     expect({...quiz}..remove('spec'), photographed);
-    await tapText(tester, 'Print');
     expect(printed, ['Math Quiz 3']);
-    expect(find.byTooltip('Edit a copy'), findsOneWidget);
 
-    // 2. Type the key in.
-    await tapText(tester, 'Answer key');
-    await tapText(tester, 'Type it in');
+    // 3. "Type it in now" is the default, so the key opens straight after printing.
     for (var q = 1; q <= 20; q++) {
       final bubble = find.descendant(of: find.byKey(ValueKey('key-q$q')), matching: find.text(answer(q)));
       await tester.scrollUntilVisible(bubble, 100, scrollable: find.byType(Scrollable).first);
@@ -86,36 +100,24 @@ void main() {
     await settle(tester);
     expect(find.text('? tap to fix'), findsNothing);
     await tapText(tester, 'Save key');
+    expect(find.byTooltip(quizOptionsLabel), findsOneWidget);
     expect(find.text('Set'), findsOneWidget);
-
-    // 3. A class list of 3 students, imported from CSV.
-    await tester.pageBack();
-    await settle(tester);
-    await tester.tap(find.byTooltip('Class lists'));
-    await settle(tester);
-    await tapText(tester, 'New class list');
-    await tester.enterText(find.byType(TextField), 'Period 3');
-    await tapText(tester, 'Save');
-    await tapText(tester, 'Import CSV');
-    expect(find.text('Imported 3 students'), findsOneWidget);
-    await tapText(tester, 'OK');
-    await tester.pageBack();
-    await settle(tester);
-    await tester.pageBack();
-    await settle(tester);
+    expect(find.text('0/3'), findsNWidgets(2)); // the strip and the class row
 
     // 4. Scan 3 sheets: one with a flag, one unmatched.
-    await tapText(tester, 'Math Quiz 3');
-    await tapText(tester, 'Scan');
-    await tapText(tester, 'Period 3');
+    await tester.tap(find.byTooltip('Scan Period 3 sheets'));
+    await settle(tester);
     await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
-    expect(find.text('2 scanned'), findsOneWidget);
-    expect(find.text('2 to check'), findsOneWidget);
+    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.byTooltip('2 sheets to check'), findsOneWidget);
     expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
-    // 5. Check both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
-    await tester.tap(find.byTooltip('Check'));
+    // 5. To check opens Results; its strip opens Check for both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
+    await tester.tap(find.byTooltip('2 sheets to check'));
+    await settle(tester);
+    expect(find.text('2/3'), findsOneWidget); // sheets scanned, in the Results header
+    await tester.tap(find.byTooltip('2 sheets to check'));
     await settle(tester);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('A looks erased. Which did Ben mean?'), findsOneWidget);
@@ -126,19 +128,17 @@ void main() {
     await tapText(tester, 'Carla Santos');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
-    expect(find.text('3 scanned'), findsOneWidget);
 
     // 6. Results and the CSV.
-    await tester.pageBack();
-    await settle(tester);
-    await tapText(tester, 'Students');
-    expect(find.text('Period 3, 3 sheets'), findsOneWidget);
+    expect(find.text('Period 3'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
+    expect(find.text('3/3', findRichText: true), findsNWidgets(2)); // sheets scanned, and passed at 70%
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);
     expect(find.text('19/20', skipOffstage: false), findsOneWidget);
     expect(find.text('15/20', skipOffstage: false), findsOneWidget);
-    expect(find.text('needs review', skipOffstage: false), findsNothing);
-    await tapText(tester, 'Save as CSV');
+    expect(find.textContaining('needs a check', skipOffstage: false), findsNothing);
+    await tester.tap(find.byTooltip('Export results'));
+    await settle(tester);
     expect(find.text('Saved as CSV'), findsOneWidget);
 
     final rows = Csv().decode(shared.single);
@@ -150,15 +150,53 @@ void main() {
     ]);
     expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
 
-    // 7. Each sheet kept the photo the real engine made; the student's sheet opens it.
+    // 7. Each sheet kept the photo the real engine made.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
     expect(photos, hasLength(3));
     for (final p in photos) {
       expect(String.fromCharCodes(p.webp.sublist(8, 12)), 'WEBP');
     }
-    await tapText(tester, 'Ana Reyes');
+
+    // 8. Ben's report: his own 19 of 20 and the quiz's pass mark, never the class's 90%. Its row opens his sheet, which opens the photo.
+    await tapText(tester, 'Ben Cruz');
+    expect(find.text('REPORT CARD'), findsOneWidget);
+    expect(find.text('ID 004218 · Period 3'), findsOneWidget);
+    expect(find.text('95%'), findsNWidgets(2)); // his average and the quiz's row
+    expect(find.text('1 of 1'), findsOneWidget);
+    expect(find.text('70%'), findsOneWidget);
+    expect(find.textContaining('19 of 20 right'), findsOneWidget);
+    expect(find.text('Passed'), findsOneWidget);
+    expect(find.text('90%'), findsNothing);
+    await tapText(tester, 'Math Quiz 3');
     await tester.tap(find.byTooltip('View the photo of this sheet'));
     await settle(tester);
     expect(find.byType(InteractiveViewer), findsOneWidget);
+
+    // 9. Back out, past the camera, to the tabs: photo, sheet, report, Results, camera, quiz.
+    for (var i = 0; i < 4; i++) {
+      await tester.pageBack();
+      await settle(tester);
+    }
+    await tester.tap(find.byTooltip('Stop scanning'));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+
+    // 10. Delete the class: its sheets go with it, the quiz stays with no classes.
+    await tapText(tester, 'Classes');
+    await tester.drag(find.text('Period 3'), const Offset(-300, 0));
+    await settle(tester);
+    await tapText(tester, 'Delete');
+    expect(find.text('Its 3 sheets are removed from Math Quiz 3. The quiz stays.'), findsOneWidget);
+    await tapText(tester, 'Delete class and 3 sheets');
+    expect(find.text('0 classes'), findsOneWidget);
+    await tapText(tester, 'Quizzes');
+    await tapText(tester, 'Math Quiz 3');
+    expect(find.text('Set'), findsOneWidget); // the key stays too
+    expect(find.text('0/0'), findsOneWidget);
+    expect(find.text('Period 3'), findsNothing);
+    expect(find.text('Scan'), findsOneWidget); // no class left to name
+    expect((await tester.runAsync(() => db.select(db.quizClasses).get()))!, isEmpty);
+    expect((await tester.runAsync(() => db.select(db.sheetPhotos).get()))!, isEmpty);
   });
 }

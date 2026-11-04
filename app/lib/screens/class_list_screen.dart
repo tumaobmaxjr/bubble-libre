@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,42 +8,51 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
+import '../data/report.dart';
 import '../theme.dart';
+import '../widgets/charts.dart';
+import '../widgets/class_dot.dart';
+import '../widgets/highlight.dart';
+import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/swipe_actions.dart';
+import 'new_class_screen.dart';
+import 'results_screen.dart';
+import 'student_report_screen.dart';
 
-/// One class: its students by ID and name, typed in or imported from a CSV file.
-class ClassListScreen extends ConsumerWidget {
-  const ClassListScreen({super.key, required this.classListId});
+/// Excel drops the leading zeros of IDs. Matching ignores them, so the warning only asks the teacher to look.
+String shortIdWarning(int digits) => 'Some IDs have fewer than $digits digits, the length on the answer sheet. '
+    'Excel may have dropped their leading zeros. They still match their sheets.';
 
-  final int classListId;
-
-  Future<void> _rename(BuildContext context, WidgetRef ref, ClassList list) async {
-    final name = await askText(context, title: 'Rename', label: 'Class name', action: 'Save', initial: list.name);
-    if (name != null) await ref.read(dbProvider).renameClassList(list.id, name);
-  }
-
-  Future<void> _import(BuildContext context, WidgetRef ref, List<Student> existing) async {
-    final text = await ref.read(pickCsvProvider)();
-    if (text == null) return;
-    final (:students, :problems) = parseClassListCsv(text);
-    final have = {for (final s in existing) s.studentId};
-    final db = ref.read(dbProvider);
-    var added = 0;
-    final already = <String>[];
-    await db.transaction(() async {
-      for (final s in students) {
-        if (have.contains(s.studentId)) {
-          already.add(s.studentId);
-        } else {
-          await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
-          added++;
-        }
+/// Adds the students in [text] to the class and says what it did with every row. An [existing] ID is not added twice.
+Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, String text) async {
+  final (:students, :problems) = parseClassListCsv(text);
+  final have = {for (final s in existing) studentIdKey(s.studentId)};
+  final quizzes = await db.quizzesOfClass(classListId);
+  final digits = quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
+  var added = 0;
+  var short = false;
+  final already = <String>[];
+  await db.transaction(() async {
+    for (final s in students) {
+      if (have.contains(studentIdKey(s.studentId))) {
+        already.add(s.studentId);
+      } else {
+        await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
+        added++;
+        short = short || s.studentId.length < digits;
       }
-    });
-    already.addAll(problems.duplicates);
-    if (!context.mounted) return;
-    await showDialog<void>(
+    }
+  });
+  already.addAll(problems.duplicates);
+  if (!context.mounted) return;
+  await showImportResult(context, added: added, already: already, problems: problems, shortIdsThan: short ? digits : null);
+}
+
+/// What an import did with every row of the file.
+Future<void> showImportResult(BuildContext context, {int added = 0, List<String> already = const [], required ImportProblems problems, int? shortIdsThan}) =>
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(added == 0 ? 'No students imported' : 'Imported ${plural(added, 'student')}'),
@@ -50,62 +61,255 @@ class ClassListScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 6,
           children: [
+            if (shortIdsThan != null) Text(shortIdWarning(shortIdsThan)),
             if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
             for (final row in problems.emptyRows) Text('No ID in row $row'),
             for (final row in problems.badIds) Text('ID in row $row is not all digits'),
             for (final row in problems.noNames) Text('No name in row $row'),
-            if (already.isEmpty && problems.isEmpty) const Text('Every row was imported.'),
+            if (already.isEmpty && problems.isEmpty) Text(added == 0 ? 'The file has no students in it.' : 'Every row was imported.'),
           ],
         ),
         actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
       ),
     );
+
+/// One class: finding a student, each one's average and what is left to check, and the way to their report.
+class ClassListScreen extends ConsumerStatefulWidget {
+  const ClassListScreen({super.key, required this.classListId});
+
+  final int classListId;
+
+  @override
+  ConsumerState<ClassListScreen> createState() => _ClassListScreenState();
+}
+
+class _ClassListScreenState extends ConsumerState<ClassListScreen> {
+  int get classListId => widget.classListId;
+  var _query = '';
+
+  Future<void> _import(List<Student> existing) async {
+    final text = await ref.read(pickCsvProvider)();
+    if (text == null || !mounted) return;
+    await importStudents(context, ref.read(dbProvider), classListId, existing, text);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Live(
-      load: (db) async => (await db.getClassList(classListId), await db.studentsIn(classListId)),
-      builder: (context, (ClassList, List<Student>) data) {
-        final (list, students) = data;
-        return TitledPage(
-          title: list.name,
-          subtitle: plural(students.length, 'student'),
-          actions: [
+      load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId), (await db.quizzesOfClass(classListId)).length),
+      builder: (context, (ClassList, List<StudentReport>, int) data) {
+        final (list, reports, quizCount) = data;
+        final p = context.palette;
+        final latest = reports.firstOrNull?.latest;
+        final students = [for (final r in reports) r.student];
+        final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+        return Scaffold(
+          appBar: AppBar(actions: [
+            // The canvas has only Edit class; the way to the latest quiz's results is kept as an icon.
+            if (latest != null)
+              IconButton(
+                tooltip: 'Results: ${latest.name}',
+                icon: const Icon(Icons.bar_chart),
+                onPressed: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: latest.id, classListId: classListId))),
+              ),
             IconButton(
-                tooltip: 'Rename', icon: const Icon(Icons.edit_outlined), onPressed: () => _rename(context, ref, list))
-          ],
-          body: students.isEmpty
-              ? const EmptyNote('No students yet')
-              : SingleChildScrollView(
-                  child: RuledList(rows: [
-                    for (final s in students)
-                      RuledRow(title: Text(s.name), subtitle: Text(s.studentId)),
+              tooltip: 'Edit class',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list))),
+            ),
+            const SizedBox(width: 6),
+          ]),
+          body: SafeArea(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                      child: Row(spacing: 8, children: [
+                        ClassDot(list),
+                        Text('CLASS',
+                            semanticsLabel: 'Class',
+                            style: sheetText(13, weight: FontWeight.w700, color: p.muted).copyWith(letterSpacing: 0.78)),
+                      ]),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Text(list.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Wrap(spacing: 14, children: [
+                        IconCount(Icons.people_outline, '${reports.length}', label: plural(reports.length, 'student')),
+                        IconCount(Icons.format_list_bulleted, plural(quizCount, 'quiz', 'quizzes'), label: plural(quizCount, 'quiz', 'quizzes')),
+                      ]),
+                    ),
+                    if (reports.isEmpty)
+                      const EmptyNote('No students yet')
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                        child: TextField(
+                          onChanged: (v) => setState(() => _query = v),
+                          style: sheetText(16, color: p.ink),
+                          decoration: InputDecoration(
+                            hintText: 'Find a student by name or ID',
+                            prefixIcon: Icon(Icons.search, size: 20, color: p.muted),
+                            constraints: const BoxConstraints(minHeight: 48),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
+                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink)),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+                        child: Row(children: [
+                          Expanded(child: Text('Student', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+                          Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+                          if (latest != null)
+                            Semantics(
+                              label: 'Averages in red are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}',
+                              excludeSemantics: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text('<${latest.passPercent}%', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
+                              ),
+                            ),
+                          const SizedBox(width: 23), // under the chevrons
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                        child: Text('Swipe a student left to remove them.', style: sheetText(13, color: p.muted)),
+                      ),
+                      if (shown.isEmpty)
+                        const EmptyNote('No student matches.')
+                      else
+                        RuledList(rows: [for (final r in shown) _row(context, r)]),
+                    ],
                   ]),
                 ),
-          bottom: Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                    onPressed: () => _import(context, ref, students),
-                    icon: const Icon(Icons.file_upload_outlined),
-                    label: const Text('Import CSV')),
               ),
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.add),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) s.studentId}),
-                  ),
-                  label: const Text('Add student'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                          onPressed: () => _import(students),
+                          icon: const Icon(Icons.file_upload_outlined),
+                          label: const Text('Import CSV')),
+                    ),
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.add),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
+                        ),
+                        label: const Text('Add student'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ]),
           ),
         );
       },
+    );
+  }
+
+  Widget _row(BuildContext context, StudentReport r) {
+    final p = context.palette;
+    final average = r.average;
+    final mark = r.latest?.passPercent ?? 0;
+    final below = average != null && average < mark;
+    final toCheck = r.rows.where((q) => q.result == ReportResult.toCheck).length;
+    return SwipeActions(
+      key: ValueKey(r.student.id),
+      subject: r.student.name,
+      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => _RemoveStudentSheet(r)))],
+      child: RuledRow(
+        title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+        subtitle: Text(r.student.studentId),
+        trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+          if (toCheck > 0)
+            Semantics(
+              label: '${plural(toCheck, 'sheet')} to check',
+              excludeSemantics: true,
+              child: Highlight(
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                  const Icon(Icons.flag_outlined, size: 14),
+                  Text('$toCheck', style: sheetText(12, weight: FontWeight.w800)),
+                ]),
+              ),
+            ),
+          if (average != null)
+            Text('${shownPercent(average, mark)}%',
+                semanticsLabel: '${shownPercent(average, mark)}%${below ? ', below the pass mark' : ''}',
+                style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink)),
+          Icon(Icons.chevron_right, size: 17, color: p.muted),
+        ]),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),
+      ),
+    );
+  }
+}
+
+/// Removing a student keeps their sheets, which go back to Unknown student until matched.
+class _RemoveStudentSheet extends ConsumerStatefulWidget {
+  const _RemoveStudentSheet(this.report);
+
+  final StudentReport report;
+
+  @override
+  ConsumerState<_RemoveStudentSheet> createState() => _RemoveStudentSheetState();
+}
+
+class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
+  var _removing = false;
+
+  Future<void> _remove() async {
+    if (_removing) return; // a double tap would pop the class under the sheet
+    _removing = true;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(dbProvider).deleteStudent(widget.report.student.id);
+      nav.popUntil((route) => route is PageRoute); // only the sheet: the class stays open
+    } catch (_) {
+      _removing = false;
+      messenger.showSnackBar(const SnackBar(content: Text('Could not remove the student. Try again.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = widget.report;
+    final p = context.palette;
+    final scanned = [for (final q in report.rows) if (q.sheetId != null) q.quiz.name];
+    final n = scanned.length;
+    final consequence = switch (n) {
+      0 => 'They have no scanned sheets.',
+      1 => 'Their sheet on ${scanned.single} stays and goes back to Unknown student. It loses its score until matched to a student again.',
+      _ => 'Their $n sheets on ${joinNames(scanned)} stay and go back to Unknown student. They lose their score until matched to a student again.',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Remove ${report.student.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          child: Text(consequence, style: sheetText(16, color: p.ink)),
+        ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this student')),
+        const SizedBox(height: 8),
+        DangerButton('Remove student', onPressed: _remove),
+      ]),
     );
   }
 }
@@ -113,7 +317,7 @@ class ClassListScreen extends ConsumerWidget {
 class _AddStudentDialog extends ConsumerStatefulWidget {
   const _AddStudentDialog({required this.classListId, required this.taken});
   final int classListId;
-  final Set<String> taken;
+  final Set<String> taken; // by studentIdKey
 
   @override
   ConsumerState<_AddStudentDialog> createState() => _AddStudentDialogState();
@@ -126,7 +330,7 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
   Future<void> _add() async {
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
-    if (widget.taken.contains(id)) return setState(() => _error = '$id is already on this list.');
+    if (widget.taken.contains(studentIdKey(id))) return setState(() => _error = '$id is already on this list.');
     await ref.read(dbProvider).addStudent(classListId: widget.classListId, studentId: id, name: name);
     if (mounted) Navigator.pop(context);
   }
