@@ -61,19 +61,19 @@ void main() {
       await tester.runAsync(db.close);
     });
 
-    // 1. New quiz from a ready-made sheet, then print it.
+    // 1. New quiz, printed as it is created.
     await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'Math Quiz 3');
-    await waitFor(tester, find.text('20 questions A–D'));
-    await tapText(tester, '20 questions A–D');
+    await settle(tester);
+    await tapText(tester, 'Set it later');
+    await tapText(tester, 'Create and print');
     // The photos are of the sheet Python lays out for this quiz; fail loudly if the app's differs.
     final quiz = jsonDecode((await tester.runAsync(() => db.getQuiz(1)))!.templateJson) as Map<String, dynamic>;
     final photographed = (jsonDecode(File('$_fixtures/flow.json').readAsStringSync()) as Map)['template'];
     expect({...quiz}..remove('spec'), photographed);
-    await tapText(tester, 'Print');
     expect(printed, ['Math Quiz 3']);
-    expect(find.byTooltip('Edit a copy'), findsOneWidget);
+    expect(find.byTooltip('Edit quiz'), findsOneWidget);
 
     // 2. Type the key in.
     await tapText(tester, 'Answer key');

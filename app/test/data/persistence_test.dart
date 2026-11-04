@@ -185,6 +185,26 @@ void main() {
     await expectLater(db.updateQuiz(10, name: 'x', templateJson: '{}'), throwsStateError);
   });
 
+  test('a printed quiz can be renamed: the name changes, nothing else', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    await db.addQuiz(
+        id: 10,
+        name: 'Unit 4',
+        templateJson: jsonEncode({'id': 10, 'name': 'Unit 4', 'layout': 1, 'spec': {'name': 'Unit 4', 'sections': []}}));
+    await db.setKey(10, '{"questions":{}}');
+    await db.markPrinted(10);
+    final before = (await db.getQuiz(10))!;
+
+    await db.renameQuiz(10, 'Unit 4b');
+
+    final q = (await db.getQuiz(10))!;
+    expect(q.name, 'Unit 4b');
+    expect(jsonDecode(q.templateJson), {'id': 10, 'name': 'Unit 4b', 'layout': 1, 'spec': {'name': 'Unit 4b', 'sections': []}});
+    expect(q.keyJson, before.keyJson);
+    expect(q.printedAt, before.printedAt);
+  });
+
   test('student ids are unique within a class list', () async {
     final db = AppDb.memory();
     addTearDown(db.close);

@@ -18,9 +18,21 @@ import 'item_analysis_screen.dart';
 import 'key_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
-import 'sections_editor_screen.dart';
+import 'edit_quiz_screen.dart';
 
 enum _Step { check, print, key, scan }
+
+/// Prints the sheet; a failed print is said on [messenger].
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz) async {
+  try {
+    final pdf = await sheetPdf(templateOf(quiz));
+    // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
+    await ref.read(dbProvider).markPrinted(quiz.id);
+    await ref.read(printPdfProvider)(pdf, quiz.name);
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
+  }
+}
 
 /// One quiz: its date, what is left to do, and how the class did.
 class QuizScreen extends ConsumerStatefulWidget {
@@ -35,17 +47,7 @@ class QuizScreen extends ConsumerStatefulWidget {
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   int? _classId; // null: the class of the latest sheet
 
-  Future<void> _print(Quiz quiz) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final pdf = await sheetPdf(templateOf(quiz));
-      // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-      await ref.read(dbProvider).markPrinted(quiz.id);
-      await ref.read(printPdfProvider)(pdf, quiz.name);
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
-    }
-  }
+  Future<void> _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz);
 
   Future<void> _pickDate(Quiz quiz) async {
     final db = ref.read(dbProvider);
@@ -77,7 +79,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final p = context.palette;
         final t = templateOf(quiz);
         final printed = quiz.printedAt != null;
-        final locked = AppDb.isLocked(quiz, scanned: sheets.isNotEmpty);
         final spec = specOf(quiz);
         final paper = t.widthMm < 212 ? 'A4' : 'Letter';
         final hasKey = quiz.keyJson != null;
@@ -123,14 +124,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             if (spec != null)
               IconButton(
                 icon: const Icon(Icons.edit_outlined),
-                // A locked quiz is copied to edit: printed sheets must never be read against a changed layout.
-                tooltip: locked ? 'Edit a copy' : 'Edit',
-                onPressed: () => _open(SectionsEditorScreen(
-                    paper: spec['paper'] as String? ?? 'a4',
-                    spec: spec,
-                    quizId: locked ? null : quiz.id,
-                    copyOf: locked ? quiz.id : null,
-                    quizDate: quiz.quizDate)),
+                tooltip: 'Edit quiz',
+                onPressed: () => _open(EditQuizScreen(quizId: quiz.id)),
               ),
           ],
           body: ListView(

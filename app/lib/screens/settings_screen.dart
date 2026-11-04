@@ -10,6 +10,7 @@ import '../data/quiz_data.dart';
 import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/page.dart';
+import '../widgets/quiz_form.dart';
 import '../widgets/ruled.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -161,7 +162,14 @@ class SettingsScreen extends ConsumerWidget {
           void setVibrate(bool on) => setMode(FeedbackMode.of(beeps: mode.beeps, vibrates: on));
           return ListView(children: [
             const Eyebrow('Appearance', padding: EdgeInsets.fromLTRB(18, 0, 18, 8)),
-            _Appearance(current: theme, onPick: ref.read(themeModeProvider.notifier).set),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: PillChoice<ThemeMode>(
+                options: const [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark'), (ThemeMode.system, 'System')],
+                current: theme,
+                onPick: ref.read(themeModeProvider.notifier).set,
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
               child: Text('New installs start on Light.', style: sheetText(13, color: p.muted)),
@@ -217,50 +225,6 @@ class SettingsScreen extends ConsumerWidget {
           ]);
         },
       ),
-    );
-  }
-}
-
-/// Light, Dark, System: one pill holding three, the chosen one in ink.
-class _Appearance extends StatelessWidget {
-  const _Appearance({required this.current, required this.onPick});
-
-  final ThemeMode current;
-  final ValueChanged<ThemeMode> onPick;
-
-  static const _modes = [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark'), (ThemeMode.system, 'System')];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 18),
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder()),
-      child: Row(children: [
-        for (final (mode, label) in _modes)
-          Expanded(
-            child: Semantics(
-              inMutuallyExclusiveGroup: true,
-              checked: mode == current,
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onPick(mode),
-                // The pill is 44 high; its padding makes the tap target 52.
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                  child: Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: mode == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
-                    child: Text(label, style: sheetText(15, weight: FontWeight.w700, color: mode == current ? p.paper : p.ink)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]),
     );
   }
 }

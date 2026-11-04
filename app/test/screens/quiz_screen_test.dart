@@ -8,7 +8,7 @@ import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
-import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +38,7 @@ void main() {
     expect(find.text('Math Quiz 3'), findsOneWidget);
     expect(find.text('20 questions, A4'), findsOneWidget);
     expect(find.text('Print one copy, then photocopy the rest.'), findsOneWidget);
-    expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(find.byTooltip('Edit quiz'), findsOneWidget);
     expect(find.text('Not printed yet'), findsOneWidget);
     expect(tester.widget<FilledButton>(next()).onPressed, isNotNull);
     await expectGuidelines(tester);
@@ -48,27 +48,12 @@ void main() {
     expect(printed.single.$2, 'Math Quiz 3');
     expect(String.fromCharCodes(printed.single.$1.take(4)), '%PDF');
     expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-    expect(find.byTooltip('Edit'), findsNothing);
     expect(find.text('Printed'), findsOneWidget);
     expect(find.text('Print one copy, then photocopy the rest.'), findsNothing);
 
-    await tester.tap(find.byTooltip('Edit a copy'));
+    await tester.tap(find.byTooltip('Edit quiz'));
     await settle(tester);
-    expect(find.byType(SectionsEditorScreen), findsOneWidget);
-    expect(find.text('Math Quiz 3'), findsOneWidget); // name field prefilled
-  });
-
-  testWidgets('Edit a copy keeps the quiz date', (tester) async {
-    final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await tester.runAsync(() async {
-      await db.setQuizDate(id, DateTime(2026, 11, 4));
-      await db.markPrinted(id);
-    });
-    await pumpScreen(tester, db, QuizScreen(quizId: id));
-    await tester.tap(find.byTooltip('Edit a copy'));
-    await settle(tester);
-    expect(tester.widget<SectionsEditorScreen>(find.byType(SectionsEditorScreen)).quizDate, DateTime(2026, 11, 4));
+    expect(find.byType(EditQuizScreen), findsOneWidget);
   });
 
   for (final (what, printer) in [
@@ -82,95 +67,15 @@ void main() {
       await tester.tap(find.text('Print'));
       await settle(tester);
       expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-      expect(find.byTooltip('Edit a copy'), findsOneWidget);
+      expect(find.byTooltip('Edit quiz'), findsOneWidget);
     });
   }
-
-  group('Edit a copy', () {
-    late AppDb db;
-    late int original, classA, classB;
-    const key = {'questions': {'q1': {'answer': 'A'}}};
-
-    Future<void> openEditor(WidgetTester tester) async {
-      db = testDb(tester);
-      original = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: key);
-      await tester.runAsync(() async {
-        classA = await db.addClassList('A');
-        classB = await db.addClassList('B');
-        await db.setPassPercent(original, 60);
-        await db.setQuizClasses(original, [classA, classB]);
-        await db.setQuizDate(original, DateTime(2026, 11, 4));
-        await db.markPrinted(original);
-      });
-      await pumpScreen(tester, db, QuizScreen(quizId: original), height: 900);
-      await tester.tap(find.byTooltip('Edit a copy'));
-      await settle(tester);
-    }
-
-    Future<void> save(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('Save quiz'));
-      await tester.tap(find.text('Save quiz'));
-      await settle(tester);
-    }
-
-    testWidgets('keeps pass mark, classes, date and key, and opens the copy', (tester) async {
-      await openEditor(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'Quiz name'), 'Quiz 2');
-      await save(tester);
-      final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
-      expect(copyId, original + 1);
-      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
-      expect(copy.name, 'Quiz 2');
-      expect(copy.passPercent, 60);
-      expect(copy.quizDate, DateTime(2026, 11, 4));
-      expect(copy.printedAt, isNull);
-      expect(jsonDecode(copy.keyJson!)['template_id'], copyId);
-      expect(await tester.runAsync(() => db.classesOf(copyId)), [classA, classB]);
-      expect((await tester.runAsync(() => db.getQuiz(original)))!.name, 'Quiz');
-    });
-
-    testWidgets('a new layout drops the key, and keeps pass mark and classes', (tester) async {
-      await openEditor(tester);
-      await tester.enterText(find.widgetWithText(TextFormField, 'Questions'), '15');
-      await save(tester);
-      final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
-      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
-      expect(questionCount(templateOf(copy)), 15);
-      expect(templateOf(copy).id, copyId);
-      expect(copy.keyJson, isNull);
-      expect(copy.passPercent, 60);
-      expect(await tester.runAsync(() => db.classesOf(copyId)), [classA, classB]);
-    });
-
-    testWidgets('going back without saving adds nothing', (tester) async {
-      await openEditor(tester);
-      await tester.pageBack();
-      await settle(tester);
-      expect(await tester.runAsync(db.allQuizzes), hasLength(1));
-    });
-  });
 
   testWidgets('a saved key does not lock an unprinted quiz', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
     await pumpScreen(tester, db, QuizScreen(quizId: id));
-    expect(find.byTooltip('Edit'), findsOneWidget);
-    expect(find.byTooltip('Edit a copy'), findsNothing);
-  });
-
-  testWidgets('Edit on an unprinted quiz saves over the same quiz', (tester) async {
-    final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 900);
-    await tester.tap(find.byTooltip('Edit'));
-    await settle(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Quiz name'), 'Quiz 2');
-    await tester.ensureVisible(find.text('Save quiz'));
-    await tester.tap(find.text('Save quiz'));
-    await settle(tester);
-    final all = (await tester.runAsync(db.allQuizzes))!;
-    expect(all.single.name, 'Quiz 2');
-    expect(questionCount(templateOf(all.single)), 5);
+    expect(find.byTooltip('Edit quiz'), findsOneWidget);
   });
 
   // A 20-question quiz with a key of all A; each student of [rights] answered that many right.

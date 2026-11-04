@@ -214,6 +214,20 @@ class AppDb extends _$AppDb {
         keyJson: _layoutOf(q.templateJson) == _layoutOf(templateJson) ? const Value.absent() : const Value(null)));
   }
 
+  /// Allowed on locked quizzes: the name is not part of the layout, so the template is not laid out again.
+  Future<void> renameQuiz(int id, String name) async {
+    final q = await getQuiz(id);
+    if (q == null) throw StateError('no quiz $id');
+    final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
+    await (update(quizzes)..where((r) => r.id.equals(id))).write(QuizzesCompanion(
+        name: Value(name),
+        templateJson: Value(jsonEncode({
+          ...template,
+          'name': name,
+          if (template['spec'] case final Map<String, dynamic> spec) 'spec': {...spec, 'name': name},
+        }))));
+  }
+
   Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(printedAt: Value(DateTime.now())));
 

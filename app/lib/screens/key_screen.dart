@@ -26,12 +26,16 @@ bool _empty(Object? a) => a == null || a == '' || (a is List && (a.isEmpty || a.
 
 String _show(Object? a) => a is List ? a.join(', ') : '$a';
 
+/// How the screen opens when the quiz has no key yet.
+enum KeyStart { choose, typeIn, scan }
+
 /// Step 4: the answer key, scanned from a filled sheet or typed in. Nothing is saved until every
 /// scored question has an answer the teacher has seen.
 class KeyScreen extends ConsumerStatefulWidget {
-  const KeyScreen({super.key, required this.quizId});
+  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose});
 
   final int quizId;
+  final KeyStart start;
 
   @override
   ConsumerState<KeyScreen> createState() => _KeyScreenState();
@@ -41,6 +45,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
   Map<String, Object?>? _answers; // null until scanned, typed or loaded
   final _toFix = <String>{};
   var _generation = 0; // new text fields after each scan or Type it in
+  var _started = false;
 
   void _loadSaved(Quiz quiz, Template t) {
     final saved = (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
@@ -48,13 +53,15 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     _toFix.addAll([for (final MapEntry(:key, :value) in _answers!.entries) if (_empty(value)) key]);
   }
 
-  void _typeIn(Template t) => setState(() {
-        _generation++;
-        _answers = {for (final q in t.questions.where(_scored)) q.id: null};
-        _toFix
-          ..clear()
-          ..addAll(_answers!.keys);
-      });
+  void _beginTyping(Template t) {
+    _generation++;
+    _answers = {for (final q in t.questions.where(_scored)) q.id: null};
+    _toFix
+      ..clear()
+      ..addAll(_answers!.keys);
+  }
+
+  void _typeIn(Template t) => setState(() => _beginTyping(t));
 
   Future<void> _scan(Template t) async {
     final outcome = await Navigator.push<ScanOutcome>(
@@ -99,6 +106,11 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       builder: (context, Quiz quiz) {
         final t = templateOf(quiz);
         if (_answers == null && quiz.keyJson != null) _loadSaved(quiz, t);
+        if (_answers == null && !_started) {
+          _started = true;
+          if (widget.start == KeyStart.typeIn) _beginTyping(t);
+          if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(t));
+        }
         final answers = _answers;
         if (answers == null) {
           return TitledPage(
