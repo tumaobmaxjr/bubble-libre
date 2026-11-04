@@ -90,7 +90,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final created = quiz.createdAt;
         void print() => _print(quiz);
         void key() => _open(KeyScreen(quizId: quiz.id));
-        void scan() => _open(ScanScreen(quizId: quiz.id));
+        void scan() => _open(ScanScreen(quizId: quiz.id, classListId: selected));
+        final className = selected == null ? null : lists[selected]!.name;
         // Sheets can be scanned from copies of an unprinted quiz: then Print is not the next step.
         final step = toCheck > 0
             ? _Step.check
@@ -110,7 +111,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           _Step.key => (Icons.key_outlined, 'Answer key', key, 'Answer key not set'),
           _Step.scan => (
               Icons.document_scanner_outlined,
-              'Scan',
+              className == null ? 'Scan' : 'Scan $className',
               scan,
               mine.isEmpty ? 'Ready to scan' : '${plural(mine.length, 'sheet')} scanned, none to check',
             ),
@@ -179,8 +180,15 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   RuledRow(
                     icon: Icons.document_scanner_outlined,
                     title: Text('Scan', style: hasKey ? null : TextStyle(color: p.muted)),
-                    subtitle: hasKey ? null : const Text('Set the answer key first'),
+                    subtitle: !hasKey ? const Text('Set the answer key first') : className == null ? null : Text(className),
                     onTap: hasKey ? scan : null,
+                  ),
+                // Scan starts in the selected class; a class with no sheets yet has no chip to select.
+                if (hasKey && selected != null && lists.length > 1)
+                  RuledRow(
+                    icon: Icons.document_scanner_outlined,
+                    title: const Text('Scan another class'),
+                    onTap: () => _open(ScanScreen(quizId: quiz.id)),
                   ),
                 if (selected != null)
                   RuledRow(

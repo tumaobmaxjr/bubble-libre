@@ -15,7 +15,6 @@ import '../theme.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
-import '../widgets/ruled.dart';
 import 'check_screen.dart';
 import 'class_lists_screen.dart';
 
@@ -290,16 +289,30 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   }
 
   Widget _pickClass() => Live(
-        load: (db) => db.allClassLists(),
-        builder: (context, List<ClassList> lists) => TitledPage(
+        load: (db) async {
+          final sheets = await db.sheetsFor(widget.quizId);
+          return [
+            for (final c in await db.allClassLists())
+              (c, (await db.studentsIn(c.id)).length, sheets.where((s) => s.classListId == c.id).length),
+          ];
+        },
+        builder: (context, List<(ClassList, int, int)> lists) => TitledPage(
           title: 'Scan',
           subtitle: 'Pick a class',
           body: lists.isEmpty
               ? const EmptyNote('Make a class list first, so each sheet is matched to a student.')
-              : SingleChildScrollView(
-                  child: RuledList(rows: [
-                    for (final c in lists) RuledRow(title: Text(c.name), onTap: () => setState(() => _classListId = c.id)),
-                  ]),
+              // A few classes share the page as big slabs; many scroll.
+              : LayoutBuilder(
+                  builder: (context, box) {
+                    const gap = 8.0, margin = 18.0;
+                    final height = ((box.maxHeight - margin - gap * lists.length) / lists.length).clamp(96.0, 300.0);
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(margin, 8, margin, margin),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [
+                        for (final (c, students, scanned) in lists) _classSlab(context, c, students, scanned, height),
+                      ]),
+                    );
+                  },
                 ),
           bottom: lists.isEmpty
               ? FilledButton(
@@ -309,4 +322,30 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               : null,
         ),
       );
+
+  Widget _classSlab(BuildContext context, ClassList c, int students, int scanned, double height) {
+    final p = context.palette;
+    return MergeSemantics(
+      child: Material(
+        key: ValueKey('class-${c.id}'),
+        color: p.soft,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => setState(() => _classListId = c.id),
+          child: Container(
+            constraints: BoxConstraints(minHeight: height),
+            padding: const EdgeInsets.all(18),
+            alignment: Alignment.bottomLeft,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(c.name, style: sheetText(32, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1, letterSpacing: -0.3)),
+              const SizedBox(height: 4),
+              Text('${plural(students, 'student')}, ${scanned == 0 ? 'none scanned yet' : '${plural(scanned, 'sheet')} scanned'}',
+                  style: sheetText(15, color: p.muted)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

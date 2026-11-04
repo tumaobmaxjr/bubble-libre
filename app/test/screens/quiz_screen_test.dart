@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+import 'scan_helpers.dart';
 
 /// The one large action pinned at the bottom of the page.
 Finder next() => find.byType(FilledButton);
@@ -222,7 +223,60 @@ void main() {
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
     expect(find.byType(SheetPreview), findsNothing);
     expect(find.text('1 sheet scanned, none to check'), findsOneWidget);
+    expect(nextLabel(tester), 'Scan Period 3');
+  });
+
+  testWidgets('Scan starts in the class selected on the page', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 1': [20], 'Period 3': [15]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Period 1'));
+    await settle(tester);
+    expect(nextLabel(tester), 'Scan Period 1');
+    await tester.tap(next());
+    await settle(tester);
+    expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 1);
+    expect(find.text('Pick a class'), findsNothing);
+    expect(find.text('1 scanned'), findsOneWidget);
+  });
+
+  testWidgets('with sheets to check, the Scan row also stays in the selected class', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 1);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    await tester.tap(find.text('Scan'));
+    await settle(tester);
+    expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 1);
+  });
+
+  testWidgets('with no class selected yet, Scan asks which class', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
+    await tester.runAsync(() async {
+      await db.markPrinted(id);
+      await db.addClassList('Period 1');
+    });
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
     expect(nextLabel(tester), 'Scan');
+    expect(find.text('Scan another class'), findsNothing);
+    await tester.tap(next());
+    await settle(tester);
+    expect(find.text('Pick a class'), findsOneWidget);
+  });
+
+  testWidgets('a class with no sheets yet can still be scanned: Scan another class opens the picker', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 1': [20]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+    expect(find.text('Scan another class'), findsNothing); // Period 1 is the only class
+    await tester.runAsync(() => db.addClassList('Period 3'));
+    await settle(tester);
+    await tester.tap(find.text('Scan another class'));
+    await settle(tester);
+    expect(find.text('Pick a class'), findsOneWidget);
+    await tester.tap(find.text('Period 3'));
+    await settle(tester);
+    expect(find.text('0 scanned'), findsOneWidget);
   });
 
   testWidgets('the to-check count of the selected class shows once, saying what and where', (tester) async {
