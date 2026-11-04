@@ -40,40 +40,65 @@ ClassStats classStats(List<SheetView> sheets, int passPercent) {
 }
 
 class ItemStat {
-  const ItemStat(this.questionId, this.label, this.right, this.counted, this.topWrong, this.topWrongCount);
+  const ItemStat(this.questionId, this.label, this.right, this.counted, this.topWrong, this.topWrongCount, this.picks);
   final String questionId, label;
   final int right, counted;
   final String? topWrong;
   final int topWrongCount;
 
+  /// How many sheets gave each answer, right or wrong; no answer counts as [blank].
+  final Map<String, int> picks;
+
   double get percent => counted == 0 ? 0 : 100 * right / counted;
 }
+
+/// What a sheet with no answer on a question counts as.
+const blank = 'Blank';
 
 List<ItemStat> itemAnalysis(List<SheetView> sheets, Template t) {
   final done = [for (final s in sheets) if (s.score != null) s];
   final out = <ItemStat>[];
   for (final q in t.questions) {
     var right = 0, counted = 0;
-    final wrong = <String, int>{};
+    final wrong = <String, int>{}, picks = <String, int>{};
     for (final s in done) {
       final qs = s.grade?.questions.where((x) => x.questionId == q.id).firstOrNull;
       if (qs == null || qs.maxPoints <= 0) continue;
       counted++;
+      final r = qs.response;
+      final text = switch (r) { null || '' => blank, List l when l.isEmpty => blank, List l => l.join(', '), _ => '$r' };
+      picks[text] = (picks[text] ?? 0) + 1;
       if (qs.points == qs.maxPoints) {
         right++;
         continue;
       }
-      final r = qs.response;
-      final text = switch (r) { null || '' => 'Blank', List l when l.isEmpty => 'Blank', List l => l.join(', '), _ => '$r' };
       wrong[text] = (wrong[text] ?? 0) + 1;
     }
     if (counted == 0) continue;
     // Ties go to the answer seen first.
     final top = wrong.entries.fold<MapEntry<String, int>?>(null, (a, e) => a == null || e.value > a.value ? e : a);
-    out.add(ItemStat(q.id, q.label, right, counted, top?.key, top?.value ?? 0));
+    out.add(ItemStat(q.id, q.label, right, counted, top?.key, top?.value ?? 0, picks));
   }
   return out;
 }
+
+/// Lowest percent first; ties go to the lower question number, as [items] are in question order.
+List<ItemStat> hardestFirst(List<ItemStat> items) => [...items]
+  // sort is not stable, so break ties by question order explicitly.
+  ..sort((a, b) => a.percent != b.percent ? a.percent.compareTo(b.percent) : items.indexOf(a).compareTo(items.indexOf(b)));
+
+typedef ItemFinding = ({String question, int right, int total, String answer, String? mostChosenWrong, int mostChosenCount, bool spread});
+
+/// What to say about one question. [ItemFinding.spread]: no wrong answer has more than half of the wrong picks.
+ItemFinding finding(ItemStat s, String? keyJson) => (
+      question: 'Q${s.label.replaceAll('.', '')}',
+      right: s.right,
+      total: s.counted,
+      answer: keyAnswer(keyJson, s.questionId),
+      mostChosenWrong: s.topWrong,
+      mostChosenCount: s.topWrongCount,
+      spread: s.topWrongCount * 2 <= s.counted - s.right,
+    );
 
 /// One line on the question a class found hardest; ties go to the earliest question.
 String hardestLine(List<ItemStat> items) {

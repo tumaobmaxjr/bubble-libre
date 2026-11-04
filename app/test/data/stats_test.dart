@@ -101,9 +101,52 @@ void main() {
     expect(items[2].topWrong, 'Blank');
   });
 
-  test('itemAnalysisCsv', () {
-    final lines = itemAnalysisCsv(itemAnalysis(sheets, templateOf(quiz))).trim().split(RegExp(r'\r?\n'));
-    expect(lines[0], 'question,percent correct,most picked wrong answer,count');
-    expect(lines[1], '1,100,,0');
+  test('itemAnalysis counts every answer picked, right ones and blanks too', () {
+    final items = itemAnalysis(sheets, templateOf(quiz));
+    expect(items[1].picks, {'A': 1, 'C': 2});
+    expect(items[2].picks, {'A': 2, 'Blank': 1});
+  });
+
+  group('finding', () {
+    const key = '{"questions":{"q1":{"answer":"C"}}}';
+
+    test('names the question, the counts, the answer and the wrong answer most chose', () {
+      final f = finding(const ItemStat('q1', '7.', 9, 32, 'B', 18, {}), key);
+      expect(f.question, 'Q7');
+      expect((f.right, f.total), (9, 32));
+      expect(f.answer, 'C');
+      expect((f.mostChosenWrong, f.mostChosenCount), ('B', 18));
+      expect(f.spread, isFalse); // 18 of the 23 wrong picks
+    });
+
+    test('spread only when no wrong answer has more than half of the wrong picks', () {
+      // 4 wrong picks, the top one has exactly half.
+      expect(finding(const ItemStat('q1', '1', 1, 5, 'B', 2, {}), key).spread, isTrue);
+      // 3 wrong picks, the top one has more than half.
+      expect(finding(const ItemStat('q1', '1', 2, 5, 'B', 2, {}), key).spread, isFalse);
+    });
+  });
+
+  test('hardestFirst: lowest percent first, a tie goes to the lower question number', () {
+    ItemStat item(String label, int right) => ItemStat('q$label', label, right, 4, null, 0, const {});
+    final order = hardestFirst([item('1', 3), item('2', 1), item('3', 3), item('4', 1), item('5', 0)]);
+    expect(order.map((i) => i.label), ['5', '2', '4', '1', '3']);
+  });
+
+  test('the CSV has one row per question', () {
+    final lines = itemAnalysisCsv(itemAnalysis(sheets, templateOf(quiz)), quiz.keyJson).trim().split(RegExp(r'\r?\n'));
+    expect(lines, [
+      'question,answer,right,total,percent,A,C,Blank',
+      '1,A,3,3,100,3,0,0',
+      '2,A,1,3,33.3,1,2,0',
+      '3,A,2,3,66.7,2,0,1',
+      '4,A,3,3,100,3,0,0',
+    ]);
+  });
+
+  test('a choice that looks like a formula stays text in the CSV', () {
+    final csv = itemAnalysisCsv(const [ItemStat('q1', '1', 0, 1, '-5', 1, {'-5': 1})], '{"questions":{"q1":{"answer":"=1"}}}');
+    expect(csv, contains("'-5"));
+    expect(csv, contains("'=1"));
   });
 }

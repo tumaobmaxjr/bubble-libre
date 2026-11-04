@@ -253,8 +253,8 @@ void main() {
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     await tester.tap(find.text('Hard items'));
     await settle(tester);
-    expect(find.byType(ItemAnalysisScreen), findsOneWidget);
-    expect(find.text('Quiz, Grade 8 Rizal'), findsOneWidget);
+    expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
+    expect(find.text('Quiz · 1 sheet scanned'), findsOneWidget);
   });
 
   testWidgets('Scan key sheet in the footer replaces what was typed with what was read', (tester) async {

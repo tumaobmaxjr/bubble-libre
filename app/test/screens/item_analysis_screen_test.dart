@@ -3,28 +3,31 @@ import 'dart:convert';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+/// Right: q1 100%, q2 33%, q3 67%, q4 100%. On q2 two chose C; on q3 one left it blank.
+const _sample = [
+  {'q1': 'A', 'q2': 'A', 'q3': 'A', 'q4': 'A'},
+  {'q1': 'A', 'q2': 'C', 'q3': 'A', 'q4': 'A'},
+  {'q1': 'A', 'q2': 'C', 'q3': null, 'q4': 'A'},
+];
+
 void main() {
   setUpAll(loadBundledFont);
 
-  Future<(int, int)> seed(WidgetTester tester, AppDb db, {bool sheets = true}) async {
-    final quiz = await seedQuiz(tester, db, 'Quiz: 1', [{...abcd, 'count': 4}], key: {
-      'questions': {for (final q in ['q1', 'q2', 'q3', 'q4']) q: {'answer': 'A'}}
+  Future<(int, int)> seed(WidgetTester tester, AppDb db, {List<Map<String, String?>> sheets = _sample}) async {
+    final quiz = await seedQuiz(tester, db, 'Quiz: 1', [{...abcd, 'count': sheets.isEmpty ? 4 : sheets.first.length}], key: {
+      'questions': {for (var i = 1; i <= (sheets.isEmpty ? 4 : sheets.first.length); i++) 'q$i': {'answer': 'A'}}
     });
     final list = (await tester.runAsync(() async {
       final l = await db.addClassList('P/1');
-      if (!sheets) return l;
       var n = 0;
-      for (final r in [
-        {'q1': 'A', 'q2': 'A', 'q3': 'A', 'q4': 'A'},
-        {'q1': 'A', 'q2': 'C', 'q3': 'A', 'q4': 'A'},
-        {'q1': 'A', 'q2': 'C', 'q3': null, 'q4': 'A'},
-      ]) {
+      for (final r in sheets) {
         final s = await db.addStudent(classListId: l, studentId: '${++n}', name: 'S$n');
         await db.addSheet(
             quizId: quiz,
@@ -39,44 +42,199 @@ void main() {
     return (quiz, list);
   }
 
-  testWidgets('most missed first, all questions in order, Save as CSV', (tester) async {
+  Finder rich(String text) => find.text(text, findRichText: true);
+
+  testWidgets('the header is the canvas\'s, with real data', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(find.text('ITEM ANALYSIS'), findsOneWidget);
+    expect(find.text('Which questions were hard'), findsOneWidget);
+    expect(find.text('Quiz: 1 · 3 sheets scanned'), findsOneWidget);
+    await expectGuidelines(tester);
+  });
+
+  testWidgets('the reteach card names the hardest question and the wrong answer most chose', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(find.text('RETEACH THIS FIRST'), findsOneWidget);
+    expect(find.text('1 of 3 got it right'), findsOneWidget);
+    expect(rich('The answer is A, but 2 students chose C. Likely a shared misunderstanding.'), findsOneWidget);
+  });
+
+  testWidgets('spread wrong answers say so', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'B', 'q2': 'A'},
+      {'q1': 'C', 'q2': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(rich('Wrong answers are spread out.'), findsOneWidget);
+    expect(find.textContaining('Likely a shared', findRichText: true), findsNothing);
+    expect(find.text('answer A · wrong answers spread evenly'), findsOneWidget);
+  });
+
+  testWidgets('blanks read as blanks', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': null, 'q2': 'A'},
+      {'q1': null, 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(rich('The answer is A, but 2 students left it blank.'), findsOneWidget);
+    expect(find.text('answer A · most left it blank'), findsOneWidget);
+  });
+
+  testWidgets('one student is singular and not a shared misunderstanding', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'B', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(rich('The answer is A, but 1 student chose B.'), findsOneWidget);
+  });
+
+  testWidgets('a tie for hardest goes to the lower question number', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'A', 'q2': 'B', 'q3': 'C'},
+      {'q1': 'A', 'q2': 'A', 'q3': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    // Q2 on the card and first in the list, Q3 only in the list.
+    expect(find.text('Q2'), findsNWidgets(2));
+    expect(find.text('Q3'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Q2').last).dy, lessThan(tester.getTopLeft(find.text('Q3')).dy));
+  });
+
+  testWidgets('hardest first, only questions at or below 75% listed, then how many others', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    expect(find.text('Hardest first'), findsOneWidget);
+    expect(find.text('Got it right'), findsOneWidget);
+    expect(find.text('answer A · most chose C'), findsOneWidget);
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text('2 / 3'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('1 / 3')).dy, lessThan(tester.getTopLeft(find.text('2 / 3')).dy));
+    expect(find.text('Q1'), findsNothing);
+    expect(find.text('Q4'), findsNothing);
+    expect(find.text('The other 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+  });
+
+  testWidgets('exactly 75% is listed, since the others are "more than 75%"', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'B', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    expect(find.text('3 / 4'), findsOneWidget);
+    expect(find.text('The other 1 question was answered correctly by more than 75% of the class.'), findsOneWidget);
+  });
+
+  testWidgets('nothing at or below 75%: no list, and the sentence covers them all', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+    ]);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(find.text('RETEACH THIS FIRST'), findsNothing);
+    expect(find.text('Hardest first'), findsNothing);
+    expect(find.text('All 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+  });
+
+  testWidgets('a row is red below this quiz\'s own pass mark, not at it', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'B', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'B'},
+      {'q1': 'A', 'q2': 'B'},
+      {'q1': 'A', 'q2': 'B'},
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'A', 'q2': 'A'},
+    ]); // right: q1 7 of 8 (not listed), q2 5 of 8 = 62.5%
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
+    bool red() =>
+        tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).color == p.red &&
+        tester.widget<Text>(find.text('5 / 8')).style?.color == p.red;
+    bool ink() =>
+        tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).color == p.ink &&
+        tester.widget<Text>(find.text('5 / 8')).style?.color == p.ink;
+    expect(red(), isTrue); // the default, 70
+    await tester.runAsync(() => db.setPassPercent(quiz, 65));
+    await settle(tester);
+    expect(red(), isTrue);
+    await tester.runAsync(() => db.setPassPercent(quiz, 60));
+    await settle(tester);
+    expect(ink(), isTrue);
+  });
+
+  testWidgets('a question exactly at the pass mark is not red', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, sheets: [
+      {'q1': 'A', 'q2': 'A'},
+      {'q1': 'B', 'q2': 'A'},
+    ]);
+    await tester.runAsync(() => db.setPassPercent(quiz, 50));
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
+    expect(tester.widget<Text>(find.text('1 / 2')).style?.color, p.ink);
+  });
+
+  testWidgets('only the class the screen was opened for counts', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await tester.runAsync(() async {
+      final other = await db.addClassList('Other');
+      final s = await db.addStudent(classListId: other, studentId: '9', name: 'Other');
+      await db.addSheet(
+          quizId: quiz,
+          classListId: other,
+          studentRowId: s,
+          responsesJson: jsonEncode({'student_id': '9', 'q1': 'B', 'q2': 'B', 'q3': 'B', 'q4': 'B'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    expect(find.text('Quiz: 1 · 3 sheets scanned'), findsOneWidget);
+    expect(find.text('1 of 3 got it right'), findsOneWidget);
+  });
+
+  testWidgets('Answer key opens the key', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db);
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Answer key'));
+    await settle(tester);
+    expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).quizId, quiz);
+  });
+
+  testWidgets('Export item analysis shares one row per question, with the privacy line', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db);
     final shared = <(String, String)>[];
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
     ]);
-    expect(find.text('Item analysis'), findsOneWidget);
-    expect(find.text('Quiz: 1, P/1'), findsOneWidget);
-    expect(find.text('33%'), findsOneWidget);
-    expect(find.text('Most picked C, the key is A'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Q2')).dy, lessThan(tester.getTopLeft(find.text('Q1')).dy));
-    await expectGuidelines(tester);
-
-    await tester.tap(find.text('All questions'));
-    await settle(tester);
-    expect(tester.getTopLeft(find.text('Q1')).dy, lessThan(tester.getTopLeft(find.text('Q2')).dy));
-
-    await tester.tap(find.text('Save as CSV'));
+    expect(find.text('Exports include full student names and IDs. Share them only with school staff.'), findsOneWidget);
+    await tester.tap(find.text('Export item analysis'));
     await settle(tester);
     expect(shared.single.$2, 'Quiz- 1, P-1, item analysis.csv');
-    expect(shared.single.$1, startsWith('question,percent correct,'));
+    expect(shared.single.$1.trim().split(RegExp(r'\r?\n')), hasLength(5));
+    expect(shared.single.$1, startsWith('question,answer,right,total,percent,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
-  });
-
-  testWidgets('a question\'s bar is red below this quiz\'s own pass mark', (tester) async {
-    final db = testDb(tester);
-    final (quiz, list) = await seed(tester, db); // right: q1 100%, q2 33%, q3 67%, q4 100%
-    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
-    final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
-    int reds() => tester.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).where((b) => b.color == p.red).length;
-    expect(reds(), 2); // the default, 70
-    await tester.runAsync(() => db.setPassPercent(quiz, 60));
-    await settle(tester);
-    expect(reds(), 1);
-    await tester.runAsync(() => db.setPassPercent(quiz, 30));
-    await settle(tester);
-    expect(reds(), 0);
   });
 
   testWidgets('a CSV that cannot be saved says so without the raw error', (tester) async {
@@ -85,17 +243,18 @@ void main() {
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => throw Exception('disk full')),
     ]);
-    await tester.tap(find.text('Save as CSV'));
+    await tester.tap(find.text('Export item analysis'));
     await settle(tester);
     expect(find.text('Could not save the CSV. Try again.'), findsOneWidget);
     expect(find.textContaining('disk full'), findsNothing);
   });
 
-  testWidgets('no finished sheets', (tester) async {
+  testWidgets('a quiz with no scanned sheets shows "Scan sheets to see which questions were hard"', (tester) async {
     final db = testDb(tester);
-    final (quiz, list) = await seed(tester, db, sheets: false);
+    final (quiz, list) = await seed(tester, db, sheets: const []);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('No finished sheets yet.'), findsOneWidget);
+    expect(find.text('Scan sheets to see which questions were hard'), findsOneWidget);
+    expect(find.text('Quiz: 1 · 0 sheets scanned'), findsOneWidget);
     expect(tester.widget<ButtonStyleButton>(find.byType(FilledButton)).onPressed, isNull);
   });
 
@@ -107,7 +266,7 @@ void main() {
       final (quiz, list) = await seed(tester, db);
       await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), brightness: b);
       expect(tester.takeException(), isNull);
-      expect(find.text('Save as CSV'), findsOneWidget);
+      expect(find.text('Export item analysis'), findsOneWidget);
       await expectGuidelines(tester);
     });
   }
