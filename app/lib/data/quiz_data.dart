@@ -121,10 +121,14 @@ class SheetView {
   String get studentId => student?.studentId ?? (responses['student_id'] as String? ?? '');
 }
 
+int _nameOrder(SheetView a, SheetView b) {
+  final c = foldName(a.name).compareTo(foldName(b.name));
+  return c != 0 ? c : a.row.id.compareTo(b.row.id); // List.sort is not stable
+}
+
 /// By name, unknown students last.
-List<SheetView> byName(List<SheetView> sheets) => [...sheets]..sort((a, b) => (a.student == null) != (b.student == null)
-    ? (a.student == null ? 1 : -1)
-    : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+List<SheetView> byName(List<SheetView> sheets) =>
+    [...sheets]..sort((a, b) => (a.student == null) != (b.student == null) ? (a.student == null ? 1 : -1) : _nameOrder(a, b));
 
 /// High to low, ties by name; sheets with no score yet last, by name.
 List<SheetView> byScore(List<SheetView> sheets) {
@@ -133,7 +137,7 @@ List<SheetView> byScore(List<SheetView> sheets) {
     ...[for (final s in named) if (s.percent != null) s]
       ..sort((a, b) {
         final c = b.percent!.compareTo(a.percent!);
-        return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return c != 0 ? c : _nameOrder(a, b);
       }),
     for (final s in named) if (s.percent == null) s,
   ];

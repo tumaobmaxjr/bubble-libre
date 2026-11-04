@@ -216,6 +216,69 @@ void main() {
     expect(find.text('Ana Reyes'), findsOneWidget);
   });
 
+  testWidgets('a CSV with no students says why and makes no class, without asking for a name', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [
+      pickCsvProvider.overrideWithValue(() async => 'id,name\r\nabc,Ana\r\n'),
+    ]);
+    await tester.tap(find.text('Import a class from CSV'));
+    await settle(tester);
+    expect(find.text('No students imported'), findsOneWidget);
+    expect(find.text('ID in row 2 is not all digits'), findsOneWidget);
+    expect(find.text('Class name'), findsNothing);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.allClassLists()))!, isEmpty);
+    expect(find.byType(ClassListScreen), findsNothing);
+  });
+
+  testWidgets('an empty CSV does not claim every row was imported', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickCsvProvider.overrideWithValue(() async => 'id,name\r\n')]);
+    await tester.tap(find.text('Import a class from CSV'));
+    await settle(tester);
+    expect(find.text('No students imported'), findsOneWidget);
+    expect(find.text('Every row was imported.'), findsNothing);
+    expect(find.text('The file has no students in it.'), findsOneWidget);
+  });
+
+  testWidgets('a double tap on Delete class deletes once and closes only the sheet', (tester) async {
+    final db = testDb(tester);
+    await seedClasses(tester, db);
+    await pumpScreen(tester, db, const ClassListsScreen());
+    await swipe(tester, 'Other class');
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    final button = find.textContaining('Delete class and');
+    await tester.ensureVisible(button);
+    await settle(tester);
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await settle(tester);
+    expect(find.byType(ClassListsScreen), findsOneWidget); // not popped past it
+    expect(find.byType(DeleteClassSheet), findsNothing);
+    expect(find.text('Other class'), findsNothing);
+    expect((await tester.runAsync(() => db.allClassLists()))!.map((c) => c.name), ['Grade 8 Rizal']);
+  });
+
+  testWidgets('a double tap on Remove student closes only the sheet: the class stays open', (tester) async {
+    final db = testDb(tester);
+    final (rizal, _, _, _) = await seedClasses(tester, db);
+    await pumpScreen(tester, db, const ClassListsScreen());
+    await tester.tap(find.text('Grade 8 Rizal'));
+    await settle(tester);
+    await swipe(tester, 'Ben Cruz');
+    await tester.tap(find.text('Remove'));
+    await settle(tester);
+    final button = find.text('Remove student');
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await settle(tester);
+    expect(find.byType(ClassListScreen), findsOneWidget);
+    expect(find.text('Remove student'), findsNothing);
+    expect((await tester.runAsync(() => db.studentsIn(rizal)))!.map((s) => s.name), ['Ana Reyes']);
+  });
+
   testWidgets('cancelling the file picker makes no class', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickCsvProvider.overrideWithValue(() async => null)]);

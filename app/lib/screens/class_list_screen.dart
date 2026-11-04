@@ -44,27 +44,31 @@ Future<void> importStudents(BuildContext context, AppDb db, int classListId, Lis
   });
   already.addAll(problems.duplicates);
   if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(added == 0 ? 'No students imported' : 'Imported ${plural(added, 'student')}'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
-        children: [
-          if (short) Text(shortIdWarning(digits)),
-          if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
-          for (final row in problems.emptyRows) Text('No ID in row $row'),
-          for (final row in problems.badIds) Text('ID in row $row is not all digits'),
-          for (final row in problems.noNames) Text('No name in row $row'),
-          if (already.isEmpty && problems.isEmpty) const Text('Every row was imported.'),
-        ],
-      ),
-      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
-  );
+  await showImportResult(context, added: added, already: already, problems: problems, shortIdsThan: short ? digits : null);
 }
+
+/// What an import did with every row of the file.
+Future<void> showImportResult(BuildContext context, {int added = 0, List<String> already = const [], required ImportProblems problems, int? shortIdsThan}) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(added == 0 ? 'No students imported' : 'Imported ${plural(added, 'student')}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (shortIdsThan != null) Text(shortIdWarning(shortIdsThan)),
+            if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
+            for (final row in problems.emptyRows) Text('No ID in row $row'),
+            for (final row in problems.badIds) Text('ID in row $row is not all digits'),
+            for (final row in problems.noNames) Text('No name in row $row'),
+            if (already.isEmpty && problems.isEmpty) Text(added == 0 ? 'The file has no students in it.' : 'Every row was imported.'),
+          ],
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
 
 /// One class: finding a student, each one's average and what is left to check, and the way to their report.
 class ClassListScreen extends ConsumerStatefulWidget {
@@ -226,13 +230,35 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
 }
 
 /// Removing a student keeps their sheets, which go back to Unknown student until matched.
-class _RemoveStudentSheet extends ConsumerWidget {
+class _RemoveStudentSheet extends ConsumerStatefulWidget {
   const _RemoveStudentSheet(this.report);
 
   final StudentReport report;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RemoveStudentSheet> createState() => _RemoveStudentSheetState();
+}
+
+class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
+  var _removing = false;
+
+  Future<void> _remove() async {
+    if (_removing) return; // a double tap would pop the class under the sheet
+    _removing = true;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(dbProvider).deleteStudent(widget.report.student.id);
+      nav.popUntil((route) => route is PageRoute); // only the sheet: the class stays open
+    } catch (_) {
+      _removing = false;
+      messenger.showSnackBar(const SnackBar(content: Text('Could not remove the student. Try again.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = widget.report;
     final p = context.palette;
     final scanned = [for (final q in report.rows) if (q.sheetId != null) q.quiz.name];
     final n = scanned.length;
@@ -251,16 +277,7 @@ class _RemoveStudentSheet extends ConsumerWidget {
         ),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this student')),
         const SizedBox(height: 8),
-        DangerButton('Remove student', onPressed: () async {
-          final nav = Navigator.of(context);
-          final messenger = ScaffoldMessenger.of(context);
-          try {
-            await ref.read(dbProvider).deleteStudent(report.student.id);
-            nav.pop();
-          } catch (_) {
-            messenger.showSnackBar(const SnackBar(content: Text('Could not remove the student. Try again.')));
-          }
-        }),
+        DangerButton('Remove student', onPressed: _remove),
       ]),
     );
   }

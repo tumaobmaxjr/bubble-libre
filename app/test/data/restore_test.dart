@@ -259,8 +259,8 @@ void main() {
       expect(live.readAsBytesSync(), before);
     });
 
-    test('backups in the cache go, partial ones included; other cache files stay', () async {
-      for (final path in ['shared-backup/partial.sqlite', 'share_plus/bubblelibre-backup.sqlite', 'shared-csv/results.csv']) {
+    test('backups and exports in the cache go, partial ones included; other cache files stay', () async {
+      for (final path in ['shared-backup/partial.sqlite', 'share_plus/bubblelibre-backup.sqlite', 'shared-csv/results.csv', 'other/keep.txt']) {
         File('${cache.path}/$path')
           ..createSync(recursive: true)
           ..writeAsStringSync('x');
@@ -268,7 +268,8 @@ void main() {
       await recoverDbFiles(live, cache);
       expect(Directory('${cache.path}/shared-backup').existsSync(), isFalse);
       expect(Directory('${cache.path}/share_plus').existsSync(), isFalse);
-      expect(File('${cache.path}/shared-csv/results.csv').existsSync(), isTrue);
+      expect(Directory('${cache.path}/shared-csv').existsSync(), isFalse);
+      expect(File('${cache.path}/other/keep.txt').existsSync(), isTrue);
     });
   });
 }

@@ -84,8 +84,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final st = classStats(sheets, quiz.passPercent);
         final matched = sheets.where((s) => s.student != null).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
-        final missing = [for (final s in students) if (!withSheet.contains(s.id)) s]
-          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
         return Scaffold(
           appBar: AppBar(actions: [
             OutlinedButton(

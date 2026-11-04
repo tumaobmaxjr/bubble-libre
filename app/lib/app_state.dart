@@ -154,13 +154,13 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
       await _deleteQuietly(old);
     });
 
-/// Run before the database opens: finishes what a killed restore left, and removes full backups
-/// lingering in [cache]. A `.old` file is deleted only once the live file is known to work. Throws if
+/// Run before the database opens: finishes what a killed restore left, and removes backups and
+/// exports lingering in [cache]. A `.old` file is deleted only once the live file is known to work. Throws if
 /// that could not be decided or `.old` could not be put back; `.old` is then kept for the next launch.
 Future<void> recoverDbFiles(File live, Directory cache) async {
   // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
   // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
-  for (final name in ['shared-backup', 'share_plus']) {
+  for (final name in ['shared-backup', 'shared-csv', 'share_plus']) {
     await _deleteQuietly(Directory('${cache.path}/$name'));
   }
   await _deleteQuietly(File('${live.path}.restoring'));
@@ -222,8 +222,8 @@ Future<void> shareCsvFile(String csv, String fileName,
     shareExportFile([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)], fileName, dir: dir, share: share);
 
 /// Writes [bytes] to [dir] and hands the file to [share]. The file must outlive share(): the receiving
-/// app may read it later. Earlier exports are deleted first, so at most one copy of a student's
-/// results is ever left on the phone.
+/// app may read it later. Earlier exports are deleted first and [recoverDbFiles] clears the last one at the
+/// next launch; until then this file and share_plus's copy of it are on the phone.
 Future<void> shareExportFile(List<int> bytes, String fileName,
     {required Directory dir, required Future<void> Function(String path) share}) async {
   final shared = Directory('${dir.path}/shared-csv');

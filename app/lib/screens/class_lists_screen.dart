@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
+import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
 import '../widgets/delete_class_sheet.dart';
@@ -35,6 +36,9 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
     final db = ref.read(dbProvider);
     final text = await ref.read(pickCsvProvider)();
     if (text == null || !mounted) return;
+    // A file with no students must leave nothing behind: read it before making the class.
+    final (:students, :problems) = parseClassListCsv(text);
+    if (students.isEmpty) return showImportResult(context, problems: problems);
     final name = await askText(context, title: 'New class', label: 'Class name', action: 'Save');
     if (name == null || !mounted) return;
     final id = await db.addClassList(name);

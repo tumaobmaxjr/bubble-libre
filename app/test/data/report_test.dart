@@ -314,6 +314,33 @@ void main() {
     }
   });
 
+  test('search folds case and accents on both sides: nunez finds Nuñez, and Nuñez finds Nunez', () {
+    const s = Student(id: 1, classListId: 1, studentId: '004217', name: 'María Nuñez');
+    const plain = Student(id: 2, classListId: 1, studentId: '004218', name: 'Maria Nunez');
+    for (final q in ['nunez', 'NUÑEZ', 'nuñez', 'maria', 'Nun\u0303ez']) {
+      expect(matchesStudent(s, q), isTrue, reason: q);
+      expect(matchesStudent(plain, q), isTrue, reason: q);
+    }
+    const decomposed = Student(id: 3, classListId: 1, studentId: '1', name: 'Nun\u0303ez');
+    expect(matchesStudent(decomposed, 'nunez'), isTrue);
+  });
+
+  test('studentsIn and Results sort alike, ignoring case and accents', () async {
+    final c = await db.addClassList('Sort');
+    final names = ['Zoe', 'ana', 'Ñaña', 'Nora', 'Ángel', 'Oscar', 'nuñez'];
+    final ids = {for (final (i, n) in names.indexed) n: await db.addStudent(classListId: c, studentId: '$i', name: n)};
+    const sorted = ['ana', 'Ángel', 'Ñaña', 'Nora', 'nuñez', 'Oscar', 'Zoe'];
+    expect((await db.studentsIn(c)).map((s) => s.name), sorted);
+    expect((await classReports(db, c)).map((r) => r.student.name), sorted);
+    final q = await quizFor(db, 'Q', c, DateTime(2026, 9, 1));
+    for (final n in names) {
+      await sheetFor(db, q, c, ids[n], 20);
+    }
+    final quiz = (await db.getQuiz(q))!;
+    expect(byName(await sheetViews(db, quiz)).map((s) => s.name), sorted);
+    expect(byScore(await sheetViews(db, quiz)).map((s) => s.name), sorted); // tied scores
+  });
+
   test('classImpact counts a class\'s students, its sheets on every quiz, and names the quizzes', () async {
     final q1 = await quizFor(db, 'Math Quiz 1', cls, DateTime(2026, 9, 1));
     final q2 = await quizFor(db, 'Math Quiz 2', cls, DateTime(2026, 9, 2));

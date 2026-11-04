@@ -16,26 +16,40 @@ import '../widgets/ruled.dart';
 import 'student_sheet_screen.dart';
 
 /// One student's report card: only their own scores, never a class average.
-class StudentReportScreen extends ConsumerWidget {
+class StudentReportScreen extends ConsumerStatefulWidget {
   const StudentReportScreen({super.key, required this.studentRowId});
 
   final int studentRowId;
 
-  Future<void> _export(BuildContext context, WidgetRef ref, StudentReport r, Future<void> Function(Uint8List pdf, String name) send) async {
+  @override
+  ConsumerState<StudentReportScreen> createState() => _StudentReportScreenState();
+}
+
+class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
+  var _exporting = false; // a double tap must not open the print or share menu twice
+
+  Future<void> _export(StudentReport r, String sendFailed, Future<void> Function(Uint8List pdf, String name) send) async {
+    if (_exporting) return;
+    _exporting = true;
     final messenger = ScaffoldMessenger.of(context);
     final region = defaultPaper(View.of(context).platformDispatcher.locale);
+    var failure = 'Could not make the PDF. Try again.';
     try {
       final paper = await ref.read(dbProvider).getPref('paper') ?? region;
-      await send(await reportCardPdf(r, paper: paper), '${r.student.name} report card'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+      final pdf = await reportCardPdf(r, paper: paper);
+      failure = sendFailed;
+      await send(pdf, '${r.student.name} report card'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not make the PDF. Try again.')));
+      messenger.showSnackBar(SnackBar(content: Text(failure)));
+    } finally {
+      _exporting = false;
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Live(
-      load: (db) => studentReport(db, studentRowId),
+      load: (db) => studentReport(db, widget.studentRowId),
       builder: (context, StudentReport r) {
         final p = context.palette;
         return Scaffold(
@@ -59,6 +73,7 @@ class StudentReportScreen extends ConsumerWidget {
                     RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
                     if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
+                    if (r.rows.any((q) => q.result == ReportResult.noKey)) _note(context, 'A quiz with no answer key is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
                   ]),
                 ),
@@ -73,13 +88,13 @@ class StudentReportScreen extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-                        onPressed: () => _export(context, ref, r, (pdf, name) => ref.read(sharePdfProvider)(pdf, '$name.pdf')),
+                        onPressed: () => _export(r, 'Could not open the share menu. Try again.', (pdf, name) => ref.read(sharePdfProvider)(pdf, '$name.pdf')),
                         child: const Text('Share PDF'),
                       ),
                     ),
                     Expanded(
                       child: FilledButton(
-                        onPressed: () => _export(context, ref, r, (pdf, name) => ref.read(printPdfProvider)(pdf, name)),
+                        onPressed: () => _export(r, 'Could not open printing. Try again.', (pdf, name) => ref.read(printPdfProvider)(pdf, name)),
                         child: const Text('Print'),
                       ),
                     ),

@@ -91,6 +91,15 @@ Student? studentWithId(List<Student> students, String id) {
   return alike.length == 1 ? alike.single : null;
 }
 
+const _accents = {'àáâãäå': 'a', 'ç': 'c', 'èéêë': 'e', 'ìíîï': 'i', 'ñ': 'n', 'òóôõö': 'o', 'ùúûü': 'u', 'ýÿ': 'y'};
+final _plain = {for (final e in _accents.entries) for (final c in e.key.split('')) c: e.value};
+final _accented = RegExp('[${_accents.keys.join()}]');
+final _combiningMarks = RegExp('[\u0300-\u036f]'); // a file may spell ñ as n + a combining tilde
+
+/// A name for searching and sorting: lower case, without accents, so "nunez" finds "Nuñez".
+String foldName(String name) =>
+    name.toLowerCase().replaceAll(_combiningMarks, '').replaceAllMapped(_accented, (m) => _plain[m[0]]!);
+
 /// The Student ID read on the sheet; null when it was flagged or left blank.
 String? clearlyReadId(SheetRow sheet) {
   final id = jsonDecode(sheet.responsesJson)['student_id'];
@@ -379,10 +388,13 @@ class AppDb extends _$AppDb {
         return id;
       });
 
-  Future<List<Student>> studentsIn(int classListId) => (select(students)
-        ..where((s) => s.classListId.equals(classListId))
-        ..orderBy([(s) => OrderingTerm.asc(s.name)]))
-      .get();
+  /// By name, as [foldName] sorts it: SQL's own order would put "Ángel" after "Zoe" and "ana".
+  Future<List<Student>> studentsIn(int classListId) async =>
+      (await (select(students)..where((s) => s.classListId.equals(classListId))).get())
+        ..sort((a, b) {
+          final c = foldName(a.name).compareTo(foldName(b.name));
+          return c != 0 ? c : a.id.compareTo(b.id); // List.sort is not stable
+        });
 
   Future<int> addSheet({
     required int quizId,

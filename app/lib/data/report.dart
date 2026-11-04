@@ -118,10 +118,10 @@ Future<StudentReport> studentReport(AppDb db, int studentRowId) async {
 /// Every student of the class by name, read in one go for the Students list.
 Future<List<StudentReport>> classReports(AppDb db, int classListId) => _reports(db, classListId);
 
-/// By name or ID, as text: "0042" finds 004217.
+/// By name, ignoring case and accents, or ID, as text: "0042" finds 004217.
 bool matchesStudent(Student s, String query) {
-  final q = query.trim().toLowerCase();
-  return s.name.toLowerCase().contains(q) || s.studentId.contains(q);
+  final q = foldName(query.trim());
+  return foldName(s.name).contains(q) || s.studentId.contains(q);
 }
 
 /// What deleting a class takes with it; null if it is gone. [scanned] are the [quizzes] holding its sheets.

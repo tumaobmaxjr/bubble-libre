@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -179,16 +180,48 @@ void main() {
     expect(shared.single.$2, 'Ana Reyes report card.pdf');
   });
 
-  testWidgets('a failed Print says so', (tester) async {
+  testWidgets('a failed Print and a failed Share each say so; a double tap sends once', (tester) async {
     final db = testDb(tester);
     final (_, ana, _, _) = await seedAna(tester, db);
+    var prints = 0;
+    final printing = Completer<void>(); // the print menu stays open across both taps
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844, overrides: [
-      printPdfProvider.overrideWithValue((pdf, name) async => throw StateError('no printer')),
+      printPdfProvider.overrideWithValue((pdf, name) async {
+        prints++;
+        await printing.future;
+        throw StateError('no printer');
+      }),
+      sharePdfProvider.overrideWithValue((pdf, name) async => throw StateError('no share menu')),
     ]);
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.pump();
+    await tester.tap(find.text('Print'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    expect(prints, 1);
+    printing.complete();
     await settle(tester);
-    expect(find.text('Could not make the PDF. Try again.'), findsOneWidget);
+    expect(find.text('Could not open printing. Try again.'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).clearSnackBars();
+    await settle(tester);
+    await tester.tap(find.text('Share PDF'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await settle(tester);
+    expect(find.text('Could not open the share menu. Try again.'), findsOneWidget);
+  });
+
+  testWidgets('a No key row is explained on the screen, like on the PDF', (tester) async {
+    final db = testDb(tester);
+    final ana = (await tester.runAsync(() async {
+      final cls = await db.addClassList('C');
+      final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+      final q = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 5}]});
+      await db.addSheet(quizId: q, classListId: cls, studentRowId: ana, flagsJson: '[]', resolvedJson: '{}', responsesJson: '{}');
+      return ana;
+    }))!;
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
+    expect(find.text('No key yet'), findsOneWidget);
+    expect(find.text('A quiz with no answer key is left out of the average.'), findsOneWidget);
   });
 
   testWidgets('dark mode meets the guidelines', (tester) async {

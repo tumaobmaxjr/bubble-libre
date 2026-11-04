@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
+import '../data/report.dart';
 import '../engine/engine.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
@@ -291,8 +292,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   Widget _matchPage(SheetView s, ClassList list, List<Student> students, List<SheetView> sheets, String progress) {
     final read = s.responses['student_id'];
     final scanned = {for (final v in sheets) ?v.student?.id};
-    final q = _search.text.trim().toLowerCase();
-    final shown = students.where((st) => q.isEmpty || st.name.toLowerCase().contains(q) || st.studentId.contains(q));
+    final shown = students.where((st) => matchesStudent(st, _search.text));
     return TitledPage(
       title: 'Who is this?',
       subtitle: progress,

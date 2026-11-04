@@ -39,27 +39,37 @@ Future<void> _openResults(BuildContext context, List<Quiz> quizzes, int classLis
   }
 }
 
-class DeleteClassSheet extends ConsumerWidget {
+class DeleteClassSheet extends ConsumerStatefulWidget {
   const DeleteClassSheet({super.key, required this.classListId, required this.onExport});
 
   final int classListId;
   final void Function(List<Quiz> quizzes) onExport;
 
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<DeleteClassSheet> createState() => _DeleteClassSheetState();
+}
+
+class _DeleteClassSheetState extends ConsumerState<DeleteClassSheet> {
+  var _deleting = false;
+
+  Future<void> _delete() async {
+    if (_deleting) return; // a double tap would pop the screen under the sheet
+    _deleting = true;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(dbProvider).deleteClassList(classListId);
-      nav.pop();
+      await ref.read(dbProvider).deleteClassList(widget.classListId);
+      nav.popUntil((route) => route.isFirst);
     } catch (_) {
+      _deleting = false;
       messenger.showSnackBar(const SnackBar(content: Text('Could not delete the class. Try again.')));
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Live(
-      load: (db) => classImpact(db, classListId),
+      load: (db) => classImpact(db, widget.classListId),
       builder: (context, i) {
         if (i == null) return const SizedBox.shrink(); // just deleted, the sheet is closing
         final p = context.palette;
@@ -109,7 +119,7 @@ class DeleteClassSheet extends ConsumerWidget {
                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52)),
                 onPressed: () {
                   Navigator.pop(context);
-                  onExport(i.scanned);
+                  widget.onExport(i.scanned);
                 },
                 child: const Text('Export results first'),
               ),
@@ -117,7 +127,7 @@ class DeleteClassSheet extends ConsumerWidget {
             const SizedBox(height: 10),
             FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this class')),
             const SizedBox(height: 8),
-            DangerButton(n == 0 ? 'Delete class' : 'Delete class and ${plural(n, 'sheet')}', onPressed: () => _delete(context, ref)),
+            DangerButton(n == 0 ? 'Delete class' : 'Delete class and ${plural(n, 'sheet')}', onPressed: _delete),
           ]),
         );
       },
