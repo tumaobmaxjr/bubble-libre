@@ -489,6 +489,69 @@ void main() {
       expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, copyId);
     });
 
+    for (final (way, leave) in <(String, Future<void> Function(WidgetTester))>[
+      ('Cancel', (tester) => _tap(tester, 'Cancel')),
+      ('the close button', (tester) async {
+        await tester.tap(find.byTooltip('Close without saving'));
+        await settle(tester);
+      }),
+      ('the phone\'s back', (tester) async {
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+      }),
+    ]) {
+      testWidgets('leaving a new duplicate by $way deletes it and returns to the original', (tester) async {
+        final db = testDb(tester);
+        final id = await statsQuiz(tester, db, {'A': [20]});
+        await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
+          child: const Text('Home'),
+        )), height: 1000);
+        await tester.tap(find.text('Home'));
+        await settle(tester);
+        await _options(tester);
+        await _tap(tester, 'Duplicate for another class');
+        expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
+
+        await leave(tester);
+        expect(find.byType(EditQuizScreen), findsNothing);
+        expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, id);
+        expect(find.text('Stats'), findsOneWidget);
+        expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
+        expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
+      });
+    }
+
+    testWidgets('saving a duplicate replaces the original page: back from the copy goes to the page before it', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
+        child: const Text('Home'),
+      )), height: 1000);
+      await tester.tap(find.text('Home'));
+      await settle(tester);
+      await _options(tester);
+      await _tap(tester, 'Duplicate for another class');
+      await _tap(tester, 'Save changes');
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('Home'), findsOneWidget);
+    });
+
+    testWidgets('deleting a new duplicate from its form leaves the original alone', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate for another class');
+      await _tap(tester, 'Delete this quiz');
+      await _tap(tester, 'Delete quiz');
+      expect(tester.takeException(), isNull);
+      expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
+    });
+
     testWidgets('a quiz with no stored questions offers no Edit, Duplicate or Add a class, but can be deleted', (tester) async {
       final db = testDb(tester);
       final id = await tester.runAsync(() async {

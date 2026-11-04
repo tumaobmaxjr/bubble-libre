@@ -49,12 +49,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   void _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz);
 
-  /// Saving the copy's form lands on the copy, not back on the quiz it came from.
+  /// The copy exists only once its form is saved, which lands on it, not back on the quiz it came from.
+  /// Leaving the form any other way removes it again: "Nothing changes until you save".
   Future<void> _duplicate(Quiz quiz) async {
     final nav = Navigator.of(context);
-    final copy = await ref.read(dbProvider).duplicateQuiz(quiz.id, name: '${quiz.name} (copy)');
-    nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: copy)));
-    nav.push(MaterialPageRoute(builder: (_) => EditQuizScreen(quizId: copy)));
+    final db = ref.read(dbProvider);
+    final copy = await db.duplicateQuiz(quiz.id, name: '${quiz.name} (copy)');
+    final saved = await nav.push<bool>(MaterialPageRoute(builder: (_) => EditQuizScreen(quizId: copy)));
+    if (saved == true) {
+      nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: copy)));
+    } else {
+      await db.deleteQuiz(copy);
+    }
   }
 
   static String _line(Quiz quiz, int questions) {
