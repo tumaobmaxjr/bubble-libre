@@ -48,9 +48,10 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('ITEM ANALYSIS'), findsOneWidget);
-    expect(find.text('Which questions were hard'), findsOneWidget);
-    expect(find.text('Quiz: 1 · P/1 · 3 sheets scanned'), findsOneWidget);
+    expect(find.text('ITEM ANALYSIS'), findsNothing);
+    expect(find.text('Hard questions'), findsOneWidget);
+    expect(find.text('Quiz: 1'), findsOneWidget);
+    expect(find.text('P/1'), findsOneWidget);
     await expectGuidelines(tester);
   });
 
@@ -58,12 +59,18 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('RETEACH THIS FIRST'), findsOneWidget);
-    expect(find.text('1 of 3 got it right'), findsOneWidget);
-    expect(rich('The answer is A, but 2 students chose C. Likely a shared misunderstanding.'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(find.text('RETEACH FIRST'), findsOneWidget);
+    expect(find.text('1/3 got it right'), findsOneWidget);
+    expect(find.text('Answer A'), findsOneWidget);
+    expect(find.text('2 chose C'), findsOneWidget);
+    // the short chips keep the whole sentence for a screen reader
+    expect(find.bySemanticsLabel(RegExp('The answer is A, but 2 students chose C. Likely a shared misunderstanding.')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('spread wrong answers say so', (tester) async {
+    final handle = tester.ensureSemantics();
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, sheets: [
       {'q1': 'A', 'q2': 'A'},
@@ -73,7 +80,8 @@ void main() {
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
     expect(rich('Wrong answers are spread out.'), findsOneWidget);
     expect(find.textContaining('Likely a shared', findRichText: true), findsNothing);
-    expect(find.text('answer A · wrong answers spread evenly'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('answer A, wrong answers spread evenly')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('blanks read as blanks', (tester) async {
@@ -83,9 +91,12 @@ void main() {
       {'q1': null, 'q2': 'A'},
       {'q1': 'A', 'q2': 'A'},
     ]);
+    final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(rich('The answer is A, but 2 students left it blank.'), findsOneWidget);
-    expect(find.text('answer A · most left it blank'), findsOneWidget);
+    expect(find.text('2 students left it blank'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('The answer is A, but 2 students left it blank.')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('answer A, most left it blank')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('one student is singular and not a shared misunderstanding', (tester) async {
@@ -95,8 +106,11 @@ void main() {
       {'q1': 'A', 'q2': 'A'},
       {'q1': 'A', 'q2': 'A'},
     ]);
+    final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(rich('The answer is A, but 1 student chose B.'), findsOneWidget);
+    expect(find.text('1 chose B'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'The answer is A, but 1 student chose B\.$')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('a tie for hardest goes to the lower question number', (tester) async {
@@ -116,15 +130,19 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    final handle = tester.ensureSemantics();
     expect(find.text('Hardest first'), findsOneWidget);
-    expect(find.text('Got it right'), findsOneWidget);
-    expect(find.text('answer A · most chose C'), findsOneWidget);
-    expect(find.text('1 / 3'), findsOneWidget);
-    expect(find.text('2 / 3'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('1 / 3')).dy, lessThan(tester.getTopLeft(find.text('2 / 3')).dy));
+    expect(find.text('top wrong'), findsOneWidget);
+    expect(find.text('right'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('answer A, most chose C, 1 of 3 right')), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.text('2/3'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('1/3')).dy, lessThan(tester.getTopLeft(find.text('2/3')).dy));
     expect(find.text('Q1'), findsNothing);
     expect(find.text('Q4'), findsNothing);
-    expect(find.text('The other 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+    expect(find.text('2 more above 75%'), findsOneWidget);
+    expect(find.bySemanticsLabel('The other 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('exactly 75% is listed, since the others are "more than 75%"', (tester) async {
@@ -136,8 +154,11 @@ void main() {
       {'q1': 'A', 'q2': 'A'},
     ]);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
-    expect(find.text('3 / 4'), findsOneWidget);
-    expect(find.text('The other 1 question was answered correctly by more than 75% of the class.'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(find.text('3/4'), findsOneWidget);
+    expect(find.text('1 more above 75%'), findsOneWidget);
+    expect(find.bySemanticsLabel('The other 1 question was answered correctly by more than 75% of the class.'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('nothing at or below 75%: no list, and the sentence covers them all', (tester) async {
@@ -147,9 +168,12 @@ void main() {
       {'q1': 'A', 'q2': 'A'},
     ]);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('RETEACH THIS FIRST'), findsNothing);
+    final handle = tester.ensureSemantics();
+    expect(find.text('RETEACH FIRST'), findsNothing);
     expect(find.text('Hardest first'), findsNothing);
-    expect(find.text('All 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+    expect(find.text('All 2 above 75%'), findsOneWidget);
+    expect(find.bySemanticsLabel('All 2 questions were answered correctly by more than 75% of the class.'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('a row is red below this quiz\'s own pass mark, not at it', (tester) async {
@@ -168,10 +192,10 @@ void main() {
     final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
     bool red() =>
         tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).color == p.red &&
-        tester.widget<Text>(find.text('5 / 8')).style?.color == p.red;
+        tester.widget<Text>(find.text('5/8')).style?.color == p.red;
     bool ink() =>
         tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).color == p.ink &&
-        tester.widget<Text>(find.text('5 / 8')).style?.color == p.ink;
+        tester.widget<Text>(find.text('5/8')).style?.color == p.ink;
     expect(red(), isTrue); // the default, 70
     await tester.runAsync(() => db.setPassPercent(quiz, 65));
     await settle(tester);
@@ -190,7 +214,7 @@ void main() {
     await tester.runAsync(() => db.setPassPercent(quiz, 50));
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
     final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
-    expect(tester.widget<Text>(find.text('1 / 2')).style?.color, p.ink);
+    expect(tester.widget<Text>(find.text('1/2')).style?.color, p.ink);
   });
 
   testWidgets('only the class the screen was opened for counts', (tester) async {
@@ -208,15 +232,14 @@ void main() {
           resolvedJson: '{}');
     });
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('Quiz: 1 · P/1 · 3 sheets scanned'), findsOneWidget);
-    expect(find.text('1 of 3 got it right'), findsOneWidget);
+    expect(find.text('1/3 got it right'), findsOneWidget);
   });
 
   testWidgets('Answer key opens the key', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Answer key'));
+    await tester.tap(find.byTooltip('Answer key'));
     await settle(tester);
     expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).quizId, quiz);
   });
@@ -228,8 +251,8 @@ void main() {
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
     ]);
-    expect(find.text('Exports include full student names and IDs. Share them only with school staff.'), findsOneWidget);
-    await tester.tap(find.text('Export item analysis'));
+    expect(find.text('Exports show names and IDs. Staff only.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Export item analysis'));
     await settle(tester);
     expect(shared.single.$2, 'Quiz- 1, P-1, item analysis.csv');
     expect(shared.single.$1.trim().split(RegExp(r'\r?\n')), hasLength(5));
@@ -243,7 +266,7 @@ void main() {
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => throw Exception('disk full')),
     ]);
-    await tester.tap(find.text('Export item analysis'));
+    await tester.tap(find.byTooltip('Export item analysis'));
     await settle(tester);
     expect(find.text('Could not save the CSV. Try again.'), findsOneWidget);
     expect(find.textContaining('disk full'), findsNothing);
@@ -254,8 +277,7 @@ void main() {
     final (quiz, list) = await seed(tester, db, sheets: const []);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
     expect(find.text('Scan sheets to see which questions were hard'), findsOneWidget);
-    expect(find.text('Quiz: 1 · P/1 · 0 sheets scanned'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(find.byType(FilledButton)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.file_download_outlined)).onPressed, isNull);
   });
 
   for (final b in Brightness.values) {
@@ -266,7 +288,7 @@ void main() {
       final (quiz, list) = await seed(tester, db);
       await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), brightness: b);
       expect(tester.takeException(), isNull);
-      expect(find.text('Export item analysis'), findsOneWidget);
+      expect(find.byTooltip('Export item analysis'), findsOneWidget);
       await expectGuidelines(tester);
     });
   }

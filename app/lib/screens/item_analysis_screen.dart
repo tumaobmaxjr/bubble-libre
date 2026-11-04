@@ -7,6 +7,7 @@ import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../theme.dart';
+import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'key_screen.dart';
@@ -38,30 +39,43 @@ class ItemAnalysisScreen extends ConsumerWidget {
         return (quiz, await db.getClassList(classListId), itemAnalysis(sheets, templateOf(quiz)), sheets.length);
       },
       builder: (context, (Quiz, ClassList, List<ItemStat>, int) data) {
-        final (quiz, list, items, scanned) = data;
+        final (quiz, list, items, _) = data;
         final p = context.palette;
         return Scaffold(
           appBar: AppBar(actions: [
-            OutlinedButton(
+            IconButton(
+              tooltip: 'Answer key',
+              icon: const Icon(Icons.vpn_key_outlined),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quizId))),
-              child: const Text('Answer key'),
             ),
-            const SizedBox(width: 12),
+            IconButton(
+              tooltip: 'Export item analysis',
+              icon: const Icon(Icons.file_download_outlined),
+              onPressed: items.isEmpty ? null : () => _save(context, ref, quiz, list, items),
+            ),
+            const SizedBox(width: 6),
           ]),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Item analysis', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text('Which questions were hard',
+                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                      child: Text(quiz.name, style: sheetText(15, color: p.muted)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                      child: Text('Hard questions',
                           style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text('${quiz.name} · ${list.name} · ${plural(scanned, 'sheet')} scanned', style: sheetText(15, color: p.muted)),
+                      // The canvas names only the quiz; the class stays, as this is one class's analysis.
+                      child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
+                        ClassDot(list),
+                        Flexible(child: Text(list.name, style: sheetText(15, color: p.muted))),
+                      ]),
                     ),
                     if (items.isEmpty)
                       const EmptyNote('Scan sheets to see which questions were hard')
@@ -73,13 +87,14 @@ class ItemAnalysisScreen extends ConsumerWidget {
               Divider(height: 1, thickness: 1, color: p.hairline),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-                  FilledButton(
-                    onPressed: items.isEmpty ? null : () => _save(context, ref, quiz, list, items),
-                    child: const Text('Export item analysis'),
+                // The canvas dropped this line; it is the warning that goes with Export, so it stays, short as Results'.
+                child: Row(spacing: 8, children: [
+                  Icon(Icons.shield_outlined, size: 18, color: p.muted),
+                  Expanded(
+                    child: Text('Exports show names and IDs. Staff only.',
+                        semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
+                        style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
                   ),
-                  Text('Exports include full student names and IDs. Share them only with school staff.',
-                      style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
                 ]),
               ),
             ]),
@@ -101,9 +116,15 @@ class ItemAnalysisScreen extends ConsumerWidget {
       if (listed.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 6),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
             Text('Hardest first', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-            Text('Got it right', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+            Row(mainAxisSize: MainAxisSize.min, spacing: 18, children: [
+              Row(spacing: 4, children: [
+                Icon(Icons.people_outline, size: 14, color: p.muted),
+                Text('top wrong', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+              ]),
+              Text('right', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+            ]),
           ]),
         ),
         RuledList(rows: [for (final i in listed) _row(context, i, quiz)]),
@@ -111,9 +132,13 @@ class ItemAnalysisScreen extends ConsumerWidget {
       if (others > 0)
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-          child: Text(
-            '${listed.isEmpty ? 'All' : 'The other'} ${plural(others, 'question')} $were answered correctly by more than 75% of the class.',
-            style: sheetText(13, color: p.muted),
+          child: Semantics(
+            label: '${listed.isEmpty ? 'All' : 'The other'} ${plural(others, 'question')} $were answered correctly by more than 75% of the class.',
+            excludeSemantics: true,
+            child: Row(spacing: 6, children: [
+              Icon(Icons.check, size: 16, color: p.muted),
+              Text(listed.isEmpty ? 'All $others above 75%' : '$others more above 75%', style: sheetText(13, color: p.muted)),
+            ]),
           ),
         ),
     ];
@@ -123,20 +148,41 @@ class ItemAnalysisScreen extends ConsumerWidget {
     final p = context.palette;
     final f = finding(i, quiz.keyJson);
     final color = i.percent < quiz.passPercent ? p.red : p.ink;
+    final wrong = f.spread ? null : f.mostChosenWrong == blank ? 'blank' : f.mostChosenWrong;
     final detail = f.spread
         ? 'wrong answers spread evenly'
         : f.mostChosenWrong == blank
             ? 'most left it blank'
             : 'most chose ${f.mostChosenWrong}';
     return RuledRow(
-      title: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, spacing: 10, children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 40),
-          child: Text(f.question, style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
-        ),
-        Expanded(child: Text('answer ${f.answer} · $detail', style: sheetText(13, color: p.muted))),
-        Text('${f.right} / ${f.total}', style: sheetText(17, weight: FontWeight.w800, color: color)),
-      ]),
+      title: Semantics(
+        label: '${f.question}, answer ${f.answer}, $detail, ${f.right} of ${f.total} right',
+        excludeSemantics: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, spacing: 10, children: [
+          // A Wrap, so the question, its answer and the top wrong answer reflow at large text.
+          Expanded(
+            child: Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 30),
+                child: Text(f.question, style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
+              ),
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
+                child: Text(f.answer, style: sheetText(13, weight: FontWeight.w800, color: p.paper)),
+              ),
+              if (wrong != null)
+                Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                  Icon(Icons.people_outline, size: 14, color: p.muted),
+                  Text(wrong, style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+                ]),
+            ]),
+          ),
+          Text('${f.right}/${f.total}', style: sheetText(17, weight: FontWeight.w800, color: color)),
+        ]),
+      ),
       // The "right / total" text is the bar's alternative.
       subtitle: Padding(
         padding: const EdgeInsets.fromLTRB(50, 8, 0, 0),
@@ -161,39 +207,57 @@ class _Reteach extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final body = sheetText(15, color: p.paper).copyWith(height: 1.45);
-    TextSpan bold(String s) => TextSpan(text: s, style: const TextStyle(fontWeight: FontWeight.w700));
     final who = plural(f.mostChosenCount, 'student');
     final isBlank = f.mostChosenWrong == blank;
-    return MergeSemantics(
+    // The chips say it short; a screen reader still gets the whole sentence.
+    final said = f.spread
+        ? 'Reteach this first. ${f.question}, ${f.right} of ${f.total} got it right. Wrong answers are spread out.'
+        : 'Reteach this first. ${f.question}, ${f.right} of ${f.total} got it right. The answer is ${f.answer}, but '
+            '${isBlank ? '$who left it blank' : '$who chose ${f.mostChosenWrong}'}'
+            '${!isBlank && f.mostChosenCount > 1 ? '. Likely a shared misunderstanding.' : '.'}';
+    return Semantics(
+      label: said,
+      excludeSemantics: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(18, 20, 18, 0),
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(color: p.ink, borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('RETEACH THIS FIRST',
+          Text('RETEACH FIRST',
               semanticsLabel: 'Reteach this first',
               style: sheetText(12, weight: FontWeight.w700, color: p.outline).copyWith(letterSpacing: 0.72)),
           const SizedBox(height: 6),
           Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 10, children: [
             Text(f.question, style: sheetText(40, weight: FontWeight.w800, color: p.paper).copyWith(height: 1)),
-            Text('${f.right} of ${f.total} got it right', style: sheetText(17, weight: FontWeight.w700, color: p.paper)),
+            Text('${f.right}/${f.total} got it right', style: sheetText(17, weight: FontWeight.w700, color: p.paper)),
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           if (f.spread)
             Text('Wrong answers are spread out.', style: body)
           else
-            Text.rich(
-                TextSpan(children: [
-                  const TextSpan(text: 'The answer is '),
-                  bold(f.answer),
-                  const TextSpan(text: ', but '),
-                  bold(isBlank ? '$who left it blank' : '$who chose ${f.mostChosenWrong}'),
-                  // A blank is not a misunderstanding, and one student is not shared.
-                  TextSpan(text: !isBlank && f.mostChosenCount > 1 ? '. Likely a shared misunderstanding.' : '.'),
-                ]),
-                style: body),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              _chip(context, Icons.check, 'Answer ${f.answer}', filled: false),
+              _chip(context, Icons.people_outline, isBlank ? '$who left it blank' : '${f.mostChosenCount} chose ${f.mostChosenWrong}', filled: true),
+            ]),
         ]),
       ),
+    );
+  }
+
+  Widget _chip(BuildContext context, IconData icon, String text, {required bool filled}) {
+    final p = context.palette;
+    final fg = filled ? p.onNeedsYou : p.paper;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: filled ? p.needsYou : null,
+        border: filled ? null : Border.all(color: p.outline),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+        Icon(icon, size: 16, color: fg),
+        Text(text, style: sheetText(14, weight: FontWeight.w700, color: fg)),
+      ]),
     );
   }
 }
