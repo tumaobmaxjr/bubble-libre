@@ -131,7 +131,7 @@ void main() {
     await tester.pageBack();
     await settle(tester);
     await tapText(tester, 'Students');
-    expect(find.text('Period 3, 3 students, average 90%'), findsOneWidget);
+    expect(find.text('Period 3, 3 sheets, average 90%'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('19/20'), findsOneWidget);
     expect(find.text('15/20'), findsOneWidget);

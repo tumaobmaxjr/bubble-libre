@@ -134,11 +134,19 @@ void main() {
     expect(find.text('20 highest'), findsOneWidget);
     expect(find.text('15 lowest'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
-    expect(find.text('Period 3, 3 students'), findsOneWidget);
+    expect(find.text('Period 3, 3 sheets'), findsOneWidget);
     expect(find.text('Wed, Nov 4'), findsOneWidget);
     expect(find.text('Item analysis'), findsOneWidget);
     expect(find.text('Check'), findsNothing);
     await expectGuidelines(tester);
+  });
+
+  testWidgets('the Students row counts sheets: unmatched sheets are not students', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Malunggay': [20, 20]}, flagged: 3);
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('Malunggay, 5 sheets'), findsOneWidget);
+    expect(find.textContaining('students'), findsNothing);
   });
 
   testWidgets('a quiz with no sheets has an empty state and no chart', (tester) async {

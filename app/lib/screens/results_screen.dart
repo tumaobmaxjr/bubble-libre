@@ -43,7 +43,7 @@ class ResultsScreen extends ConsumerWidget {
         final average = percents.isEmpty ? '' : ', average ${(percents.reduce((a, b) => a + b) / percents.length).round()}%';
         return TitledPage(
           title: quiz.name,
-          subtitle: '${list.name}, ${plural(sheets.length, 'student')}$average',
+          subtitle: '${list.name}, ${plural(sheets.length, 'sheet')}$average',
           body: SingleChildScrollView(
             child: RuledList(rows: [for (final s in byName(sheets)) _row(context, s)]),
           ),

@@ -215,7 +215,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   RuledRow(
                     title: const Text('Students'),
                     subtitle: Text(
-                        '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'student')}'),
+                        '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'sheet')}'),
                     trailing: _toCheck(sheets, classId) > 0
                         ? Highlight(child: Text('${_toCheck(sheets, classId)} to check'))
                         : null,

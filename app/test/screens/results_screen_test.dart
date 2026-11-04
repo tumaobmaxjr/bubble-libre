@@ -46,7 +46,7 @@ void main() {
     ]);
 
     expect(find.text('Math Quiz 3'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal, 4 students, average 78%'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal, 4 sheets, average 78%'), findsOneWidget);
     expect(find.text('46/50'), findsOneWidget);
     expect(find.text('needs review'), findsOneWidget);
     expect(find.text('004218'), findsOneWidget);
