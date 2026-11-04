@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, Text;
+import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, Text, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/theme.dart';
@@ -63,15 +64,16 @@ void main() {
         rights: [9, 9, 9, 8, 8], classSize: 8, flagged: 2);
     await pumpScreen(tester, db, QuizzesScreen(today: today), overrides: scanOverrides([]));
 
-    expect(find.text('IN PROGRESS'), findsOneWidget);
+    expect(find.text('IN PROGRESS'), findsNothing);
     expect(find.text('Math Quiz 3'), findsOneWidget); // in the card, not again in a list
     expect(find.text('Marked'), findsNothing);
-    expect(find.text('Grade 8 Malunggay · 2 sheets to check'), findsOneWidget); // sheets, not their 4 flags
-    expect(find.text('5 / 8'), findsOneWidget);
+    expect(find.text('Grade 8 Malunggay'), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('2 sheets to check'), matching: find.text('2')), findsOneWidget); // sheets, not their 4 flags
+    expect(find.text('5 / 8 scanned'), findsOneWidget);
     expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 5 / 8);
     await expectGuidelines(tester);
 
-    await tester.tap(find.text('Continue scanning'));
+    await tester.tap(find.byTooltip('Continue scanning Grade 8 Malunggay'));
     await settle(tester);
     final scan = tester.widget<ScanScreen>(find.byType(ScanScreen));
     expect((scan.quizId, scan.classListId), (quiz, list));
@@ -86,12 +88,12 @@ void main() {
     expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, quiz);
   });
 
-  testWidgets('with nothing left to check the card says how many are left to scan', (tester) async {
+  testWidgets('with nothing left to check the card has no count pill, only the scanned counter', (tester) async {
     final db = testDb(tester);
     await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'P', rights: [9], classSize: 2);
     await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(find.text('P · 1 sheet left to scan'), findsOneWidget);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.byTooltip('1 sheet to check'), findsNothing);
+    expect(find.text('1 / 2 scanned'), findsOneWidget);
   });
 
   testWidgets('no quiz in progress: no card', (tester) async {
@@ -99,8 +101,7 @@ void main() {
     await scanned(tester, db, 'Done quiz', DateTime(2026, 10, 30), 'P', rights: [9, 8], classSize: 2);
     await seedQuiz(tester, db, 'Nothing scanned', [{...abcd, 'count': 10}]);
     await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(find.text('IN PROGRESS'), findsNothing);
-    expect(find.text('Continue scanning'), findsNothing);
+    expect(find.byTooltip('Continue scanning P'), findsNothing);
     expect(find.text('Done quiz'), findsOneWidget);
     expect(find.text('Nothing scanned'), findsOneWidget);
   });
@@ -119,7 +120,8 @@ void main() {
     expect(tester.widget<Text>(find.text('76%')).style!.color, p.red); // floored: never rounds up to a mark
     expect(tester.widget<Text>(find.text('77%')).style!.color, p.ink);
     expect(tester.getTopLeft(find.text('High')).dy, lessThan(tester.getTopLeft(find.text('Low')).dy)); // newest first
-    expect(find.text('Grade 8 Malunggay · 3 sheets'), findsOneWidget);
+    expect(find.text('Malunggay'), findsOneWidget); // the class name without its grade
+    expect(find.byTooltip('3 sheets'), findsNWidgets(2));
   });
 
   testWidgets('below the mark is said to a screen reader too, not only in red', (tester) async {
@@ -146,13 +148,14 @@ void main() {
     });
     await pumpScreen(tester, db, QuizzesScreen(today: today));
 
-    expect(tester.getTopLeft(find.text('IN PROGRESS')).dy, lessThan(tester.getTopLeft(find.text('Coming up')).dy));
+    expect(tester.getTopLeft(find.text('Math Quiz 3')).dy, lessThan(tester.getTopLeft(find.text('Coming up')).dy));
     expect(tester.getTopLeft(find.text('Coming up')).dy, lessThan(tester.getTopLeft(find.text('Marked')).dy));
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Fri'), findsOneWidget); // Nov 6
     expect(find.text('Oct'), findsNWidgets(2));
-    expect(find.text('50 questions · answer key not set'), findsOneWidget);
-    expect(find.text('20 questions · not printed yet'), findsOneWidget);
+    expect(find.byTooltip('50 questions'), findsOneWidget);
+    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('Not printed'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
@@ -185,7 +188,7 @@ void main() {
     expect(y('Past, not scanned'), lessThan(y('Marked')));
     expect(y('Marked'), lessThan(y('Scanned today')));
     expect(find.text('80%'), findsOneWidget);
-    expect(find.text('10 questions · not printed yet'), findsOneWidget);
+    expect(find.byTooltip('10 questions'), findsOneWidget);
   });
 
   group('a band is red only when every score in it is below the mark', () {
@@ -234,6 +237,29 @@ void main() {
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsNothing);
     expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+  });
+
+  testWidgets('the count pill on the card opens that class\'s results', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'P', rights: [9, 9], classSize: 2, flagged: 1);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    await tester.tap(find.byTooltip('1 sheet to check'));
+    await settle(tester);
+    final r = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect((r.quizId, r.classListId), (quiz, list));
+  });
+
+  testWidgets('the search icon filters the quizzes by name', (tester) async {
+    final db = testDb(tester);
+    await seedQuiz(tester, db, 'Math Quiz', [{...abcd, 'count': 10}]);
+    await seedQuiz(tester, db, 'Science test', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    await tester.tap(find.byTooltip('Search quizzes'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'sci');
+    await tester.pump();
+    expect(find.text('Science test'), findsOneWidget);
+    expect(find.text('Math Quiz'), findsNothing);
   });
 
   testWidgets('New quiz, the + in the title, opens its screen', (tester) async {

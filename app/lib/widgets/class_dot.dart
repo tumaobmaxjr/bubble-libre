@@ -39,3 +39,26 @@ class ClassDot extends StatelessWidget {
         decoration: BoxDecoration(color: classColor(c), shape: BoxShape.circle),
       );
 }
+
+/// A class name without its leading "Grade 8 ", for rows where the dot and a short name are enough.
+String shortClassName(String name) => name.replaceFirst(RegExp(r'^Grade \d+ '), '');
+
+/// The dots of several classes, overlapping. Decoration only: put the names or a count beside it.
+class ClassDots extends StatelessWidget {
+  const ClassDots(this.classes, {super.key});
+  final List<ClassList> classes;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final c in classes)
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: DecoratedBox(
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2)),
+                child: ClassDot(c),
+              ),
+            ),
+        ]),
+      );
+}

@@ -161,7 +161,10 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId, Map<i
 /// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
 /// sheets with something left to check.
 class ClassProgress {
-  const ClassProgress({required this.id, required this.name, required this.scanned, required this.total, required this.toCheck});
+  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck})
+      : id = list.id,
+        name = list.name;
+  final ClassList list;
   final int id, scanned, total, toCheck;
   final String name;
 
@@ -212,7 +215,7 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only}) async {
-  final lists = {for (final c in await db.allClassLists()) c.id: c.name};
+  final lists = {for (final c in await db.allClassLists()) c.id: c};
   final students = {for (final s in await db.allStudents()) s.id: s};
   final sizes = <int, int>{};
   for (final s in students.values) {
@@ -221,25 +224,25 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only}) async {
   final out = <QuizSummary>[];
   for (final q in only != null ? [only] : await db.allQuizzes()) {
     final sheets = await sheetViews(db, q, students: students);
-    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
+    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
       latest = (
-        name: lists[last.classListId] ?? '',
+        name: lists[last.classListId]?.name ?? '',
         scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
         total: (await db.studentsIn(last.classListId)).length,
       );
     }
     out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
       for (final id in await db.classesOf(q.id))
-        ClassProgress(
-          id: id,
-          name: lists[id] ?? '',
-          scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
-          total: sizes[id] ?? 0,
-          toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
-        )
+        if (lists[id] case final list?)
+          ClassProgress(
+            list: list,
+            scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
+            total: sizes[id] ?? 0,
+            toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
+          )
     ]));
   }
   return out;
