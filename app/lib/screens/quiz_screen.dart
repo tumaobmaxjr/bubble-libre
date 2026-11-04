@@ -92,20 +92,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         child: Text('No finished sheets yet', style: sheetText(15, color: p.muted)),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${st.mps!.round()}%', style: sheetText(44, weight: FontWeight.w800)),
-        Text('Mean percentage score (MPS)', style: sheetText(14, color: p.muted)),
-        const SizedBox(height: 12),
-        ScoreBands(bands: st.bands),
-        const SizedBox(height: 12),
-        Wrap(spacing: 18, runSpacing: 4, children: [
-          for (final t in ['${st.passed} passed', '${fmtNum(st.highest!)} highest', '${fmtNum(st.lowest!)} lowest'])
-            Text(t, style: sheetText(15, weight: FontWeight.w700)),
-        ]),
-      ]),
-    );
+    return ClassSummary(st);
   }
 
   @override

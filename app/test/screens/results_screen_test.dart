@@ -46,7 +46,11 @@ void main() {
     ]);
 
     expect(find.text('Math Quiz 3'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal, 4 sheets, average 78%'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal, 4 sheets'), findsOneWidget);
+    expect(find.text('78%'), findsOneWidget); // (46 + 50 + 21 of 50) / 3: the sheet to check does not count
+    expect(find.text('Class average (MPS)'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
+    expect(find.text('2 passed'), findsOneWidget);
     expect(find.text('46/50'), findsOneWidget);
     expect(find.text('needs review'), findsOneWidget);
     expect(find.text('004218'), findsOneWidget);
@@ -67,6 +71,22 @@ void main() {
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
+  });
+
+  testWidgets('results: no average or chart before any sheet is finished', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
+      'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('C');
+      await db.addSheet(quizId: quiz, classListId: l, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Class average (MPS)'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsNothing);
+    expect(find.text('needs review'), findsOneWidget);
   });
 
   testWidgets('results: 70% is red, 80% is not', (tester) async {

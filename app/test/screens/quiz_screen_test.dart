@@ -129,7 +129,7 @@ void main() {
     final id = await statsQuiz(tester, db, {'Period 3': [20, 19, 15]});
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
     expect(find.text('90%'), findsOneWidget);
-    expect(find.text('Mean percentage score (MPS)'), findsOneWidget);
+    expect(find.text('Class average (MPS)'), findsOneWidget);
     expect(find.text('3 passed'), findsOneWidget);
     expect(find.text('20 highest'), findsOneWidget);
     expect(find.text('15 lowest'), findsOneWidget);

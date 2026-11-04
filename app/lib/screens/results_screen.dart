@@ -7,6 +7,7 @@ import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../theme.dart';
+import '../widgets/charts.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
@@ -39,13 +40,15 @@ class ResultsScreen extends ConsumerWidget {
       },
       builder: (context, (Quiz, ClassList, List<SheetView>) data) {
         final (quiz, list, sheets) = data;
-        final percents = [for (final s in sheets) ?s.percent];
-        final average = percents.isEmpty ? '' : ', average ${(percents.reduce((a, b) => a + b) / percents.length).round()}%';
+        final st = classStats(sheets);
         return TitledPage(
           title: quiz.name,
-          subtitle: '${list.name}, ${plural(sheets.length, 'sheet')}$average',
+          subtitle: '${list.name}, ${plural(sheets.length, 'sheet')}',
           body: SingleChildScrollView(
-            child: RuledList(rows: [for (final s in byName(sheets)) _row(context, s)]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (st.counted > 0) ClassSummary(st),
+              RuledList(rows: [for (final s in byName(sheets)) _row(context, s)]),
+            ]),
           ),
           bottom: FilledButton(
             onPressed: sheets.isEmpty ? null : () => _save(context, ref, quiz, list, sheets),
