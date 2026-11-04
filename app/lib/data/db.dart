@@ -357,9 +357,8 @@ class AppDb extends _$AppDb {
   // shortcut: reloads on every write; upgrade when classes exceed a few hundred sheets.
   Stream<T> live<T>(Future<T> Function() load) async* {
     yield await load();
-    await for (final _ in tableUpdates()) {
-      yield await load();
-    }
+    // yield*, not await for: a cancel must stop it now, or a closed screen loads once more on the next write (and throws if its row was deleted).
+    yield* tableUpdates().asyncMap((_) => load());
   }
 
   Future<List<Quiz>> allQuizzes() => (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.id)])).get();
