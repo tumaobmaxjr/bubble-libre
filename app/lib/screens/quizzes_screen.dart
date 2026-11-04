@@ -75,7 +75,8 @@ class QuizzesScreen extends StatelessWidget {
         : done && mps != null
             ? Row(spacing: 8, mainAxisSize: MainAxisSize.min, children: [
                 ScoreBands(bands: s.bands, compact: true),
-                Text('${mps.round()}', style: sheetText(22, weight: FontWeight.w800, color: p.ink)),
+                Text('${mps.round()}%',
+                    semanticsLabel: 'MPS ${mps.round()} percent', style: sheetText(22, weight: FontWeight.w800, color: p.ink)),
               ])
             : null;
     final icon = q.quiz.printedAt == null

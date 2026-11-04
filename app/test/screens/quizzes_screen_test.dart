@@ -73,7 +73,7 @@ void main() {
     expect(find.text('Oct'), findsOneWidget);
     expect(find.text('Not printed yet'), findsNWidgets(3));
     expect(find.text('1'), findsOneWidget); // Math Quiz 3 to check
-    expect(find.text('84'), findsOneWidget); // Reading check MPS
+    expect(find.text('84%'), findsOneWidget); // Reading check MPS
     expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
     expect(find.byTooltip('Class lists'), findsOneWidget);
     await expectGuidelines(tester);

@@ -105,10 +105,12 @@ void main() {
         flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
         created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
       INSERT INTO quizzes (id, name, template_json) VALUES (3, 'Old quiz', '{}');
+      INSERT INTO quizzes (id, name, template_json, printed_at) VALUES (4, 'Printed quiz', '{}', 1700000000);
       INSERT INTO class_lists (name) VALUES ('Period 1');
       INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
       INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json)
         VALUES (3, 1, 1, '{}', '[]', '{}');
+      UPDATE sheets SET created_at = 1750000000;
       PRAGMA user_version = 1;
     '''.split(';')) {
       if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
@@ -120,7 +122,9 @@ void main() {
     final q = (await db.getQuiz(3))!;
     expect(q.name, 'Old quiz');
     expect(q.quizDate, isNull);
-    expect(q.createdAt, isNull);
+    // old quizzes are dated by their first scan, or when they were printed, so Home can sort them
+    expect(q.createdAt, DateTime.fromMillisecondsSinceEpoch(1750000000 * 1000));
+    expect((await db.getQuiz(4))!.createdAt, DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000));
     expect(await db.sheetsFor(3), hasLength(1));
     expect(await db.allClassLists(), hasLength(1));
     expect(await db.studentsIn(1), hasLength(1));

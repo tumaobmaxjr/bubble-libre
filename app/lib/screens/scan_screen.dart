@@ -70,12 +70,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   /// Reads the sheets the camera captures by itself, one after another.
   void _autoScan(CaptureSource source) =>
-      autoScan(source, active: () => mounted, busy: () => _busy, scan: _scan);
+      // while the check screen is on top, a captured sheet waits and is read when the teacher comes back
+      autoScan(source, active: () => mounted, busy: () => _busy || !(ModalRoute.of(context)?.isCurrent ?? true), scan: _scan);
 
   /// Reads [photo] and saves the sheet; false, with the reason on the banner, if it was refused.
   Future<bool> _scan(Future<Uint8List> photo) async {
-    // The check screen is on top: drop the photo; the gate waits for the sheet to leave view.
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return true;
     setState(() {
       _busy = true;
       _banner = null;

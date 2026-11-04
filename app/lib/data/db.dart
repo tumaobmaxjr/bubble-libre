@@ -75,6 +75,9 @@ class AppDb extends _$AppDb {
             await m.addColumn(quizzes, quizzes.quizDate);
             await m.addColumn(quizzes, quizzes.createdAt);
             await m.createTable(prefs);
+            // date old quizzes by when they were printed, else their first scan, so Home can sort them
+            await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
+                '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
           }
         },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

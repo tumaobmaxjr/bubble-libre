@@ -125,7 +125,7 @@ void main() {
     expect(find.byType(ScanScreen), findsOneWidget);
   });
 
-  testWidgets('the camera does not scan while the check screen is on top', (tester) async {
+  testWidgets('a sheet the camera takes while the check screen is on top is read after it closes', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     final fb = FakeFeedback();
@@ -146,8 +146,11 @@ void main() {
     expect(find.byType(CheckScreen), findsOneWidget);
     camera.next.complete(Uint8List.fromList([9]));
     await settle(tester);
-    expect(await savedResponses(tester, db, quiz), hasLength(1));
+    expect(await savedResponses(tester, db, quiz), hasLength(1)); // not read behind the check screen
     expect(fb.signals, [ScanSignal.needsCheck]);
+    await tester.tap(find.text('Leave blank'));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
   });
 
   testWidgets('large text', (tester) async {

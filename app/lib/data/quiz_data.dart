@@ -193,8 +193,13 @@ String todo(QuizSummary q) {
 /// Coming up: today or later, soonest first. Done: the rest, newest first, undated last.
 ({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
   final t = DateTime(today.year, today.month, today.day);
-  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]..sort((a, b) => a.day!.compareTo(b.day!));
-  final done = [for (final q in all) if (!up.contains(q)) q]
-    ..sort((a, b) => a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!));
+  // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
+  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]
+    ..sort((a, b) => a.day!.compareTo(b.day!) != 0 ? a.day!.compareTo(b.day!) : a.quiz.id.compareTo(b.quiz.id));
+  int newestFirst(QuizSummary a, QuizSummary b) {
+    final byDay = a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!);
+    return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
+  }
+  final done = [for (final q in all) if (!up.contains(q)) q]..sort(newestFirst);
   return (comingUp: up, done: done);
 }
