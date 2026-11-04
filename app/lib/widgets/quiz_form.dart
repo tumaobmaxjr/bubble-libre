@@ -51,29 +51,29 @@ int toPass(int total, int percent) => (total * percent + 99) ~/ 100;
 /// The paper's name as printed in messages. A spec without one is laid out on A4.
 String paperName(Map<String, dynamic> base) => base['paper'] == 'letter' ? 'Letter' : 'A4';
 
+bool _fits(List<Map<String, dynamic>> sections, Map<String, dynamic> base) {
+  try {
+    layoutSheet({...base, 'sections': sections, 'id': 0});
+    return true;
+  } on TemplateError {
+    return false;
+  }
+}
+
 /// Why these sections cannot make a quiz, or null. [base] is the spec's paper and Student ID digits.
 String? sectionsError(List<Map<String, dynamic>> sections, Map<String, dynamic> base) {
-  bool fits(List<Map<String, dynamic>> s) {
-    try {
-      layoutSheet({...base, 'sections': s, 'id': 0});
-      return true;
-    } on TemplateError {
-      return false;
-    }
-  }
-
   const noRoom = 'These questions do not fit on one page.';
   final total = totalQuestions(sections);
   if (sections.length > 1) {
     if (total > 100) return 'A quiz can have at most 100 questions.';
     if (sections.any((s) => questionsIn(s) < 1)) return 'Each section needs at least one question.';
-    return fits(sections) ? null : noRoom;
+    return _fits(sections, base) ? null : noRoom;
   }
   final section = sections.single;
-  if (!splittable.contains(section['type'])) return fits(sections) ? null : noRoom;
-  if (total >= 1 && total <= 100 && fits(sections)) return null;
+  if (!splittable.contains(section['type'])) return _fits(sections, base) ? null : noRoom;
+  if (total >= 1 && total <= 100 && _fits(sections, base)) return null;
   var limit = 100;
-  while (limit > 1 && !fits([{...section, 'count': limit}])) {
+  while (limit > 1 && !_fits([{...section, 'count': limit}], base)) {
     limit--;
   }
   return total < 1
@@ -135,6 +135,9 @@ class QuizFormValues extends ChangeNotifier {
 
   int get count => _sections.single['count'] as int? ?? 0;
   set count(int n) => sections = [{..._sections.single, 'count': n}];
+
+  /// Whether the one section could have [n] questions on this paper.
+  bool fits(int n) => _fits([{..._sections.single, 'count': n}], base);
 
   int get choices => _sections.single['type'] == 'true_false' ? _trueFalse : _sections.single['options'] as int;
   set choices(int c) => sections = [
@@ -480,6 +483,7 @@ class _QuizFormState extends State<QuizForm> {
         PillChoice<int>(
           options: [for (final n in _presets) (n, '$n'), (_customPill, 'Custom')],
           current: _custom ? _customPill : _v.count,
+          disabled: {for (final n in _presets) if (!_v.fits(n)) n},
           onPick: (n) => setState(() {
             _custom = n == _customPill;
             if (_custom) {
@@ -641,11 +645,14 @@ class _QuizFormState extends State<QuizForm> {
 
 /// One pill holding a few choices, the chosen one in ink.
 class PillChoice<T> extends StatelessWidget {
-  const PillChoice({super.key, required this.options, required this.current, required this.onPick});
+  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}});
 
   final List<(T, String)> options;
   final T current;
   final ValueChanged<T> onPick;
+
+  /// Greyed and not tappable. One already chosen still looks chosen.
+  final Set<T> disabled;
 
   @override
   Widget build(BuildContext context) {
@@ -660,9 +667,10 @@ class PillChoice<T> extends StatelessWidget {
               inMutuallyExclusiveGroup: true,
               checked: value == current,
               button: true,
+              enabled: !disabled.contains(value),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => onPick(value),
+                onTap: disabled.contains(value) ? null : () => onPick(value),
                 // The pill is at least 44 high; its padding makes the tap target 52.
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
@@ -673,7 +681,7 @@ class PillChoice<T> extends StatelessWidget {
                     child: () {
                       final text = Text(label,
                           textAlign: TextAlign.center,
-                          style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : p.ink)
+                          style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : disabled.contains(value) ? p.faint : p.ink)
                               .copyWith(height: 1.1));
                       // Several words wrap under large text; one word has nowhere to wrap, so it shrinks to fit.
                       return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);

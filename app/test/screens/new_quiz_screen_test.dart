@@ -8,6 +8,7 @@ import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,8 +90,8 @@ void main() {
       await tester.runAsync(() => db.setPref('paper', paper));
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Long');
-      await _tap(tester, '100');
       await _tap(tester, 'A to C');
+      await _tap(tester, '100');
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
       expect(find.text('100 questions · no class yet · prints 1 sheet on $label'), findsOneWidget);
     });
@@ -107,8 +108,9 @@ void main() {
       await tester.runAsync(() => db.setPref('paper', paper));
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Long');
-      await _tap(tester, choices);
+      await _tap(tester, 'A to C');
       await _tap(tester, '100');
+      await _tap(tester, choices);
       final message = find.text('$choices fits up to $limit questions on $label.');
       expect(message, findsNWidgets(2)); // by the count and in the footer
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
@@ -127,6 +129,62 @@ void main() {
       expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNotNull);
     });
   }
+
+  group('question-count presets that cannot fit', () {
+    Future<void> open(WidgetTester tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'Long');
+      await settle(tester);
+    }
+
+    Matcher pill({required bool enabled, required bool checked}) =>
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: enabled, hasCheckedState: true, isChecked: checked, hasTapAction: enabled);
+
+    testWidgets('100 is disabled on A to D and enabled on A to C', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      expect(tester.getSemantics(find.text('100')), pill(enabled: false, checked: false));
+      expect(tester.widget<Text>(find.text('100')).style?.color, tester.element(find.text('100')).palette.faint);
+
+      await _tap(tester, '100');
+      expect(find.text('20 questions · no class yet · prints 1 sheet on A4'), findsOneWidget);
+
+      await _tap(tester, 'A to C');
+      expect(tester.getSemantics(find.text('100')), pill(enabled: true, checked: false));
+      await _tap(tester, '100');
+      expect(find.text('100 questions · no class yet · prints 1 sheet on A4'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('going from A to C to A to D with 100 selected keeps it, shows the limit and disables Create', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      await _tap(tester, 'A to C');
+      await _tap(tester, '100');
+      await _tap(tester, 'A to D');
+
+      expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
+      expect(tester.getSemantics(find.text('100')), pill(enabled: false, checked: true));
+
+      await _tap(tester, '50');
+      expect(find.text('A to D fits up to 88 questions on A4.'), findsNothing);
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+      handle.dispose();
+    });
+
+    testWidgets('a preset that fits stays tappable', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      expect(tester.getSemantics(find.text('50')), pill(enabled: true, checked: false));
+      await _tap(tester, '50');
+      expect(find.text('50 questions · no class yet · prints 1 sheet on A4'), findsOneWidget);
+      expect(tester.getSemantics(find.text('50')), pill(enabled: true, checked: true));
+      handle.dispose();
+    });
+  });
 
   for (final (bad, message) in const [
     ('0', 'Type any number from 1 to 88.'),
