@@ -18,9 +18,10 @@ const _spec = {
   ]
 };
 
-class _V1User implements QueryExecutorUser {
+class _OldUser implements QueryExecutorUser {
+  _OldUser(this.schemaVersion);
   @override
-  int get schemaVersion => 1;
+  final int schemaVersion;
   @override
   Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
 }
@@ -90,7 +91,7 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/app.sqlite');
     final raw = NativeDatabase(file);
-    await raw.ensureOpen(_V1User());
+    await raw.ensureOpen(_OldUser(1));
     for (final stmt in '''
       CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
         key_json TEXT NULL, printed_at INTEGER NULL, PRIMARY KEY (id));
@@ -129,6 +130,88 @@ void main() {
     expect(await db.allClassLists(), hasLength(1));
     expect(await db.studentsIn(1), hasLength(1));
     await db.setPref('a', 'b'); // prefs table exists after upgrade
+    expect(await db.sheetPhoto(1), isNull); // and so does the photo table
+  });
+
+  test('a v2 database upgrades, keeps its data, and old sheets have no photo', () async {
+    final dir = Directory.systemTemp.createTempSync('bl_v2');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/app.sqlite');
+    final raw = NativeDatabase(file);
+    await raw.ensureOpen(_OldUser(2));
+    for (final stmt in '''
+      CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+        key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
+        PRIMARY KEY (id));
+      CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+      CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+        name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+      CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+        class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+        student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+        flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+      CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
+      INSERT INTO quizzes (id, name, template_json, quiz_date) VALUES (3, 'Old quiz', '{}', 1000);
+      INSERT INTO class_lists (name) VALUES ('Period 1');
+      INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+      INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
+        VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
+      INSERT INTO prefs (key, value) VALUES ('feedback', 'sound');
+      PRAGMA user_version = 2;
+    '''.split(';')) {
+      if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
+    }
+    await raw.close();
+
+    final db = AppDb.open(file);
+    addTearDown(db.close);
+    expect(db.schemaVersion, 3);
+    expect((await db.getQuiz(3))!.quizDate, isNotNull);
+    expect(await db.getPref('feedback'), 'sound');
+    expect((await db.studentsIn(1)).single.name, 'Ada');
+    final sheet = (await db.sheetsFor(3)).single;
+    expect(sheet.responsesJson, '{"q1":"A"}');
+    expect(sheet.nameCrop, [1, 2, 3]);
+    expect(await db.sheetPhoto(sheet.id), isNull);
+
+    // the upgraded file behaves like a new one: a new sheet's photo goes with its row
+    final added = await db.addSheet(
+        quizId: 3, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', photo: Uint8List.fromList([9]));
+    expect(await db.sheetPhoto(added), [9]);
+    await db.deleteSheet(added);
+    expect(await db.select(db.sheetPhotos).get(), isEmpty);
+  });
+
+  test('a sheet\'s photo is kept with it across a reopen and deleted with it', () async {
+    final dir = Directory.systemTemp.createTempSync('bl_photo');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/app.sqlite');
+    var db = AppDb.open(file);
+    await _quiz(db, 7);
+    final list = await db.addClassList('Period 3');
+    Future<int> add(List<int>? photo) => db.addSheet(
+        quizId: 7,
+        classListId: list,
+        responsesJson: '{}',
+        flagsJson: '[]',
+        resolvedJson: '{}',
+        photo: photo == null ? null : Uint8List.fromList(photo));
+    final a = await add([1, 2]), b = await add([3]), none = await add(null);
+    await db.close();
+
+    db = AppDb.open(file);
+    addTearDown(db.close);
+    expect(await db.sheetPhoto(a), [1, 2]);
+    expect(await db.sheetPhoto(b), [3]);
+    expect(await db.sheetPhoto(none), isNull);
+
+    await db.deleteSheet(a);
+    expect(await db.sheetPhoto(a), isNull);
+    expect(await db.sheetPhoto(b), [3]); // the other sheet's photo is untouched
+    expect((await db.select(db.sheetPhotos).get()).map((p) => p.sheetId), [b]);
   });
 
   test('new quizzes record when they were made and their date', () async {

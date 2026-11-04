@@ -1531,6 +1531,202 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
   }
 }
 
+class $SheetPhotosTable extends SheetPhotos
+    with TableInfo<$SheetPhotosTable, SheetPhoto> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SheetPhotosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sheetIdMeta = const VerificationMeta(
+    'sheetId',
+  );
+  @override
+  late final GeneratedColumn<int> sheetId = GeneratedColumn<int>(
+    'sheet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sheets (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _webpMeta = const VerificationMeta('webp');
+  @override
+  late final GeneratedColumn<Uint8List> webp = GeneratedColumn<Uint8List>(
+    'webp',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [sheetId, webp];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sheet_photos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SheetPhoto> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('sheet_id')) {
+      context.handle(
+        _sheetIdMeta,
+        sheetId.isAcceptableOrUnknown(data['sheet_id']!, _sheetIdMeta),
+      );
+    }
+    if (data.containsKey('webp')) {
+      context.handle(
+        _webpMeta,
+        webp.isAcceptableOrUnknown(data['webp']!, _webpMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_webpMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sheetId};
+  @override
+  SheetPhoto map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SheetPhoto(
+      sheetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sheet_id'],
+      )!,
+      webp: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}webp'],
+      )!,
+    );
+  }
+
+  @override
+  $SheetPhotosTable createAlias(String alias) {
+    return $SheetPhotosTable(attachedDatabase, alias);
+  }
+}
+
+class SheetPhoto extends DataClass implements Insertable<SheetPhoto> {
+  final int sheetId;
+  final Uint8List webp;
+  const SheetPhoto({required this.sheetId, required this.webp});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['sheet_id'] = Variable<int>(sheetId);
+    map['webp'] = Variable<Uint8List>(webp);
+    return map;
+  }
+
+  SheetPhotosCompanion toCompanion(bool nullToAbsent) {
+    return SheetPhotosCompanion(sheetId: Value(sheetId), webp: Value(webp));
+  }
+
+  factory SheetPhoto.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SheetPhoto(
+      sheetId: serializer.fromJson<int>(json['sheetId']),
+      webp: serializer.fromJson<Uint8List>(json['webp']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sheetId': serializer.toJson<int>(sheetId),
+      'webp': serializer.toJson<Uint8List>(webp),
+    };
+  }
+
+  SheetPhoto copyWith({int? sheetId, Uint8List? webp}) =>
+      SheetPhoto(sheetId: sheetId ?? this.sheetId, webp: webp ?? this.webp);
+  SheetPhoto copyWithCompanion(SheetPhotosCompanion data) {
+    return SheetPhoto(
+      sheetId: data.sheetId.present ? data.sheetId.value : this.sheetId,
+      webp: data.webp.present ? data.webp.value : this.webp,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SheetPhoto(')
+          ..write('sheetId: $sheetId, ')
+          ..write('webp: $webp')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sheetId, $driftBlobEquality.hash(webp));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SheetPhoto &&
+          other.sheetId == this.sheetId &&
+          $driftBlobEquality.equals(other.webp, this.webp));
+}
+
+class SheetPhotosCompanion extends UpdateCompanion<SheetPhoto> {
+  final Value<int> sheetId;
+  final Value<Uint8List> webp;
+  const SheetPhotosCompanion({
+    this.sheetId = const Value.absent(),
+    this.webp = const Value.absent(),
+  });
+  SheetPhotosCompanion.insert({
+    this.sheetId = const Value.absent(),
+    required Uint8List webp,
+  }) : webp = Value(webp);
+  static Insertable<SheetPhoto> custom({
+    Expression<int>? sheetId,
+    Expression<Uint8List>? webp,
+  }) {
+    return RawValuesInsertable({
+      if (sheetId != null) 'sheet_id': sheetId,
+      if (webp != null) 'webp': webp,
+    });
+  }
+
+  SheetPhotosCompanion copyWith({Value<int>? sheetId, Value<Uint8List>? webp}) {
+    return SheetPhotosCompanion(
+      sheetId: sheetId ?? this.sheetId,
+      webp: webp ?? this.webp,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sheetId.present) {
+      map['sheet_id'] = Variable<int>(sheetId.value);
+    }
+    if (webp.present) {
+      map['webp'] = Variable<Uint8List>(webp.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SheetPhotosCompanion(')
+          ..write('sheetId: $sheetId, ')
+          ..write('webp: $webp')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PrefsTable extends Prefs with TableInfo<$PrefsTable, Pref> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1743,6 +1939,7 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $ClassListsTable classLists = $ClassListsTable(this);
   late final $StudentsTable students = $StudentsTable(this);
   late final $SheetsTable sheets = $SheetsTable(this);
+  late final $SheetPhotosTable sheetPhotos = $SheetPhotosTable(this);
   late final $PrefsTable prefs = $PrefsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1753,8 +1950,19 @@ abstract class _$AppDb extends GeneratedDatabase {
     classLists,
     students,
     sheets,
+    sheetPhotos,
     prefs,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'sheets',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('sheet_photos', kind: UpdateKind.delete)],
+    ),
+  ]);
 }
 
 typedef $$QuizzesTableCreateCompanionBuilder = QuizzesCompanion Function({
@@ -2854,6 +3062,24 @@ final class $$SheetsTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<$SheetPhotosTable, List<SheetPhoto>>
+  _sheetPhotosRefsTable(_$AppDb db) => MultiTypedResultKey.fromTable(
+    db.sheetPhotos,
+    aliasName: 'sheets__id__sheet_photos__sheet_id',
+  );
+
+  $$SheetPhotosTableProcessedTableManager get sheetPhotosRefs {
+    final manager = $$SheetPhotosTableTableManager(
+      $_db,
+      $_db.sheetPhotos,
+    ).filter((f) => f.sheetId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sheetPhotosRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$SheetsTableFilterComposer extends Composer<_$AppDb, $SheetsTable> {
@@ -2961,6 +3187,31 @@ class $$SheetsTableFilterComposer extends Composer<_$AppDb, $SheetsTable> {
           ),
     );
     return composer;
+  }
+
+  Expression<bool> sheetPhotosRefs(
+    Expression<bool> Function($$SheetPhotosTableFilterComposer f) f,
+  ) {
+    final $$SheetPhotosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sheetPhotos,
+      getReferencedColumn: (t) => t.sheetId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SheetPhotosTableFilterComposer(
+            $db: $db,
+            $table: $db.sheetPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -3170,6 +3421,31 @@ class $$SheetsTableAnnotationComposer extends Composer<_$AppDb, $SheetsTable> {
     );
     return composer;
   }
+
+  Expression<T> sheetPhotosRefs<T extends Object>(
+    Expression<T> Function($$SheetPhotosTableAnnotationComposer a) f,
+  ) {
+    final $$SheetPhotosTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sheetPhotos,
+      getReferencedColumn: (t) => t.sheetId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SheetPhotosTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sheetPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SheetsTableTableManager
@@ -3189,6 +3465,7 @@ class $$SheetsTableTableManager
             bool quizId,
             bool classListId,
             bool studentRowId,
+            bool sheetPhotosRefs,
           })
         > {
   $$SheetsTableTableManager(_$AppDb db, $SheetsTable table)
@@ -3255,10 +3532,17 @@ class $$SheetsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({quizId = false, classListId = false, studentRowId = false}) {
+              ({
+                quizId = false,
+                classListId = false,
+                studentRowId = false,
+                sheetPhotosRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
-                  explicitlyWatchedTables: [],
+                  explicitlyWatchedTables: [
+                    if (sheetPhotosRefs) db.sheetPhotos,
+                  ],
                   addJoins:
                       <
                         T extends TableManagerState<
@@ -3312,7 +3596,28 @@ class $$SheetsTableTableManager
                         return state;
                       },
                   getPrefetchedDataCallback: (items) async {
-                    return [];
+                    return [
+                      if (sheetPhotosRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SheetRow,
+                          $SheetsTable,
+                          SheetPhoto,
+                          $SheetPhotosTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SheetsTableReferences
+                              ._sheetPhotosRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SheetsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sheetPhotosRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'sheet_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
                 );
               },
@@ -3332,7 +3637,253 @@ typedef $$SheetsTableProcessedTableManager =
       $$SheetsTableUpdateCompanionBuilder,
       (SheetRow, $$SheetsTableReferences),
       SheetRow,
-      PrefetchHooks Function({bool quizId, bool classListId, bool studentRowId})
+      PrefetchHooks Function({
+        bool quizId,
+        bool classListId,
+        bool studentRowId,
+        bool sheetPhotosRefs,
+      })
+    >;
+typedef $$SheetPhotosTableCreateCompanionBuilder =
+    SheetPhotosCompanion Function({
+      Value<int> sheetId,
+      required Uint8List webp,
+    });
+typedef $$SheetPhotosTableUpdateCompanionBuilder =
+    SheetPhotosCompanion Function({Value<int> sheetId, Value<Uint8List> webp});
+
+final class $$SheetPhotosTableReferences
+    extends BaseReferences<_$AppDb, $SheetPhotosTable, SheetPhoto> {
+  $$SheetPhotosTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SheetsTable _sheetIdTable(_$AppDb db) =>
+      db.sheets.createAlias('sheet_photos__sheet_id__sheets__id');
+
+  $$SheetsTableProcessedTableManager get sheetId {
+    final $_column = $_itemColumn<int>('sheet_id')!;
+
+    final manager = $$SheetsTableTableManager(
+      $_db,
+      $_db.sheets,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sheetIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SheetPhotosTableFilterComposer
+    extends Composer<_$AppDb, $SheetPhotosTable> {
+  $$SheetPhotosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<Uint8List> get webp => $composableBuilder(
+    column: $table.webp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SheetsTableFilterComposer get sheetId {
+    final $$SheetsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sheetId,
+      referencedTable: $db.sheets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SheetsTableFilterComposer(
+            $db: $db,
+            $table: $db.sheets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SheetPhotosTableOrderingComposer
+    extends Composer<_$AppDb, $SheetPhotosTable> {
+  $$SheetPhotosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<Uint8List> get webp => $composableBuilder(
+    column: $table.webp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SheetsTableOrderingComposer get sheetId {
+    final $$SheetsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sheetId,
+      referencedTable: $db.sheets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SheetsTableOrderingComposer(
+            $db: $db,
+            $table: $db.sheets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SheetPhotosTableAnnotationComposer
+    extends Composer<_$AppDb, $SheetPhotosTable> {
+  $$SheetPhotosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<Uint8List> get webp =>
+      $composableBuilder(column: $table.webp, builder: (column) => column);
+
+  $$SheetsTableAnnotationComposer get sheetId {
+    final $$SheetsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sheetId,
+      referencedTable: $db.sheets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SheetsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sheets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SheetPhotosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $SheetPhotosTable,
+          SheetPhoto,
+          $$SheetPhotosTableFilterComposer,
+          $$SheetPhotosTableOrderingComposer,
+          $$SheetPhotosTableAnnotationComposer,
+          $$SheetPhotosTableCreateCompanionBuilder,
+          $$SheetPhotosTableUpdateCompanionBuilder,
+          (SheetPhoto, $$SheetPhotosTableReferences),
+          SheetPhoto,
+          PrefetchHooks Function({bool sheetId})
+        > {
+  $$SheetPhotosTableTableManager(_$AppDb db, $SheetPhotosTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SheetPhotosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SheetPhotosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SheetPhotosTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> sheetId = const Value.absent(),
+            Value<Uint8List> webp = const Value.absent(),
+          }) => SheetPhotosCompanion(sheetId: sheetId, webp: webp),
+          createCompanionCallback: ({
+            Value<int> sheetId = const Value.absent(),
+            required Uint8List webp,
+          }) => SheetPhotosCompanion.insert(sheetId: sheetId, webp: webp),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SheetPhotosTable, SheetPhoto>(table),
+                  $$SheetPhotosTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({sheetId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (sheetId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.sheetId,
+                        referencedTable: $$SheetPhotosTableReferences
+                            ._sheetIdTable(db),
+                        referencedColumn: $$SheetPhotosTableReferences
+                            ._sheetIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SheetPhotosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $SheetPhotosTable,
+      SheetPhoto,
+      $$SheetPhotosTableFilterComposer,
+      $$SheetPhotosTableOrderingComposer,
+      $$SheetPhotosTableAnnotationComposer,
+      $$SheetPhotosTableCreateCompanionBuilder,
+      $$SheetPhotosTableUpdateCompanionBuilder,
+      (SheetPhoto, $$SheetPhotosTableReferences),
+      SheetPhoto,
+      PrefetchHooks Function({bool sheetId})
     >;
 typedef $$PrefsTableCreateCompanionBuilder = PrefsCompanion Function({
   required String key,
@@ -3473,6 +4024,8 @@ class $AppDbManager {
       $$StudentsTableTableManager(_db, _db.students);
   $$SheetsTableTableManager get sheets =>
       $$SheetsTableTableManager(_db, _db.sheets);
+  $$SheetPhotosTableTableManager get sheetPhotos =>
+      $$SheetPhotosTableTableManager(_db, _db.sheetPhotos);
   $$PrefsTableTableManager get prefs =>
       $$PrefsTableTableManager(_db, _db.prefs);
 }

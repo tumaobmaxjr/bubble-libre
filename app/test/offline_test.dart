@@ -10,4 +10,9 @@ void main() {
     expect(manifest, contains(remove));
     expect(manifest.replaceAll(remove, ''), isNot(contains('android.permission.INTERNET')));
   });
+
+  // Auto Backup runs outside the app, so it would copy the database, photos included, to the cloud.
+  test('main AndroidManifest.xml turns Android Auto Backup off', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android:allowBackup="false"'));
+  });
 }

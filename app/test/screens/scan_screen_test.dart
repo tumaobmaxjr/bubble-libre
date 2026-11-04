@@ -279,6 +279,46 @@ void main() {
     expect(camera.retakes, [false, false, false]); // the third capture waits for the next sheet
   });
 
+  testWidgets('sheets the camera captures by itself keep their photos', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([
+        () => outcome('004217', {'q1': 'A'}, photo: [1]),
+        () => outcome('004218', {'q1': 'A'}, photo: [2]),
+      ])),
+      captureProvider.overrideWithValue(
+          () async => FakeCaptureSource(Uint8List(0), auto: [Uint8List.fromList([1]), Uint8List.fromList([2])])),
+    ]);
+    await settle(tester);
+    final rows = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
+    expect((await tester.runAsync(() => db.sheetPhoto(rows[0].id)))!, [1]);
+    expect((await tester.runAsync(() => db.sheetPhoto(rows[1].id)))!, [2]);
+  });
+
+  for (final (button, responses, photos) in [
+    ('Replace', ['B'], [[2]]),
+    ('Keep the first', ['A'], [[1]]),
+  ]) {
+    testWidgets('$button on a second sheet of a student leaves one sheet with its own photo', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+          overrides: scanOverrides([
+            () => outcome('004217', {'q1': 'A'}, photo: [1]),
+            () => outcome('004217', {'q1': 'B'}, photo: [2]),
+          ]));
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      await tester.tap(find.text(button));
+      await settle(tester);
+      expect([for (final r in await savedResponses(tester, db, quiz)) r['q1']], responses);
+      expect(await savedPhotos(tester, db), photos);
+    });
+  }
+
   testWidgets('a refused auto-capture shows the reason and re-arms the camera for the same sheet', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

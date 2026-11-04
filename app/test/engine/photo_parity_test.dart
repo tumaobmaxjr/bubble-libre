@@ -3,11 +3,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/phone/phone_engine.dart';
 import 'package:bubblelibre/sheet/template.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 const _dir = 'test/fixtures/photos';
 
@@ -80,6 +82,40 @@ void main() {
     print('parity: $tally; phone refused $safeRefusals photo(s) the reference reads');
     expect(problems, isEmpty);
     expect(safeRefusals, lessThanOrEqualTo(cases.length ~/ 10));
+  });
+
+  test('each read sheet keeps a straightened grayscale WebP, long edge 1200 px, that the app can show', () async {
+    final kb = <double>[];
+    for (final f in cases.where((f) => f.uri.pathSegments.last.startsWith('real-'))) {
+      final ref = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      if (ref.containsKey('error')) continue;
+      final t = _template(ref['template'] as String);
+      final ScanOutcome got;
+      try {
+        got = engine.scanSync(File(f.path.replaceAll('.json', '.jpg')).readAsBytesSync(), t);
+      } on ScanFailure {
+        continue;
+      }
+      final webp = got.photoWebp!;
+      expect(String.fromCharCodes(webp.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(webp.sublist(8, 12)), 'WEBP');
+      kb.add(webp.length / 1024);
+
+      final codec = await ui.instantiateImageCodec(webp); // Image.memory decodes it the same way
+      final image = (await codec.getNextFrame()).image;
+      expect(image.height, 1200); // the paper is portrait: straightened means its shape, not the photo's
+      expect(image.width, closeTo(1200 * t.widthMm / t.heightMm, 1));
+
+      final channels = cv.split(cv.imdecode(webp, cv.IMREAD_COLOR));
+      expect(cv.minMaxLoc(cv.absDiff(channels[0], channels[2])).$2, lessThanOrEqualTo(2)); // gray: B = R
+    }
+    kb.sort();
+    final mean = kb.reduce((a, b) => a + b) / kb.length;
+    // ignore: avoid_print
+    print('evidence photo on ${kb.length} real photos: mean ${mean.toStringAsFixed(1)} KB, '
+        'min ${kb.first.toStringAsFixed(1)}, max ${kb.last.toStringAsFixed(1)}');
+    expect(kb.length, greaterThanOrEqualTo(15));
+    expect(kb.last, lessThan(50)); // a class of 40 stays under 2 MB (issue #5)
   });
 
   test('a sheet of another quiz is refused, not read against this template', () {

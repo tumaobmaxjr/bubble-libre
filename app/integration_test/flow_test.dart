@@ -149,5 +149,16 @@ void main() {
       ['Carla Santos', '004219', '15', '20', '75', 'ok'],
     ]);
     expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
+
+    // 7. Each sheet kept the photo the real engine made; the student's sheet opens it.
+    final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
+    expect(photos, hasLength(3));
+    for (final p in photos) {
+      expect(String.fromCharCodes(p.webp.sublist(8, 12)), 'WEBP');
+    }
+    await tapText(tester, 'Ana Reyes');
+    await tester.tap(find.byTooltip('View the photo of this sheet'));
+    await settle(tester);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
   });
 }

@@ -59,7 +59,7 @@ List<Flag> flagsFromJson(String s) => [
         )
     ];
 
-/// The flags with their close-up crops (base64 PNG): the crops are all that is kept of the photo.
+/// The flags with their close-up crops (base64 PNG).
 String flagsToJson(List<Flag> flags, [Map<String, Uint8List> crops = const {}]) => jsonEncode([
       for (final f in flags)
         {

@@ -12,8 +12,10 @@ promise.
 - The Android app does not declare the `INTERNET` permission.
 - The iOS app contains no networking code and no analytics or crash-reporting SDKs.
 - Data leaves the phone only when the teacher explicitly exports it (CSV, PDF, share sheet).
-- Scan images are kept only as long as the teacher chooses (default: until the result is
-  confirmed).
+- A small straightened copy of each scanned sheet is kept with the sheet as evidence (issue #5,
+  which replaces "only until the result is confirmed"), in the app's private database. It goes when
+  the sheet goes and is in no export. The camera's original is deleted at once.
+- Android Auto Backup is off, so the system cannot copy student data or photos to the cloud.
 
 ## Consequences
 

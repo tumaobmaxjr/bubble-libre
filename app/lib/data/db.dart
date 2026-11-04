@@ -38,7 +38,7 @@ class Students extends Table {
       ];
 }
 
-/// Only the name crop and flag crops are kept, never the full photo.
+/// The name crop and flag crops, for the check screens. The sheet's photo is in [SheetPhotos].
 @DataClassName('SheetRow')
 class Sheets extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -52,6 +52,16 @@ class Sheets extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+/// One sheet's evidence photo (grayscale WebP), deleted with the sheet by the database itself so no
+/// path can leave an orphan. Apart from [Sheets] because screens reload every sheet row on each write
+/// (see [AppDb.live]), and that must not read a class's worth of photos each time.
+class SheetPhotos extends Table {
+  IntColumn get sheetId => integer().references(Sheets, #id, onDelete: KeyAction.cascade)();
+  BlobColumn get webp => blob()();
+  @override
+  Set<Column> get primaryKey => {sheetId};
+}
+
 class Prefs extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -59,14 +69,14 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, Prefs])
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 2; // issue #5 (evidence photos) must take 3
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -79,6 +89,7 @@ class AppDb extends _$AppDb {
             await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
                 '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
           }
+          if (from < 3) await m.createTable(sheetPhotos);
         },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
@@ -171,16 +182,25 @@ class AppDb extends _$AppDb {
     required String flagsJson,
     required String resolvedJson,
     Uint8List? nameCrop,
+    Uint8List? photo,
   }) =>
-      into(sheets).insert(SheetsCompanion.insert(
-        quizId: quizId,
-        classListId: classListId,
-        studentRowId: Value(studentRowId),
-        responsesJson: responsesJson,
-        flagsJson: flagsJson,
-        resolvedJson: resolvedJson,
-        nameCrop: Value(nameCrop),
-      ));
+      transaction(() async {
+        final id = await into(sheets).insert(SheetsCompanion.insert(
+          quizId: quizId,
+          classListId: classListId,
+          studentRowId: Value(studentRowId),
+          responsesJson: responsesJson,
+          flagsJson: flagsJson,
+          resolvedJson: resolvedJson,
+          nameCrop: Value(nameCrop),
+        ));
+        if (photo != null) await into(sheetPhotos).insert(SheetPhotosCompanion.insert(sheetId: Value(id), webp: photo));
+        return id;
+      });
+
+  /// The sheet's evidence photo; null for a sheet scanned before photos were kept.
+  Future<Uint8List?> sheetPhoto(int sheetId) async =>
+      (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
 
   Future<void> deleteSheet(int id) => (delete(sheets)..where((s) => s.id.equals(id))).go();
 

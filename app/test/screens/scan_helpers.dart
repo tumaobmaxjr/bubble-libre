@@ -28,8 +28,15 @@ Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
   return (quiz, list);
 }
 
-ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const []}) =>
-    ScanOutcome(responses: {'student_id': studentId, ...responses}, flags: flags);
+ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const [], List<int>? photo}) =>
+    ScanOutcome(
+        responses: {'student_id': studentId, ...responses},
+        flags: flags,
+        photoWebp: photo == null ? null : Uint8List.fromList(photo));
+
+/// Every kept photo, as the bytes of each in sheet order.
+Future<List<List<int>>> savedPhotos(WidgetTester tester, AppDb db) async =>
+    (await tester.runAsync(() async => [for (final p in await db.select(db.sheetPhotos).get()) p.webp]))!;
 
 /// Records the signals instead of beeping.
 class FakeFeedback implements ScanFeedback {

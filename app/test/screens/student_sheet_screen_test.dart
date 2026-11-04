@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
@@ -9,8 +10,10 @@ import 'harness.dart';
 
 // A 1x1 grey PNG, standing in for the photographed name.
 final _crop = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGPYAAAAsgCxVQroKgAAAABJRU5ErkJggg==');
+const _viewPhoto = 'View the photo of this sheet';
+final _webp = base64Decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'); // 1x1
 
-Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false, bool crop = false}) async {
+Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false, bool crop = false, Uint8List? photo}) async {
   final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: {
     'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}
   });
@@ -28,7 +31,8 @@ Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false,
               ])
             : '[]',
         resolvedJson: '{}',
-        nameCrop: crop ? _crop : null);
+        nameCrop: crop ? _crop : null,
+        photo: photo);
   }))!;
   return (quiz, sheet as int);
 }
@@ -66,6 +70,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('sheet: the photo shows, and a tap opens it full screen to zoom', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db, photo: _webp);
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsNothing);
+    await expectGuidelines(tester);
+    semantics.dispose();
+
+    await tester.tap(find.byTooltip(_viewPhoto));
+    await settle(tester);
+    expect(find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(Image)), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('2/3'), findsOneWidget);
+  });
+
+  testWidgets('sheet: an old sheet without a photo shows nothing in its place', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.byTooltip(_viewPhoto), findsNothing);
+    expect(find.byType(Image), findsNothing);
+  });
 
   testWidgets('sheet: Fix opens the check', (tester) async {
     final db = testDb(tester);

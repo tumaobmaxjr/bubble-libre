@@ -126,8 +126,11 @@ Mockups of steps 1–4 and 6–9 were shown in the brainstorm and accepted.
   to another class on the phone is treated as unmatched **(my call)**.
 - **Paper sizes:** A4 and US Letter, default from the phone's region **(my call)**.
 - **UI language:** English only in v1 **(my call)**.
-- **Photos:** a sheet's photo is kept until its result is confirmed, then deleted; only small
-  crops needed for review are kept (ADR-0006).
+- **Photos:** a small straightened copy of each scanned sheet (grayscale WebP, quality 70, long
+  edge 1200 px) is kept with the sheet as evidence, so a teacher can show what a student marked when
+  a score is disputed (issue #5); it goes when the sheet goes. It reverses this spec's earlier rule
+  of deleting the photo once the result is confirmed. The camera's original is still deleted at once,
+  and the copy stays in app-private storage (ADR-0006).
 
 ## Engine work this needs
 
