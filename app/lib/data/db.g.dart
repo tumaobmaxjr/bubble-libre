@@ -538,8 +538,17 @@ class $ClassListsTable extends ClassLists
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
   @override
-  List<GeneratedColumn> get $columns => [id, name];
+  late final GeneratedColumn<String> color = GeneratedColumn<String>(
+    'color',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, color];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -563,6 +572,12 @@ class $ClassListsTable extends ClassLists
     } else if (isInserting) {
       context.missing(_nameMeta);
     }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    }
     return context;
   }
 
@@ -580,6 +595,10 @@ class $ClassListsTable extends ClassLists
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       )!,
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color'],
+      ),
     );
   }
 
@@ -592,17 +611,27 @@ class $ClassListsTable extends ClassLists
 class ClassList extends DataClass implements Insertable<ClassList> {
   final int id;
   final String name;
-  const ClassList({required this.id, required this.name});
+  final String? color;
+  const ClassList({required this.id, required this.name, this.color});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
+    if (!nullToAbsent || color != null) {
+      map['color'] = Variable<String>(color);
+    }
     return map;
   }
 
   ClassListsCompanion toCompanion(bool nullToAbsent) {
-    return ClassListsCompanion(id: Value(id), name: Value(name));
+    return ClassListsCompanion(
+      id: Value(id),
+      name: Value(name),
+      color: color == null && nullToAbsent
+          ? const Value.absent()
+          : Value(color),
+    );
   }
 
   factory ClassList.fromJson(
@@ -613,6 +642,7 @@ class ClassList extends DataClass implements Insertable<ClassList> {
     return ClassList(
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
+      color: serializer.fromJson<String?>(json['color']),
     );
   }
   @override
@@ -621,15 +651,24 @@ class ClassList extends DataClass implements Insertable<ClassList> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
+      'color': serializer.toJson<String?>(color),
     };
   }
 
-  ClassList copyWith({int? id, String? name}) =>
-      ClassList(id: id ?? this.id, name: name ?? this.name);
+  ClassList copyWith({
+    int? id,
+    String? name,
+    Value<String?> color = const Value.absent(),
+  }) => ClassList(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    color: color.present ? color.value : this.color,
+  );
   ClassList copyWithCompanion(ClassListsCompanion data) {
     return ClassList(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
+      color: data.color.present ? data.color.value : this.color,
     );
   }
 
@@ -637,42 +676,59 @@ class ClassList extends DataClass implements Insertable<ClassList> {
   String toString() {
     return (StringBuffer('ClassList(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('color: $color')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name);
+  int get hashCode => Object.hash(id, name, color);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is ClassList && other.id == this.id && other.name == this.name);
+      (other is ClassList &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.color == this.color);
 }
 
 class ClassListsCompanion extends UpdateCompanion<ClassList> {
   final Value<int> id;
   final Value<String> name;
+  final Value<String?> color;
   const ClassListsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
+    this.color = const Value.absent(),
   });
   ClassListsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
+    this.color = const Value.absent(),
   }) : name = Value(name);
   static Insertable<ClassList> custom({
     Expression<int>? id,
     Expression<String>? name,
+    Expression<String>? color,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
+      if (color != null) 'color': color,
     });
   }
 
-  ClassListsCompanion copyWith({Value<int>? id, Value<String>? name}) {
-    return ClassListsCompanion(id: id ?? this.id, name: name ?? this.name);
+  ClassListsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String?>? color,
+  }) {
+    return ClassListsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      color: color ?? this.color,
+    );
   }
 
   @override
@@ -684,6 +740,9 @@ class ClassListsCompanion extends UpdateCompanion<ClassList> {
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
+    if (color.present) {
+      map['color'] = Variable<String>(color.value);
+    }
     return map;
   }
 
@@ -691,7 +750,8 @@ class ClassListsCompanion extends UpdateCompanion<ClassList> {
   String toString() {
     return (StringBuffer('ClassListsCompanion(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('color: $color')
           ..write(')'))
         .toString();
   }
@@ -2707,10 +2767,12 @@ typedef $$QuizzesTableProcessedTableManager =
 typedef $$ClassListsTableCreateCompanionBuilder = ClassListsCompanion Function({
   Value<int> id,
   required String name,
+  Value<String?> color,
 });
 typedef $$ClassListsTableUpdateCompanionBuilder = ClassListsCompanion Function({
   Value<int> id,
   Value<String> name,
+  Value<String?> color,
 });
 
 final class $$ClassListsTableReferences
@@ -2790,6 +2852,11 @@ class $$ClassListsTableFilterComposer
 
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get color => $composableBuilder(
+    column: $table.color,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2887,6 +2954,11 @@ class $$ClassListsTableOrderingComposer
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ClassListsTableAnnotationComposer
@@ -2903,6 +2975,9 @@ class $$ClassListsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
 
   Expression<T> studentsRefs<T extends Object>(
     Expression<T> Function($$StudentsTableAnnotationComposer a) f,
@@ -3013,11 +3088,13 @@ class $$ClassListsTableTableManager
           updateCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<String> name = const Value.absent(),
-          }) => ClassListsCompanion(id: id, name: name),
+            Value<String?> color = const Value.absent(),
+          }) => ClassListsCompanion(id: id, name: name, color: color),
           createCompanionCallback: ({
             Value<int> id = const Value.absent(),
             required String name,
-          }) => ClassListsCompanion.insert(id: id, name: name),
+            Value<String?> color = const Value.absent(),
+          }) => ClassListsCompanion.insert(id: id, name: name, color: color),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (

@@ -454,6 +454,7 @@ void main() {
     await tamper(tester, backup, [
       'DROP TABLE quiz_classes',
       'ALTER TABLE quizzes DROP COLUMN pass_percent',
+      'ALTER TABLE class_lists DROP COLUMN color',
       'DROP TABLE sheet_photos',
       'PRAGMA user_version = 2',
     ]);

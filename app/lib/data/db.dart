@@ -27,6 +27,7 @@ class Quizzes extends Table {
 class ClassLists extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
+  TextColumn get color => text().nullable()(); // #RRGGBB; null shows a stable pick, see classColor
 }
 
 @DataClassName('Student')
@@ -80,6 +81,13 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// A colour a class can be saved with: #RRGGBB.
+bool isClassColor(String s) => RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(s);
+
+void _checkColor(String? color) {
+  if (color != null && !isClassColor(color)) throw ArgumentError.value(color, 'color', 'must be #RRGGBB');
+}
+
 /// Compares IDs when a spreadsheet may have dropped the leading zeros: 004217 and 4217 are the same student.
 String studentIdKey(String id) => id.replaceFirst(RegExp(r'^0+'), '');
 
@@ -114,7 +122,7 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -138,6 +146,7 @@ class AppDb extends _$AppDb {
                 await customStatement(
                     'INSERT INTO quiz_classes (quiz_id, class_list_id) SELECT DISTINCT quiz_id, class_list_id FROM sheets');
               }
+              if (from < 5) await m.addColumn(classLists, classLists.color);
               await customStatement('PRAGMA user_version = $to');
             }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -170,6 +179,7 @@ class AppDb extends _$AppDb {
       ]) {
         await customSelect('SELECT * FROM backup.$table LIMIT 0').get();
       }
+      if (version >= 5) await customSelect('SELECT color FROM backup.class_lists LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -367,12 +377,19 @@ class AppDb extends _$AppDb {
 
   Future<ClassList> getClassList(int id) => (select(classLists)..where((c) => c.id.equals(id))).getSingle();
 
-  Future<void> renameClassList(int id, String name) =>
-      (update(classLists)..where((c) => c.id.equals(id))).write(ClassListsCompanion(name: Value(name)));
+  /// Leaves the colour as it is unless given one.
+  Future<void> renameClassList(int id, String name, {String? color}) async {
+    _checkColor(color);
+    await (update(classLists)..where((c) => c.id.equals(id)))
+        .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
+  }
 
   Future<List<Student>> allStudents() => select(students).get();
 
-  Future<int> addClassList(String name) => into(classLists).insert(ClassListsCompanion.insert(name: name));
+  Future<int> addClassList(String name, {String? color}) async {
+    _checkColor(color);
+    return into(classLists).insert(ClassListsCompanion.insert(name: name, color: Value(color)));
+  }
 
   /// Also gives the new student the class's unmatched sheets that clearly read their ID, the newest on each quiz:
   /// a sheet scanned before they were on the list would otherwise never be theirs.

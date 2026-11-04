@@ -7,7 +7,9 @@ import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
+import 'package:bubblelibre/widgets/class_dot.dart';
 import 'package:bubblelibre/widgets/delete_class_sheet.dart';
+import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:bubblelibre/widgets/swipe_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +52,7 @@ void main() {
         return (rizal, other, q1, ana);
       }))!;
 
-  testWidgets('new class, then rename it from a swipe', (tester) async {
+  testWidgets('new class, then rename it and change its colour from a swipe', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const ClassListsScreen());
     expect(find.textContaining('No classes yet'), findsOneWidget);
@@ -58,24 +60,30 @@ void main() {
 
     await tester.tap(find.byTooltip('New class'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField), 'Grade 8 Rizal');
-    await tester.tap(find.text('Save'));
+    await tester.enterText(find.byKey(const ValueKey('class-name')), 'Grade 8 Rizal');
     await settle(tester);
-    expect(find.byType(ClassListScreen), findsOneWidget);
+    await tester.tap(find.text('Create class'));
+    await settle(tester);
+    expect(find.byType(ClassListsScreen), findsOneWidget); // back on Classes, as the canvas links it
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
-    expect(find.text('No students yet'), findsOneWidget);
-    await tester.pageBack();
-    await settle(tester);
 
     expect(find.text('0 students · 0 quizzes'), findsOneWidget);
     expect(find.text('1 class · 0 students'), findsOneWidget);
     await swipe(tester, 'Grade 8 Rizal');
     await tester.tap(find.text('Rename'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField).last, 'Grade 8 Rizal B');
+    expect(find.text('Edit class'), findsOneWidget);
+    expect(find.text('Import CSV'), findsNothing); // only a new class is offered students here
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('class-name'))).controller!.text, 'Grade 8 Rizal');
+    await tester.enterText(find.byKey(const ValueKey('class-name')), 'Grade 8 Rizal B');
+    await tester.tap(find.bySemanticsLabel('Plum'));
+    await settle(tester);
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(find.text('Grade 8 Rizal B'), findsOneWidget);
+    expect((await tester.runAsync(db.allClassLists))!.single.color, '#8E57B5');
+    final row = find.ancestor(of: find.text('Grade 8 Rizal B'), matching: find.byType(RuledRow));
+    expect(tester.widget<ClassDot>(find.descendant(of: row, matching: find.byType(ClassDot))).c.color, '#8E57B5');
   });
 
   testWidgets('classes: counts, swipe copy and search', (tester) async {

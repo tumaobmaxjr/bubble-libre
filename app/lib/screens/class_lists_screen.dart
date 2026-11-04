@@ -6,11 +6,13 @@ import '../data/db.dart';
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
+import '../widgets/class_dot.dart';
 import '../widgets/delete_class_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/swipe_actions.dart';
 import 'class_list_screen.dart';
+import 'new_class_screen.dart';
 
 /// Classes, made once and reused across quizzes.
 class ClassListsScreen extends ConsumerStatefulWidget {
@@ -23,14 +25,9 @@ class ClassListsScreen extends ConsumerStatefulWidget {
 class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
   var _query = '';
 
-  void _open(int id) => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassListScreen(classListId: id)));
+  void _form(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
-  Future<void> _new() async {
-    final name = await askText(context, title: 'New class', label: 'Class name', action: 'Save');
-    if (name == null) return;
-    final id = await ref.read(dbProvider).addClassList(name);
-    if (mounted) _open(id);
-  }
+  void _open(int id) => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassListScreen(classListId: id)));
 
   Future<void> _importClass() async {
     final db = ref.read(dbProvider);
@@ -47,11 +44,6 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
     if (mounted) _open(id);
   }
 
-  Future<void> _rename(ClassList c) async {
-    final name = await askText(context, title: 'Rename', label: 'Class name', action: 'Save', initial: c.name);
-    if (name != null) await ref.read(dbProvider).renameClassList(c.id, name);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Live(
@@ -64,7 +56,7 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
         return TitledPage(
           title: 'Classes',
           subtitle: '${plural(lists.length, 'class', 'classes')} · ${plural(students.length, 'student')}',
-          actions: [IconButton(tooltip: 'New class', iconSize: 26, icon: const Icon(Icons.add), onPressed: _new)],
+          actions: [IconButton(tooltip: 'New class', iconSize: 26, icon: const Icon(Icons.add), onPressed: () => _form(NewClassScreen(classCount: lists.length)))],
           body: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (lists.isEmpty)
@@ -99,11 +91,14 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
                       SwipeActions(
                         key: ValueKey(c.id),
                         actions: [
-                          ('Rename', p.muted, () => _rename(c)),
+                          ('Rename', p.muted, () => _form(NewClassScreen(editing: c))),
                           ('Delete', p.red, () => showDeleteClassSheet(context, c.id)),
                         ],
                         child: RuledRow(
-                          title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+                          title: Row(spacing: 8, children: [
+                            ClassDot(c),
+                            Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink))),
+                          ]),
                           subtitle: Text('${plural(students.where((s) => s.classListId == c.id).length, 'student')} · '
                               '${plural(assigned.where((a) => a.classListId == c.id).length, 'quiz', 'quizzes')}'),
                           trailing: Icon(Icons.chevron_right, size: 17, color: p.muted),

@@ -1,6 +1,7 @@
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
@@ -52,6 +53,12 @@ void main() {
           await settle(tester);
           expectTextWhole(tester);
         }
+      });
+
+      testWidgets('New class', (tester) async {
+        final db = testDb(tester);
+        await _open(tester, db, height, const NewClassScreen());
+        expectTextWhole(tester);
       });
 
       testWidgets('Edit quiz with sheets', (tester) async {

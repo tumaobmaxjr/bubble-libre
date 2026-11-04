@@ -106,6 +106,42 @@ const _v3 = '''
   PRAGMA user_version = 3;
 ''';
 
+const _v4 = '''
+  CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+    key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
+    pass_percent INTEGER NOT NULL DEFAULT 70, PRIMARY KEY (id));
+  CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+  CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+    name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+  CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+    student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+    flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+  CREATE TABLE sheet_photos (sheet_id INTEGER NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
+    webp BLOB NOT NULL, PRIMARY KEY (sheet_id));
+  CREATE TABLE quiz_classes (quiz_id INTEGER NOT NULL REFERENCES quizzes (id) ON DELETE CASCADE,
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id) ON DELETE CASCADE,
+    PRIMARY KEY (quiz_id, class_list_id));
+  CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
+  INSERT INTO quizzes (id, name, template_json, key_json, printed_at, pass_percent) VALUES (3, 'Scanned', '{}', '{"questions":{}}', 1700000000, 60);
+  INSERT INTO quizzes (id, name, template_json) VALUES (4, 'Never scanned', '{}');
+  INSERT INTO class_lists (name) VALUES ('Period 1');
+  INSERT INTO class_lists (name) VALUES ('Period 2');
+  INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+  INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
+    VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
+  INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 2, '{}', '[]', '{}');
+  INSERT INTO sheet_photos (sheet_id, webp) VALUES (1, x'09');
+  INSERT INTO quiz_classes (quiz_id, class_list_id) VALUES (3, 1);
+  INSERT INTO quiz_classes (quiz_id, class_list_id) VALUES (3, 2);
+  INSERT INTO quiz_classes (quiz_id, class_list_id) VALUES (4, 2);
+  INSERT INTO prefs (key, value) VALUES ('theme', 'dark');
+  PRAGMA user_version = 4;
+''';
+
 /// A database file as version [version] of the app left it, from [sql].
 Future<File> _oldFile(int version, String sql) async {
   final dir = Directory.systemTemp.createTempSync('bl_v$version');
@@ -241,7 +277,7 @@ void main() {
 
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
@@ -262,7 +298,7 @@ void main() {
 
   group('a v3 database', () {
     Future<void> expectUpgraded(AppDb db) async {
-      expect(db.schemaVersion, 4);
+      expect(db.schemaVersion, 5);
       final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
       expect(scanned.passPercent, 75); // the old constant, so old quizzes keep their grades
       expect(never.passPercent, 75);
@@ -319,11 +355,64 @@ void main() {
     });
   });
 
+  test('v4 upgrades to v5 with all data, colour null', () async {
+    final file = await _oldFile(4, _v4);
+    final db = AppDb.open(file);
+    addTearDown(db.close);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 5);
+    final classes = await db.allClassLists();
+    expect(classes.map((c) => c.name), ['Period 1', 'Period 2']);
+    expect(classes.map((c) => c.color), [null, null]);
+    final scanned = (await db.getQuiz(3))!;
+    expect(scanned.passPercent, 60); // not touched: only the v3 step sets 75
+    expect((await db.getQuiz(4))!.passPercent, 70);
+    expect(scanned.keyJson, '{"questions":{}}');
+    expect(scanned.printedAt, isNotNull);
+    expect(await db.classesOf(3), [1, 2]);
+    expect(await db.classesOf(4), [2]);
+    final sheets = await db.sheetsFor(3);
+    expect(sheets, hasLength(2));
+    expect(sheets.first.responsesJson, '{"q1":"A"}');
+    expect(sheets.first.nameCrop, [1, 2, 3]);
+    expect(await db.sheetPhoto(sheets.first.id), [9]);
+    expect((await db.studentsIn(1)).single.studentId, '004217');
+    expect(await db.getPref('theme'), 'dark');
+  });
+
+  group('class colours', () {
+    late AppDb db;
+    setUp(() => db = AppDb.memory());
+    tearDown(() => db.close());
+
+    test('a class is saved with its colour, and a rename can change or keep it', () async {
+      final id = await db.addClassList('A', color: '#123ABC');
+      expect((await db.getClassList(id)).color, '#123ABC');
+      await db.renameClassList(id, 'B');
+      expect((await db.getClassList(id)).color, '#123ABC');
+      await db.renameClassList(id, 'C', color: '#3E8E5E');
+      expect((await db.getClassList(id)).name, 'C');
+      expect((await db.getClassList(id)).color, '#3E8E5E');
+    });
+
+    for (final bad in ['', '#12', '123ABC', '#12345G', '#123ABCD', 'red']) {
+      test('"$bad" cannot be saved', () async {
+        await expectLater(db.addClassList('A', color: bad), throwsArgumentError);
+        expect(await db.allClassLists(), isEmpty);
+        final id = await db.addClassList('A');
+        await expectLater(db.renameClassList(id, 'B', color: bad), throwsArgumentError);
+        expect((await db.getClassList(id)).name, 'A');
+      });
+    }
+  });
+
   group('an upgrade is all or nothing', () {
-    Future<void> expectAllThere(AppDb db, int classesOf3) async {
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 4);
-      for (final q in await db.allQuizzes()) {
-        expect(q.passPercent, 75);
+    Future<void> expectAllThere(AppDb db, int classesOf3, {bool oldPassMarks = true}) async {
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 5);
+      expect((await db.allClassLists()).map((c) => c.color).toSet(), {null});
+      if (oldPassMarks) {
+        for (final q in await db.allQuizzes()) {
+          expect(q.passPercent, 75);
+        }
       }
       expect((await db.getQuiz(3))!.name, isNotEmpty);
       expect(await db.classesOf(3), hasLength(classesOf3));
@@ -358,6 +447,34 @@ void main() {
         await expectAllThere(db, classes);
       });
     }
+
+    for (final (version, sql, quizCount, classes) in [(1, _v1, 2, 1), (2, _v2, 1, 1), (3, _v3, 2, 2), (4, _v4, 2, 2)]) {
+      test('a v$version upgrade that fails adding the colour leaves a file the next launch upgrades', () async {
+        // Already there, so the last step of the upgrade fails with "duplicate column".
+        final file = await _oldFile(version, '$sql; ALTER TABLE class_lists ADD COLUMN color TEXT NULL');
+        var db = AppDb.open(file);
+        await expectLater(db.getQuiz(3), throwsA(anything));
+        await db.close();
+
+        // The retry only works if nothing stuck: a kept v4 step or version would fail or skip the upgrade below.
+        await _onOldFile(file, version, 'ALTER TABLE class_lists DROP COLUMN color');
+        db = AppDb.open(file);
+        addTearDown(db.close);
+        await expectAllThere(db, classes, oldPassMarks: version < 4);
+        expect(await db.allQuizzes(), hasLength(quizCount));
+      });
+    }
+
+    test('a v4 phone killed right after the upgrade does not upgrade twice', () async {
+      final file = await _oldFile(4, _v4);
+      final killed = _KilledAfterUpgrade(file);
+      await expectLater(killed.getQuiz(3), throwsStateError);
+      await killed.close();
+
+      final db = AppDb.open(file);
+      addTearDown(db.close);
+      await expectAllThere(db, 2, oldPassMarks: false);
+    });
   });
 
   group('what a backup holds', () {
@@ -404,6 +521,14 @@ void main() {
 
     test('a v4 file without quiz_classes is refused', () async {
       expect(await phone.backupContents(await file(['DROP TABLE quiz_classes'])), isNull);
+    });
+
+    test('a v5 file whose classes have no colour column is refused', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE class_lists DROP COLUMN color'])), isNull);
+    });
+
+    test('a v4 file is not asked for what v5 added', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE class_lists DROP COLUMN color', 'PRAGMA user_version = 4'])), isNotNull);
     });
 
     test('a v2 file is not asked for what v3 added', () async {

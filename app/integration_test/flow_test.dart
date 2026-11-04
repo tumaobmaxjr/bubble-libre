@@ -66,8 +66,8 @@ void main() {
     await tapText(tester, 'Classes');
     await tester.tap(find.byTooltip('New class'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField), 'Period 3');
-    await tapText(tester, 'Save');
+    await tester.enterText(find.byKey(const ValueKey('class-name')), 'Period 3');
+    await settle(tester);
     await tapText(tester, 'Import CSV');
     expect(find.text('Imported 3 students'), findsOneWidget);
     await tapText(tester, 'OK');

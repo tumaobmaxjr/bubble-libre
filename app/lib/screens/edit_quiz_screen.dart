@@ -29,6 +29,7 @@ class EditQuizScreen extends ConsumerStatefulWidget {
 class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
+  late int _startDigits;
   var _busy = false;
 
   @override
@@ -40,7 +41,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues _start(_Loaded d) {
     final spec = specOf(d.quiz)!;
     _startSections = (spec['sections'] as List).map((s) => (s as Map).cast<String, dynamic>()).toList();
-    return QuizFormValues(
+    final values = QuizFormValues(
       name: d.quiz.name,
       base: {...spec}..remove('name')..remove('sections'),
       sections: _startSections,
@@ -48,6 +49,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       classIds: d.assigned.toSet(),
       date: d.quiz.quizDate,
     );
+    _startDigits = values.digits;
+    return values;
   }
 
   Future<bool> _ask(String title, String body, String action) async =>
@@ -77,13 +80,14 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
       final scanned = (await db.sheetsFor(quiz.id)).isNotEmpty;
       final locked = AppDb.isLocked(quiz, scanned: scanned);
-      final changed = !sameSections(v.sections, _startSections);
+      final newQuestions = !sameSections(v.sections, _startSections);
+      final changed = newQuestions || v.digits != _startDigits;
       if (!mounted) return;
       if (changed && locked) {
         if (await _ask('Print new sheets?', _printedNote(quiz), 'Make a new copy')) await _saveCopy(v);
         return;
       }
-      if (changed &&
+      if (newQuestions &&
           quiz.keyJson != null &&
           !await _ask('Change the questions?', 'This clears the answer key, because the questions no longer match it.',
               'Change and clear key')) {
@@ -92,6 +96,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       await db.transaction(() async {
         if (changed) {
           await updateQuizSpec(db, quiz.id, v.spec);
+          // Only the ID columns moved: the same questions, so the key still fits them.
+          if (!newQuestions && quiz.keyJson != null) await db.setKey(quiz.id, quiz.keyJson!);
         } else if (v.trimmedName != quiz.name) {
           await db.renameQuiz(quiz.id, v.trimmedName);
         }
@@ -157,7 +163,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final changed = !sameSections(v.sections, _startSections);
+            final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits;
             final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null);
             final p = context.palette;
             return FormPage(
@@ -190,14 +196,14 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   editing: true,
                   countNote: locked ? _printedNote(d.quiz) : null,
                   countError: changed ? v.error : null,
+                  digitsLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
                   classes: [
                     for (final (c, _) in d.lists)
                       () {
                         final sheets = d.sheets.where((s) => s.classListId == c.id).length;
                         return ClassChoice(
-                          id: c.id,
-                          name: c.name,
+                          list: c,
                           detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
                           locked: sheets > 0,
                           shownFirst: d.assigned.contains(c.id),

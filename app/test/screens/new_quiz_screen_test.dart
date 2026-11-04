@@ -318,7 +318,7 @@ void main() {
     }
     await settle(tester);
     expect(find.text('1 of 20 right to pass'), findsOneWidget); // 5%
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Lower the pass mark'), matching: find.byType(IconButton)).first).onPressed, isNull);
     await _tap(tester, '80%');
     for (var i = 0; i < 4; i++) {
       await tester.tap(find.byTooltip('Raise the pass mark'));
@@ -326,7 +326,7 @@ void main() {
     }
     await settle(tester);
     expect(find.text('20 of 20 right to pass'), findsOneWidget); // 100%
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.add)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Raise the pass mark'), matching: find.byType(IconButton)).first).onPressed, isNull);
   });
 
   testWidgets('three classes show first, See all shows the rest', (tester) async {
@@ -409,6 +409,53 @@ void main() {
     await settle(tester);
     expect(find.text('Home'), findsOneWidget);
     expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), isEmpty);
+  });
+
+  group('Student ID digits', () {
+    Future<void> step(WidgetTester tester, String tooltip, int times) async {
+      for (var i = 0; i < times; i++) {
+        await tester.tap(find.byTooltip(tooltip));
+        await settle(tester);
+      }
+    }
+
+    IconButton button(WidgetTester tester, String tooltip) =>
+        tester.widget<IconButton>(find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)).first);
+
+    testWidgets('start at 6 and stop at 4 and 12', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      expect(find.text('Student ID digits'), findsOneWidget);
+      expect(find.text('6'), findsOneWidget);
+      await step(tester, 'Fewer ID digits', 2);
+      expect(find.text('4'), findsOneWidget);
+      expect(button(tester, 'Fewer ID digits').onPressed, isNull);
+      await step(tester, 'More ID digits', 8);
+      expect(find.text('12'), findsOneWidget);
+      expect(button(tester, 'More ID digits').onPressed, isNull);
+    });
+
+    testWidgets('a 12-digit quiz lays out with 12 ID columns and its limit message updates', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'Long IDs');
+      await step(tester, 'More ID digits', 6);
+      await _tap(tester, 'Custom');
+      await tester.enterText(_custom(), '89');
+      await settle(tester);
+      // The limit comes from laying out with these digits. The ID block only grows sideways, so it is still A4's 88.
+      expect(find.text('A to D fits up to 88 questions on A4.'), findsWidgets);
+      await tester.enterText(_custom(), '88');
+      await settle(tester);
+      await tester.tap(find.text('Save draft'));
+      await settle(tester);
+      final quiz = (await tester.runAsync(db.allQuizzes))!.single;
+      expect(studentIdDigits(quiz), 12);
+      final id = templateOf(quiz).questions.firstWhere((q) => q.id == 'student_id');
+      expect(id.colLabels, hasLength(12));
+      expect(questionCount(templateOf(quiz)), 88);
+    });
   });
 
   for (final (brightness, golden) in [(Brightness.light, 'new_quiz_screen'), (Brightness.dark, 'new_quiz_screen_dark')]) {

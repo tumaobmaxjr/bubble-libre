@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/dates.dart';
+import '../data/db.dart';
 import '../screens/class_lists_screen.dart';
 import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import 'class_dot.dart';
 import 'page.dart';
 import 'ruled.dart';
 
@@ -91,12 +93,13 @@ bool sameSections(List<Map<String, dynamic>> a, List<Map<String, dynamic>> b) {
 class QuizFormValues extends ChangeNotifier {
   QuizFormValues({
     String name = '',
-    required this.base,
+    required Map<String, dynamic> base,
     required List<Map<String, dynamic>> sections,
     this.passPercent = 70,
     Set<int>? classIds,
     this.date,
   })  : name = TextEditingController(text: name),
+        base = {...base},
         _sections = sections,
         classIds = classIds ?? {} {
     _error = sectionsError(sections, base);
@@ -146,6 +149,13 @@ class QuizFormValues extends ChangeNotifier {
             : {..._sections.single, 'type': 'options', 'options': c}
       ];
 
+  /// How many columns the sheet has for the Student ID.
+  int get digits => base['student_id_digits'] as int? ?? 6;
+  set digits(int n) {
+    base['student_id_digits'] = n;
+    sections = _sections; // the questions must be checked against the new layout
+  }
+
   String get trimmedName => name.text.trim();
 
   Map<String, dynamic> get spec => {...base, 'name': trimmedName, 'sections': _sections};
@@ -159,9 +169,12 @@ class QuizFormValues extends ChangeNotifier {
 
 /// One row of "Classes taking it".
 class ClassChoice {
-  const ClassChoice({required this.id, required this.name, required this.detail, this.locked = false, this.shownFirst = true});
-  final int id;
-  final String name, detail;
+  const ClassChoice({required this.list, required this.detail, this.locked = false, this.shownFirst = true});
+  final ClassList list;
+  final String detail;
+
+  int get id => list.id;
+  String get name => list.name;
 
   /// Has sheets on this quiz: it stays ticked.
   final bool locked;
@@ -249,16 +262,18 @@ class FormPage extends StatelessWidget {
     required this.title,
     required this.children,
     this.summary,
-    required this.secondary,
-    required this.onSecondary,
+    this.secondary,
+    this.onSecondary,
     required this.primary,
+    this.primaryIcon,
     required this.onPrimary,
   });
 
   final IconData closeIcon;
   final String closeLabel;
-  final String? note, eyebrow;
-  final String title, secondary, primary;
+  final String? note, eyebrow, secondary;
+  final String title, primary;
+  final IconData? primaryIcon;
   final List<Widget> children;
   final Widget? summary;
   final VoidCallback? onSecondary, onPrimary;
@@ -308,18 +323,24 @@ class FormPage extends StatelessWidget {
                 crossAxisAlignment: stacked ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
                 spacing: 10,
                 children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), padding: const EdgeInsets.symmetric(horizontal: 20)),
-                    onPressed: onSecondary,
-                    child: Text(secondary),
-                  ),
+                  if (secondary != null)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), padding: const EdgeInsets.symmetric(horizontal: 20)),
+                      onPressed: onSecondary,
+                      child: Text(secondary!),
+                    ),
                   Flexible(
                     fit: FlexFit.tight,
                     flex: stacked ? 0 : 1,
                     child: FilledButton(
                       style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
                       onPressed: onPrimary,
-                      child: Text(primary),
+                      child: primaryIcon == null
+                          ? Text(primary)
+                          : Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
+                              Icon(primaryIcon, size: 20),
+                              Flexible(child: Text(primary, textAlign: TextAlign.center)),
+                            ]),
                     ),
                   ),
                 ],
@@ -354,6 +375,7 @@ class QuizForm extends StatefulWidget {
     required this.editing,
     this.countNote,
     this.countError,
+    this.digitsLocked = false,
     this.answerKey,
     this.keyMethod,
   });
@@ -368,6 +390,9 @@ class QuizForm extends StatefulWidget {
 
   /// What is wrong with the questions, shown by the count.
   final String? countError;
+
+  /// Sheets are out there: their ID columns are fixed, like the rest of the layout.
+  final bool digitsLocked;
 
   /// Edit quiz's row, above the classes.
   final Widget? answerKey;
@@ -467,6 +492,7 @@ class _QuizFormState extends State<QuizForm> {
         if (widget.countNote != null) _gap(top: 8, Text(widget.countNote!, style: sheetText(13, color: p.muted))),
         _gap(_passMark(p)),
       ],
+      _gap(_digits(p)),
       if (widget.answerKey != null)
         _gap(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Answer key'), widget.answerKey!])),
       _classes(p),
@@ -528,27 +554,14 @@ class _QuizFormState extends State<QuizForm> {
     final percent = _v.passPercent, total = totalQuestions(_v.sections);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const FieldLabel('Pass mark'),
-      Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
-        child: Row(spacing: 8, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$percent%', style: sheetText(26, weight: FontWeight.w800).copyWith(height: 1.1)),
-              Text(total < 1 ? ' ' : '${toPass(total, percent)} of $total right to pass', style: sheetText(13, color: p.muted)),
-            ]),
-          ),
-          StepButton(
-            icon: Icons.remove,
-            label: 'Lower the pass mark',
-            onPressed: percent <= 5 ? null : () => _v.change(() => _v.passPercent = (percent - 5).clamp(5, 100)),
-          ),
-          StepButton(
-            icon: Icons.add,
-            label: 'Raise the pass mark',
-            onPressed: percent >= 100 ? null : () => _v.change(() => _v.passPercent = (percent + 5).clamp(5, 100)),
-          ),
-        ]),
+      _stepper(
+        p,
+        value: '$percent%',
+        detail: total < 1 ? ' ' : '${toPass(total, percent)} of $total right to pass',
+        lowerLabel: 'Lower the pass mark',
+        onLower: percent <= 5 ? null : () => _v.change(() => _v.passPercent = (percent - 5).clamp(5, 100)),
+        raiseLabel: 'Raise the pass mark',
+        onRaise: percent >= 100 ? null : () => _v.change(() => _v.passPercent = (percent + 5).clamp(5, 100)),
       ),
       const SizedBox(height: 6),
       Row(spacing: 8, children: [
@@ -563,6 +576,44 @@ class _QuizFormState extends State<QuizForm> {
                   ),
           ),
       ]),
+    ]);
+  }
+
+  Widget _stepper(Palette p,
+          {required String value,
+          required String detail,
+          required String lowerLabel,
+          required VoidCallback? onLower,
+          required String raiseLabel,
+          required VoidCallback? onRaise}) =>
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
+        child: Row(spacing: 8, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(value, style: sheetText(26, weight: FontWeight.w800).copyWith(height: 1.1)),
+              Text(detail, style: sheetText(13, color: p.muted)),
+            ]),
+          ),
+          StepButton(icon: Icons.remove, label: lowerLabel, onPressed: onLower),
+          StepButton(icon: Icons.add, label: raiseLabel, onPressed: onRaise),
+        ]),
+      );
+
+  Widget _digits(Palette p) {
+    final n = _v.digits, locked = widget.digitsLocked;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const FieldLabel('Student ID digits'),
+      _stepper(
+        p,
+        value: '$n',
+        detail: locked ? 'Locked: sheets are out there' : 'Columns on the answer sheet',
+        lowerLabel: 'Fewer ID digits',
+        onLower: locked || n <= 4 ? null : () => _v.digits = n - 1,
+        raiseLabel: 'More ID digits',
+        onRaise: locked || n >= 12 ? null : () => _v.digits = n + 1,
+      ),
     ]);
   }
 
@@ -607,7 +658,10 @@ class _QuizFormState extends State<QuizForm> {
                 onChanged: c.locked ? null : (_) => _toggle(c.id),
               ),
             ),
-            title: Text(c.name, style: sheetText(17, weight: FontWeight.w700)),
+            title: Row(spacing: 8, children: [
+              ClassDot(c.list),
+              Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700))),
+            ]),
             subtitle: Text(c.detail),
             onTap: c.locked ? null : () => _toggle(c.id),
           ),

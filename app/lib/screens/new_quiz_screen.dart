@@ -124,7 +124,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   countError: v.error,
                   classes: [
                     for (final (i, (c, size)) in lists.indexed)
-                      ClassChoice(id: c.id, name: c.name, detail: plural(size, 'student'), shownFirst: i < 3),
+                      ClassChoice(list: c, detail: plural(size, 'student'), shownFirst: i < 3),
                   ],
                   keyMethod: _keyMethodRows(),
                 ),

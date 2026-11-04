@@ -395,6 +395,44 @@ void main() {
     });
   });
 
+  group('Student ID digits', () {
+    IconButton button(WidgetTester tester, String tooltip) =>
+        tester.widget<IconButton>(find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)).first);
+
+    testWidgets('an unprinted quiz can change them, and keeps its key without asking', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 2}], key: _key);
+      await _pump(tester, db, id);
+      await tester.tap(find.byTooltip('More ID digits'));
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(find.text('Change the questions?'), findsNothing);
+      final q = await _get(tester, db, id);
+      expect(studentIdDigits(q), 7);
+      expect(templateOf(q).questions.firstWhere((q) => q.id == 'student_id').colLabels, hasLength(7));
+      expect(jsonDecode(q.keyJson!)['questions'], _key['questions']);
+    });
+
+    testWidgets('a printed quiz\'s digits cannot change', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() => db.markPrinted(id));
+      await _pump(tester, db, id);
+      expect(button(tester, 'More ID digits').onPressed, isNull);
+      expect(button(tester, 'Fewer ID digits').onPressed, isNull);
+      expect(find.text('Locked: sheets are out there'), findsOneWidget);
+    });
+
+    testWidgets('a scanned quiz\'s digits cannot change', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      final cls = await tester.runAsync(() => db.addClassList('A'));
+      await _sheet(tester, db, id, cls!);
+      await _pump(tester, db, id);
+      expect(button(tester, 'More ID digits').onPressed, isNull);
+    });
+  });
+
   for (final (brightness, golden) in [(Brightness.light, 'edit_quiz_screen'), (Brightness.dark, 'edit_quiz_screen_dark')]) {
     testWidgets('Edit quiz meets the guidelines and looks right: $golden', (tester) async {
       final db = testDb(tester);
