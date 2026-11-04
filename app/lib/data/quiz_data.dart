@@ -272,24 +272,28 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
 }
 
 /// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.
-String homeLine(QuizSummary q, {required bool marked}) {
+String homeLine(QuizSummary q) {
   final n = q.classNames.length;
-  final line = marked && q.sheets.isNotEmpty
+  final line = q.sheets.isNotEmpty
       ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.sheets.length, 'sheet')}'
       : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
 }
 
-/// Coming up: today or later, soonest first. Marked: the rest, newest first, undated last.
-({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
-  final t = DateTime(today.year, today.month, today.day);
+/// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
+({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
   // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
-  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]
-    ..sort((a, b) => a.day!.compareTo(b.day!) != 0 ? a.day!.compareTo(b.day!) : a.quiz.id.compareTo(b.quiz.id));
+  int undatedLast(QuizSummary a, QuizSummary b) => (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0);
+  int soonestFirst(QuizSummary a, QuizSummary b) {
+    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : a.day!.compareTo(b.day!);
+    return byDay != 0 ? byDay : a.quiz.id.compareTo(b.quiz.id);
+  }
   int newestFirst(QuizSummary a, QuizSummary b) {
-    final byDay = a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!);
+    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : b.day!.compareTo(a.day!);
     return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
   }
-  final done = [for (final q in all) if (!up.contains(q)) q]..sort(newestFirst);
-  return (comingUp: up, done: done);
+  return (
+    comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(soonestFirst),
+    done: [for (final q in all) if (q.sheets.isNotEmpty) q]..sort(newestFirst),
+  );
 }

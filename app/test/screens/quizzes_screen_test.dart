@@ -173,6 +173,21 @@ void main() {
     expect(find.byType(QuizScreen), findsOneWidget);
   });
 
+  testWidgets('a quiz scanned today is under Marked with its average; a past one not scanned is under Coming up', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Scanned today', today, 'P', rights: [8], classSize: 1);
+    final past = await seedQuiz(tester, db, 'Past, not scanned', [{...abcd, 'count': 10}]);
+    await tester.runAsync(() => db.setQuizDate(past, DateTime(2026, 10, 20)));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('Coming up'), lessThan(y('Past, not scanned')));
+    expect(y('Past, not scanned'), lessThan(y('Marked')));
+    expect(y('Marked'), lessThan(y('Scanned today')));
+    expect(find.text('80%'), findsOneWidget);
+    expect(find.text('10 questions · not printed yet'), findsOneWidget);
+  });
+
   group('a band is red only when every score in it is below the mark', () {
     // The colours of the five bands, each holding a student.
     Future<List<Color?>> colours(WidgetTester tester, int mark) async {

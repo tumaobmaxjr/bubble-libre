@@ -23,7 +23,7 @@ class QuizzesScreen extends StatelessWidget {
       builder: (context, List<QuizSummary> quizzes) {
         final now = today ?? DateTime.now();
         final card = inProgress(quizzes);
-        final sections = homeSections([for (final q in quizzes) if (q != card?.quiz) q], now);
+        final sections = homeSections([for (final q in quizzes) if (q != card?.quiz) q]);
         final t = DateTime(now.year, now.month, now.day);
         return TitledPage(
           title: 'Quizzes',
@@ -64,7 +64,7 @@ class QuizzesScreen extends StatelessWidget {
     return RuledRow(
       leading: _dateTile(context, q.day, t, marked),
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-      subtitle: Text(homeLine(q, marked: marked)),
+      subtitle: Text(homeLine(q)),
       trailing: average == null
           ? Icon(Icons.chevron_right, size: 18, color: p.muted)
           : AverageText(average, passPercent: q.quiz.passPercent),

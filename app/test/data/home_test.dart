@@ -9,14 +9,30 @@ QuizSummary q(int id, {DateTime? date, DateTime? created, DateTime? printed, Str
 void main() {
   final today = DateTime(2026, 11, 4);
 
-  test('homeSections splits on today and orders each side', () {
-    final a = q(1, date: DateTime(2026, 11, 10, 9));
-    final b = q(2, date: DateTime(2026, 11, 4, 23, 59));
-    final c = q(3, date: DateTime(2026, 10, 28));
-    final d = q(4);
-    final s = homeSections([c, d, a, b], today);
-    expect(s.comingUp.map((x) => x.quiz.id), [2, 1]);
-    expect(s.done.map((x) => x.quiz.id), [3, 4]);
+  SheetView sheet(int quizId) => SheetView(
+      SheetRow(id: quizId, quizId: quizId, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', createdAt: today), null, null);
+
+  test('homeSections: a quiz with a sheet is Marked, one with none is Coming up, whatever the date', () {
+    final scannedToday = q(1, date: today, sheets: [sheet(1)]);
+    final scannedLater = q(2, date: DateTime(2026, 11, 10), sheets: [sheet(2)]);
+    final pastUnscanned = q(3, date: DateTime(2026, 10, 28));
+    final s = homeSections([scannedToday, pastUnscanned, scannedLater]);
+    expect(s.comingUp.map((x) => x.quiz.id), [3]);
+    expect(s.done.map((x) => x.quiz.id), [2, 1]);
+  });
+
+  test('homeSections: Coming up is soonest first, undated last; Marked is newest first, undated last', () {
+    final s = homeSections([
+      q(1),
+      q(2, date: DateTime(2026, 11, 10, 9)),
+      q(3, date: DateTime(2026, 10, 28)),
+      q(4, date: DateTime(2026, 11, 4, 23, 59)),
+      q(5, sheets: [sheet(5)]),
+      q(6, date: DateTime(2026, 10, 1), sheets: [sheet(6)]),
+      q(7, date: DateTime(2026, 11, 1), sheets: [sheet(7)]),
+    ]);
+    expect(s.comingUp.map((x) => x.quiz.id), [3, 4, 2, 1]);
+    expect(s.done.map((x) => x.quiz.id), [7, 6, 5]);
   });
 
   test('day falls back to createdAt, date only', () {
@@ -148,14 +164,14 @@ void main() {
     final db = AppDb.memory();
     addTearDown(db.close);
     final id = await createQuiz(db, {'name': 'A', 'sections': [{'type': 'options', 'options': 4, 'count': 2}]});
-    expect(homeLine((await quizSummaries(db)).single, marked: true), '2 questions · not printed yet');
+    expect(homeLine((await quizSummaries(db)).single), '2 questions · not printed yet');
     final p = await db.addClassList('P'), r = await db.addClassList('R');
     Future<void> sheet(int list) =>
         db.addSheet(quizId: id, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     await sheet(p);
     // an unmatched sheet is one to check
-    expect(homeLine((await quizSummaries(db)).single, marked: true), 'P · 1 sheet · 1 to check');
+    expect(homeLine((await quizSummaries(db)).single), 'P · 1 sheet · 1 to check');
     await sheet(r);
-    expect(homeLine((await quizSummaries(db)).single, marked: true), '2 classes · 2 sheets · 2 to check');
+    expect(homeLine((await quizSummaries(db)).single), '2 classes · 2 sheets · 2 to check');
   });
 }
