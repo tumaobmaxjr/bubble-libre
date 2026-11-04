@@ -225,13 +225,32 @@ void main() {
     expect(nextLabel(tester), 'Scan');
   });
 
-  testWidgets('sheets waiting for a check show the count and a waiting line', (tester) async {
+  testWidgets('the to-check count of the selected class shows once, saying what and where', (tester) async {
     final db = testDb(tester);
     final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 2);
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-    expect(find.text('4 to check'), findsNWidgets(2)); // status and the Students row; 2 sheets, each a flag and an unmatched student
-    expect(find.text('2 waiting for a check'), findsOneWidget);
+    // 2 sheets, each a flag and an unmatched student.
+    expect(find.text('4 items to check on 2 sheets'), findsOneWidget);
+    expect(find.textContaining('to check'), findsOneWidget);
+    expect(find.textContaining('waiting'), findsNothing);
     expect(find.text('100%'), findsOneWidget);
+  });
+
+  testWidgets('one item on one sheet reads in the singular', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20]});
+    await tester.runAsync(() async {
+      final s = (await db.sheetsFor(id)).single;
+      await db.addSheet(
+          quizId: id,
+          classListId: s.classListId,
+          studentRowId: s.studentRowId,
+          responsesJson: '{}',
+          flagsJson: jsonEncode([{'question': 'q1', 'reason': 'unclear', 'cells': [[0, 0]], 'suggestion': null}]),
+          resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('1 item to check on 1 sheet'), findsOneWidget);
   });
 
   testWidgets('tapping the date saves a new one, also on a printed quiz', (tester) async {
@@ -283,6 +302,27 @@ void main() {
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
     expect(nextLabel(tester), isNot('Check')); // the selected class has nothing to check
     expect(find.text('2 to check'), findsOneWidget); // one flag + one unmatched student, on the Period 1 row
+  });
+
+  for (final (brightness, name) in [(Brightness.light, 'quiz_screen'), (Brightness.dark, 'quiz_screen_dark')]) {
+    testWidgets('golden: two classes, sheets to check, ${brightness.name}', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'Period 1': [20, 12, 16, 18], 'Period 3': [15]}, flagged: 1);
+      await tester.runAsync(() => db.setQuizDate(id, DateTime(2026, 11, 4)));
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 800, brightness: brightness);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Period 1'));
+      await settle(tester);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/$name.png'));
+    });
+  }
+
+  testWidgets('golden: nothing scanned yet shows the sheet, dark', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+    await tester.runAsync(() => db.markPrinted(id));
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 800, brightness: Brightness.dark);
+    await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/quiz_screen_empty_dark.png'));
   });
 
   for (final brightness in Brightness.values) {

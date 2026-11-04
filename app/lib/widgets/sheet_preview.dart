@@ -21,9 +21,13 @@ class SheetPreview extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: AspectRatio(
             aspectRatio: template.widthMm / template.heightMm,
-            child: ColoredBox(
-              color: Palette.light.paper,
-              child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
+            // Still a white page in dark mode, but dimmed: at this size it would glare.
+            child: Opacity(
+              opacity: Theme.of(context).brightness == Brightness.dark ? .8 : 1,
+              child: ColoredBox(
+                color: Palette.light.paper,
+                child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
+              ),
             ),
           ),
         ),

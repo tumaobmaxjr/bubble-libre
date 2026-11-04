@@ -104,7 +104,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Icons.fact_check_outlined,
               'Check',
               () => _open(CheckScreen(quizId: quiz.id, classListId: selected!)),
-              '$toCheck to check',
+              '${plural(toCheck, 'item')} to check on ${plural(mine.where((s) => s.toCheck > 0).length, 'sheet')}',
             ),
           _Step.print => (Icons.print_outlined, 'Print', print, 'Not printed yet'),
           _Step.key => (Icons.key_outlined, 'Answer key', key, 'Answer key not set'),
@@ -165,9 +165,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-                  Text(status, style: sheetText(24, weight: FontWeight.w800)),
+                  Text(status, style: sheetText(20, weight: FontWeight.w800)),
                   if (step == _Step.print) Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
-                  if (st.waiting > 0) Text('${st.waiting} waiting for a check', style: sheetText(14, color: p.muted)),
                 ]),
               ),
               if (st.counted > 0) ClassSummary(st),
@@ -195,7 +194,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     title: const Text('Students'),
                     subtitle: Text(
                         '${lists[classId]!.name}, ${plural(sheets.where((s) => s.row.classListId == classId).length, 'sheet')}'),
-                    trailing: _toCheck(sheets, classId) > 0
+                    // The selected class's count is in the status line above.
+                    trailing: classId != selected && _toCheck(sheets, classId) > 0
                         ? Highlight(child: Text('${_toCheck(sheets, classId)} to check'))
                         : null,
                     onTap: () => _open(ResultsScreen(quizId: quiz.id, classListId: classId)),
