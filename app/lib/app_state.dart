@@ -14,6 +14,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data/db.dart';
+import 'data/import_csv.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
@@ -66,7 +67,7 @@ final printPdfProvider = Provider<Future<bool> Function(Uint8List pdf, String na
 final pickCsvProvider = Provider<Future<String?> Function()>((ref) => () async {
       final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt']);
       if (files.isEmpty) return null;
-      return utf8.decode(await files.first.xFile.readAsBytes(), allowMalformed: true);
+      return decodeCsvBytes(await files.first.xFile.readAsBytes());
     });
 
 /// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the

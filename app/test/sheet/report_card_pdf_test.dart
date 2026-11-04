@@ -5,7 +5,9 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/report.dart';
 import 'package:bubblelibre/sheet/report_card_pdf.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart' show TtfParser;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +96,24 @@ void main() {
     expect(text, contains('Quizzes taken: 2 of 3'));
     expect(text, contains('Average of quizzes taken: 85%'));
     expect(text, contains('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.'));
+  });
+
+  test('the bundled font has ñ, for the app and the PDF alike', () async {
+    final data = await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf');
+    expect(TtfParser(data).charToGlyphIndexMap[0xF1], isNotNull);
+  });
+
+  test('Peña and a long unbroken name print readably and stay out of the next column', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final cls = await db.addClassList('Grade 8');
+    const long = 'Wolfeschlegelsteinhausenbergerdorffwelchevoralternwaren Peña';
+    final s = await db.addStudent(classListId: cls, studentId: '004217', name: long);
+    final bytes = await reportCardPdf(await studentReport(db, s), paper: 'a4', issued: DateTime(2026, 11, 4));
+    final text = await textOf(bytes, 'test-report-card-long-name');
+    expect(text, contains('Peña'));
+    expect(text, contains('Wolfeschlegelsteinhausenb')); // the first of the lines it breaks onto
+    expect(text, contains('004217'));
   });
 
   test('a very long list of quizzes runs on to a second page, signatures included', () async {

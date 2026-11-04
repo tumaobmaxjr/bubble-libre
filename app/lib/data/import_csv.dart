@@ -1,4 +1,15 @@
+import 'dart:convert';
+
 import 'package:csv/csv.dart';
+
+/// UTF-8 if the file is valid UTF-8, else latin1: Excel's plain "CSV" is windows-1252, the same for ñ and accents.
+String decodeCsvBytes(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return latin1.decode(bytes);
+  }
+}
 
 class ImportedStudent {
   const ImportedStudent(this.studentId, this.name);
