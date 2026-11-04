@@ -146,7 +146,6 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final theme = ref.watch(themeModeProvider);
-    final hairline = Divider(height: 1, thickness: 1, color: p.hairline);
     Text title(String t) => Text(t, style: sheetText(17, color: p.ink));
     Text small(String t) => Text(t, style: sheetText(12, color: p.muted));
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
@@ -168,39 +167,37 @@ class SettingsScreen extends ConsumerWidget {
               child: Text('New installs start on Light.', style: sheetText(13, color: p.muted)),
             ),
             const Eyebrow('When a sheet is scanned'),
-            hairline,
-            RuledRow(
-              title: title('Beep'),
-              subtitle: small('A short tone confirms a saved sheet'),
-              trailing: Switch(value: mode.beeps, onChanged: setBeep),
-              onTap: () => setBeep(!mode.beeps),
-            ),
-            hairline,
-            RuledRow(
-              title: title('Vibrate'),
-              subtitle: small('Useful in a noisy classroom'),
-              trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
-              onTap: () => setVibrate(!mode.vibrates),
-            ),
-            hairline,
+            RuledList(rows: [
+              RuledRow(
+                title: title('Beep'),
+                subtitle: small('A short tone confirms a saved sheet'),
+                trailing: Switch(value: mode.beeps, onChanged: setBeep),
+                onTap: () => setBeep(!mode.beeps),
+              ),
+              RuledRow(
+                title: title('Vibrate'),
+                subtitle: small('Useful in a noisy classroom'),
+                trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
+                onTap: () => setVibrate(!mode.vibrates),
+              ),
+            ]),
             const Eyebrow('Printing and grading'),
-            hairline,
-            RuledRow(
-              title: title('Paper size'),
-              subtitle: small('Used for answer sheets and report cards'),
-              trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
-                Icon(Icons.chevron_right, size: 20, color: p.muted),
-              ]),
-              onTap: () => _pickPaper(context, ref),
-            ),
-            hairline,
-            RuledRow(
-              title: title('Pass mark'),
-              subtitle: small('Set for each quiz when you create it'),
-              trailing: value('Per quiz'),
-            ),
-            hairline,
+            RuledList(rows: [
+              RuledRow(
+                title: title('Paper size'),
+                subtitle: small('Used for answer sheets and report cards'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                  value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
+                  Icon(Icons.chevron_right, size: 20, color: p.muted),
+                ]),
+                onTap: () => _pickPaper(context, ref),
+              ),
+              RuledRow(
+                title: title('Pass mark'),
+                subtitle: small('Set for each quiz when you create it'),
+                trailing: value('Per quiz'),
+              ),
+            ]),
             const Eyebrow('Your data'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),

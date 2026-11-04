@@ -95,21 +95,29 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   });
 
-  testWidgets('rows are told apart by a tone step on every other row, not by a rule', (tester) async {
+  testWidgets('rows have a 1 px hairline above, between and below them, and no tone step', (tester) async {
     await pumpGolden(
       tester,
       RuledList(rows: [
         for (final n in ['Ana', 'Ben', 'Carla']) RuledRow(title: Text(n)),
       ]),
     );
-    final borders = tester.widgetList<Container>(find.byType(Container)).map((c) => c.decoration).whereType<BoxDecoration>();
-    expect(borders.where((d) => d.border != null), isEmpty);
-    expect(tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)).where((d) => (d.decoration as BoxDecoration).border != null), isEmpty);
-    final band = Palette.light.band;
-    Color? tone(String n) => tester.widget<Material>(find.ancestor(of: find.text(n), matching: find.byType(Material)).first).color;
-    expect(tone('Ben'), band);
-    expect(tone('Ana'), isNot(band));
-    expect(tone('Carla'), isNot(band));
+    final lines = tester.widgetList<Divider>(find.byType(Divider)).toList();
+    expect(lines, hasLength(4));
+    for (final l in lines) {
+      expect((l.height, l.thickness, l.color), (1, 1, Palette.light.hairline));
+    }
+    final dy = [for (final e in find.byType(Divider).evaluate()) tester.getTopLeft(find.byElementPredicate((x) => x == e)).dy];
+    expect(dy[0], lessThan(tester.getTopLeft(find.text('Ana')).dy));
+    expect(dy[1], allOf(greaterThan(tester.getTopLeft(find.text('Ana')).dy), lessThan(tester.getTopLeft(find.text('Ben')).dy)));
+    expect(dy[3], greaterThan(tester.getTopLeft(find.text('Carla')).dy));
+    final tones = find.ancestor(of: find.text('Ben'), matching: find.byType(Material));
+    expect(tester.widgetList<Material>(tones).map((m) => m.color), isNot(contains(Palette.light.band)));
+  });
+
+  testWidgets('an empty list draws no lines', (tester) async {
+    await pumpGolden(tester, const RuledList(rows: []));
+    expect(find.byType(Divider), findsNothing);
   });
 
   testWidgets('each ruled row is one semantics node, title and subtitle together', (tester) async {
