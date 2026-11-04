@@ -36,6 +36,14 @@ Future<int> _sheet(WidgetTester tester, AppDb db, int quiz, int cls) async => (a
       return db.addSheet(quizId: quiz, classListId: cls, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     }))!;
 
+class _FailingDb extends AppDb {
+  _FailingDb() : super.memory();
+  var fail = false;
+
+  @override
+  Future<void> setPassPercent(int quizId, int percent) => fail ? Future.error(StateError('disk full')) : super.setPassPercent(quizId, percent);
+}
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -318,6 +326,44 @@ void main() {
     final q = await _get(tester, db, id);
     expect(q.name, 'Quiz');
     expect(q.passPercent, 70);
+  });
+
+  testWidgets('a double tap on Save changes leaves once', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Renamed');
+    await settle(tester);
+    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Quiz page'), findsOneWidget); // not popped past the page it came from
+    expect((await _get(tester, db, id)).name, 'Renamed');
+  });
+
+  testWidgets('a write that fails says so and stays on the form, and Save works again', (tester) async {
+    final db = _FailingDb();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await tester.enterText(_name(), 'Renamed');
+    await settle(tester);
+    db.fail = true;
+    await _tap(tester, 'Save changes');
+    expect(find.text('Could not save. Try again.'), findsOneWidget);
+    expect(find.byType(EditQuizScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    db.fail = false;
+    await tester.pump(const Duration(seconds: 5)); // the message sits over the footer until it goes
+    await settle(tester);
+    await _tap(tester, 'Save changes');
+    expect(find.text('Quiz page'), findsOneWidget);
+    expect((await _get(tester, db, id)).name, 'Renamed');
   });
 
   group('Danger zone', () {

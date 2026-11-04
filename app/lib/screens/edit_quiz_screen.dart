@@ -16,7 +16,7 @@ const _recordOnly = {'code', 'matrix', 'ordinal_scale'}; // no answer to set
 
 typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned});
 
-/// Changes a quiz. Nothing is written until Save changes.
+/// Changes a quiz. Nothing is written until Save changes, which pops true.
 class EditQuizScreen extends ConsumerStatefulWidget {
   const EditQuizScreen({super.key, required this.quizId});
 
@@ -29,6 +29,7 @@ class EditQuizScreen extends ConsumerStatefulWidget {
 class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
+  var _busy = false;
 
   @override
   void dispose() {
@@ -66,32 +67,42 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   static String _printedNote(Quiz q) =>
       'Sheets were printed with ${questionCount(templateOf(q))} rows. A different number means printing new sheets and scanning again.';
 
+  /// Pops true once saved. Stays on the form if the write fails, with nothing half written.
   Future<void> _save(QuizFormValues v) async {
-    final db = ref.read(dbProvider);
-    final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
-    final scanned = (await db.sheetsFor(quiz.id)).isNotEmpty;
-    final locked = AppDb.isLocked(quiz, scanned: scanned);
-    final changed = !sameSections(v.sections, _startSections);
-    if (!mounted) return;
-    if (changed && locked) {
-      if (await _ask('Print new sheets?', _printedNote(quiz), 'Make a new copy')) await _saveCopy(v);
-      return;
-    }
-    if (changed &&
-        quiz.keyJson != null &&
-        !await _ask('Change the questions?', 'This clears the answer key, because the questions no longer match it.',
-            'Change and clear key')) {
-      return;
-    }
-    await db.transaction(() async {
-      if (changed) {
-        await updateQuizSpec(db, quiz.id, v.spec);
-      } else if (v.trimmedName != quiz.name) {
-        await db.renameQuiz(quiz.id, v.trimmedName);
+    if (_busy) return; // a second tap must not save or ask twice
+    _busy = true;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final db = ref.read(dbProvider);
+      final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
+      final scanned = (await db.sheetsFor(quiz.id)).isNotEmpty;
+      final locked = AppDb.isLocked(quiz, scanned: scanned);
+      final changed = !sameSections(v.sections, _startSections);
+      if (!mounted) return;
+      if (changed && locked) {
+        if (await _ask('Print new sheets?', _printedNote(quiz), 'Make a new copy')) await _saveCopy(v);
+        return;
       }
-      await _writeOther(db, quiz.id, v);
-    });
-    if (mounted) Navigator.pop(context);
+      if (changed &&
+          quiz.keyJson != null &&
+          !await _ask('Change the questions?', 'This clears the answer key, because the questions no longer match it.',
+              'Change and clear key')) {
+        return;
+      }
+      await db.transaction(() async {
+        if (changed) {
+          await updateQuizSpec(db, quiz.id, v.spec);
+        } else if (v.trimmedName != quiz.name) {
+          await db.renameQuiz(quiz.id, v.trimmedName);
+        }
+        await _writeOther(db, quiz.id, v);
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not save. Try again.')));
+    } finally {
+      _busy = false;
+    }
   }
 
   /// The sheets out there stay readable: the original is left as it is, and a new layout gets a new id.
