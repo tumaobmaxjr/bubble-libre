@@ -22,6 +22,7 @@ const _fixtures = 'integration_test/fixtures';
 
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).first);
+  await tester.pump(); // the scroll takes effect at the next layout
   await tester.tap(find.text(text).first);
   await settle(tester);
 }
@@ -133,10 +134,10 @@ void main() {
     await tapText(tester, 'Students');
     expect(find.text('Period 3, 3 sheets'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text('19/20'), findsOneWidget);
-    expect(find.text('15/20'), findsOneWidget);
-    expect(find.text('needs review'), findsNothing);
+    expect(find.text('20/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('19/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('15/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('needs review', skipOffstage: false), findsNothing);
     await tapText(tester, 'Save as CSV');
     expect(find.text('Saved as CSV'), findsOneWidget);
 
