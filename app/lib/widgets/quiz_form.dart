@@ -10,6 +10,7 @@ import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import 'page.dart';
 import 'ruled.dart';
 
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
@@ -262,14 +263,18 @@ class FormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final stacked = largeText(context);
     return Scaffold(
       body: SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const SizedBox(width: 6),
             IconButton(tooltip: closeLabel, icon: Icon(closeIcon), onPressed: () => Navigator.maybePop(context)),
-            const Spacer(),
-            if (note != null) Padding(padding: const EdgeInsets.only(right: 18), child: Text(note!, style: sheetText(13, color: p.muted))),
+            Expanded(
+              child: note == null
+                  ? const SizedBox.shrink()
+                  : Padding(padding: const EdgeInsets.only(right: 18), child: Text(note!, textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
+            ),
           ]),
           Expanded(
             child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -294,20 +299,28 @@ class FormPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
               ?summary,
-              Row(spacing: 10, children: [
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), padding: const EdgeInsets.symmetric(horizontal: 20)),
-                  onPressed: onSecondary,
-                  child: Text(secondary),
-                ),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                    onPressed: onPrimary,
-                    child: Text(primary),
+              // Side by side, large text leaves the primary button too narrow for its words.
+              Flex(
+                direction: stacked ? Axis.vertical : Axis.horizontal,
+                crossAxisAlignment: stacked ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
+                spacing: 10,
+                children: [
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), padding: const EdgeInsets.symmetric(horizontal: 20)),
+                    onPressed: onSecondary,
+                    child: Text(secondary),
                   ),
-                ),
-              ]),
+                  Flexible(
+                    fit: FlexFit.tight,
+                    flex: stacked ? 0 : 1,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                      onPressed: onPrimary,
+                      child: Text(primary),
+                    ),
+                  ),
+                ],
+              ),
             ]),
           ),
         ]),
@@ -538,8 +551,12 @@ class _QuizFormState extends State<QuizForm> {
         for (final c in const [50, 60, 70, 75, 80])
           Expanded(
             child: c == percent
-                ? FilledButton(style: _chip(), onPressed: () {}, child: Text('$c%'))
-                : OutlinedButton(style: _chip(), onPressed: () => _v.change(() => _v.passPercent = c), child: Text('$c%')),
+                ? FilledButton(style: _chip(), onPressed: () {}, child: FittedBox(fit: BoxFit.scaleDown, child: Text('$c%')))
+                : OutlinedButton(
+                    style: _chip(),
+                    onPressed: () => _v.change(() => _v.passPercent = c),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text('$c%')),
+                  ),
           ),
       ]),
     ]);
@@ -646,17 +663,21 @@ class PillChoice<T> extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onPick(value),
-                // The pill is 44 high; its padding makes the tap target 52.
+                // The pill is at least 44 high; its padding makes the tap target 52.
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                   child: Container(
-                    height: 44,
+                    constraints: const BoxConstraints(minHeight: 44),
                     alignment: Alignment.center,
                     decoration: value == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
-                    child: Text(label,
-                        textAlign: TextAlign.center,
-                        style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : p.ink)
-                            .copyWith(height: 1.1)),
+                    child: () {
+                      final text = Text(label,
+                          textAlign: TextAlign.center,
+                          style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : p.ink)
+                              .copyWith(height: 1.1));
+                      // Several words wrap under large text; one word has nowhere to wrap, so it shrinks to fit.
+                      return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
+                    }(),
                   ),
                 ),
               ),

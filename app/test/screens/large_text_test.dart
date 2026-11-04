@@ -1,0 +1,116 @@
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
+import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+/// No overflow, no word broken across lines, no line clipped. Ellipsized text (a set maxLines) is meant to be cut.
+void expectTextWhole(WidgetTester tester) {
+  expect(tester.takeException(), isNull);
+  for (final e in find.byType(RichText).evaluate()) {
+    final text = e.widget as RichText, box = e.renderObject! as RenderParagraph;
+    if (text.maxLines != null) continue;
+    final what = text.text.toPlainText();
+    expect(box.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(box.size.width + 0.5), reason: 'a word is broken: "$what"');
+    expect(box.getMinIntrinsicHeight(box.size.width), lessThanOrEqualTo(box.size.height + 0.5), reason: 'clipped: "$what"');
+  }
+}
+
+Future<void> _open(WidgetTester tester, AppDb db, double height, Widget screen) async {
+  await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
+    child: const Text('Open'),
+  )), height: height);
+  await tester.tap(find.text('Open'));
+  await settle(tester);
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  // 640 is a small phone; 3000 builds every row of the list, which 640 only reaches by scrolling.
+  for (final height in [640.0, 3000.0]) {
+    group('at 2x text, 360 dp wide and $height high', () {
+      setUp(() {
+        TestWidgetsFlutterBinding.instance.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(TestWidgetsFlutterBinding.instance.platformDispatcher.clearTextScaleFactorTestValue);
+      });
+
+      testWidgets('New quiz', (tester) async {
+        final db = testDb(tester);
+        await tester.runAsync(() => db.addClassList('Grade 8 Malunggay'));
+        await _open(tester, db, height, const NewQuizScreen());
+        expectTextWhole(tester);
+        if (height > 640) {
+          await tester.tap(find.text('Custom'));
+          await settle(tester);
+          expectTextWhole(tester);
+        }
+      });
+
+      testWidgets('Edit quiz with sheets', (tester) async {
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+        await tester.runAsync(() async {
+          final a = await db.addClassList('Grade 8 Malunggay');
+          await db.setQuizClasses(id, [a]);
+          await db.setQuizDate(id, DateTime(2026, 11, 4));
+          await db.markPrinted(id);
+          await db.addSheet(quizId: id, classListId: a, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        });
+        await _open(tester, db, height, EditQuizScreen(quizId: id));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Edit quiz with sections', (tester) async {
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Mixed', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
+        await _open(tester, db, height, EditQuizScreen(quizId: id));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Sections', (tester) async {
+        final db = testDb(tester);
+        await _open(tester, db, height, const SectionsEditorScreen(
+          heading: 'New quiz · Math Quiz 4',
+          base: {'paper': 'a4', 'student_id_digits': 6},
+          sections: [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}],
+          passPercent: 70,
+        ));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Answer key, past Q10', (tester) async {
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 12}, {'type': 'true_false', 'count': 2}]);
+        await _open(tester, db, height, KeyScreen(quizId: id, start: KeyStart.typeIn));
+        if (height > 640) expect(find.text('Q10'), findsOneWidget);
+        expectTextWhole(tester);
+      });
+
+      testWidgets('the delete sheet', (tester) async {
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+        await tester.runAsync(() async {
+          final a = await db.addClassList('Grade 8 Malunggay'), b = await db.addClassList('Grade 8 Kamagong');
+          await db.setQuizClasses(id, [a, b]);
+          await db.addSheet(quizId: id, classListId: a, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        });
+        await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+          onPressed: () => showDeleteQuizSheet(context, id),
+          child: const Text('Open'),
+        )), height: height);
+        await tester.tap(find.text('Open'));
+        await settle(tester);
+        expect(find.text('Report cards to redo'), findsOneWidget);
+        expectTextWhole(tester);
+      });
+    });
+  }
+}

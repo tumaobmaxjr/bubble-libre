@@ -44,16 +44,20 @@ class DeleteQuizSheet extends ConsumerWidget {
         final notScanned = [for (final c in q.classes) if (!q.hasSheets(c)) c.name];
         final scanned = [for (final c in q.classes) if (q.hasSheets(c)) c];
 
-        Widget count(String label, String value) => Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
-              child: Row(spacing: 12, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: sheetText(15, color: p.muted)),
-                Expanded(
-                  child: Text(value, textAlign: TextAlign.right, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                ),
-              ]),
-            );
+        Widget count(String label, String value) {
+          final name = Text(label, style: sheetText(15, color: p.muted));
+          final amount = sheetText(15, weight: FontWeight.w700, color: p.ink);
+          return Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+            child: largeText(context)
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, Text(value, style: amount)])
+                : Row(spacing: 12, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    name,
+                    Expanded(child: Text(value, textAlign: TextAlign.right, style: amount)),
+                  ]),
+          );
+        }
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),

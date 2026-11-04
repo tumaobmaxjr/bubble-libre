@@ -140,8 +140,8 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
           padding: EdgeInsets.fromLTRB(left, 11, 10, 11),
           decoration: rule ? BoxDecoration(border: Border(right: BorderSide(color: context.palette.hairline))) : null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: sheetText(12, color: context.palette.muted)),
-            value,
+            for (final line in [Text(label, style: sheetText(12, color: context.palette.muted)), value])
+              FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: line),
           ]),
         ),
       );

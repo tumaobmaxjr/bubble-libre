@@ -5,6 +5,9 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../theme.dart';
 
+/// System text big enough that two things side by side no longer fit on a small phone.
+bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13;
+
 /// A screen with a big title, an optional line under it, and buttons pinned to the bottom.
 class TitledPage extends StatelessWidget {
   const TitledPage({super.key, required this.title, this.subtitle, this.actions, required this.body, this.bottom});

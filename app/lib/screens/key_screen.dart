@@ -310,7 +310,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           Row(
             spacing: 6,
             children: [
-              SizedBox(width: 38, child: Text('Q${_number(q)}', style: sheetText(15, weight: FontWeight.w800, color: p.ink))),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 38),
+                child: Text('Q${_number(q)}', softWrap: false, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
+              ),
               if (inline) ...[
                 input,
                 if (note != null) Expanded(child: note),
@@ -360,7 +363,7 @@ class _Strip extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.fromLTRB(left, 11, 4, 11),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 1, children: [
-                Text(label, style: sheetText(12, color: p.muted)),
+                FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(label, style: sheetText(12, color: p.muted))),
                 value,
               ]),
             ),
