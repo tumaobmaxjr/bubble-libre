@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,6 +56,21 @@ void main() {
     expect(find.text('Fix'), findsNothing);
     await expectGuidelines(tester);
     semantics.dispose();
+  });
+
+  testWidgets('the percent is red below this quiz\'s own pass mark', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db); // 2/3, 66.67%
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    Color? color() => tester.widget<Text>(find.textContaining('%')).style!.color;
+    final p = tester.element(find.byType(StudentSheetScreen)).palette;
+    expect(color(), p.red); // the default, 70
+    await tester.runAsync(() => db.setPassPercent(quiz, 60));
+    await settle(tester);
+    expect(color(), p.ink);
+    await tester.runAsync(() => db.setPassPercent(quiz, 90));
+    await settle(tester);
+    expect(color(), p.red);
   });
 
   for (final b in Brightness.values) {

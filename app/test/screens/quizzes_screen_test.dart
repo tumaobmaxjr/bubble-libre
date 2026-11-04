@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart' show Brightness;
+import 'package:flutter/material.dart' show Brightness, Color, Container;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
+import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/charts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -90,6 +92,33 @@ void main() {
     await tester.tap(find.text('Science unit test'));
     await settle(tester);
     expect(find.byType(QuizScreen), findsOneWidget);
+  });
+
+  testWidgets('the compact chart uses each quiz\'s own pass mark', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}], key: allA(10));
+    await tester.runAsync(() async {
+      await db.setQuizDate(id, DateTime(2026, 10, 20));
+      final list = await db.addClassList('P');
+      await db.addSheet(
+          quizId: id,
+          classListId: list,
+          studentRowId: await db.addStudent(classListId: list, studentId: '1', name: 'S'),
+          responsesJson: jsonEncode({for (var q = 1; q <= 10; q++) 'q$q': q <= 8 ? 'A' : 'B'}), // 80%
+          flagsJson: '[]',
+          resolvedJson: '{}');
+      await db.setPassPercent(id, 90);
+    });
+    await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 4)));
+    final p = tester.element(find.byType(ScoreBands)).palette;
+    Color? bar() => tester
+        .widgetList<Container>(find.descendant(of: find.byType(ScoreBands), matching: find.byType(Container)))
+        .map((c) => c.color)
+        .firstWhere((c) => c != p.hairline);
+    expect(bar(), p.red);
+    await tester.runAsync(() => db.setPassPercent(id, 50));
+    await settle(tester);
+    expect(bar(), p.ink);
   });
 
   testWidgets('New quiz opens its screen', (tester) async {

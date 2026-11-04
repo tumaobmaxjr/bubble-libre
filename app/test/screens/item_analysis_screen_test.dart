@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,6 +62,21 @@ void main() {
     expect(shared.single.$2, 'Quiz- 1, P-1, item analysis.csv');
     expect(shared.single.$1, startsWith('question,percent correct,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
+  });
+
+  testWidgets('a question\'s bar is red below this quiz\'s own pass mark', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db); // right: q1 100%, q2 33%, q3 67%, q4 100%
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    final p = tester.element(find.byType(ItemAnalysisScreen)).palette;
+    int reds() => tester.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).where((b) => b.color == p.red).length;
+    expect(reds(), 2); // the default, 70
+    await tester.runAsync(() => db.setPassPercent(quiz, 60));
+    await settle(tester);
+    expect(reds(), 1);
+    await tester.runAsync(() => db.setPassPercent(quiz, 30));
+    await settle(tester);
+    expect(reds(), 0);
   });
 
   testWidgets('a CSV that cannot be saved says so without the raw error', (tester) async {

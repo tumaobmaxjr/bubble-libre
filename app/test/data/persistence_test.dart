@@ -101,6 +101,7 @@ const _v3 = '''
   INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 1, '{}', '[]', '{}');
   INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 2, '{}', '[]', '{}');
   INSERT INTO sheet_photos (sheet_id, webp) VALUES (1, x'09');
+  INSERT INTO sheet_photos (sheet_id, webp) VALUES (3, x'0A');
   INSERT INTO prefs (key, value) VALUES ('theme', 'dark');
   PRAGMA user_version = 3;
 ''';
@@ -181,7 +182,7 @@ void main() {
     expect((await db.getQuiz(10))!.name, 'Unit 4b');
 
     await db.markPrinted(10);
-    expect(() => db.updateQuiz(10, name: 'x', templateJson: '{}'), throwsStateError);
+    await expectLater(db.updateQuiz(10, name: 'x', templateJson: '{}'), throwsStateError);
   });
 
   test('student ids are unique within a class list', () async {
@@ -190,7 +191,7 @@ void main() {
     final a = await db.addClassList('A'), b = await db.addClassList('B');
     await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
     await db.addStudent(classListId: b, studentId: '004217', name: 'Ada');
-    expect(() => db.addStudent(classListId: a, studentId: '004217', name: 'Dup'), throwsA(anything));
+    await expectLater(db.addStudent(classListId: a, studentId: '004217', name: 'Dup'), throwsA(anything));
     expect((await db.studentsIn(a)).single.studentId, '004217');
   });
 
@@ -257,6 +258,17 @@ void main() {
       expect((await db.allClassLists()).map((c) => c.name), ['Period 1', 'Period 2', 'Period 3']);
       expect((await db.studentsIn(1)).single.name, 'Ada');
       expect(await db.getPref('theme'), 'dark');
+
+      // the upgraded file deletes like a new one: its foreign keys cascade
+      await db.deleteClassList(2);
+      expect((await db.sheetsFor(3)).map((s) => s.classListId), [1, 1]);
+      expect((await db.select(db.sheetPhotos).get()).map((p) => p.sheetId), [sheets.first.id]);
+      expect((await db.select(db.quizClasses).get()).map((c) => c.classListId), [1]);
+      await db.deleteQuiz(3);
+      expect(await db.getQuiz(3), isNull);
+      expect(await db.getQuiz(4), isNotNull);
+      expect(await db.select(db.sheetPhotos).get(), isEmpty);
+      expect(await db.select(db.quizClasses).get(), isEmpty);
     }
 
     test('upgrades to v4: quizzes get pass mark 75 and their scanned classes, nothing is lost', () async {
@@ -488,7 +500,13 @@ void main() {
       final bea = await db.addStudent(classListId: b, studentId: '2', name: 'Bea');
       await sheet(id, a, student: ada, photo: [1]);
       final kept = await sheet(id, b, student: bea, photo: [2]);
+      final other = await createQuiz(db, _spec); // shares both classes
+      await sheet(other, a, student: ada, photo: [3]);
+      final otherKept = await sheet(other, b, student: bea);
       await db.deleteClassList(a);
+      expect(await db.getQuiz(other), isNotNull);
+      expect(await db.classesOf(other), [b]);
+      expect((await db.sheetsFor(other)).single.id, otherKept);
       expect(await db.getQuiz(id), isNotNull);
       expect(await db.classesOf(id), [b]);
       expect((await db.sheetsFor(id)).single.id, kept);
@@ -603,8 +621,10 @@ void main() {
     });
 
     test('duplicateQuiz of a quiz that is gone throws and adds nothing', () async {
-      expect(() => db.duplicateQuiz(404, name: 'x'), throwsStateError);
-      expect(await db.allQuizzes(), isEmpty);
+      final kept = await createQuiz(db, _spec);
+      await expectLater(db.duplicateQuiz(404, name: 'x'), throwsStateError);
+      expect((await db.allQuizzes()).map((q) => q.id), [kept]);
+      expect(await db.classesOf(kept + 1), isEmpty);
     });
   });
 
