@@ -14,41 +14,75 @@
 <style>
 body{margin:0;background:#FBFBF8}
 a{color:#1B1E21;text-decoration:none}
+
 </style>
 </helmet>
 <div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden">
 
-  <div style="display: flex; align-items: center; justify-content: space-between; padding: 48px 12px 0">
-    <a href="Classes.dc.html" aria-label="Back to classes" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
-    <a href="Results.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 16px; border: 1px solid #C9CCD0; border-radius: 999px; font-size: 15px; font-weight: 700">Math Quiz 3</a>
+  <div style="display: flex; align-items: center; padding: 48px 12px 0">
+    <a href="Classes.dc.html" aria-label="Back to classes" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; "><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div style="flex: 1"></div>
+    <button aria-label="Edit class" style="border: 0; background: transparent; color: #1B1E21; padding: 0; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; "><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg></button>
   </div>
 
-  <div style="padding: 6px 20px 0">
-    <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Class</div>
+  <div style="padding: 4px 20px 0">
+    <div style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: #3E8E5E"></span><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Class</div></div>
     <h1 style="margin: 4px 0 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15">Grade 8 Malunggay</h1>
-    <div style="font-size: 15px; color: #5A5F65; margin-top: 4px">40 students · tap a name for the report card</div>
+    <div style="display: flex; gap: 14px; margin-top: 8px"><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: #5A5F65"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 13.6c2.9.2 5 2.2 5 5.4"/></svg>40</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: #5A5F65"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>3 quizzes</span></div>
   </div>
 
   <div style="padding: 16px 20px 8px">
-    <label for="find" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Find a student</label>
-    <input id="find" type="text" placeholder="Find a student by name or ID" style="width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 1px solid #C9CCD0; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-family: inherit; font-size: 16px">
+    <label style="display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 999px; background: #F2F3F0; padding: 0 16px; box-sizing: border-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Find a student by name or ID</span>
+      <input type="text" placeholder="Name or ID" style="flex: 1; border: 0; background: transparent; font-family: inherit; font-size: 16px; color: #1B1E21; outline: none; min-width: 0">
+    </label>
   </div>
+  <div style="display: flex; justify-content: space-between; padding: 4px 20px 6px; font-size: 12px; color: #5A5F65"><span>Student</span><span style="display: inline-flex; align-items: center; gap: 4px; padding-right: 27px">Average <span style="width: 8px; height: 8px; border-radius: 50%; background: #B3261E" aria-hidden="true"></span>&lt;70%</span></div>
 
-  <div style="padding: 0 20px 10px; font-size: 13px; line-height: 1.4; color: #5A5F65">Averages in <b style="color: #B3261E">red</b> are below the pass mark (70%) of the latest quiz, Math Quiz 3.</div>
-
-  <div style="flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 96px; border-bottom: 1px solid #E3E5E1">
-    <a href="StudentReportAna.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ana Reyes</div><div style="font-size: 12px; color: #5A5F65; ">ID 2026-0104 · Average 85%</div></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-    <a href="StudentReportBen.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ben Cruz</div><div style="font-size: 12px; color: #5A5F65; ">ID 2026-0107 · Average 73%</div></div><div style="font-size: 12px; font-weight: 800; background: #FFE14D; padding: 5px 9px; border-radius: 7px">1 to check</div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-    <a href="StudentReportCarla.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Carla Santos</div><div style="font-size: 12px; color: #5A5F65; ">ID 2026-0111 · Average 75%</div></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-    <a href="StudentReportDan.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Dan Lim</div><div style="font-size: 12px; color: #5A5F65">ID 2026-0115 · Average <b style="color: #B3261E">58%</b> · below pass mark</div></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-    <a href="StudentReportElla.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ella Tan</div><div style="font-size: 12px; color: #5A5F65; ">ID 2026-0119 · Average 97%</div></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-    <a href="StudentReportFelix.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #E3E5E1"><div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Felix Go</div><div style="font-size: 12px; color: #5A5F65; ">ID 2026-0122 · Average 75%</div></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+  <div style="flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 96px">
+    <a href="StudentReportAna.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ana Reyes</div><div style="font-size: 12px; color: #5A5F65">2026-0104</div></div>
+      
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #1B1E21">85%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+    <a href="StudentReportBen.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ben Cruz</div><div style="font-size: 12px; color: #5A5F65">2026-0107</div></div>
+      <span aria-label="1 sheet to check" style="display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 7px; background: #FFE14D; font-size: 12px; font-weight: 800"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>1</span>
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #1B1E21">73%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+    <a href="StudentReportCarla.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Carla Santos</div><div style="font-size: 12px; color: #5A5F65">2026-0111</div></div>
+      
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #1B1E21">75%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+    <a href="StudentReportDan.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Dan Lim</div><div style="font-size: 12px; color: #5A5F65">2026-0115</div></div>
+      
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #B3261E" aria-label="58%, below the pass mark">58%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+    <a href="StudentReportElla.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Ella Tan</div><div style="font-size: 12px; color: #5A5F65">2026-0119</div></div>
+      
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #1B1E21">97%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+    <a href="StudentReportFelix.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-top: 1px solid #E3E5E1; border-bottom: 1px solid #E3E5E1">
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 700">Felix Go</div><div style="font-size: 12px; color: #5A5F65">2026-0122</div></div>
+      
+      <div style="width: 52px; text-align: right; font-size: 17px; font-weight: 800; color: #1B1E21">75%</div>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
   </div>
 
   <nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; box-sizing: border-box; padding-bottom: 20px; background: #FBFBF8; border-top: 1px solid #E3E5E1; display: flex">
-    <a href="Main.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5A5F65"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h4"></path></svg><span style="font-size: 11px; font-weight: 700">Quizzes</span></a>
-    <a href="Classes.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #1B1E21"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"></path><circle cx="17" cy="9" r="2.4"></circle><path d="M16 13.6c2.9.2 5 2.2 5 5.4"></path></svg><span style="font-size: 11px; font-weight: 800">Classes</span></a>
-    <a href="Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5A5F65"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"></path></svg><span style="font-size: 11px; font-weight: 700">Settings</span></a>
+    <a href="Main.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5A5F65"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><span style="font-size: 11px; font-weight: 700">Quizzes</span></a>
+    <a href="Classes.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #1B1E21"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 13.6c2.9.2 5 2.2 5 5.4"/></svg><span style="font-size: 11px; font-weight: 800">Classes</span></a>
+    <a href="Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5A5F65"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span style="font-size: 11px; font-weight: 700">Settings</span></a>
   </nav>
 </div>
 </x-dc>
