@@ -73,6 +73,43 @@ void main() {
     expect(color(), p.red);
   });
 
+  group('the percent never looks like a pass when the score is below the mark', () {
+    Future<Text> shown(WidgetTester tester, int right, int total) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': total}], key: {
+        'questions': {for (var i = 1; i <= total; i++) 'q$i': {'answer': 'A'}}
+      });
+      final sheet = (await tester.runAsync(() async {
+        final l = await db.addClassList('P');
+        return db.addSheet(
+            quizId: quiz,
+            classListId: l,
+            studentRowId: await db.addStudent(classListId: l, studentId: '1', name: 'S'),
+            responsesJson: jsonEncode({for (var i = 1; i <= total; i++) 'q$i': i <= right ? 'A' : 'B'}),
+            flagsJson: '[]',
+            resolvedJson: '{}');
+      }))!;
+      await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+      return tester.widget<Text>(find.textContaining('%'));
+    }
+
+    testWidgets('16/23 at a 70 mark is 69%, in red', (tester) async {
+      final t = await shown(tester, 16, 23); // 69.57
+      expect(t.data, '69%');
+      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.red);
+    });
+
+    testWidgets('14/20 at a 70 mark is 70%, not red', (tester) async {
+      final t = await shown(tester, 14, 20);
+      expect(t.data, '70%');
+      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.ink);
+    });
+
+    testWidgets('a score above the mark still rounds', (tester) async {
+      expect((await shown(tester, 17, 23)).data, '74%'); // 73.9
+    });
+  });
+
   for (final b in Brightness.values) {
     testWidgets('sheet: the name crop sits on the page, with no box, ${b.name}', (tester) async {
       final db = testDb(tester);

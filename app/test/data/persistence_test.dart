@@ -126,7 +126,7 @@ Future<void> _onOldFile(File file, int version, String sql) async {
 
 /// The phone dies after the upgrade committed, before drift stamps the version itself.
 class _KilledAfterUpgrade extends AppDb {
-  _KilledAfterUpgrade(File file) : super.open(file);
+  _KilledAfterUpgrade(super.file) : super.open();
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -448,6 +448,17 @@ void main() {
       expect((await db.getQuiz(id))!.passPercent, 70);
       await db.setPassPercent(id, 80);
       expect((await db.getQuiz(id))!.passPercent, 80);
+    });
+
+    test('a pass mark outside 1..100 is refused', () async {
+      final id = await createQuiz(db, _spec);
+      for (final bad in [0, -1, 101]) {
+        await expectLater(db.setPassPercent(id, bad), throwsArgumentError);
+      }
+      expect((await db.getQuiz(id))!.passPercent, 70);
+      await db.setPassPercent(id, 1);
+      await db.setPassPercent(id, 100);
+      expect((await db.getQuiz(id))!.passPercent, 100);
     });
 
     test('setQuizClasses replaces the classes of that quiz only', () async {

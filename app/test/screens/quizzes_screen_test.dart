@@ -121,6 +121,39 @@ void main() {
     expect(bar(), p.ink);
   });
 
+  group('a band is red only when every score in it is below the mark', () {
+    // The colours of bands 6 to 9, each holding a student.
+    Future<List<Color?>> colours(WidgetTester tester, int mark) async {
+      await pumpScreen(tester, testDb(tester),
+          ScoreBands(bands: const [0, 0, 0, 0, 0, 0, 1, 1, 1, 1], compact: true, passPercent: mark));
+      final p = tester.element(find.byType(ScoreBands)).palette;
+      return tester
+          .widgetList<Container>(find.descendant(of: find.byType(ScoreBands), matching: find.byType(Container)))
+          .map((c) => c.color)
+          .where((c) => c != p.hairline)
+          .map((c) => c == p.red ? p.red : p.ink)
+          .toList();
+    }
+
+    testWidgets('at 100, perfect scores in the top band are not red', (tester) async {
+      final c = await colours(tester, 100);
+      final p = tester.element(find.byType(ScoreBands)).palette;
+      expect(c, [p.red, p.red, p.red, p.ink]);
+    });
+
+    testWidgets('at 70, the 60s are red and the 70s are not', (tester) async {
+      final c = await colours(tester, 70);
+      final p = tester.element(find.byType(ScoreBands)).palette;
+      expect(c, [p.red, p.ink, p.ink, p.ink]);
+    });
+
+    testWidgets('at 75, the 70s reach the mark and are not red', (tester) async {
+      final c = await colours(tester, 75);
+      final p = tester.element(find.byType(ScoreBands)).palette;
+      expect(c, [p.red, p.ink, p.ink, p.ink]);
+    });
+  });
+
   testWidgets('New quiz opens its screen', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const QuizzesScreen());

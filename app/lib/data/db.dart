@@ -230,8 +230,10 @@ class AppDb extends _$AppDb {
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
 
-  Future<void> setPassPercent(int quizId, int percent) => (update(quizzes)..where((r) => r.id.equals(quizId)))
-      .write(QuizzesCompanion(passPercent: Value(percent)));
+  Future<void> setPassPercent(int quizId, int percent) async {
+    if (percent < 1 || percent > 100) throw ArgumentError.value(percent, 'percent', 'must be 1 to 100');
+    await (update(quizzes)..where((r) => r.id.equals(quizId))).write(QuizzesCompanion(passPercent: Value(percent)));
+  }
 
   /// The ids of the classes taking the quiz.
   Future<List<int>> classesOf(int quizId) async => (await (select(quizClasses)

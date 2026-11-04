@@ -44,8 +44,11 @@ class StudentSheetScreen extends StatelessWidget {
                   ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs review')))
                   : Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
                       Text('${fmtNum(score)}/${fmtNum(grade.maxScore)}', style: sheetText(40, weight: FontWeight.w800)),
-                      Text('${percent!.round()}%',
-                          style: sheetText(20, weight: FontWeight.w800, color: percent < quiz.passPercent ? p.red : p.ink)),
+                      // Floored below the mark: 69.57 must not read "70%" in red at a 70 mark.
+                      if (percent! < quiz.passPercent)
+                        Text('${percent.floor()}%', style: sheetText(20, weight: FontWeight.w800, color: p.red))
+                      else
+                        Text('${percent.round()}%', style: sheetText(20, weight: FontWeight.w800, color: p.ink)),
                     ]),
             ),
             if (photo != null)

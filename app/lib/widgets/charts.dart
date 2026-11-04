@@ -4,8 +4,8 @@ import '../data/quiz_data.dart' show fmtNum;
 import '../data/stats.dart' as stats;
 import '../theme.dart';
 
-/// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. Bands that end
-/// at or below [passPercent] are red. The compact chart hides the pass line.
+/// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. A band is red when
+/// every score it holds is below [passPercent]. The compact chart hides the pass line.
 class ScoreBands extends StatelessWidget {
   const ScoreBands({super.key, required this.bands, this.compact = false, required this.passPercent});
 
@@ -24,7 +24,7 @@ class ScoreBands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-        final height = compact ? 28.0 : 120.0;
+    final height = compact ? 28.0 : 120.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
@@ -47,7 +47,7 @@ class ScoreBands extends StatelessWidget {
                         child: Container(
                           // An empty band keeps a thin base mark so the scale stays readable.
                           height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.hairline : (i * 10 + 10 <= passPercent ? p.red : p.ink),
+                          color: bands[i] == 0 ? p.hairline : (i < 9 && i * 10 + 10 <= passPercent ? p.red : p.ink),
                         ),
                       ),
                   ],
