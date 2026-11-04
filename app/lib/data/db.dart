@@ -91,25 +91,28 @@ class AppDb extends _$AppDb {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            await m.addColumn(quizzes, quizzes.quizDate);
-            await m.addColumn(quizzes, quizzes.createdAt);
-            await m.createTable(prefs);
-            // date old quizzes by when they were printed, else their first scan, so Home can sort them
-            await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
-                '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
-          }
-          if (from < 3) await m.createTable(sheetPhotos);
-          if (from < 4) {
-            await m.addColumn(quizzes, quizzes.passPercent);
-            // 75 was the one pass mark before v4: old quizzes keep the grades they had
-            await customStatement('UPDATE quizzes SET pass_percent = 75');
-            await m.createTable(quizClasses);
-            await customStatement(
-                'INSERT INTO quiz_classes (quiz_id, class_list_id) SELECT DISTINCT quiz_id, class_list_id FROM sheets');
-          }
-        },
+        // Drift runs this outside a transaction: a kill or full disk midway would leave "duplicate column"
+        // on every later launch. The version goes inside too: drift's own stamp comes after the commit.
+        onUpgrade: (m, from, to) => transaction(() async {
+              if (from < 2) {
+                await m.addColumn(quizzes, quizzes.quizDate);
+                await m.addColumn(quizzes, quizzes.createdAt);
+                await m.createTable(prefs);
+                // date old quizzes by when they were printed, else their first scan, so Home can sort them
+                await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
+                    '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
+              }
+              if (from < 3) await m.createTable(sheetPhotos);
+              if (from < 4) {
+                await m.addColumn(quizzes, quizzes.passPercent);
+                // 75 was the one pass mark before v4: old quizzes keep the grades they had
+                await customStatement('UPDATE quizzes SET pass_percent = 75');
+                await m.createTable(quizClasses);
+                await customStatement(
+                    'INSERT INTO quiz_classes (quiz_id, class_list_id) SELECT DISTINCT quiz_id, class_list_id FROM sheets');
+              }
+              await customStatement('PRAGMA user_version = $to');
+            }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
 

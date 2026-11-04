@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
-import 'package:drift/drift.dart' show OpeningDetails, QueryExecutor, QueryExecutorUser;
+import 'package:drift/drift.dart' show MigrationStrategy, OpeningDetails, QueryExecutor, QueryExecutorUser;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +24,114 @@ class _OldUser implements QueryExecutorUser {
   final int schemaVersion;
   @override
   Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
+}
+
+const _v1 = '''
+  CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+    key_json TEXT NULL, printed_at INTEGER NULL, PRIMARY KEY (id));
+  CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+  CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+    name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+  CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+    student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+    flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+  INSERT INTO quizzes (id, name, template_json) VALUES (3, 'Old quiz', '{}');
+  INSERT INTO quizzes (id, name, template_json, printed_at) VALUES (4, 'Printed quiz', '{}', 1700000000);
+  INSERT INTO class_lists (name) VALUES ('Period 1');
+  INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+  INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json)
+    VALUES (3, 1, 1, '{}', '[]', '{}');
+  UPDATE sheets SET created_at = 1750000000;
+  PRAGMA user_version = 1;
+''';
+
+const _v2 = '''
+  CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+    key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
+    PRIMARY KEY (id));
+  CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+  CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+    name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+  CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+    student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+    flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+  CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
+  INSERT INTO quizzes (id, name, template_json, quiz_date) VALUES (3, 'Old quiz', '{}', 1000);
+  INSERT INTO class_lists (name) VALUES ('Period 1');
+  INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+  INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
+    VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
+  INSERT INTO prefs (key, value) VALUES ('feedback', 'sound');
+  PRAGMA user_version = 2;
+''';
+
+const _v3 = '''
+  CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+    key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
+    PRIMARY KEY (id));
+  CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+  CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+    name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+  CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+    class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+    student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+    flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+  CREATE TABLE sheet_photos (sheet_id INTEGER NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
+    webp BLOB NOT NULL, PRIMARY KEY (sheet_id));
+  CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
+  INSERT INTO quizzes (id, name, template_json, key_json, printed_at) VALUES (3, 'Scanned', '{}', '{"questions":{}}', 1700000000);
+  INSERT INTO quizzes (id, name, template_json) VALUES (4, 'Never scanned', '{}');
+  INSERT INTO class_lists (name) VALUES ('Period 1');
+  INSERT INTO class_lists (name) VALUES ('Period 2');
+  INSERT INTO class_lists (name) VALUES ('Period 3');
+  INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+  INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
+    VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
+  INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 1, '{}', '[]', '{}');
+  INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 2, '{}', '[]', '{}');
+  INSERT INTO sheet_photos (sheet_id, webp) VALUES (1, x'09');
+  INSERT INTO prefs (key, value) VALUES ('theme', 'dark');
+  PRAGMA user_version = 3;
+''';
+
+/// A database file as version [version] of the app left it, from [sql].
+Future<File> _oldFile(int version, String sql) async {
+  final dir = Directory.systemTemp.createTempSync('bl_v$version');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final file = File('${dir.path}/app.sqlite');
+  await _onOldFile(file, version, sql);
+  return file;
+}
+
+Future<void> _onOldFile(File file, int version, String sql) async {
+  final raw = NativeDatabase(file);
+  await raw.ensureOpen(_OldUser(version));
+  for (final stmt in sql.split(';')) {
+    if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
+  }
+  await raw.close();
+}
+
+/// The phone dies after the upgrade committed, before drift stamps the version itself.
+class _KilledAfterUpgrade extends AppDb {
+  _KilledAfterUpgrade(File file) : super.open(file);
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: super.migration.onUpgrade,
+        beforeOpen: (_) => throw StateError('killed'),
+      );
 }
 
 void main() {
@@ -87,36 +195,7 @@ void main() {
   });
 
   test('a v1 database upgrades and keeps its data', () async {
-    final dir = Directory.systemTemp.createTempSync('bl_v1');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/app.sqlite');
-    final raw = NativeDatabase(file);
-    await raw.ensureOpen(_OldUser(1));
-    for (final stmt in '''
-      CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
-        key_json TEXT NULL, printed_at INTEGER NULL, PRIMARY KEY (id));
-      CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
-      CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
-        name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
-      CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
-        class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
-        student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
-        flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
-        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
-      INSERT INTO quizzes (id, name, template_json) VALUES (3, 'Old quiz', '{}');
-      INSERT INTO quizzes (id, name, template_json, printed_at) VALUES (4, 'Printed quiz', '{}', 1700000000);
-      INSERT INTO class_lists (name) VALUES ('Period 1');
-      INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
-      INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json)
-        VALUES (3, 1, 1, '{}', '[]', '{}');
-      UPDATE sheets SET created_at = 1750000000;
-      PRAGMA user_version = 1;
-    '''.split(';')) {
-      if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
-    }
-    await raw.close();
+    final file = await _oldFile(1, _v1);
 
     final db = AppDb.open(file);
     addTearDown(db.close);
@@ -137,37 +216,7 @@ void main() {
   });
 
   test('a v2 database upgrades, keeps its data, and old sheets have no photo', () async {
-    final dir = Directory.systemTemp.createTempSync('bl_v2');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/app.sqlite');
-    final raw = NativeDatabase(file);
-    await raw.ensureOpen(_OldUser(2));
-    for (final stmt in '''
-      CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
-        key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
-        PRIMARY KEY (id));
-      CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
-      CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
-        name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
-      CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
-        class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
-        student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
-        flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
-        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
-      CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
-      INSERT INTO quizzes (id, name, template_json, quiz_date) VALUES (3, 'Old quiz', '{}', 1000);
-      INSERT INTO class_lists (name) VALUES ('Period 1');
-      INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
-      INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
-        VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
-      INSERT INTO prefs (key, value) VALUES ('feedback', 'sound');
-      PRAGMA user_version = 2;
-    '''.split(';')) {
-      if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
-    }
-    await raw.close();
+    final file = await _oldFile(2, _v2);
 
     final db = AppDb.open(file);
     addTearDown(db.close);
@@ -191,49 +240,6 @@ void main() {
   });
 
   group('a v3 database', () {
-    Future<File> v3File() async {
-      final dir = Directory.systemTemp.createTempSync('bl_v3');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final file = File('${dir.path}/app.sqlite');
-      final raw = NativeDatabase(file);
-      await raw.ensureOpen(_OldUser(3));
-      for (final stmt in '''
-        CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
-          key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
-          PRIMARY KEY (id));
-        CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
-        CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-          class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
-          name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
-        CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-          quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
-          class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
-          student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
-          flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
-          created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
-        CREATE TABLE sheet_photos (sheet_id INTEGER NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
-          webp BLOB NOT NULL, PRIMARY KEY (sheet_id));
-        CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
-        INSERT INTO quizzes (id, name, template_json, key_json, printed_at) VALUES (3, 'Scanned', '{}', '{"questions":{}}', 1700000000);
-        INSERT INTO quizzes (id, name, template_json) VALUES (4, 'Never scanned', '{}');
-        INSERT INTO class_lists (name) VALUES ('Period 1');
-        INSERT INTO class_lists (name) VALUES ('Period 2');
-        INSERT INTO class_lists (name) VALUES ('Period 3');
-        INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
-        INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
-          VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
-        INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 1, '{}', '[]', '{}');
-        INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 2, '{}', '[]', '{}');
-        INSERT INTO sheet_photos (sheet_id, webp) VALUES (1, x'09');
-        INSERT INTO prefs (key, value) VALUES ('theme', 'dark');
-        PRAGMA user_version = 3;
-      '''.split(';')) {
-        if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
-      }
-      await raw.close();
-      return file;
-    }
-
     Future<void> expectUpgraded(AppDb db) async {
       expect(db.schemaVersion, 4);
       final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
@@ -254,14 +260,14 @@ void main() {
     }
 
     test('upgrades to v4: quizzes get pass mark 75 and their scanned classes, nothing is lost', () async {
-      final file = await v3File();
+      final file = await _oldFile(3, _v3);
       final db = AppDb.open(file);
       addTearDown(db.close);
       await expectUpgraded(db);
     });
 
     test('restored as a backup, it is accepted and goes through the same upgrade', () async {
-      final file = await v3File();
+      final file = await _oldFile(3, _v3);
       final phone = AppDb.memory();
       expect(await phone.backupContents(file.path), isNotNull);
       await phone.close(); // as restoreDbProvider does before it opens the backup
@@ -271,7 +277,7 @@ void main() {
     });
 
     test('an upgraded file makes a backup that a new phone accepts', () async {
-      final file = await v3File();
+      final file = await _oldFile(3, _v3);
       final db = AppDb.open(file);
       addTearDown(db.close);
       await db.getQuiz(3); // opening runs the migrations
@@ -279,6 +285,47 @@ void main() {
       await db.backupTo(copy);
       expect(await db.backupContents(copy), isNotNull);
     });
+  });
+
+  group('an upgrade is all or nothing', () {
+    Future<void> expectAllThere(AppDb db, int classesOf3) async {
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 4);
+      for (final q in await db.allQuizzes()) {
+        expect(q.passPercent, 75);
+      }
+      expect((await db.getQuiz(3))!.name, isNotEmpty);
+      expect(await db.classesOf(3), hasLength(classesOf3));
+      expect(await db.sheetsFor(3), isNotEmpty);
+      expect((await db.studentsIn(1)).single.name, 'Ada');
+      await db.setPref('a', 'b');
+    }
+
+    for (final (version, sql, quizCount, classes) in [(1, _v1, 2, 1), (2, _v2, 1, 1), (3, _v3, 2, 2)]) {
+      test('a v$version upgrade that fails in the backfill leaves a file the next launch upgrades', () async {
+        // Wrong-shaped, so creating it is a no-op and the backfill at the very end fails.
+        final file = await _oldFile(version, '$sql; CREATE TABLE quiz_classes (x)');
+        var db = AppDb.open(file);
+        await expectLater(db.getQuiz(3), throwsA(anything));
+        await db.close();
+
+        await _onOldFile(file, version, 'DROP TABLE quiz_classes');
+        db = AppDb.open(file);
+        addTearDown(db.close);
+        await expectAllThere(db, classes);
+        expect(await db.allQuizzes(), hasLength(quizCount));
+      });
+
+      test('a v$version phone killed right after the upgrade does not upgrade twice', () async {
+        final file = await _oldFile(version, sql);
+        final killed = _KilledAfterUpgrade(file);
+        await expectLater(killed.getQuiz(3), throwsStateError);
+        await killed.close();
+
+        final db = AppDb.open(file);
+        addTearDown(db.close);
+        await expectAllThere(db, classes);
+      });
+    }
   });
 
   group('what a backup holds', () {
