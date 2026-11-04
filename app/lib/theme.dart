@@ -40,6 +40,9 @@ class Palette extends ThemeExtension<Palette> {
   /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
   Color get faint => Color.lerp(paper, muted, .45)!;
 
+  /// The small tone step that tells list rows apart, in place of a rule.
+  Color get band => Color.lerp(paper, soft, .5)!;
+
   @override
   Palette copyWith({Color? paper, Color? ink, Color? muted, Color? rule, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou}) =>
       Palette(
@@ -134,7 +137,6 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
     ),
-    dividerTheme: DividerThemeData(color: p.rule, thickness: 1.5, space: 1.5),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: p.ink,

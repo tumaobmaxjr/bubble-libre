@@ -17,6 +17,7 @@ void main() {
     await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'letter'), height: 900);
     expect(find.byType(SheetPreview), findsOneWidget);
     expect(find.text('Questions 1–20'), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
     await expectGuidelines(tester);
 
     await tester.enterText(field('Quiz name'), 'Unit 4');
