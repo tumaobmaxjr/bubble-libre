@@ -749,7 +749,7 @@ void main() {
 
     expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // the class row
     await _tapRow(tester, 'Malunggay');
-    expect(find.text('1/2', findRichText: true), findsNWidgets(2));
+    expect(find.text('1/2', findRichText: true), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
     await tester.pageBack();
