@@ -20,10 +20,10 @@ const _docRels = 'http://schemas.openxmlformats.org/officeDocument/2006/relation
 const _xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 const _readMe = [
+  'Keep this file as it is. Saving it in Excel can remove the backup inside. To edit numbers, use Save As to make a copy.',
   'BubbleLibre backup',
   'To bring this data back, choose Restore from a file in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
-  'Keep this file as it is: saving it again from a spreadsheet app can remove the backup inside.',
   'A sheet not yet matched to a student is in the backup but not on the Scores sheet.',
   'This file holds full student names and IDs. Share it only with school staff.',
 ];
@@ -111,7 +111,7 @@ Map<String, String> _parts(Map<String, List<List<Object?>>> sheets) {
         '<Relationship Id="rId1" Type="$_docRels/officeDocument" Target="xl/workbook.xml"/>'
         '<Relationship Id="rId2" Type="urn:bubblelibre:relationship:backup" Target="$backupPart"/>'
         '</Relationships>',
-    'xl/workbook.xml': '$_xmlHead<workbook xmlns="$_ns" xmlns:r="$_docRels"><sheets>'
+    'xl/workbook.xml': '$_xmlHead<workbook xmlns="$_ns" xmlns:r="$_docRels"><fileSharing readOnlyRecommended="1"/><sheets>'
         '${[for (final (i, name) in names.indexed) '<sheet name="$name" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
         '</sheets></workbook>',
     'xl/_rels/workbook.xml.rels': '$_xmlHead<Relationships xmlns="$_pkgRels">'

@@ -121,6 +121,18 @@ void main() {
       expect(_rows(file, 'Scores')[2].sublist(7), ['70', 'Below pass']);
     });
 
+    test('Read me starts with the warning to keep the file as it is', () {
+      expect(_rows(xlsx, 'Read me').first, [
+        'Keep this file as it is. Saving it in Excel can remove the backup inside. To edit numbers, use Save As to make a copy.',
+      ]);
+    });
+
+    test('the workbook asks Excel to open it read-only, ahead of its sheets', () {
+      final xml = utf8.decode(_parts(xlsx)['xl/workbook.xml']!);
+      expect(xml, contains('<fileSharing readOnlyRecommended="1"/>'));
+      expect(xml.indexOf('<fileSharing'), lessThan(xml.indexOf('<sheets>')));
+    });
+
     test('Read me says edits are not restored', () {
       final said = _rows(xlsx, 'Read me').expand((r) => r).join(' ');
       expect(said, contains("edits made in the spreadsheet aren't restored"));
@@ -160,7 +172,16 @@ void main() {
         r'''
 import json, sys, openpyxl
 wb = openpyxl.load_workbook(sys.argv[1])
+from openpyxl.packaging.workbook import WorkbookPackage
+import zipfile
+from xml.etree import ElementTree as ET
+raw = zipfile.ZipFile(sys.argv[1]).read("xl/workbook.xml")
+tags = [c.tag.split("}")[1] for c in ET.fromstring(raw)]
+order = list(WorkbookPackage.__elements__)
+pkg = WorkbookPackage.from_tree(ET.fromstring(raw))
 print(json.dumps({
+    "order_ok": tags == sorted(tags, key=order.index),
+    "read_only": pkg.fileSharing.readOnlyRecommended,
     "sheets": wb.sheetnames,
     "ids": [[c.value, c.data_type] for c in wb["Students"]["C"]],
     "names": [[c.value, c.data_type] for c in wb["Students"]["B"]],
@@ -173,6 +194,8 @@ print(json.dumps({
       expect(out.exitCode, 0, reason: '${out.stderr}');
       final seen = jsonDecode(out.stdout as String) as Map<String, dynamic>;
       expect(seen['sheets'], _sheetNames);
+      expect(seen['order_ok'], isTrue); // children of <workbook> in the ECMA-376 order
+      expect(seen['read_only'], isTrue);
       expect(seen['ids'], containsAll([['004217', 's'], ['000018', 's']]));
       expect(seen['names'], containsAll([['=HYPERLINK("http://x","Ben")', 's']]));
       expect(seen['missed'].sublist(5), [null, null, null, 'Missed']); // empty cells keep the columns in line
