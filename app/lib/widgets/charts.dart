@@ -5,12 +5,11 @@ import '../data/stats.dart' as stats;
 import '../theme.dart';
 
 /// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. A band is red when
-/// every score it holds is below [passPercent]. The compact chart hides the pass line.
+/// every score it holds is below [passPercent].
 class ScoreBands extends StatelessWidget {
-  const ScoreBands({super.key, required this.bands, this.compact = false, required this.passPercent});
+  const ScoreBands({super.key, required this.bands, required this.passPercent});
 
   final List<int> bands;
-  final bool compact;
   final int passPercent;
 
   String get _label {
@@ -24,51 +23,46 @@ class ScoreBands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final height = compact ? 28.0 : 120.0;
+    const height = 120.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
       excludeSemantics: true,
-      child: SizedBox(
-        width: compact ? 56 : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: height,
-              child: Stack(children: [
-                Row(
-                  spacing: compact ? 2 : 4,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < bands.length; i++)
-                      Expanded(
-                        child: Container(
-                          // An empty band keeps a thin base mark so the scale stays readable.
-                          height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.hairline : (i < 9 && i * 10 + 10 <= passPercent ? p.red : p.ink),
-                        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: height,
+            child: Stack(children: [
+              Row(
+                spacing: 4,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < bands.length; i++)
+                    Expanded(
+                      child: Container(
+                        // An empty band keeps a thin base mark so the scale stays readable.
+                        height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
+                        color: bands[i] == 0 ? p.hairline : (i < 9 && i * 10 + 10 <= passPercent ? p.red : p.ink),
                       ),
-                  ],
-                ),
-                if (!compact)
-                  Positioned.fill(
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: passPercent / 100,
-                      child: Align(alignment: Alignment.centerRight, child: Container(width: 1.5, color: p.muted)),
                     ),
-                  ),
-              ]),
-            ),
-            if (!compact)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('$passPercent% pass', style: sheetText(12, color: p.muted)),
+                ],
               ),
-          ],
-        ),
+              Positioned.fill(
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: passPercent / 100,
+                  child: Align(alignment: Alignment.centerRight, child: Container(width: 1.5, color: p.muted)),
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('$passPercent% pass', style: sheetText(12, color: p.muted)),
+          ),
+        ],
       ),
     );
   }

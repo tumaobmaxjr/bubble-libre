@@ -62,7 +62,8 @@ void main() {
     });
 
     // 1. New quiz from a ready-made sheet, then print it.
-    await tapText(tester, 'New quiz');
+    await tester.tap(find.byTooltip('New quiz'));
+    await settle(tester);
     await tester.enterText(find.byType(TextField), 'Math Quiz 3');
     await waitFor(tester, find.text('20 questions A–D'));
     await tapText(tester, '20 questions A–D');

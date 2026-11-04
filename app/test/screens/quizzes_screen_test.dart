@@ -1,15 +1,17 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container;
+import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, Text;
 import 'dart:convert';
 
-import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
+import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+import 'scan_helpers.dart';
 
 Map<String, dynamic> allA(int n) => {
       'questions': {for (var i = 1; i <= n; i++) 'q$i': {'answer': 'A'}}
@@ -25,57 +27,133 @@ void main() {
     await expectGuidelines(tester);
   });
 
-  testWidgets('home: Coming up before Done, dates, todo lines and score chart', (tester) async {
-    final db = testDb(tester);
-    await tester.runAsync(() async {
-      // Done: Oct 20, two Grade 9 Mabini students at 80% and 88%.
-      final reading = await createQuiz(db, {
-        'name': 'Reading check',
-        'sections': [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 15}]
-      });
-      await db.setQuizDate(reading, DateTime(2026, 10, 20));
-      await db.setKey(reading, jsonEncode(allA(25)));
-      final mabini = await db.addClassList('Grade 9 Mabini');
-      for (final (i, right) in [(1, 20), (2, 22)]) {
-        final row = await db.addStudent(classListId: mabini, studentId: '00500$i', name: 'S$i');
+  // A printed, keyed quiz with [right] of 10 correct for each student id given, in a class of [classSize].
+  Future<(int, int)> scanned(WidgetTester tester, AppDb db, String name, DateTime date, String className,
+      {required List<int> rights, required int classSize, int flagged = 0, int unmatched = 0}) async {
+    final quiz = await seedQuiz(tester, db, name, [{...abcd, 'count': 10}], key: allA(10));
+    final list = (await tester.runAsync(() async {
+      await db.setQuizDate(quiz, date);
+      await db.markPrinted(quiz);
+      final list = await db.addClassList(className);
+      final rows = [for (var i = 0; i < classSize; i++) await db.addStudent(classListId: list, studentId: '$name$i', name: '$name $i')];
+      for (final (i, right) in rights.indexed) {
         await db.addSheet(
-            quizId: reading,
-            classListId: mabini,
-            studentRowId: row,
-            responsesJson: jsonEncode({for (var q = 1; q <= 25; q++) 'q$q': q <= right ? 'A' : 'B'}),
-            flagsJson: '[]',
+            quizId: quiz,
+            classListId: list,
+            studentRowId: i < rights.length - unmatched ? rows[i] : null,
+            responsesJson: jsonEncode({for (var q = 1; q <= 10; q++) 'q$q': q <= right ? 'A' : 'B'}),
+            flagsJson: jsonEncode([
+              if (i < flagged) ...[
+                {'question': 'q1', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'},
+                {'question': 'q2', 'reason': 'erased', 'cells': [[0, 1]], 'suggestion': 'A'},
+              ]
+            ]),
             resolvedJson: '{}');
       }
-      // Today, not printed.
-      final science = await createQuiz(db, {'name': 'Science unit test', 'sections': [{...abcd, 'count': 20}]});
-      await db.setQuizDate(science, DateTime(2026, 11, 4));
-      // Later, one sheet with an open flag: 1 to check.
-      final math = await createQuiz(db, {'name': 'Math Quiz 3', 'sections': [{...abcd, 'count': 50}]});
-      await db.setQuizDate(math, DateTime(2026, 11, 9));
-      await db.setKey(math, jsonEncode(allA(50)));
-      final rizal = await db.addClassList('Grade 8 Rizal');
-      final ben = await db.addStudent(classListId: rizal, studentId: '004218', name: 'Ben Cruz');
-      await db.addSheet(
-          quizId: math,
-          classListId: rizal,
-          studentRowId: ben,
-          responsesJson: jsonEncode({'q1': 'A'}),
-          flagsJson: jsonEncode([
-            {'question': 'q7', 'reason': 'erased', 'cells': [[0, 2]], 'suggestion': 'A'}
-          ]),
-          resolvedJson: '{}');
+      return list;
+    }))!;
+    return (quiz, list);
+  }
+
+  final today = DateTime(2026, 11, 4);
+
+  testWidgets('the in-progress card shows the quiz being scanned and Continue scanning opens its class', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'Grade 8 Malunggay',
+        rights: [9, 9, 9, 8, 8], classSize: 8, flagged: 2);
+    await pumpScreen(tester, db, QuizzesScreen(today: today), overrides: scanOverrides([]));
+
+    expect(find.text('IN PROGRESS'), findsOneWidget);
+    expect(find.text('Math Quiz 3'), findsOneWidget); // in the card, not again in a list
+    expect(find.text('Marked'), findsNothing);
+    expect(find.text('Grade 8 Malunggay · 2 sheets to check'), findsOneWidget); // sheets, not their 4 flags
+    expect(find.text('5 / 8'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 5 / 8);
+    await expectGuidelines(tester);
+
+    await tester.tap(find.text('Continue scanning'));
+    await settle(tester);
+    final scan = tester.widget<ScanScreen>(find.byType(ScanScreen));
+    expect((scan.quizId, scan.classListId), (quiz, list));
+  });
+
+  testWidgets('the card\'s text opens the quiz page', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'P', rights: [9], classSize: 2);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    await tester.tap(find.text('Math Quiz 3'));
+    await settle(tester);
+    expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, quiz);
+  });
+
+  testWidgets('with nothing left to check the card says how many are left to scan', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'P', rights: [9], classSize: 2);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('P · 1 sheet left to scan'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
+  });
+
+  testWidgets('no quiz in progress: no card', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Done quiz', DateTime(2026, 10, 30), 'P', rights: [9, 8], classSize: 2);
+    await seedQuiz(tester, db, 'Nothing scanned', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('IN PROGRESS'), findsNothing);
+    expect(find.text('Continue scanning'), findsNothing);
+    expect(find.text('Done quiz'), findsOneWidget);
+    expect(find.text('Nothing scanned'), findsOneWidget);
+  });
+
+  testWidgets('Marked shows each quiz\'s average, red below its own pass mark', (tester) async {
+    final db = testDb(tester);
+    final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'Grade 8 Malunggay', rights: [8, 8, 7], classSize: 3);
+    final (high, _) = await scanned(tester, db, 'High', DateTime(2026, 10, 30), 'P', rights: [8, 8, 7], classSize: 3);
+    await tester.runAsync(() async {
+      await db.setPassPercent(low, 80); // average 76.67 is below this one's mark
+      await db.setPassPercent(high, 70);
     });
-    final today = DateTime(2026, 11, 4);
     await pumpScreen(tester, db, QuizzesScreen(today: today));
 
-    expect(tester.getTopLeft(find.text('Coming up')).dy, lessThan(tester.getTopLeft(find.text('Done')).dy));
+    final p = Palette.light;
+    expect(tester.widget<Text>(find.text('76%')).style!.color, p.red); // floored: never rounds up to a mark
+    expect(tester.widget<Text>(find.text('77%')).style!.color, p.ink);
+    expect(tester.getTopLeft(find.text('High')).dy, lessThan(tester.getTopLeft(find.text('Low')).dy)); // newest first
+    expect(find.text('Grade 8 Malunggay · 3 sheets'), findsOneWidget);
+  });
+
+  testWidgets('below the mark is said to a screen reader too, not only in red', (tester) async {
+    final handle = tester.ensureSemantics();
+    final db = testDb(tester);
+    final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'P', rights: [5], classSize: 1);
+    await tester.runAsync(() => db.setPassPercent(low, 80));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.bySemanticsLabel(RegExp('Average 50 percent, below the pass mark')), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('home: the card, Coming up and Marked, with dates and secondary lines', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 31), 'Grade 8 Malunggay', rights: [9, 9, 9, 8, 8, 8, 7, 7], classSize: 10, flagged: 3);
+    await scanned(tester, db, 'Filipino quiz 2', DateTime(2026, 10, 30), 'Grade 8 Rizal', rights: [9, 8], classSize: 2);
+    await scanned(tester, db, 'Math Quiz 2', DateTime(2026, 10, 24), 'Grade 8 Mabini', rights: [6, 7], classSize: 2);
+    final science = await seedQuiz(tester, db, 'Science long test', [{...abcd, 'count': 50}]);
+    final unit = await seedQuiz(tester, db, 'Unit test', [{...abcd, 'count': 20}]);
+    await tester.runAsync(() async {
+      await db.setQuizDate(science, DateTime(2026, 11, 6));
+      await db.markPrinted(science);
+      await db.setQuizDate(unit, today);
+    });
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+
+    expect(tester.getTopLeft(find.text('IN PROGRESS')).dy, lessThan(tester.getTopLeft(find.text('Coming up')).dy));
+    expect(tester.getTopLeft(find.text('Coming up')).dy, lessThan(tester.getTopLeft(find.text('Marked')).dy));
     expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Mon'), findsOneWidget); // Nov 9
-    expect(find.text('Oct'), findsOneWidget);
-    expect(find.text('Not printed yet'), findsNWidgets(3));
-    expect(find.text('1'), findsOneWidget); // Math Quiz 3 to check
-    expect(find.text('84%'), findsOneWidget); // Reading check MPS
-    expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
+    expect(find.text('Fri'), findsOneWidget); // Nov 6
+    expect(find.text('Oct'), findsNWidgets(2));
+    expect(find.text('50 questions · answer key not set'), findsOneWidget);
+    expect(find.text('20 questions · not printed yet'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
@@ -89,48 +167,22 @@ void main() {
     await pumpScreen(tester, db, QuizzesScreen(today: today));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Science unit test'));
+    await tester.scrollUntilVisible(find.text('Science long test'), 100);
+    await tester.tap(find.text('Science long test'));
     await settle(tester);
     expect(find.byType(QuizScreen), findsOneWidget);
-  });
-
-  testWidgets('the compact chart uses each quiz\'s own pass mark', (tester) async {
-    final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}], key: allA(10));
-    await tester.runAsync(() async {
-      await db.setQuizDate(id, DateTime(2026, 10, 20));
-      final list = await db.addClassList('P');
-      await db.addSheet(
-          quizId: id,
-          classListId: list,
-          studentRowId: await db.addStudent(classListId: list, studentId: '1', name: 'S'),
-          responsesJson: jsonEncode({for (var q = 1; q <= 10; q++) 'q$q': q <= 8 ? 'A' : 'B'}), // 80%
-          flagsJson: '[]',
-          resolvedJson: '{}');
-      await db.setPassPercent(id, 90);
-    });
-    await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 4)));
-    final p = tester.element(find.byType(ScoreBands)).palette;
-    Color? bar() => tester
-        .widgetList<Container>(find.descendant(of: find.byType(ScoreBands), matching: find.byType(Container)))
-        .map((c) => c.color)
-        .firstWhere((c) => c != p.hairline);
-    expect(bar(), p.red);
-    await tester.runAsync(() => db.setPassPercent(id, 50));
-    await settle(tester);
-    expect(bar(), p.ink);
   });
 
   group('a band is red only when every score in it is below the mark', () {
     // The colours of bands 6 to 9, each holding a student.
     Future<List<Color?>> colours(WidgetTester tester, int mark) async {
       await pumpScreen(tester, testDb(tester),
-          ScoreBands(bands: const [0, 0, 0, 0, 0, 0, 1, 1, 1, 1], compact: true, passPercent: mark));
+          ScoreBands(bands: const [0, 0, 0, 0, 0, 0, 1, 1, 1, 1], passPercent: mark));
       final p = tester.element(find.byType(ScoreBands)).palette;
       return tester
           .widgetList<Container>(find.descendant(of: find.byType(ScoreBands), matching: find.byType(Container)))
           .map((c) => c.color)
-          .where((c) => c != p.hairline)
+          .where((c) => c != p.hairline && c != p.muted) // the empty bands' base marks and the pass line
           .map((c) => c == p.red ? p.red : p.ink)
           .toList();
     }
@@ -154,10 +206,11 @@ void main() {
     });
   });
 
-  testWidgets('New quiz opens its screen', (tester) async {
+  testWidgets('New quiz, the + in the title, opens its screen', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const QuizzesScreen());
-    await tester.tap(find.text('New quiz'));
+    expect(find.text('New quiz'), findsNothing);
+    await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsOneWidget);
   });

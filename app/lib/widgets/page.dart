@@ -67,9 +67,13 @@ class EmptyNote extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
-        child: Text(text, style: sheetText(15, color: context.palette.muted)),
+  // Aligned, so that as a whole page body the note's area stays the text's size, not down to the next rule.
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
+          child: Text(text, style: sheetText(15, color: context.palette.muted)),
+        ),
       );
 }
 

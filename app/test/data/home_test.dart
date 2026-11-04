@@ -2,9 +2,9 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-QuizSummary q(int id, {DateTime? date, DateTime? created, DateTime? printed, String? key, List<SheetView> sheets = const [], latestClass}) =>
+QuizSummary q(int id, {DateTime? date, DateTime? created, DateTime? printed, String? key, List<SheetView> sheets = const [], latestClass, List<ClassProgress> classes = const []}) =>
     QuizSummary(Quiz(id: id, name: 'Q$id', templateJson: '{}', keyJson: key, printedAt: printed, quizDate: date, createdAt: created, passPercent: 70), 0, const [], sheets,
-        latestClass: latestClass);
+        latestClass: latestClass, classes: classes);
 
 void main() {
   final today = DateTime(2026, 11, 4);
@@ -53,5 +53,109 @@ void main() {
     final s = (await quizSummaries(db)).single;
     expect(s.latestClass, (name: 'P', scanned: 38, total: 40));
     expect(todo(s), '38 of 40 scanned');
+  });
+
+  group('inProgress', () {
+    late AppDb db;
+    setUp(() => db = AppDb.memory());
+    tearDown(() => db.close());
+
+    Future<int> quiz(String name) =>
+        createQuiz(db, {'name': name, 'sections': [{'type': 'options', 'options': 4, 'count': 2}]});
+    Future<int> klass(String name, int size) async {
+      final list = await db.addClassList(name);
+      for (var i = 0; i < size; i++) {
+        await db.addStudent(classListId: list, studentId: '$name$i', name: '$name$i');
+      }
+      return list;
+    }
+
+    /// Scans the next [n] students of [list] who have no sheet on [quizId].
+    Future<void> scan(int quizId, int list, int n, {String flags = '[]'}) async {
+      final done = {for (final s in await db.sheetsFor(quizId)) s.studentRowId};
+      final rows = [for (final s in await db.studentsIn(list)) if (!done.contains(s.id)) s.id];
+      for (final r in rows.take(n)) {
+        await db.addSheet(quizId: quizId, classListId: list, studentRowId: r, responsesJson: '{}', flagsJson: flags, resolvedJson: '{}');
+      }
+    }
+
+    const flag = '[{"question":"q1","reason":"erased","cells":[[0,0]],"suggestion":"A"}]';
+
+    test('nothing scanned: no quiz is in progress, even with classes assigned', () async {
+      final id = await quiz('A');
+      await db.setQuizClasses(id, [await klass('P', 3)]);
+      expect(inProgress(await quizSummaries(db)), isNull);
+    });
+
+    test('a class with every sheet scanned and checked is finished', () async {
+      final id = await quiz('A');
+      final p = await klass('P', 2);
+      await scan(id, p, 2);
+      expect(inProgress(await quizSummaries(db)), isNull);
+    });
+
+    test('every sheet scanned but one still to check is in progress', () async {
+      final id = await quiz('A');
+      final p = await klass('P', 2);
+      await scan(id, p, 1);
+      await scan(id, p, 1, flags: flag);
+      final card = inProgress(await quizSummaries(db))!;
+      expect((card.cls.scanned, card.cls.total, card.cls.toCheck), (2, 2, 1));
+    });
+
+    test('an unmatched sheet counts as to check, not as scanned', () async {
+      final id = await quiz('A');
+      final p = await klass('P', 1);
+      await db.addSheet(quizId: id, classListId: p, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      final card = inProgress(await quizSummaries(db))!;
+      expect((card.cls.scanned, card.cls.toCheck), (0, 1));
+    });
+
+    test('the most recent scan among unfinished quizzes wins, a newer finished quiz does not', () async {
+      final old = await quiz('Old'), mid = await quiz('Mid'), fin = await quiz('Finished');
+      final p = await klass('P', 2), q = await klass('Q', 2), r = await klass('R', 1);
+      await scan(old, p, 1);
+      await scan(mid, q, 1);
+      await scan(fin, r, 1);
+      expect(inProgress(await quizSummaries(db))!.quiz.quiz.id, mid);
+      await scan(old, p, 0);
+      await scan(mid, q, 1);
+      expect(inProgress(await quizSummaries(db))!.quiz.quiz.id, old);
+    });
+
+    test('the most recently scanned unfinished class is the one to continue', () async {
+      final id = await quiz('A');
+      final p = await klass('P', 2), q = await klass('Q', 2);
+      await scan(id, p, 1);
+      await scan(id, q, 1);
+      final card = inProgress(await quizSummaries(db))!;
+      expect(card.cls.id, q);
+      await scan(id, q, 1); // Q finished: back to P
+      expect(inProgress(await quizSummaries(db))!.cls.id, p);
+    });
+
+    test('a finished class passes on to an assigned class with no sheets yet', () async {
+      final id = await quiz('A');
+      final p = await klass('P', 1), q = await klass('Q', 2);
+      await db.setQuizClasses(id, [p, q]);
+      await scan(id, p, 1);
+      final card = inProgress(await quizSummaries(db))!;
+      expect((card.cls.id, card.cls.name, card.cls.scanned, card.cls.total), (q, 'Q', 0, 2));
+    });
+  });
+
+  test('homeLine: questions and what is next, or class and sheets once marked', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final id = await createQuiz(db, {'name': 'A', 'sections': [{'type': 'options', 'options': 4, 'count': 2}]});
+    expect(homeLine((await quizSummaries(db)).single, marked: true), '2 questions · not printed yet');
+    final p = await db.addClassList('P'), r = await db.addClassList('R');
+    Future<void> sheet(int list) =>
+        db.addSheet(quizId: id, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    await sheet(p);
+    // an unmatched sheet is one to check
+    expect(homeLine((await quizSummaries(db)).single, marked: true), 'P · 1 sheet · 1 to check');
+    await sheet(r);
+    expect(homeLine((await quizSummaries(db)).single, marked: true), '2 classes · 2 sheets · 2 to check');
   });
 }

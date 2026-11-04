@@ -130,8 +130,19 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId}) asyn
   ];
 }
 
+/// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
+/// sheets with something left to check.
+class ClassProgress {
+  const ClassProgress({required this.id, required this.name, required this.scanned, required this.total, required this.toCheck});
+  final int id, scanned, total, toCheck;
+  final String name;
+
+  int get left => total > scanned ? total - scanned : 0;
+  bool get unfinished => left > 0 || toCheck > 0;
+}
+
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass});
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const []});
   final Quiz quiz;
   final int questions;
   final List<String> classNames;
@@ -140,13 +151,17 @@ class QuizSummary {
   /// The class of the most recent sheet: how many of its students have a sheet matched.
   final ({String name, int scanned, int total})? latestClass;
 
+  /// Every class taking the quiz, scanned yet or not.
+  final List<ClassProgress> classes;
+
   /// quizDate, else createdAt; date only. Null for old quizzes with neither.
   DateTime? get day {
     final d = quiz.quizDate ?? quiz.createdAt;
     return d == null ? null : DateTime(d.year, d.month, d.day);
   }
 
-  int get toCheck => sheets.fold(0, (n, s) => n + s.toCheck);
+  /// Sheets with something left to check.
+  int get toCheck => sheets.where((s) => s.toCheck > 0).length;
 
   /// Mean percent of the sheets with a final score, or null if there are none.
   double? get average {
@@ -165,6 +180,10 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 
 Future<List<QuizSummary>> quizSummaries(AppDb db) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c.name};
+  final sizes = <int, int>{};
+  for (final s in await db.allStudents()) {
+    sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
+  }
   final out = <QuizSummary>[];
   for (final q in await db.allQuizzes()) {
     final sheets = await sheetViews(db, q);
@@ -178,7 +197,16 @@ Future<List<QuizSummary>> quizSummaries(AppDb db) async {
         total: (await db.studentsIn(last.classListId)).length,
       );
     }
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest));
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
+      for (final id in await db.classesOf(q.id))
+        ClassProgress(
+          id: id,
+          name: lists[id] ?? '',
+          scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
+          total: sizes[id] ?? 0,
+          toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
+        )
+    ]));
   }
   return out;
 }
@@ -190,7 +218,30 @@ String todo(QuizSummary q) {
   return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
 }
 
-/// Coming up: today or later, soonest first. Done: the rest, newest first, undated last.
+/// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and the
+/// class to go on with: the unfinished one scanned last, else the first with no sheets yet.
+({QuizSummary quiz, ClassProgress cls})? inProgress(List<QuizSummary> all) {
+  final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
+  final last = latestSheet([for (final q in open) ...q.sheets]);
+  if (last == null) return null;
+  final quiz = open.firstWhere((q) => q.quiz.id == last.quizId);
+  final left = quiz.classes.where((c) => c.unfinished).toList();
+  final lastLeft = latestSheet([
+    for (final s in quiz.sheets) if (left.any((c) => c.id == s.row.classListId)) s
+  ]);
+  return (quiz: quiz, cls: left.firstWhere((c) => c.id == lastLeft?.classListId, orElse: () => left.first));
+}
+
+/// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.
+String homeLine(QuizSummary q, {required bool marked}) {
+  final n = q.classNames.length;
+  final line = marked && q.sheets.isNotEmpty
+      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.sheets.length, 'sheet')}'
+      : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
+  return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
+}
+
+/// Coming up: today or later, soonest first. Marked: the rest, newest first, undated last.
 ({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
   final t = DateTime(today.year, today.month, today.day);
   // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds

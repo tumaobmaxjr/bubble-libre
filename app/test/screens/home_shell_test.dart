@@ -15,12 +15,12 @@ void main() {
     expect(find.text('Classes'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Quizzes'), findsNWidgets(2)); // the tab and the screen's title
-    expect(find.text('New quiz'), findsOneWidget);
+    expect(find.byTooltip('New quiz'), findsOneWidget);
 
     await tester.tap(find.text('Classes'));
     await settle(tester);
     expect(find.text('New class list'), findsOneWidget);
-    expect(find.text('New quiz'), findsNothing);
+    expect(find.byTooltip('New quiz'), findsNothing);
 
     await tester.tap(find.text('Settings'));
     await settle(tester);
@@ -29,7 +29,7 @@ void main() {
 
     await tester.tap(find.text('Quizzes'));
     await settle(tester);
-    expect(find.text('New quiz'), findsOneWidget);
+    expect(find.byTooltip('New quiz'), findsOneWidget);
   });
 
   testWidgets('the current tab is ink and the others muted, in an 84 high bar', (tester) async {
