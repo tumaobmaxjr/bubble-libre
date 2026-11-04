@@ -88,7 +88,8 @@ final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTempo
 
 /// Opens the share menu for a backup file; nothing is sent unless the teacher sends it (ADR-0006).
 final shareBackupProvider = Provider<Future<void> Function(String path)>(
-    (ref) => (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/vnd.sqlite3')])));
+    (ref) => (path) => SharePlus.instance.share(
+        ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])));
 
 /// The path of a backup file the teacher picks, or null if they cancel.
 final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () async {
@@ -160,7 +161,7 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
 Future<void> recoverDbFiles(File live, Directory cache) async {
   // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
   // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
-  for (final name in ['shared-backup', 'shared-csv', 'share_plus']) {
+  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup']) {
     await _deleteQuietly(Directory('${cache.path}/$name'));
   }
   await _deleteQuietly(File('${live.path}.restoring'));

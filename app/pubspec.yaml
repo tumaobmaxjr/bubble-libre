@@ -46,6 +46,7 @@ dependencies:
   file_picker: ^13.3.2
   share_plus: ^13.3.1
   opencv_dart: ^2.2.2
+  archive: ^4.6.0
 
 dev_dependencies:
   flutter_test:

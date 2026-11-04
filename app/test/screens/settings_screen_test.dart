@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/feedback.dart';
@@ -65,6 +67,7 @@ void main() {
         return db;
       }),
       dbFileProvider.overrideWithValue(() async => live),
+      tempDirProvider.overrideWithValue(() async => tmp),
       pickBackupProvider.overrideWithValue(() async => pick),
       clearPickedFilesProvider.overrideWithValue(() async {}),
     ]);
@@ -196,11 +199,11 @@ void main() {
     expect(await tester.runAsync(() => db.getPref('paper')), 'a4');
   });
 
-  testWidgets('back up shares one .sqlite file named bubblelibre-backup-<date>.sqlite', (tester) async {
+  testWidgets('back up shares one .xlsx file named bubblelibre-backup-<date>.xlsx', (tester) async {
     final db = testDb(tester);
     await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 5}]);
     final shared = <String>[];
-    final copy = '${tmp.path}/received.sqlite';
+    final copy = '${tmp.path}/received.xlsx';
     var alongside = 0;
     await pumpApp(tester, [
       dbProvider.overrideWithValue(db),
@@ -217,13 +220,15 @@ void main() {
       await tester.pump();
     }
     final today = DateTime.now().toIso8601String().substring(0, 10);
-    expect(shared.single.split('/').last, 'bubblelibre-backup-$today.sqlite');
+    expect(shared.single.split('/').last, 'bubblelibre-backup-$today.xlsx');
     expect(alongside, 1);
     await settle(tester);
 
-    // The file is a whole database, not an empty shell.
+    // The file holds a whole database, not an empty shell.
     await tester.runAsync(() async {
-      final received = AppDb.open(File(copy));
+      final inside = '${tmp.path}/received.sqlite';
+      expect(await extractBackupDb(copy, inside), isTrue);
+      final received = AppDb.open(File(inside));
       expect((await received.allQuizzes()).single.name, 'Math Quiz 3');
       await received.close();
     });
@@ -457,6 +462,98 @@ void main() {
     expect(find.text('On this phone'), findsNothing);
     expect(File('${live.path}.old').existsSync(), isFalse);
     expect(File('${live.path}.restoring').existsSync(), isFalse);
+  });
+
+  group('an Excel backup', () {
+    /// A workbook holding one quiz called [quiz].
+    Future<String> workbook(WidgetTester tester, String quiz) async {
+      final path = '${tmp.path}/backup.xlsx';
+      final db = await quizFile(tester, '${tmp.path}/inside.sqlite', quiz);
+      await tester.runAsync(() async {
+        final open = AppDb.open(db);
+        await writeBackupXlsx(open, path);
+        await open.close();
+      });
+      return path;
+    }
+
+    testWidgets('restores after the same confirm, and its extracted copy goes', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.textContaining('This backup holds 1 quiz and 0 sheets.'));
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isTrue);
+      await tester.tap(find.text('Replace'));
+      await waitFor(tester, find.text('From the old phone'));
+      await settle(tester);
+      expect(find.text('On this phone'), findsNothing);
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
+      expect(File('${live.path}.old').existsSync(), isFalse);
+    });
+
+    testWidgets('cancelling the confirm changes nothing and the extracted copy goes', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final before = live.readAsBytesSync();
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.tap(find.text('Cancel'));
+      await frames(tester);
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
+      expect(live.readAsBytesSync(), before);
+      await settle(tester);
+    });
+
+    testWidgets('a plain Excel file is refused', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final before = live.readAsBytesSync();
+      final plain = File('${tmp.path}/plain.xlsx')
+        ..writeAsBytesSync(ZipEncoder().encode(Archive()..add(ArchiveFile.string('xl/workbook.xml', '<workbook/>'))));
+      await pumpOnFile(tester, live, plain.path);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text("This Excel file isn't a BubbleLibre backup."));
+      expect(find.text('Replace everything on this phone?'), findsNothing);
+      expect(live.readAsBytesSync(), before);
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
+      await settle(tester);
+    });
+
+    testWidgets('a truncated file is refused and nothing changes', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final before = live.readAsBytesSync();
+      final whole = File(await workbook(tester, 'From the old phone')).readAsBytesSync();
+      final cut = File('${tmp.path}/cut.xlsx')..writeAsBytesSync(whole.sublist(0, whole.length ~/ 2));
+      await pumpOnFile(tester, live, cut.path);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
+      expect(find.text('Replace everything on this phone?'), findsNothing);
+      expect(live.readAsBytesSync(), before);
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
+      await settle(tester);
+    });
+
+    testWidgets('a workbook whose part is not a database is refused', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final fake = File('${tmp.path}/fake.xlsx')
+        ..writeAsBytesSync(ZipEncoder().encode(Archive()..add(ArchiveFile.string(backupPart, 'not a database' * 100))));
+      await pumpOnFile(tester, live, fake.path);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
+      await settle(tester);
+    });
+
+    testWidgets('a second restore tap does nothing while one is extracting', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+      final button = find.text('Restore from a file');
+      await tester.tap(button);
+      await tester.tap(button, warnIfMissed: false);
+      await waitFor(tester, find.text('Replace everything on this phone?'));
+      expect(find.text('Replace everything on this phone?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+    });
   });
 
   testWidgets('an older backup is upgraded by the normal migrations', (tester) async {

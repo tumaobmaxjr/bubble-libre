@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/backup_xlsx.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
 import '../theme.dart';
@@ -62,8 +63,8 @@ class SettingsScreen extends ConsumerWidget {
             // Earlier backups are deleted first, so at most one copy is ever left on the phone.
             if (await dir!.exists()) await dir!.delete(recursive: true);
             await dir!.create(recursive: true);
-            final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.sqlite';
-            await ref.read(dbProvider).backupTo(path);
+            final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
+            await writeBackupXlsx(ref.read(dbProvider), path);
             await ref.read(shareBackupProvider)(path);
             // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
             // one and may still be reading it, so it stays until the next launch clears it.
@@ -86,14 +87,35 @@ class SettingsScreen extends ConsumerWidget {
         final restore = ref.read(restoreDbProvider);
         final clearPicked = ref.read(clearPickedFilesProvider);
         final db = ref.read(dbProvider);
+        final tempDir = ref.read(tempDirProvider);
+        Directory? unpacked;
         try {
-          final path = await ref.read(pickBackupProvider)();
-          if (path == null || !context.mounted) return;
+          final picked = await ref.read(pickBackupProvider)();
+          if (picked == null || !context.mounted) return;
+          var path = picked;
+          var noBackupInside = false;
           final ({int quizzes, int sheets})? held;
           try {
-            held = await _withProgress(navigator, 'Checking the file…', () => db.backupContents(path));
+            held = await _withProgress(navigator, 'Checking the file…', () async {
+              if (await isZipFile(picked)) {
+                final dir = unpacked = Directory('${(await tempDir()).path}/restoring-backup');
+                if (await dir.exists()) await dir.delete(recursive: true);
+                await dir.create(recursive: true);
+                path = '${dir.path}/backup.sqlite';
+                noBackupInside = !await extractBackupDb(picked, path);
+                if (noBackupInside) return null;
+              }
+              return db.backupContents(path);
+            });
+          } on FormatException {
+            say('That file is not a BubbleLibre backup. Nothing was changed.');
+            return;
           } catch (_) {
             say('Could not read that file. Nothing was changed. Try again.');
+            return;
+          }
+          if (noBackupInside) {
+            say("This Excel file isn't a BubbleLibre backup.");
             return;
           }
           if (held == null) {
@@ -128,6 +150,9 @@ class SettingsScreen extends ConsumerWidget {
           try {
             await clearPicked();
           } catch (_) {} // the next launch tries again
+          try {
+            await unpacked?.delete(recursive: true);
+          } catch (_) {} // the next launch clears it
         }
       });
 
