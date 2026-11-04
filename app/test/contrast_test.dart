@@ -39,12 +39,6 @@ void main() {
 
     test('${b.name} theme: pill buttons, primary ink and 56 high, secondary a 1 px outline', () {
       final t = bubbleLibreTheme(b);
-      expect(t.chipTheme.side, BorderSide.none);
-      expect(t.chipTheme.backgroundColor, p.soft);
-      expect(t.chipTheme.selectedColor, p.ink);
-      final unselected = t.chipTheme.labelStyle!.color!;
-      expect(WidgetStateProperty.resolveAs(unselected, {}), p.ink);
-      expect(WidgetStateProperty.resolveAs(unselected, {WidgetState.selected}), p.paper);
       final outlined = t.outlinedButtonTheme.style!;
       expect(outlined.side!.resolve({}), BorderSide(color: p.outline));
       expect(outlined.backgroundColor?.resolve({}), anyOf(isNull, Colors.transparent));
@@ -53,7 +47,6 @@ void main() {
       final filled = t.filledButtonTheme.style!;
       expect(filled.backgroundColor!.resolve({}), p.ink);
       expect(filled.minimumSize!.resolve({})!.height, 56);
-      expect(t.segmentedButtonTheme.style!.side!.resolve({}), BorderSide.none);
     });
   }
 }

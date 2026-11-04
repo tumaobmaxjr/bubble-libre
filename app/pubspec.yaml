@@ -83,8 +83,6 @@ flutter:
   # ArUco DICT_5X5_1000 marker bits, written by engine/tools/export_app_fixtures.py.
   assets:
     - assets/aruco_5x5_1000.json
-    # Ready-made sheets: copies of engine/sheets/, kept in step by test/screens/new_quiz_screen_test.dart.
-    - assets/sheets/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

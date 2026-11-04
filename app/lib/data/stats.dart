@@ -2,13 +2,13 @@ import '../sheet/template.dart';
 import 'quiz_data.dart';
 
 class ClassStats {
-  const ClassStats(this.counted, this.waiting, this.passed, this.mps, this.highest, this.lowest, this.bands);
+  const ClassStats(this.counted, this.passed, this.mps, this.bands);
 
-  /// Sheets with a final score / sheets still waiting for a check.
-  final int counted, waiting, passed;
+  /// Sheets with a final score, and those of them at the pass mark or above.
+  final int counted, passed;
 
-  /// Mean percent score; highest and lowest are in points. Null when nothing is counted.
-  final double? mps, highest, lowest;
+  /// Mean percent score. Null when nothing is counted.
+  final double? mps;
 
   /// Ten bands: band i holds percents in [10i, 10i+10), with 100 in band 9.
   final List<int> bands;
@@ -19,22 +19,17 @@ class ClassStats {
 
 ClassStats classStats(List<SheetView> sheets, int passPercent) {
   final bands = List.filled(10, 0);
-  final percents = <double>[], scores = <double>[];
+  final percents = <double>[];
   for (final s in sheets) {
-    final p = s.percent, pts = s.score;
-    if (p == null || pts == null) continue;
+    final p = s.percent;
+    if (p == null) continue;
     percents.add(p);
-    scores.add(pts);
     bands[(p ~/ 10).clamp(0, 9)]++;
   }
-  final none = percents.isEmpty;
   return ClassStats(
     percents.length,
-    sheets.length - percents.length,
     percents.where((p) => p >= passPercent).length,
-    none ? null : percents.reduce((a, b) => a + b) / percents.length,
-    none ? null : scores.reduce((a, b) => a > b ? a : b),
-    none ? null : scores.reduce((a, b) => a < b ? a : b),
+    percents.isEmpty ? null : percents.reduce((a, b) => a + b) / percents.length,
     bands,
   );
 }

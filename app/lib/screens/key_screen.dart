@@ -54,7 +54,7 @@ List<ItemStat> _hardest(List<ItemStat> items) {
 /// How the screen opens when the quiz has no key yet.
 enum KeyStart { choose, typeIn, scan }
 
-/// Step 4: the answer key, scanned from a filled sheet or typed in. Nothing is saved until every
+/// The answer key, scanned from a filled sheet or typed in. Nothing is saved until every
 /// scored question has an answer the teacher has seen.
 class KeyScreen extends ConsumerStatefulWidget {
   const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose});

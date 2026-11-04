@@ -45,11 +45,8 @@ void main() {
   test('classStats counts only final scores', () {
     final s = classStats(sheets, quiz.passPercent);
     expect(s.counted, 3);
-    expect(s.waiting, 1);
     expect(s.mps, closeTo(75, 1e-9));
     expect(s.passed, 2);
-    expect(s.highest, 4);
-    expect(s.lowest, 2);
     expect(s.bands.length, 10);
     expect([s.bands[9], s.bands[7], s.bands[5]], [1, 1, 1]);
   });

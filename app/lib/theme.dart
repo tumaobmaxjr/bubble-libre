@@ -143,14 +143,6 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
     ),
-    chipTheme: ChipThemeData(
-      backgroundColor: p.soft,
-      selectedColor: p.ink,
-      checkmarkColor: p.paper,
-      side: BorderSide.none,
-      labelStyle: sheetText(15, weight: FontWeight.w700)
-          .copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? p.paper : p.ink)),
-    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.paper,
       surfaceTintColor: Colors.transparent,
@@ -177,13 +169,6 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
         shape: shape,
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
         minimumSize: const Size(48, 48),
-      ),
-    ),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: p.ink,
-        selectedForegroundColor: p.paper,
-        side: BorderSide.none,
       ),
     ),
     textButtonTheme: TextButtonThemeData(

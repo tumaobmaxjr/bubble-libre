@@ -57,7 +57,7 @@ cd ../engine
 .venv/bin/python tools/export_flow_fixtures.py   # the flow test's quiz and photos
 ```
 
-The ready-made sheets in `assets/sheets/` are copies of `engine/sheets/`; a test fails if they
+`assets/sheets/` holds copies of `engine/sheets/`, not bundled into the app; a test fails if they
 drift apart. The photo and capture-gate fixtures (`export_photo_fixtures.py`,
 `export_gate_fixtures.py`) also need a folder of real video frames.
 
