@@ -46,6 +46,10 @@ int questionCount(Template t) => t.questions.where((q) => q.answerType != 'code'
 
 String plural(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
 
+/// "A", "A and B", "A, B and C".
+String joinNames(List<String> names) =>
+    names.length == 1 ? names.single : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
 /// 46.0 -> "46", 2.5 -> "2.5"
 String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
@@ -154,6 +158,12 @@ class ClassProgress {
   bool get unfinished => left > 0 || toCheck > 0;
 }
 
+/// quizDate, else createdAt; date only. Null for old quizzes with neither.
+DateTime? quizDay(Quiz quiz) {
+  final d = quiz.quizDate ?? quiz.createdAt;
+  return d == null ? null : DateTime(d.year, d.month, d.day);
+}
+
 class QuizSummary {
   QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const []});
   final Quiz quiz;
@@ -167,11 +177,7 @@ class QuizSummary {
   /// Every class taking the quiz, scanned yet or not.
   final List<ClassProgress> classes;
 
-  /// quizDate, else createdAt; date only. Null for old quizzes with neither.
-  DateTime? get day {
-    final d = quiz.quizDate ?? quiz.createdAt;
-    return d == null ? null : DateTime(d.year, d.month, d.day);
-  }
+  DateTime? get day => quizDay(quiz);
 
   /// Sheets with something left to check.
   int get toCheck => sheets.where((s) => s.toCheck > 0).length;

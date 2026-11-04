@@ -50,7 +50,7 @@ void main() {
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
     expect(find.text('ITEM ANALYSIS'), findsOneWidget);
     expect(find.text('Which questions were hard'), findsOneWidget);
-    expect(find.text('Quiz: 1 · 3 sheets scanned'), findsOneWidget);
+    expect(find.text('Quiz: 1 · P/1 · 3 sheets scanned'), findsOneWidget);
     await expectGuidelines(tester);
   });
 
@@ -208,7 +208,7 @@ void main() {
           resolvedJson: '{}');
     });
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
-    expect(find.text('Quiz: 1 · 3 sheets scanned'), findsOneWidget);
+    expect(find.text('Quiz: 1 · P/1 · 3 sheets scanned'), findsOneWidget);
     expect(find.text('1 of 3 got it right'), findsOneWidget);
   });
 
@@ -254,7 +254,7 @@ void main() {
     final (quiz, list) = await seed(tester, db, sheets: const []);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
     expect(find.text('Scan sheets to see which questions were hard'), findsOneWidget);
-    expect(find.text('Quiz: 1 · 0 sheets scanned'), findsOneWidget);
+    expect(find.text('Quiz: 1 · P/1 · 0 sheets scanned'), findsOneWidget);
     expect(tester.widget<ButtonStyleButton>(find.byType(FilledButton)).onPressed, isNull);
   });
 

@@ -30,11 +30,6 @@ class DeleteQuizSheet extends ConsumerWidget {
     }
   }
 
-  /// "A", "A and B", "A, B and C".
-  static String _names(List<String> names) => names.length == 1
-      ? names.single
-      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Live<QuizSummary?>(
@@ -80,7 +75,7 @@ class DeleteQuizSheet extends ConsumerWidget {
             count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => c.name).join(', ')),
             if (notScanned.isNotEmpty)
               NoteBox(
-                '${_names(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
+                '${joinNames(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
                 margin: const EdgeInsets.only(top: 12),
               ),
             if (n > 0) ...[

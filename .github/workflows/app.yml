@@ -20,7 +20,7 @@ jobs:
           flutter-version: "3.47.9"
           cache: true
       # opencv_dart's native-assets hook compiles OpenCV with cmake; the cache keeps that to once per lockfile.
-      - run: sudo apt-get update && sudo apt-get install -y cmake
+      - run: sudo apt-get update && sudo apt-get install -y cmake poppler-utils # poppler: the report card test reads its PDF back
       - uses: actions/cache@v4
         with:
           path: app/.dart_tool/hooks_runner/shared

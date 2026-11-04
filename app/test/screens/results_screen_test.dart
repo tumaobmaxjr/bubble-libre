@@ -5,7 +5,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
-import 'package:bubblelibre/screens/student_sheet_screen.dart';
+import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
 import 'package:flutter/material.dart';
@@ -91,10 +91,9 @@ void main() {
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
     await expectGuidelines(tester);
 
-    // Any row opens the student's sheet until the report card exists.
     await tester.tap(find.text('Ana Reyes'));
     await settle(tester);
-    expect(find.byType(StudentSheetScreen), findsOneWidget);
+    expect(find.byType(StudentReportScreen), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
 

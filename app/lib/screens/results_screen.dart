@@ -12,6 +12,7 @@ import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'check_screen.dart';
+import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
 
 /// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
@@ -127,7 +128,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         _View.byScore => [for (final s in byScore(sheets)) _row(context, s, quiz.passPercent)],
                         _View.notScanned => [
                             for (final s in missing)
-                              RuledRow(title: _title(context, s.name), subtitle: Text('ID ${s.studentId}')),
+                              RuledRow(
+                                title: _title(context, s.name),
+                                subtitle: Text('ID ${s.studentId}'),
+                                trailing: Icon(Icons.chevron_right, size: 17, color: p.muted),
+                                onTap: () => _openReport(s.id),
+                              ),
                           ],
                       },
                     ),
@@ -232,12 +238,15 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
+  void _openReport(int studentRowId) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: studentRowId)));
+
   Widget _title(BuildContext context, String name) =>
       Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));
 
   Widget _row(BuildContext context, SheetView s, int passPercent) {
     final p = context.palette;
-    final score = s.score, percent = s.percent;
+    final score = s.score, percent = s.percent, student = s.student;
     final below = percent != null && percent < passPercent;
     // No key yet: no score, and nothing for the teacher to check on this sheet.
     final status = s.toCheck > 0 ? 'needs a check' : percent == null ? null : below ? 'below pass' : 'passed';
@@ -255,8 +264,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           ),
         Icon(Icons.chevron_right, size: 17, color: p.muted),
       ]),
-      onTap: () => Navigator.push(
-          context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: widget.quizId, sheetId: s.row.id))),
+      // An unknown student has no report yet: their sheet is where it gets matched.
+      onTap: student != null
+          ? () => _openReport(student.id)
+          : () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: widget.quizId, sheetId: s.row.id))),
     );
   }
 }

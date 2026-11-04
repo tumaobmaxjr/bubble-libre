@@ -716,4 +716,15 @@ void main() {
     expect(await db.getPref('feedback'), 'both');
     expect(await db.getPref('x'), isNull);
   });
+
+  test('setQuizClasses skips a class deleted while the quiz form was open', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final kept = await db.addClassList('Kept');
+    final gone = await db.addClassList('Gone');
+    await db.addQuiz(id: 1, name: 'Q', templateJson: '{}');
+    await db.deleteClassList(gone);
+    await db.setQuizClasses(1, [kept, gone]);
+    expect(await db.classesOf(1), [kept]);
+  });
 }

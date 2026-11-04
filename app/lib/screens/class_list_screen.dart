@@ -6,106 +6,251 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
+import '../data/report.dart';
 import '../theme.dart';
+import '../widgets/charts.dart';
+import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/swipe_actions.dart';
+import 'results_screen.dart';
+import 'student_report_screen.dart';
 
-/// One class: its students by ID and name, typed in or imported from a CSV file.
-class ClassListScreen extends ConsumerWidget {
+/// Adds the students in [text] to the class and says what it did with every row. An [existing] ID is not added twice.
+Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, String text) async {
+  final (:students, :problems) = parseClassListCsv(text);
+  final have = {for (final s in existing) s.studentId};
+  var added = 0;
+  final already = <String>[];
+  await db.transaction(() async {
+    for (final s in students) {
+      if (have.contains(s.studentId)) {
+        already.add(s.studentId);
+      } else {
+        await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
+        added++;
+      }
+    }
+  });
+  already.addAll(problems.duplicates);
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(added == 0 ? 'No students imported' : 'Imported ${plural(added, 'student')}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
+          for (final row in problems.emptyRows) Text('No ID in row $row'),
+          for (final row in problems.badIds) Text('ID in row $row is not all digits'),
+          for (final row in problems.noNames) Text('No name in row $row'),
+          if (already.isEmpty && problems.isEmpty) const Text('Every row was imported.'),
+        ],
+      ),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
+}
+
+/// One class: finding a student, each one's average and what is left to check, and the way to their report.
+class ClassListScreen extends ConsumerStatefulWidget {
   const ClassListScreen({super.key, required this.classListId});
 
   final int classListId;
 
-  Future<void> _rename(BuildContext context, WidgetRef ref, ClassList list) async {
-    final name = await askText(context, title: 'Rename', label: 'Class name', action: 'Save', initial: list.name);
-    if (name != null) await ref.read(dbProvider).renameClassList(list.id, name);
-  }
+  @override
+  ConsumerState<ClassListScreen> createState() => _ClassListScreenState();
+}
 
-  Future<void> _import(BuildContext context, WidgetRef ref, List<Student> existing) async {
+class _ClassListScreenState extends ConsumerState<ClassListScreen> {
+  int get classListId => widget.classListId;
+  var _query = '';
+
+  Future<void> _import(List<Student> existing) async {
     final text = await ref.read(pickCsvProvider)();
-    if (text == null) return;
-    final (:students, :problems) = parseClassListCsv(text);
-    final have = {for (final s in existing) s.studentId};
-    final db = ref.read(dbProvider);
-    var added = 0;
-    final already = <String>[];
-    await db.transaction(() async {
-      for (final s in students) {
-        if (have.contains(s.studentId)) {
-          already.add(s.studentId);
-        } else {
-          await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
-          added++;
-        }
-      }
-    });
-    already.addAll(problems.duplicates);
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(added == 0 ? 'No students imported' : 'Imported ${plural(added, 'student')}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 6,
-          children: [
-            if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
-            for (final row in problems.emptyRows) Text('No ID in row $row'),
-            for (final row in problems.badIds) Text('ID in row $row is not all digits'),
-            for (final row in problems.noNames) Text('No name in row $row'),
-            if (already.isEmpty && problems.isEmpty) const Text('Every row was imported.'),
-          ],
-        ),
-        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-      ),
-    );
+    if (text == null || !mounted) return;
+    await importStudents(context, ref.read(dbProvider), classListId, existing, text);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Live(
-      load: (db) async => (await db.getClassList(classListId), await db.studentsIn(classListId)),
-      builder: (context, (ClassList, List<Student>) data) {
-        final (list, students) = data;
-        return TitledPage(
-          title: list.name,
-          subtitle: plural(students.length, 'student'),
-          actions: [
-            IconButton(
-                tooltip: 'Rename', icon: const Icon(Icons.edit_outlined), onPressed: () => _rename(context, ref, list))
-          ],
-          body: students.isEmpty
-              ? const EmptyNote('No students yet')
-              : SingleChildScrollView(
-                  child: RuledList(rows: [
-                    for (final s in students)
-                      RuledRow(title: Text(s.name), subtitle: Text(s.studentId)),
+      load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId)),
+      builder: (context, (ClassList, List<StudentReport>) data) {
+        final (list, reports) = data;
+        final p = context.palette;
+        final latest = reports.firstOrNull?.latest;
+        final students = [for (final r in reports) r.student];
+        final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+        return Scaffold(
+          appBar: AppBar(actions: [
+            if (latest != null)
+              OutlinedButton(
+                onPressed: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: latest.id, classListId: classListId))),
+                child: Text(latest.name),
+              ),
+            const SizedBox(width: 12),
+          ]),
+          body: SafeArea(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Eyebrow('Class', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Text(list.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Text(reports.isEmpty ? '0 students' : '${plural(reports.length, 'student')} · tap a name for the report card',
+                          style: sheetText(15, color: p.muted)),
+                    ),
+                    if (reports.isEmpty)
+                      const EmptyNote('No students yet')
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                        child: TextField(
+                          onChanged: (v) => setState(() => _query = v),
+                          style: sheetText(16, color: p.ink),
+                          decoration: InputDecoration(
+                            hintText: 'Find a student by name or ID',
+                            constraints: const BoxConstraints(minHeight: 48),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
+                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink)),
+                          ),
+                        ),
+                      ),
+                      if (latest != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+                          child: Text.rich(
+                            TextSpan(children: [
+                              const TextSpan(text: 'Averages in '),
+                              TextSpan(text: 'red', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
+                              TextSpan(text: ' are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}.'),
+                            ]),
+                            style: sheetText(13, color: p.muted).copyWith(height: 1.4),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                        child: Text('Swipe a student left to remove them.', style: sheetText(13, color: p.muted)),
+                      ),
+                      if (shown.isEmpty)
+                        const EmptyNote('No student matches.')
+                      else
+                        RuledList(rows: [for (final r in shown) _row(context, r)]),
+                    ],
                   ]),
                 ),
-          bottom: Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                    onPressed: () => _import(context, ref, students),
-                    icon: const Icon(Icons.file_upload_outlined),
-                    label: const Text('Import CSV')),
               ),
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.add),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) s.studentId}),
-                  ),
-                  label: const Text('Add student'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                          onPressed: () => _import(students),
+                          icon: const Icon(Icons.file_upload_outlined),
+                          label: const Text('Import CSV')),
+                    ),
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.add),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) s.studentId}),
+                        ),
+                        label: const Text('Add student'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ]),
           ),
         );
       },
+    );
+  }
+
+  Widget _row(BuildContext context, StudentReport r) {
+    final p = context.palette;
+    final average = r.average;
+    final mark = r.latest?.passPercent ?? 0;
+    final below = average != null && average < mark;
+    final toCheck = r.rows.where((q) => q.result == ReportResult.toCheck).length;
+    return SwipeActions(
+      key: ValueKey(r.student.id),
+      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => _RemoveStudentSheet(r)))],
+      child: RuledRow(
+        title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+        subtitle: Text.rich(TextSpan(children: [
+          TextSpan(text: 'ID ${r.student.studentId}'),
+          if (average != null) ...[
+            const TextSpan(text: ' · Average '),
+            TextSpan(
+              text: '${shownPercent(average, mark)}%',
+              style: below ? sheetText(13, weight: FontWeight.w700, color: p.red) : null,
+            ),
+            if (below) const TextSpan(text: ' · below pass mark'),
+          ],
+        ])),
+        trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          if (toCheck > 0) Highlight(child: Text('$toCheck to check', style: sheetText(12, weight: FontWeight.w800))),
+          Icon(Icons.chevron_right, size: 17, color: p.muted),
+        ]),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),
+      ),
+    );
+  }
+}
+
+/// Removing a student keeps their sheets, which go back to Unknown student until matched.
+class _RemoveStudentSheet extends ConsumerWidget {
+  const _RemoveStudentSheet(this.report);
+
+  final StudentReport report;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final scanned = [for (final q in report.rows) if (q.sheetId != null) q.quiz.name];
+    final n = scanned.length;
+    final consequence = switch (n) {
+      0 => 'They have no scanned sheets.',
+      1 => 'Their sheet on ${scanned.single} stays and goes back to Unknown student. It loses its score until matched to a student again.',
+      _ => 'Their $n sheets on ${joinNames(scanned)} stay and go back to Unknown student. They lose their score until matched to a student again.',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Remove ${report.student.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          child: Text(consequence, style: sheetText(16, color: p.ink)),
+        ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this student')),
+        const SizedBox(height: 8),
+        DangerButton('Remove student', onPressed: () async {
+          final nav = Navigator.of(context);
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await ref.read(dbProvider).deleteStudent(report.student.id);
+            nav.pop();
+          } catch (_) {
+            messenger.showSnackBar(const SnackBar(content: Text('Could not remove the student. Try again.')));
+          }
+        }),
+      ]),
     );
   }
 }

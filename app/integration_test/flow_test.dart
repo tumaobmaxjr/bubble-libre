@@ -94,7 +94,8 @@ void main() {
     await tester.pageBack();
     await settle(tester);
     await tapText(tester, 'Classes');
-    await tapText(tester, 'New class list');
+    await tester.tap(find.byTooltip('New class'));
+    await settle(tester);
     await tester.enterText(find.byType(TextField), 'Period 3');
     await tapText(tester, 'Save');
     await tapText(tester, 'Import CSV');
@@ -148,13 +149,15 @@ void main() {
     ]);
     expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
 
-    // 7. Each sheet kept the photo the real engine made; the student's sheet opens it.
+    // 7. Each sheet kept the photo the real engine made; the report's row opens the student's sheet, which opens it.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
     expect(photos, hasLength(3));
     for (final p in photos) {
       expect(String.fromCharCodes(p.webp.sublist(8, 12)), 'WEBP');
     }
     await tapText(tester, 'Ana Reyes');
+    expect(find.text('REPORT CARD'), findsOneWidget);
+    await tapText(tester, 'Math Quiz 3');
     await tester.tap(find.byTooltip('View the photo of this sheet'));
     await settle(tester);
     expect(find.byType(InteractiveViewer), findsOneWidget);

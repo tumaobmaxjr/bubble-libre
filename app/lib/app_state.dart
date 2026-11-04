@@ -76,6 +76,13 @@ final shareCsvProvider = Provider<Future<void> Function(String csv, String fileN
         dir: await getTemporaryDirectory(),
         share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
 
+/// Writes the report card to one file on the phone and opens the share menu; nothing is sent unless
+/// the teacher sends it (ADR-0006).
+final sharePdfProvider = Provider<Future<void> Function(List<int> pdf, String fileName)>((ref) => (pdf, fileName) async =>
+    shareExportFile(pdf, fileName,
+        dir: await getTemporaryDirectory(),
+        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/pdf')]))));
+
 final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTemporaryDirectory);
 
 /// Opens the share menu for a backup file; nothing is sent unless the teacher sends it (ADR-0006).
@@ -208,15 +215,20 @@ Future<void> _deleteQuietly(FileSystemEntity entity) async {
   } catch (_) {} // a leftover the next launch tries again
 }
 
-/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to
-/// [share]. The file must outlive share(): the receiving app may read it later. Earlier shared
-/// CSVs are deleted first, so at most one copy of results is ever left on the phone.
+/// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to [share].
 Future<void> shareCsvFile(String csv, String fileName,
+        {required Directory dir, required Future<void> Function(String path) share}) =>
+    shareExportFile([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)], fileName, dir: dir, share: share);
+
+/// Writes [bytes] to [dir] and hands the file to [share]. The file must outlive share(): the receiving
+/// app may read it later. Earlier exports are deleted first, so at most one copy of a student's
+/// results is ever left on the phone.
+Future<void> shareExportFile(List<int> bytes, String fileName,
     {required Directory dir, required Future<void> Function(String path) share}) async {
   final shared = Directory('${dir.path}/shared-csv');
   if (await shared.exists()) await shared.delete(recursive: true);
   await shared.create(recursive: true);
   final file = File('${shared.path}/$fileName');
-  await file.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]);
+  await file.writeAsBytes(bytes);
   await share(file.path);
 }

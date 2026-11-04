@@ -1,0 +1,121 @@
+/// One student's quizzes, for the report screen, the Students list and the printed card.
+library;
+
+import 'db.dart';
+import 'quiz_data.dart';
+
+enum ReportResult {
+  passed('Passed'),
+  below('Below pass'),
+  missed('Missed'),
+  toCheck('To check'),
+  noKey('No key yet'),
+  notScanned('Not scanned yet');
+
+  const ReportResult(this.label);
+  final String label;
+}
+
+class ReportRow {
+  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent});
+  final Quiz quiz;
+  final ReportResult result;
+  final int? sheetId;
+  final double? right, total, percent;
+
+  DateTime? get date => quizDay(quiz);
+}
+
+class StudentReport {
+  StudentReport(this.student, this.className, this.rows, this.latest);
+  final Student student;
+  final String className;
+
+  /// Every quiz the class is on, oldest first.
+  final List<ReportRow> rows;
+
+  /// The newest quiz with a sheet from the class, else the newest on the class.
+  final Quiz? latest;
+
+  List<ReportRow> get _counted => [for (final r in rows) if (r.result != ReportResult.notScanned) r];
+
+  /// Mean percent of the scored rows.
+  double? get average {
+    final p = [for (final r in rows) ?r.percent];
+    return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
+  }
+
+  int get taken => rows.where((r) => r.sheetId != null).length;
+
+  /// Quizzes the class has been scanned for: one nobody has a sheet on yet is not counted against anyone.
+  int get assigned => _counted.length;
+
+  /// The different pass marks of the counted quizzes, low to high.
+  List<int> get passPercents => ({for (final r in _counted) r.quiz.passPercent}.toList()..sort());
+
+  bool get hasOpenRows => rows.any((r) => r.result == ReportResult.toCheck || r.result == ReportResult.noKey);
+}
+
+ReportRow _row(Quiz quiz, int studentRowId, List<SheetView> classSheets) {
+  final s = classSheets.where((s) => s.row.studentRowId == studentRowId).lastOrNull;
+  if (s == null) return ReportRow(quiz, classSheets.isEmpty ? ReportResult.notScanned : ReportResult.missed);
+  final percent = s.percent;
+  return ReportRow(
+    quiz,
+    s.toCheck > 0
+        ? ReportResult.toCheck
+        : percent == null
+            ? ReportResult.noKey
+            : percent >= quiz.passPercent
+                ? ReportResult.passed
+                : ReportResult.below,
+    sheetId: s.row.id,
+    right: s.score,
+    total: s.score == null ? null : s.grade?.maxScore,
+    percent: percent,
+  );
+}
+
+Future<List<StudentReport>> _reports(AppDb db, int classListId, List<Student> students) async {
+  final className = (await db.getClassList(classListId)).name;
+  final quizzes = await db.quizzesOfClass(classListId);
+  int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
+  quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
+  final sheets = {for (final q in quizzes) q.id: await sheetViews(db, q, classListId: classListId)};
+  final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
+  return [
+    for (final s in students)
+      StudentReport(s, className, [for (final q in quizzes) _row(q, s.id, sheets[q.id]!)], latest)
+  ];
+}
+
+Future<StudentReport> studentReport(AppDb db, int studentRowId) async {
+  final s = await (db.select(db.students)..where((r) => r.id.equals(studentRowId))).getSingle();
+  return (await _reports(db, s.classListId, [s])).single;
+}
+
+/// Every student of the class by name, read in one go for the Students list.
+Future<List<StudentReport>> classReports(AppDb db, int classListId) async =>
+    _reports(db, classListId, await db.studentsIn(classListId));
+
+/// By name or ID, as text: "0042" finds 004217.
+bool matchesStudent(Student s, String query) {
+  final q = query.trim().toLowerCase();
+  return s.name.toLowerCase().contains(q) || s.studentId.contains(q);
+}
+
+/// What deleting a class takes with it; null if it is gone. [scanned] are the [quizzes] holding its sheets.
+Future<({String name, int students, int sheets, List<Quiz> quizzes, List<Quiz> scanned})?> classImpact(AppDb db, int classListId) async {
+  final list = await (db.select(db.classLists)..where((c) => c.id.equals(classListId))).getSingleOrNull();
+  if (list == null) return null;
+  final sheets = await (db.select(db.sheets)..where((s) => s.classListId.equals(classListId))).get();
+  final ids = {for (final s in sheets) s.quizId};
+  final quizzes = await db.quizzesOfClass(classListId);
+  return (
+    name: list.name,
+    students: (await db.studentsIn(classListId)).length,
+    sheets: sheets.length,
+    quizzes: quizzes,
+    scanned: [for (final q in quizzes) if (ids.contains(q.id)) q],
+  );
+}

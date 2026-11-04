@@ -257,10 +257,21 @@ class AppDb extends _$AppDb {
       .map((c) => c.classListId)
       .toList();
 
+  /// The quizzes the class is taking.
+  Future<List<Quiz>> quizzesOfClass(int classListId) async {
+    final ids = await (select(quizClasses)..where((c) => c.classListId.equals(classListId))).map((c) => c.quizId).get();
+    return (select(quizzes)
+          ..where((q) => q.id.isIn(ids))
+          ..orderBy([(q) => OrderingTerm.asc(q.id)]))
+        .get();
+  }
+
   /// A class that still has sheets on the quiz stays, whatever [classListIds] says: classesOf always covers them.
+  /// A class deleted while the quiz form was open is skipped.
   Future<void> setQuizClasses(int quizId, List<int> classListIds) => transaction(() async {
         await (delete(quizClasses)..where((c) => c.quizId.equals(quizId))).go();
-        for (final id in classListIds) {
+        final live = {for (final c in await allClassLists()) c.id};
+        for (final id in classListIds.where(live.contains)) {
           await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: id));
         }
         await customStatement(

@@ -1,0 +1,97 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/data/report.dart';
+import 'package:bubblelibre/sheet/report_card_pdf.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<StudentReport> sample(AppDb db) async {
+    final cls = await db.addClassList('Grade 8 Malunggay');
+    final ana = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+    Future<int> quiz(String name, DateTime date) async {
+      final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 20}]}, quizDate: date);
+      await db.setKey(id, jsonEncode({'template_id': id, 'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}}));
+      await db.setQuizClasses(id, [cls]);
+      return id;
+    }
+    Future<void> sheet(int q, int? student, int right) => db.addSheet(quizId: q, classListId: cls, studentRowId: student, flagsJson: '[]', resolvedJson: '{}',
+        responsesJson: jsonEncode({for (var i = 1; i <= 20; i++) 'q$i': i <= right ? 'A' : 'B'}));
+    await sheet(await quiz('Math Quiz 1', DateTime(2026, 9, 19)), ana, 16);
+    await sheet(await quiz('Math Quiz 2', DateTime(2026, 10, 24)), null, 1);
+    await sheet(await quiz('Math Quiz 3', DateTime(2026, 11, 4)), ana, 18);
+    return studentReport(db, ana);
+  }
+
+  Future<String> textOf(List<int> pdf, String name) async {
+    final file = File('build/$name.pdf')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(pdf);
+    final out = await Process.run('pdftotext', ['-layout', file.path, '-']);
+    expect(out.exitCode, 0, reason: '${out.stderr}');
+    return out.stdout as String;
+  }
+
+  test('the report card PDF has the student, each quiz, and no class average', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final bytes = await reportCardPdf(await sample(db), paper: 'a4', issued: DateTime(2026, 11, 4));
+    expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+    final text = await textOf(bytes, 'test-report-card');
+    for (final s in [
+      'Report card', 'Ana Reyes', '004217', 'Grade 8 Malunggay', 'Issued November 4, 2026',
+      'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
+      'Math Quiz 2', 'Oct 24, 2026', 'Missed',
+      'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
+      'Average of quizzes taken: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
+      "Teacher's remarks", "Adviser's signature", "Parent or guardian's signature",
+    ]) {
+      expect(text, contains(s));
+    }
+    expect(text.toLowerCase(), isNot(contains('class average')));
+    // Written on by hand: lines, not bracketed placeholders or a guessed year.
+    expect(text, isNot(contains('[')));
+    expect(text, contains('School year'));
+    expect(text, isNot(contains('2026–2027')));
+  });
+
+  test('Letter from Settings makes a Letter page, A4 an A4 page', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final r = await sample(db);
+    for (final (paper, size) in [('a4', '(A4)'), ('letter', '(letter)')]) {
+      final file = File('build/test-report-card-$paper.pdf')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(await reportCardPdf(r, paper: paper, issued: DateTime(2026, 11, 4)));
+      final info = await Process.run('pdfinfo', [file.path]);
+      expect(info.stdout as String, contains(size));
+    }
+  });
+
+  test('different pass marks on the card are all named, one quiz\'s mark does not stand for all', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final r = await sample(db);
+    await db.setPassPercent(r.rows.first.quiz.id, 60);
+    final text = await textOf(await reportCardPdf(await studentReport(db, r.student.id), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-marks');
+    expect(text, contains('Pass marks: 60%, 70%'));
+  });
+
+  test('a very long list of quizzes runs on to a second page, signatures included', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final cls = await db.addClassList('C');
+    final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+    for (var i = 0; i < 40; i++) {
+      final id = await createQuiz(db, {'name': 'Quiz $i', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 5}]}, quizDate: DateTime(2026, 1, 1 + i));
+      await db.setQuizClasses(id, [cls]);
+    }
+    final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-long');
+    expect(text, contains('Quiz 39'));
+    expect(text, contains("Parent or guardian's signature"));
+  });
+}

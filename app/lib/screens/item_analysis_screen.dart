@@ -61,7 +61,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text('${quiz.name} · ${plural(scanned, 'sheet')} scanned', style: sheetText(15, color: p.muted)),
+                      child: Text('${quiz.name} · ${list.name} · ${plural(scanned, 'sheet')} scanned', style: sheetText(15, color: p.muted)),
                     ),
                     if (items.isEmpty)
                       const EmptyNote('Scan sheets to see which questions were hard')
