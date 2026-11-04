@@ -78,13 +78,41 @@ void main() {
     await expectGuidelines(tester);
   });
 
-  testWidgets('a below-pass row is red and never rounds up to the mark', (tester) async {
+  testWidgets('a below-pass row is red and never rounds up to the mark: 39/56 = 69.64% at 70 shows 69%', (tester) async {
     final db = testDb(tester);
-    final (_, ana, q1, _) = await seedAna(tester, db);
-    await tester.runAsync(() => db.setPassPercent(q1, 81));
+    final ana = (await tester.runAsync(() async {
+      final cls = await db.addClassList('Grade 8 Malunggay');
+      final ana = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+      final q = await createQuiz(db, {'name': 'Long quiz', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 56}]}, quizDate: DateTime(2026, 9, 19));
+      await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var i = 1; i <= 56; i++) 'q$i': {'answer': 'A'}}}));
+      await db.addSheet(quizId: q, classListId: cls, studentRowId: ana, flagsJson: '[]', resolvedJson: '{}',
+          responsesJson: jsonEncode({for (var i = 1; i <= 56; i++) 'q$i': i <= 39 ? 'A' : 'B'}));
+      return ana;
+    }))!;
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
-    expect(find.text('Below pass (81%)'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('80%')).style!.color, Palette.light.red);
+    expect(find.text('Below pass'), findsOneWidget);
+    expect(find.text('Sep 19 · 39 of 56 right'), findsOneWidget);
+    expect(find.text('69%'), findsNWidgets(2)); // the row and the average
+    expect(find.text('70%'), findsOneWidget); // only the pass mark
+    for (final e in find.text('69%').evaluate()) {
+      expect((e.widget as Text).style!.color, Palette.light.red);
+    }
+  });
+
+  testWidgets('another class scanned the quiz and this one has not: Not scanned yet, not Missed', (tester) async {
+    final db = testDb(tester);
+    final (cls, ana, _, _) = await seedAna(tester, db);
+    await tester.runAsync(() async {
+      final other = await db.addClassList('Other class');
+      final q = await createQuiz(db, {'name': 'Shared quiz', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 20}]}, quizDate: DateTime(2026, 11, 5));
+      await db.setQuizClasses(q, [cls, other]);
+      await db.addSheet(quizId: q, classListId: other, flagsJson: '[]', resolvedJson: '{}', responsesJson: '{"student_id":""}');
+    });
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
+    expect(find.text('Not scanned yet'), findsOneWidget);
+    expect(find.text('Nov 5 · not scanned yet'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget); // only Quiz 2's
+    expect(find.text('2 of 3'), findsOneWidget);
   });
 
   testWidgets('mixed pass marks: each scored row names its mark and the strip reads Varies', (tester) async {
