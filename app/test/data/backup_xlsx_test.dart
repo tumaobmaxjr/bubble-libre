@@ -127,6 +127,23 @@ void main() {
       expect(said, contains('Restoring brings back what was saved'));
     });
 
+    test('a quiz and a sheet that cannot be parsed are left out and counted, and the backup is still made', () async {
+      final db = AppDb.open(source);
+      final cls = (await db.allClassLists()).single.id;
+      await db.addQuiz(id: 99, name: 'Broken quiz', templateJson: '{not json');
+      await db.setQuizClasses(99, [cls]);
+      await db.addSheet(
+          quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{not json', photo: _photo);
+      final file = '${tmp.path}/bad.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final parts = _parts(file);
+      expect(utf8.decode(parts[backupPart]!.sublist(0, 15)), 'SQLite format 3');
+      expect(_rows(file, 'Quizzes').map((r) => r.first), ['Quiz', 'Math Quiz 3']);
+      expect(_rows(file, 'Read me').expand((r) => r).join(' '),
+          contains('2 rows could not be shown here. They are still in the backup.'));
+    });
+
     test('characters XML cannot hold are left out of the sheet, not fatal to the backup', () async {
       final db = AppDb.open(source);
       final cls = await db.addClassList('Bad\u0007name\u{1F600}');

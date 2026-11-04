@@ -57,11 +57,12 @@ num? _shown(double? v) => v == null ? null : num.parse(fmtNum(v));
 String? _day(DateTime? d) => d?.toIso8601String().substring(0, 10);
 
 Future<Map<String, List<List<Object?>>>> _sheets(AppDb db) async {
+  final bad = <String>{}; // quizzes and sheets left out: they are still in the database part
   final classes = <List<Object?>>[['Class', 'Students', 'Quizzes']];
   final students = <List<Object?>>[['Class', 'Student', 'ID']];
   final scores = <List<Object?>>[['Class', 'Student', 'ID', 'Quiz', 'Date', 'Score', 'Max', 'Percent', 'Result']];
   for (final c in await db.allClassLists()) {
-    final reports = await classReports(db, c.id);
+    final reports = await classReports(db, c.id, onBad: bad.add);
     classes.add([c.name, reports.length, (await db.quizzesOfClass(c.id)).length]);
     for (final report in reports) {
       final s = report.student;
@@ -77,12 +78,15 @@ Future<Map<String, List<List<Object?>>>> _sheets(AppDb db) async {
     }
   }
   return {
-    'Read me': [for (final line in _readMe) [line]],
+    'Read me': [
+      for (final line in _readMe) [line],
+      if (bad.isNotEmpty) ['${bad.length} ${bad.length == 1 ? 'row' : 'rows'} could not be shown here. They are still in the backup.'],
+    ],
     'Classes': classes,
     'Students': students,
     'Quizzes': [
       ['Quiz', 'Date', 'Questions', 'Classes', 'Pass mark', 'Answer key', 'Sheets'],
-      for (final q in await quizSummaries(db))
+      for (final q in await quizSummaries(db, onBad: bad.add))
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
           q.quiz.keyJson == null ? 'Not set' : 'Set', q.sheets.length,

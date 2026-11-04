@@ -91,9 +91,16 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
 }
 
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
-Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only}) async {
+Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
   final quizzes = await db.quizzesOfClass(classListId);
+  if (onBad != null) {
+    quizzes.removeWhere((q) {
+      final bad = !quizParses(q);
+      if (bad) onBad('q${q.id}');
+      return bad;
+    });
+  }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
   quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
   final students = await db.studentsIn(classListId);
@@ -101,7 +108,8 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only}) asy
   final keys = {for (final q in quizzes) q.id: keyOf(q)};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
   for (final r in await db.sheetsOfClass(classListId)) {
-    sheets[r.quizId]?.add(SheetView(r, byId[r.studentRowId], keys[r.quizId]));
+    if (!sheets.containsKey(r.quizId)) continue;
+    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) sheets[r.quizId]!.add(v);
   }
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
@@ -116,7 +124,8 @@ Future<StudentReport> studentReport(AppDb db, int studentRowId) async {
 }
 
 /// Every student of the class by name, read in one go for the Students list.
-Future<List<StudentReport>> classReports(AppDb db, int classListId) => _reports(db, classListId);
+Future<List<StudentReport>> classReports(AppDb db, int classListId, {void Function(String)? onBad}) =>
+    _reports(db, classListId, onBad: onBad);
 
 /// By name, ignoring case and accents, or ID, as text: "0042" finds 004217.
 bool matchesStudent(Student s, String query) {
