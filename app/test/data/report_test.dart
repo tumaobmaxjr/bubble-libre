@@ -17,16 +17,20 @@ Future<int> quizFor(AppDb db, String name, int classId, DateTime date, {int pass
   return id;
 }
 
-Future<int> sheetFor(AppDb db, int quiz, int classId, int? student, int right, {bool flagged = false}) => db.addSheet(
+Future<int> sheetFor(AppDb db, int quiz, int classId, int? student, int right, {bool flagged = false, String? id = '004217', bool idFlagged = false}) => db.addSheet(
     quizId: quiz,
     classListId: classId,
     studentRowId: student,
-    responsesJson: jsonEncode({'student_id': '004217', for (var q = 1; q <= 20; q++) 'q$q': q <= right ? 'A' : 'B'}),
+    responsesJson: jsonEncode({'student_id': id, for (var q = 1; q <= 20; q++) 'q$q': q <= right ? 'A' : 'B'}),
     flagsJson: flagged
         ? jsonEncode([
             {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
           ])
-        : '[]',
+        : idFlagged
+            ? jsonEncode([
+                {'question': 'student_id', 'reason': 'blank', 'cells': [[0, 0]], 'suggestion': null}
+              ])
+            : '[]',
     resolvedJson: '{}');
 
 void main() {
@@ -115,6 +119,101 @@ void main() {
     final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
     await sheetFor(db, q1, cls, null, 20);
     expect((await studentReport(db, ben)).rows.single.result, ReportResult.missed);
+  });
+
+  group('a late enrollee', () {
+    test('gets the sheet already scanned with their ID, and its score', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, ana, 20);
+      final sheet = await sheetFor(db, q1, cls, null, 16, id: '009999');
+      final late = await db.addStudent(classListId: cls, studentId: '009999', name: 'Late Comer');
+      final r = await studentReport(db, late);
+      expect(r.rows.single.result, ReportResult.passed);
+      expect(r.rows.single.sheetId, sheet);
+      expect(r.rows.single.percent, 80);
+      expect(r.taken, 1);
+    });
+
+    test('a removed student added back gets their sheets back', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, ana, 16);
+      await db.deleteStudent(ana);
+      final back = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+      expect((await studentReport(db, back)).rows.single.percent, 80);
+    });
+
+    test('an ID the engine flagged, or another class\'s sheet, is not attached', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      final other = await db.addClassList('Other');
+      final unclear = await sheetFor(db, q1, cls, null, 16, id: '009999', idFlagged: true);
+      final elsewhere = await sheetFor(db, q1, other, null, 16, id: '009999');
+      await db.addStudent(classListId: cls, studentId: '009999', name: 'Late Comer');
+      for (final s in await db.sheetsFor(q1)) {
+        if (s.id == unclear || s.id == elsewhere) expect(s.studentRowId, isNull);
+      }
+    });
+
+    test('takes one sheet per quiz, the newest; the other stays unmatched for the teacher', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      final q2 = await quizFor(db, 'Q2', cls, DateTime(2026, 9, 2));
+      final older = await sheetFor(db, q1, cls, null, 4, id: '009999');
+      final newer = await sheetFor(db, q1, cls, null, 16, id: '009999');
+      final onQ2 = await sheetFor(db, q2, cls, null, 18, id: '009999');
+      final late = await db.addStudent(classListId: cls, studentId: '009999', name: 'Late Comer');
+      final rows = {for (final q in [q1, q2]) for (final s in await db.sheetsFor(q)) s.id: s.studentRowId};
+      expect(rows, {older: null, newer: late, onQ2: late});
+    });
+  });
+
+  group('no sheet for the student', () {
+    test('the class has an unmatched sheet with an unclear ID: Sheet not matched, never Missed', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      final q2 = await quizFor(db, 'Q2', cls, DateTime(2026, 9, 2));
+      await sheetFor(db, q1, cls, ben, 20);
+      await sheetFor(db, q2, cls, ben, 20);
+      await sheetFor(db, q2, cls, null, 4, id: '00421', idFlagged: true);
+      await sheetFor(db, q1, cls, ana, 20);
+      final r = await studentReport(db, ana);
+      expect(r.rows.last.result, ReportResult.notMatched);
+      expect(r.rows.last.result.label, 'Sheet not matched');
+      expect(r.rows.last.sheetId, isNull);
+      expect(r.rows.last.percent, isNull);
+      expect(r.average, 100);
+      expect((r.taken, r.assigned), (1, 2));
+      expect(r.hasOpenRows, isTrue);
+    });
+
+    test('a blank read ID is unclear too', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, null, 4, id: '');
+      expect((await studentReport(db, ana)).rows.single.result, ReportResult.notMatched);
+      final q2 = await quizFor(db, 'Q2', cls, DateTime(2026, 9, 2));
+      await sheetFor(db, q2, cls, null, 4, id: null);
+      expect((await studentReport(db, ana)).rows.last.result, ReportResult.notMatched);
+    });
+
+    test('a classmate whose ID differs from every clear unmatched sheet shows Missed', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, null, 4, id: '009999');
+      final r = await studentReport(db, ana);
+      expect(r.rows.single.result, ReportResult.missed);
+      expect(r.hasOpenRows, isFalse);
+    });
+
+    test('an unmatched sheet clearly reading their own ID, kept from before they were matched, is not Missed', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, null, 4, id: '004217');
+      expect((await studentReport(db, ana)).rows.single.result, ReportResult.notMatched);
+      expect((await studentReport(db, ben)).rows.single.result, ReportResult.missed);
+    });
+
+    test('an unclear sheet from another class does not count', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      final other = await db.addClassList('Other');
+      await sheetFor(db, q1, other, null, 4, idFlagged: true);
+      await sheetFor(db, q1, cls, ben, 20);
+      expect((await studentReport(db, ana)).rows.single.result, ReportResult.missed);
+    });
   });
 
   test('a sheet on a quiz with no key: No key yet, taken, out of the average', () async {

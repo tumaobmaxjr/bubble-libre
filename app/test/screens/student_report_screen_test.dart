@@ -87,6 +87,22 @@ void main() {
     expect(tester.widget<Text>(find.text('80%')).style!.color, Palette.light.red);
   });
 
+  testWidgets('a sheet not matched: the row, an open highlight, out of the average, and the note', (tester) async {
+    final db = testDb(tester);
+    final (cls, ana, _, _) = await seedAna(tester, db);
+    final q2 = (await tester.runAsync(() => db.allQuizzes()))!.firstWhere((q) => q.name == 'Math Quiz 2').id;
+    await tester.runAsync(() => db.addSheet(quizId: q2, classListId: cls, resolvedJson: '{}', responsesJson: '{"student_id":"00421"}',
+        flagsJson: jsonEncode([{'question': 'student_id', 'reason': 'blank', 'cells': [[0, 0]], 'suggestion': null}])));
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
+    expect(find.text('Missed'), findsNothing);
+    expect(find.text('Sheet not matched'), findsOneWidget);
+    expect(find.text('Oct 24 · a sheet here has an unclear ID'), findsOneWidget);
+    expect(find.text('2 of 3'), findsOneWidget);
+    expect(find.text('85%'), findsOneWidget);
+    expect(find.text('A quiz with a sheet not matched yet is left out of the average.'), findsOneWidget);
+    await expectGuidelines(tester);
+  });
+
   testWidgets('a row for a quiz with a sheet opens the student sheet; a missed one opens nothing', (tester) async {
     final db = testDb(tester);
     final (_, ana, _, _) = await seedAna(tester, db);

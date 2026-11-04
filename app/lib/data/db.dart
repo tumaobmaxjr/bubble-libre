@@ -80,6 +80,13 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// The Student ID read on the sheet; null when it was flagged or left blank.
+String? clearlyReadId(SheetRow sheet) {
+  final id = jsonDecode(sheet.responsesJson)['student_id'];
+  final flagged = (jsonDecode(sheet.flagsJson) as List).any((f) => f['question'] == 'student_id');
+  return flagged || id is! String || id.isEmpty ? null : id;
+}
+
 @DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
@@ -348,9 +355,20 @@ class AppDb extends _$AppDb {
 
   Future<int> addClassList(String name) => into(classLists).insert(ClassListsCompanion.insert(name: name));
 
-  Future<int> addStudent({required int classListId, required String studentId, required String name}) =>
-      into(students).insert(
-          StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+  /// Also gives the new student the class's unmatched sheets that clearly read their ID, the newest on each quiz:
+  /// a sheet scanned before they were on the list would otherwise never be theirs.
+  Future<int> addStudent({required int classListId, required String studentId, required String name}) => transaction(() async {
+        final id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+        final unmatched = await (select(sheets)
+              ..where((s) => s.classListId.equals(classListId) & s.studentRowId.isNull())
+              ..orderBy([(s) => OrderingTerm.desc(s.id)]))
+            .get();
+        final quizzesDone = <int>{};
+        for (final s in unmatched) {
+          if (clearlyReadId(s) == studentId && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
+        }
+        return id;
+      });
 
   Future<List<Student>> studentsIn(int classListId) => (select(students)
         ..where((s) => s.classListId.equals(classListId))

@@ -59,6 +59,7 @@ class StudentReportScreen extends ConsumerWidget {
                     RuledList(rows: [for (final q in r.rows) _row(context, q)]),
                     if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
+                    if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
                   ]),
                 ),
               ),
@@ -138,6 +139,7 @@ class StudentReportScreen extends ConsumerWidget {
       ReportResult.missed => 'no sheet scanned',
       ReportResult.toCheck => 'sheet needs a check',
       ReportResult.noKey => 'answer key not set',
+      ReportResult.notMatched => 'a sheet here has an unclear ID',
       ReportResult.notScanned => 'not scanned yet',
     };
     final percent = q.percent, sheetId = q.sheetId;
@@ -151,7 +153,7 @@ class StudentReportScreen extends ConsumerWidget {
           percent == null
               ? Text('—', semanticsLabel: 'No score', style: sheetText(20, weight: FontWeight.w800, color: p.muted))
               : Text('${shownPercent(percent, q.quiz.passPercent)}%', style: sheetText(20, weight: FontWeight.w800, color: below ? p.red : p.ink)),
-          q.result == ReportResult.toCheck
+          q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
               : Text(label,
                   style: below || q.result == ReportResult.missed

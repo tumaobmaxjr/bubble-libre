@@ -390,4 +390,26 @@ void main() {
     expect(find.text('Cruz, Ben'), findsOneWidget);
     expect(find.text('3 students · tap a name for the report card'), findsOneWidget);
   });
+
+  testWidgets('a student added by CSV gets the sheet already scanned with their ID', (tester) async {
+    final db = testDb(tester);
+    final (list, quiz) = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      final q = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 10}]});
+      await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+      await db.addSheet(quizId: q, classListId: l, flagsJson: '[]', resolvedJson: '{}',
+          responsesJson: jsonEncode({'student_id': '004217', for (var i = 1; i <= 10; i++) 'q$i': 'A'}));
+      return (l, q);
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+      pickCsvProvider.overrideWithValue(() async => '004217,Ana Reyes\r\n'),
+    ]);
+    await tester.tap(find.text('Import CSV'));
+    await settle(tester);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.textContaining('Average 100%'), findsOneWidget);
+    final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
+    expect(sheet.studentRowId, isNotNull);
+  });
 }

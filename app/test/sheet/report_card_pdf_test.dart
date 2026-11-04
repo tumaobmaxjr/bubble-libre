@@ -20,7 +20,7 @@ void main() {
       return id;
     }
     Future<void> sheet(int q, int? student, int right) => db.addSheet(quizId: q, classListId: cls, studentRowId: student, flagsJson: '[]', resolvedJson: '{}',
-        responsesJson: jsonEncode({for (var i = 1; i <= 20; i++) 'q$i': i <= right ? 'A' : 'B'}));
+        responsesJson: jsonEncode({'student_id': '009999', for (var i = 1; i <= 20; i++) 'q$i': i <= right ? 'A' : 'B'}));
     await sheet(await quiz('Math Quiz 1', DateTime(2026, 9, 19)), ana, 16);
     await sheet(await quiz('Math Quiz 2', DateTime(2026, 10, 24)), null, 1);
     await sheet(await quiz('Math Quiz 3', DateTime(2026, 11, 4)), ana, 18);
@@ -79,6 +79,19 @@ void main() {
     await db.setPassPercent(r.rows.first.quiz.id, 60);
     final text = await textOf(await reportCardPdf(await studentReport(db, r.student.id), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-marks');
     expect(text, contains('Pass marks: 60%, 70%'));
+  });
+
+  test('a sheet not matched prints that, with a note, and never Missed', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final r = await sample(db);
+    await db.addSheet(quizId: r.rows[1].quiz.id, classListId: r.student.classListId, resolvedJson: '{}', responsesJson: '{"student_id":""}', flagsJson: '[]');
+    final text = await textOf(await reportCardPdf(await studentReport(db, r.student.id), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-unmatched');
+    expect(text, contains('Sheet not matched'));
+    expect(text, isNot(contains('Missed')));
+    expect(text, contains('Quizzes taken: 2 of 3'));
+    expect(text, contains('Average of quizzes taken: 85%'));
+    expect(text, contains('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.'));
   });
 
   test('a very long list of quizzes runs on to a second page, signatures included', () async {

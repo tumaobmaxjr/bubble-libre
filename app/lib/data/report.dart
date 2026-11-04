@@ -10,6 +10,7 @@ enum ReportResult {
   missed('Missed'),
   toCheck('To check'),
   noKey('No key yet'),
+  notMatched('Sheet not matched'),
   notScanned('Not scanned yet');
 
   const ReportResult(this.label);
@@ -53,12 +54,17 @@ class StudentReport {
   /// The different pass marks of the counted quizzes, low to high.
   List<int> get passPercents => ({for (final r in _counted) r.quiz.passPercent}.toList()..sort());
 
-  bool get hasOpenRows => rows.any((r) => r.result == ReportResult.toCheck || r.result == ReportResult.noKey);
+  bool get hasOpenRows => rows.any((r) => const {ReportResult.toCheck, ReportResult.noKey, ReportResult.notMatched}.contains(r.result));
 }
 
-ReportRow _row(Quiz quiz, int studentRowId, List<SheetView> classSheets) {
-  final s = classSheets.where((s) => s.row.studentRowId == studentRowId).lastOrNull;
-  if (s == null) return ReportRow(quiz, classSheets.isEmpty ? ReportResult.notScanned : ReportResult.missed);
+ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
+  final s = classSheets.where((s) => s.row.studentRowId == student.id).lastOrNull;
+  if (s == null) {
+    if (classSheets.isEmpty) return ReportRow(quiz, ReportResult.notScanned);
+    // An unmatched sheet that may be theirs: telling a parent "Missed" could be false.
+    final maybeTheirs = classSheets.any((c) => c.row.studentRowId == null && (clearlyReadId(c.row) ?? student.studentId) == student.studentId);
+    return ReportRow(quiz, maybeTheirs ? ReportResult.notMatched : ReportResult.missed);
+  }
   final percent = s.percent;
   return ReportRow(
     quiz,
@@ -85,7 +91,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, List<Student> st
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
-      StudentReport(s, className, [for (final q in quizzes) _row(q, s.id, sheets[q.id]!)], latest)
+      StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
   ];
 }
 

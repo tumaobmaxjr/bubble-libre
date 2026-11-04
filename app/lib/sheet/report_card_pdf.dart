@@ -106,7 +106,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
       if (r.hasOpenRows)
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 4),
-          child: pw.Text('A quiz still to check or with no answer key is left out of the average.', style: style(10, _muted)),
+          child: pw.Text('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.', style: style(10, _muted)),
         ),
       pw.SizedBox(height: 18),
       pw.Text("Teacher's remarks", style: style(15)),
