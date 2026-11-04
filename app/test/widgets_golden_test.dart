@@ -2,16 +2,10 @@ import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/bubble.dart';
 import 'package:bubblelibre/widgets/highlight.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
-import 'package:bubblelibre/widgets/tally.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> loadBundledFont() async {
-  final loader = FontLoader('Atkinson Hyperlegible Next')
-    ..addFont(rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
-  await loader.load();
-}
+import 'screens/harness.dart' show loadBundledFont;
 
 Future<void> pumpGolden(WidgetTester tester, Widget child, {double height = 200}) async {
   tester.view.physicalSize = Size(360, height);
@@ -76,6 +70,7 @@ void main() {
       tester,
       RuledList(rows: [
         RuledRow(
+          icon: Icons.groups_outlined,
           title: const Text('Math Quiz 3'),
           subtitle: const Text('50 questions, Grade 8 Rizal'),
           trailing: const Highlight(child: Text('2 to check')),
@@ -100,13 +95,36 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   });
 
-  testWidgets('tally', (tester) async {
+  testWidgets('rows are told apart by a tone step on every other row, not by a rule', (tester) async {
     await pumpGolden(
       tester,
-      const Padding(padding: EdgeInsets.all(18), child: Tally(done: 12, total: 20)),
-      height: 120,
+      RuledList(rows: [
+        for (final n in ['Ana', 'Ben', 'Carla']) RuledRow(title: Text(n)),
+      ]),
     );
-    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/tally.png'));
-    expect(find.bySemanticsLabel('12 of 20'), findsOneWidget);
+    final borders = tester.widgetList<Container>(find.byType(Container)).map((c) => c.decoration).whereType<BoxDecoration>();
+    expect(borders.where((d) => d.border != null), isEmpty);
+    expect(tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)).where((d) => (d.decoration as BoxDecoration).border != null), isEmpty);
+    final band = Palette.light.band;
+    Color? tone(String n) => tester.widget<Material>(find.ancestor(of: find.text(n), matching: find.byType(Material)).first).color;
+    expect(tone('Ben'), band);
+    expect(tone('Ana'), isNot(band));
+    expect(tone('Carla'), isNot(band));
+  });
+
+  testWidgets('each ruled row is one semantics node, title and subtitle together', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpGolden(
+      tester,
+      RuledList(rows: [
+        RuledRow(title: const Text('Ana Reyes'), subtitle: const Text('004217')),
+        RuledRow(title: const Text('Ben Cruz'), subtitle: const Text('004218')),
+      ]),
+    );
+    expect(find.bySemanticsLabel(RegExp('Ana Reyes.*004217', dotAll: true)), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Ben Cruz.*004218', dotAll: true)), findsOneWidget);
+    // Rows stay separate nodes (a screen reader reads one row at a time).
+    expect(find.bySemanticsLabel(RegExp('Ana Reyes.*Ben Cruz', dotAll: true)), findsNothing);
+    handle.dispose();
   });
 }

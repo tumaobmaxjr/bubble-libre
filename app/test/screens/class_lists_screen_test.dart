@@ -24,7 +24,7 @@ void main() {
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('No students yet'), findsOneWidget);
 
-    await tester.tap(find.text('Rename'));
+    await tester.tap(find.byTooltip('Rename'));
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'Grade 8 Rizal B');
     await tester.tap(find.text('Save'));
@@ -34,6 +34,19 @@ void main() {
     await settle(tester);
     expect(find.text('Grade 8 Rizal B'), findsOneWidget);
     expect(find.text('0 students'), findsOneWidget);
+  });
+
+  testWidgets('class lists and a class list meet the guidelines in dark mode', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final id = await db.addClassList('Period 3');
+      await db.addStudent(classListId: id, studentId: '004217', name: 'Ana Reyes');
+      return id;
+    }))!;
+    await pumpScreen(tester, db, const ClassListsScreen(), brightness: Brightness.dark);
+    await expectGuidelines(tester);
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), brightness: Brightness.dark);
+    await expectGuidelines(tester);
   });
 
   testWidgets('add a student; the same ID twice is refused', (tester) async {

@@ -18,9 +18,9 @@ String defaultPaper(Locale locale) =>
 /// Lays out [spec] (a quiz spec without an id) as a new quiz and returns its template id.
 /// The spec is kept in the template under `spec`, so the quiz can be edited (or copied) later;
 /// the engine ignores keys it does not know.
-Future<int> createQuiz(AppDb db, Map<String, dynamic> spec) async {
+Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate}) async {
   final id = await db.nextTemplateId();
-  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)));
+  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)), quizDate: quizDate);
   return id;
 }
 
@@ -34,6 +34,12 @@ Map<String, dynamic> templateFor(Map<String, dynamic> spec, int id) =>
 Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<String, dynamic>)['spec'] as Map<String, dynamic>?;
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
+
+/// The key's answer for [questionId] as text ('' if none); a list answer is joined with ', '.
+String keyAnswer(String? keyJson, String questionId) {
+  final a = ((jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?)?['answer'];
+  return a is List ? a.join(', ') : '${a ?? ''}';
+}
 
 /// Questions the student answers (the Student ID is not one).
 int questionCount(Template t) => t.questions.where((q) => q.answerType != 'code').length;
@@ -125,11 +131,20 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId}) asyn
 }
 
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets);
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass});
   final Quiz quiz;
   final int questions;
   final List<String> classNames;
   final List<SheetView> sheets;
+
+  /// The class of the most recent sheet: how many of its students have a sheet matched.
+  final ({String name, int scanned, int total})? latestClass;
+
+  /// quizDate, else createdAt; date only. Null for old quizzes with neither.
+  DateTime? get day {
+    final d = quiz.quizDate ?? quiz.createdAt;
+    return d == null ? null : DateTime(d.year, d.month, d.day);
+  }
 
   int get toCheck => sheets.fold(0, (n, s) => n + s.toCheck);
 
@@ -140,13 +155,51 @@ class QuizSummary {
   }
 }
 
+/// The most recent sheet (newest, then highest id), or null if there are none.
+SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
+    ? null
+    : sheets.map((s) => s.row).reduce((a, b) {
+        final c = a.createdAt.compareTo(b.createdAt);
+        return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
+      });
+
 Future<List<QuizSummary>> quizSummaries(AppDb db) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c.name};
   final out = <QuizSummary>[];
   for (final q in await db.allQuizzes()) {
     final sheets = await sheetViews(db, q);
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets));
+    ({String name, int scanned, int total})? latest;
+    if (sheets.isNotEmpty) {
+      final last = latestSheet(sheets)!;
+      latest = (
+        name: lists[last.classListId] ?? '',
+        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
+        total: (await db.studentsIn(last.classListId)).length,
+      );
+    }
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest));
   }
   return out;
+}
+
+String todo(QuizSummary q) {
+  if (q.quiz.printedAt == null) return 'Not printed yet';
+  if (q.quiz.keyJson == null) return 'Answer key not set';
+  final c = q.latestClass;
+  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
+}
+
+/// Coming up: today or later, soonest first. Done: the rest, newest first, undated last.
+({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, DateTime today) {
+  final t = DateTime(today.year, today.month, today.day);
+  // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
+  final up = [for (final q in all) if (q.day case final d? when !d.isBefore(t)) q]
+    ..sort((a, b) => a.day!.compareTo(b.day!) != 0 ? a.day!.compareTo(b.day!) : a.quiz.id.compareTo(b.quiz.id));
+  int newestFirst(QuizSummary a, QuizSummary b) {
+    final byDay = a.day == null || b.day == null ? (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0) : b.day!.compareTo(a.day!);
+    return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
+  }
+  final done = [for (final q in all) if (!up.contains(q)) q]..sort(newestFirst);
+  return (comingUp: up, done: done);
 }

@@ -16,12 +16,15 @@ import 'data/db.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
+import 'feedback.dart';
 
 final dbProvider = Provider<AppDb>((ref) {
   final db = AppDb(driftDatabase(name: 'bubblelibre'));
   ref.onDispose(db.close);
   return db;
 });
+
+final scanFeedbackProvider = Provider<ScanFeedback>((ref) => ScanFeedback(ref.read(dbProvider)));
 
 final engineProvider = Provider<Engine>((ref) => PhoneEngine());
 

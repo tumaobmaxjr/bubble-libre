@@ -6,6 +6,7 @@ import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,6 +20,18 @@ bool saveEnabled(WidgetTester tester) =>
 
 void main() {
   setUpAll(loadBundledFont);
+
+  testWidgets('key rows have a tone step, not a rule', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    BoxDecoration? deco(String qid) => tester.widget<Container>(find.byKey(ValueKey('key-$qid'))).decoration as BoxDecoration?;
+    expect(deco('q1')?.border, isNull);
+    expect(deco('q2')?.color, Palette.light.band);
+    expect(deco('q2')?.border, isNull);
+  });
 
   testWidgets('scanned key: unclear marks are "? tap to fix" and block Save key until fixed', (tester) async {
     final db = testDb(tester);
@@ -58,6 +71,16 @@ void main() {
       'q4': {'answer': 'C'},
       'q5': {'answer': 'D'},
     });
+  });
+
+  testWidgets('the key screen meets the guidelines in dark mode', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, brightness: Brightness.dark);
+    await expectGuidelines(tester);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    await expectGuidelines(tester);
   });
 
   testWidgets('type it in: every question must be answered before Save key', (tester) async {
@@ -164,5 +187,39 @@ void main() {
     await settle(tester);
     expect(find.text('retake it, please'), findsOneWidget);
     expect(camera.rearms, 1);
+  });
+
+  testWidgets('the camera torch toggles on and off', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    final camera = FakeCaptureSource(Uint8List(0));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true]);
+    expect(find.byIcon(Icons.flashlight_on_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true, false]);
+  });
+
+  testWidgets('the torch icon stays off when the phone has no flash', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+    final camera = FakeCaptureSource(Uint8List(0), hasTorch: false);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true]);
+    expect(find.byIcon(Icons.flashlight_off_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.flashlight_on_outlined), findsNothing);
   });
 }

@@ -17,6 +17,7 @@ void main() {
     await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'letter'), height: 900);
     expect(find.byType(SheetPreview), findsOneWidget);
     expect(find.text('Questions 1–20'), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
     await expectGuidelines(tester);
 
     await tester.enterText(field('Quiz name'), 'Unit 4');
@@ -38,6 +39,12 @@ void main() {
     expect(t.widthMm, 215.9); // Letter
     expect(t.question('student_id').colLabels, hasLength(7));
     expect(specOf(q)!['sections'], hasLength(2));
+  });
+
+  testWidgets('the sections editor meets the guidelines in dark mode', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const SectionsEditorScreen(paper: 'letter'), height: 900, brightness: Brightness.dark);
+    await expectGuidelines(tester);
   });
 
   testWidgets('a section that does not fit says so under it, and Save quiz waits', (tester) async {

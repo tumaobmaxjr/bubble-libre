@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
+import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,19 +46,70 @@ void main() {
     ]);
 
     expect(find.text('Math Quiz 3'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal, 4 students, average 78%'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal, 4 sheets'), findsOneWidget);
+    expect(find.text('78%'), findsOneWidget); // (46 + 50 + 21 of 50) / 3: the sheet to check does not count
+    expect(find.text('Class average (MPS)'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
+    expect(find.text('2 passed'), findsOneWidget);
     expect(find.text('46/50'), findsOneWidget);
     expect(find.text('needs review'), findsOneWidget);
     expect(find.text('004218'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('21/50')).style!.color, gradingRed);
-    expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(gradingRed));
+    expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
+    expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
     await expectGuidelines(tester);
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
+
+    // Any row opens the student's sheet.
+    await tester.tap(find.text('Ana Reyes'));
+    await settle(tester);
+    expect(find.byType(StudentSheetScreen), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
 
     await tester.tap(find.text('Save as CSV'));
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
+  });
+
+  testWidgets('results: no average or chart before any sheet is finished', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
+      'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('C');
+      await db.addSheet(quizId: quiz, classListId: l, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Class average (MPS)'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Score chart')), findsNothing);
+    expect(find.text('needs review'), findsOneWidget);
+  });
+
+  testWidgets('results: 70% is red, 80% is not', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
+      'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('C');
+      for (final (id, right) in [('1', 7), ('2', 8)]) {
+        final s = await db.addStudent(classListId: l, studentId: id, name: 'S$id');
+        await db.addSheet(
+            quizId: quiz,
+            classListId: l,
+            studentRowId: s,
+            responsesJson: jsonEncode({'student_id': id, for (var q = 1; q <= 10; q++) 'q$q': q <= right ? 'A' : 'B'}),
+            flagsJson: '[]',
+            resolvedJson: '{}');
+      }
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(tester.widget<Text>(find.text('7/10')).style!.color, Palette.light.red);
+    expect(tester.widget<Text>(find.text('8/10')).style!.color, isNot(Palette.light.red));
   });
 }

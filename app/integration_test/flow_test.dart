@@ -22,6 +22,7 @@ const _fixtures = 'integration_test/fixtures';
 
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).first);
+  await tester.pump(); // the scroll takes effect at the next layout
   await tester.tap(find.text(text).first);
   await settle(tester);
 }
@@ -71,7 +72,7 @@ void main() {
     expect({...quiz}..remove('spec'), photographed);
     await tapText(tester, 'Print');
     expect(printed, ['Math Quiz 3']);
-    expect(find.text('Edit a copy'), findsOneWidget);
+    expect(find.byTooltip('Edit a copy'), findsOneWidget);
 
     // 2. Type the key in.
     await tapText(tester, 'Answer key');
@@ -90,7 +91,8 @@ void main() {
     // 3. A class list of 3 students, imported from CSV.
     await tester.pageBack();
     await settle(tester);
-    await tapText(tester, 'Class lists');
+    await tester.tap(find.byTooltip('Class lists'));
+    await settle(tester);
     await tapText(tester, 'New class list');
     await tester.enterText(find.byType(TextField), 'Period 3');
     await tapText(tester, 'Save');
@@ -108,12 +110,13 @@ void main() {
     await tapText(tester, 'Period 3');
     await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
-    expect(find.text('2 of 3 scanned'), findsOneWidget);
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text('1 to check'), findsNWidgets(2));
+    expect(find.text('2 scanned'), findsOneWidget);
+    expect(find.text('2 to check'), findsOneWidget);
+    expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
     // 5. Check both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
-    await tapText(tester, 'Check');
+    await tester.tap(find.byTooltip('Check'));
+    await settle(tester);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('A looks erased. Which did Ben mean?'), findsOneWidget);
     await tester.tap(find.text('C'));
@@ -123,17 +126,18 @@ void main() {
     await tapText(tester, 'Carla Santos');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
-    expect(find.text('3 of 3 scanned'), findsOneWidget);
+    expect(find.text('3 scanned'), findsOneWidget);
 
     // 6. Results and the CSV.
     await tester.pageBack();
     await settle(tester);
-    await tapText(tester, 'Results');
-    expect(find.text('Period 3, 3 students, average 90%'), findsOneWidget);
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text('19/20'), findsOneWidget);
-    expect(find.text('15/20'), findsOneWidget);
-    expect(find.text('needs review'), findsNothing);
+    await tapText(tester, 'Students');
+    expect(find.text('Period 3, 3 sheets'), findsOneWidget);
+    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('20/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('19/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('15/20', skipOffstage: false), findsOneWidget);
+    expect(find.text('needs review', skipOffstage: false), findsNothing);
     await tapText(tester, 'Save as CSV');
     expect(find.text('Saved as CSV'), findsOneWidget);
 

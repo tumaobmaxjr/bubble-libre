@@ -6,6 +6,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
+import 'package:bubblelibre/feedback.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,8 +31,25 @@ Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
 ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const []}) =>
     ScanOutcome(responses: {'student_id': studentId, ...responses}, flags: flags);
 
+/// Records the signals instead of beeping.
+class FakeFeedback implements ScanFeedback {
+  final signals = <ScanSignal>[];
+  var _mode = FeedbackMode.both;
+
+  @override
+  Future<FeedbackMode> mode() async => _mode;
+  @override
+  Future<void> setMode(FeedbackMode m) async => _mode = m;
+  @override
+  Future<void> signal(ScanSignal s) async => signals.add(s);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 /// [auto]: photos the camera captures by itself, in turn.
-List<Override> scanOverrides(List<ScanOutcome Function()> script, {List<Uint8List> auto = const []}) => [
+List<Override> scanOverrides(List<ScanOutcome Function()> script,
+        {List<Uint8List> auto = const [], ScanFeedback? feedback}) => [
+      scanFeedbackProvider.overrideWithValue(feedback ?? FakeFeedback()),
       engineProvider.overrideWithValue(StubEngine(script)),
       captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList([1, 2, 3]), auto: auto)),
     ];

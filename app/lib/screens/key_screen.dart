@@ -110,8 +110,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                FilledButton(onPressed: () => _scan(t), child: const Text('Scan the answer sheet')),
-                OutlinedButton(onPressed: () => _typeIn(t), child: const Text('Type it in')),
+                FilledButton.icon(
+                    onPressed: () => _scan(t),
+                    icon: const Icon(Icons.document_scanner_outlined),
+                    label: const Text('Scan the answer sheet')),
+                OutlinedButton.icon(
+                    onPressed: () => _typeIn(t),
+                    icon: const Icon(Icons.keyboard_outlined),
+                    label: const Text('Type it in')),
               ],
             ),
           );
@@ -120,24 +126,30 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         return TitledPage(
           title: 'Answer key',
           subtitle: _toFix.isEmpty ? quiz.name : '${_toFix.length} to fix',
-          actions: [TextButton(onPressed: () => _scan(t), child: const Text('Scan again'))],
+          actions: [
+            IconButton(
+                tooltip: 'Scan again', icon: const Icon(Icons.document_scanner_outlined), onPressed: () => _scan(t))
+          ],
           body: ListView.builder(
             itemCount: questions.length,
-            itemBuilder: (context, i) => _row(questions[i], answers[questions[i].id]),
+            itemBuilder: (context, i) => _row(questions[i], answers[questions[i].id], band: i.isOdd),
           ),
-          bottom: FilledButton(onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null, child: const Text('Save key')),
+          bottom: FilledButton.icon(
+              onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null,
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Save key')),
         );
       },
     );
   }
 
-  Widget _row(Question q, Object? answer) {
+  Widget _row(Question q, Object? answer, {required bool band}) {
     final multi = q.answerType == 'multi_select';
     final bubbles = q.answerType != 'numerical' && q.answerType != 'ranking';
     return Container(
       key: ValueKey('key-${q.id}'),
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: ruleLine, width: 1.5))),
+      decoration: band ? BoxDecoration(color: context.palette.band) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -51,16 +51,20 @@ String flagSentence(Flag f, Question q, String? studentName) {
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {
-  const CheckScreen({super.key, required this.quizId, required this.classListId});
+  const CheckScreen({super.key, required this.quizId, required this.classListId, this.onlySheetId});
 
   final int quizId;
   final int classListId;
+
+  /// Check just this sheet, and go back when it is done.
+  final int? onlySheetId;
 
   @override
   ConsumerState<CheckScreen> createState() => _CheckScreenState();
 }
 
 class _CheckScreenState extends ConsumerState<CheckScreen> {
+  var _popped = false;
   var _done = 0; // checked in this visit, for "1 of 3"
   String? _itemKey;
   Object? _choice;
@@ -138,16 +142,25 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       builder: (context, (Template, List<SheetView>, ClassList, List<Student>) data) {
         final (t, sheets, list, students) = data;
         final items = <_Item>[
-          for (final s in sheets) ...[
+          for (final s in sheets)
+            if (widget.onlySheetId == null || s.row.id == widget.onlySheetId) ...[
             if (s.student == null) (s, null),
             for (final f in s.openFlags) (s, f),
           ]
         ];
+        if (items.isEmpty && widget.onlySheetId != null) {
+          if (!_popped) {
+            _popped = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? Navigator.maybePop(context) : null);
+          }
+          return const Scaffold();
+        }
         if (items.isEmpty) {
           return TitledPage(
             title: 'Check',
             body: const EmptyNote('Nothing left to check.'),
-            bottom: FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
+            bottom: FilledButton.icon(
+                onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.check), label: const Text('Done')),
           );
         }
         final (sheet, flag) = items.first;
@@ -164,12 +177,12 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: ruleLine, width: 1.5),
+          // White on purpose: the photo is of a real paper sheet.
+          color: png == null ? context.palette.paper : Colors.white,
           borderRadius: BorderRadius.circular(10),
         ),
         child: png == null
-            ? Text('No photo of this part of the sheet.', style: sheetText(14, color: pencilText))
+            ? Text('No photo of this part of the sheet.', style: sheetText(15, weight: FontWeight.w700, color: context.palette.ink))
             : Semantics(
                 label: label,
                 image: true,
@@ -207,7 +220,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           _photo(s.crops[f.questionId], 'Close-up of the marks'),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
-            child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+              Icon(Icons.flag_outlined, size: 20, color: context.palette.ink),
+              Expanded(child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15))),
+            ]),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16), // 16 + the bubble's 2 dp inset = 18
@@ -256,14 +272,18 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: () => _resolve(s, f, null), child: const Text('Leave blank')),
+              child: TextButton.icon(
+                  onPressed: () => _resolve(s, f, null),
+                  icon: const Icon(Icons.block_outlined),
+                  label: const Text('Leave blank')),
             ),
           ),
         ],
       ),
-      bottom: FilledButton(
+      bottom: FilledButton.icon(
         onPressed: canGoOn ? () => _resolve(s, f, answer()) : null,
-        child: Text(left == 0 ? 'Done' : 'Next ($left left)'),
+        icon: Icon(left == 0 ? Icons.check : Icons.arrow_forward),
+        label: Text(left == 0 ? 'Done' : 'Next ($left left)'),
       ),
     );
   }
@@ -299,6 +319,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           RuledList(rows: [
             for (final st in shown)
               RuledRow(
+                icon: Icons.person_outline,
                 title: Text(st.name),
                 subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
                 onTap: () => _pick(s, st),
@@ -308,7 +329,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: () => _remove(s), child: const Text('Remove this sheet')),
+              child: TextButton.icon(
+                  onPressed: () => _remove(s),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remove this sheet')),
             ),
           ),
         ],

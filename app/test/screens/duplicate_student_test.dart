@@ -29,7 +29,7 @@ void main() {
       final saved = await savedResponses(tester, db, quiz);
       expect(saved, hasLength(1));
       expect(saved.single['q1'], kept);
-      expect(find.text('1 of 2 scanned'), findsOneWidget);
+      expect(find.text('1 scanned'), findsOneWidget);
     });
   }
 }

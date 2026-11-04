@@ -14,11 +14,22 @@ class SheetPreview extends StatelessWidget {
     return Semantics(
       label: 'Preview of the sheet',
       image: true,
-      child: AspectRatio(
-        aspectRatio: template.widthMm / template.heightMm,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: ruleLine, width: 1.5)),
-          child: CustomPaint(painter: _SheetPainter(template)),
+      // A tone step behind the page, so the white sheet has an edge in both themes without an outline.
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: context.palette.soft, borderRadius: BorderRadius.circular(8)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: AspectRatio(
+            aspectRatio: template.widthMm / template.heightMm,
+            // Still a white page in dark mode, but dimmed: at this size it would glare.
+            child: Opacity(
+              opacity: Theme.of(context).brightness == Brightness.dark ? .8 : 1,
+              child: ColoredBox(
+                color: Palette.light.paper,
+                child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -26,18 +37,19 @@ class SheetPreview extends StatelessWidget {
 }
 
 class _SheetPainter extends CustomPainter {
-  _SheetPainter(this.t);
+  _SheetPainter(this.t, this.p);
+  final Palette p;
   final Template t;
 
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / t.widthMm; // px per mm
-    final ink = Paint()..color = graphite;
+    final ink = Paint()..color = p.ink;
     for (final square in t.markerSquaresMm().values) {
       canvas.drawRect(Rect.fromPoints(square[0] * k, square[2] * k), ink);
     }
     final line = Paint()
-      ..color = graphite
+      ..color = p.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = (0.25 * k).clamp(0.5, 2);
     final name = t.nameBox;
@@ -47,8 +59,9 @@ class _SheetPainter extends CustomPainter {
     for (final b in t.boxes) {
       canvas.drawRect(Rect.fromLTWH(b.x * k, b.y * k, b.w * k, b.h * k), line);
     }
+    // A printed page stays white in dark mode: always the light palette.
     // Text as grey bars: at this size letters would be unreadable noise.
-    final text = Paint()..color = faintMark;
+    final text = Paint()..color = p.faint;
     for (final s in t.texts) {
       final w = s.text.length * s.size * 0.55 * k, h = s.size * 0.6 * k;
       final x = switch (s.align) { 'center' => s.x * k - w / 2, 'right' => s.x * k - w, _ => s.x * k };
@@ -61,5 +74,5 @@ class _SheetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SheetPainter old) => old.t != t;
+  bool shouldRepaint(_SheetPainter old) => old.t != t || old.p != p;
 }

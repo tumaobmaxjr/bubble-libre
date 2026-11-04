@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -15,6 +14,8 @@ class Quizzes extends Table {
   TextColumn get templateJson => text()();
   TextColumn get keyJson => text().nullable()();
   DateTimeColumn get printedAt => dateTime().nullable()();
+  DateTimeColumn get quizDate => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime().nullable()();
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -51,17 +52,34 @@ class Sheets extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets])
+class Prefs extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2; // issue #5 (evidence photos) must take 3
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(quizzes, quizzes.quizDate);
+            await m.addColumn(quizzes, quizzes.createdAt);
+            await m.createTable(prefs);
+            // date old quizzes by when they were printed, else their first scan, so Home can sort them
+            await customStatement('UPDATE quizzes SET created_at = COALESCE(printed_at, '
+                '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
+          }
+        },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
 
@@ -74,8 +92,13 @@ class AppDb extends _$AppDb {
     return next;
   }
 
-  Future<void> addQuiz({required int id, required String name, required String templateJson}) =>
-      into(quizzes).insert(QuizzesCompanion.insert(id: Value(id), name: name, templateJson: templateJson));
+  Future<void> addQuiz({required int id, required String name, required String templateJson, DateTime? quizDate}) =>
+      into(quizzes).insert(QuizzesCompanion.insert(
+          id: Value(id),
+          name: name,
+          templateJson: templateJson,
+          quizDate: Value(quizDate),
+          createdAt: Value(DateTime.now())));
 
   Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
 
@@ -96,18 +119,18 @@ class AppDb extends _$AppDb {
   Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(printedAt: Value(DateTime.now())));
 
+  /// Allowed on locked quizzes: the date is not part of the layout.
+  Future<void> setQuizDate(int id, DateTime date) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(QuizzesCompanion(quizDate: Value(date)));
+
+  Future<String?> getPref(String key) async =>
+      (await (select(prefs)..where((p) => p.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> setPref(String key, String value) =>
+      into(prefs).insertOnConflictUpdate(PrefsCompanion.insert(key: key, value: value));
+
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
-
-  /// An unprinted, key-less copy under a new template id (the key belongs to the old sheet).
-  Future<Quiz> copyQuiz(int id) async {
-    final q = await getQuiz(id);
-    if (q == null) throw StateError('no quiz $id');
-    final newId = await nextTemplateId();
-    final doc = jsonDecode(q.templateJson) as Map<String, dynamic>..['id'] = newId;
-    await addQuiz(id: newId, name: q.name, templateJson: jsonEncode(doc));
-    return (await getQuiz(newId))!;
-  }
 
   /// [load] now and again after every write to the database, for screens that show live data.
   // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.

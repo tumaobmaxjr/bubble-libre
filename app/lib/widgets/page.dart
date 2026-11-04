@@ -19,13 +19,16 @@ class TitledPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: subtitle == null ? 64 : 76,
+        toolbarHeight: subtitle == null ? 72 : 88,
         titleSpacing: Navigator.canPop(context) ? 0 : 18,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, overflow: TextOverflow.ellipsis),
-            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: pencilText)),
+            Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sheetText(30, weight: FontWeight.w800, color: context.palette.ink).copyWith(letterSpacing: -0.3)),
+            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
           ],
         ),
         actions: [...?actions, const SizedBox(width: 6)],
@@ -35,7 +38,7 @@ class TitledPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: body),
-            if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 20), child: bottom),
+            if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: bottom),
           ],
         ),
       ),
@@ -51,7 +54,7 @@ class EmptyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
-        child: Text(text, style: sheetText(15, color: pencilText)),
+        child: Text(text, style: sheetText(15, color: context.palette.muted)),
       );
 }
 

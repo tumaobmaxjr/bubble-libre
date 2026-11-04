@@ -7,8 +7,10 @@ import 'package:bubblelibre/engine/capture.dart';
 
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
+import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -23,7 +25,7 @@ const names = [
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('scanning: camera, tally of the class and a running list', (tester) async {
+  testWidgets('scanning: counter, result card and signals', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db, students: [
       for (final (i, n) in names.indexed) ('0042${(17 + i).toString().padLeft(2, '0')}', n)
@@ -41,8 +43,9 @@ void main() {
             resolvedJson: '{}');
       }
     });
+    final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
-        overrides: scanOverrides([
+        overrides: scanOverrides(feedback: fb, [
           () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
           () => outcome('004218', {for (var q = 1; q <= 20; q++) 'q$q': 'A'},
               flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
@@ -52,16 +55,130 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
 
-    expect(find.text('12 of 20 scanned'), findsOneWidget);
-    expect(find.text('18/20'), findsOneWidget);
+    expect(find.text('12 scanned'), findsOneWidget);
+    expect(find.text('Ben Cruz'), findsOneWidget);
+    expect(find.text('Check Q7'), findsOneWidget);
     expect(find.text('1 to check'), findsOneWidget);
-    expect(find.bySemanticsLabel('12 of 20'), findsOneWidget);
+    expect(fb.signals, [ScanSignal.saved, ScanSignal.needsCheck]);
     await expectGuidelines(tester);
     await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_screen.png'));
 
-    await tester.tap(find.text('Check'));
+    await tester.tap(find.byTooltip('Check'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);
+  });
+
+  testWidgets('a newer result replaces the card and keeps its own time', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {'q1': 'A'}),
+          () => outcome('004218', {'q1': 'A'},
+              flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Tap to fix now'), findsNothing);
+    expect(find.text('Ben Cruz'), findsNothing);
+  });
+
+  testWidgets('a clean sheet gets a Saved card with its score for about 1.5 s', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('18/20'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500)); // settle() already used a little of the 1.5 s
+    expect(find.text('Saved'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.text('Saved'), findsNothing);
+  });
+
+  testWidgets('tap to fix now checks just that sheet', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004218', {'q1': 'A'},
+              flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.text('Tap to fix now'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+    await tester.tap(find.text('Leave blank'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsNothing);
+    expect(find.byType(ScanScreen), findsOneWidget);
+  });
+
+  testWidgets('a sheet the camera takes while the check screen is on top is read after it closes', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    final camera = _GatedCamera();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(fb),
+      engineProvider.overrideWithValue(StubEngine([
+        () => outcome('004218', {'q1': 'A'},
+            flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        () => outcome('004217', {'q1': 'A'}),
+      ])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.text('Tap to fix now'));
+    await settle(tester);
+    expect(find.byType(CheckScreen), findsOneWidget);
+    camera.next.complete(Uint8List.fromList([9]));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), hasLength(1)); // not read behind the check screen
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    await tester.tap(find.text('Leave blank'));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
+  });
+
+  testWidgets('large text', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004218', {'q1': 'A'},
+              flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Tap to fix now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the sound and vibration button cycles and remembers the mode', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([], feedback: fb));
+    await tester.tap(find.byTooltip('Sound and vibration, tap to change'));
+    await settle(tester);
+    expect(await fb.mode(), FeedbackMode.sound);
+    expect(find.byTooltip('Sound only, tap to change'), findsOneWidget);
   });
 
   testWidgets('pick a class list first', (tester) async {
@@ -69,9 +186,46 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
     expect(find.text('Pick a class'), findsOneWidget);
+    expect(find.text('2 students, none scanned yet'), findsOneWidget);
     await tester.tap(find.text('Grade 8 Rizal'));
     await settle(tester);
-    expect(find.text('0 of 2 scanned'), findsOneWidget);
+    expect(find.text('0 scanned'), findsOneWidget);
+  });
+
+  for (final (brightness, name) in [(Brightness.light, 'scan_picker'), (Brightness.dark, 'scan_picker_dark')]) {
+    testWidgets('the class picker fills the page with big class slabs, ${brightness.name}', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      await tester.runAsync(() async {
+        await db.addClassList('Grade 8 Mabini');
+        for (var i = 0; i < 5; i++) {
+          await db.addSheet(quizId: quiz, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        }
+      });
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz), height: 800, brightness: brightness, overrides: scanOverrides([]));
+      expect(find.text('2 students, 5 sheets scanned'), findsOneWidget); // sheets, not students
+      expect(find.text('0 students, none scanned yet'), findsOneWidget);
+      expect(tester.getSize(find.byKey(ValueKey('class-$list'))).height, greaterThan(200));
+      await expectGuidelines(tester);
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/$name.png'));
+    });
+  }
+
+  testWidgets('many classes on the picker scroll, each still large enough to read', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    final last = (await tester.runAsync(() async {
+      var id = 0;
+      for (var i = 0; i < 12; i++) {
+        id = await db.addClassList('Section $i');
+      }
+      return id;
+    }))!;
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    expect(tester.takeException(), isNull);
+    final slab = find.byKey(ValueKey('class-$last'));
+    await tester.scrollUntilVisible(slab, 200);
+    expect(tester.getSize(slab).height, greaterThanOrEqualTo(96));
   });
 
   testWidgets('a sheet whose ID is not on the class list is saved as unmatched', (tester) async {
@@ -82,6 +236,7 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Unknown student'), findsOneWidget);
+    expect(find.text('Student ID not on the list'), findsOneWidget);
     final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect(sheets.single.studentRowId, isNull);
   });
@@ -120,7 +275,7 @@ void main() {
       captureProvider.overrideWithValue(() async => camera),
     ]);
     await settle(tester);
-    expect(find.text('2 of 2 scanned'), findsOneWidget);
+    expect(find.text('2 scanned'), findsOneWidget);
     expect(camera.retakes, [false, false, false]); // the third capture waits for the next sheet
   });
 
@@ -166,4 +321,17 @@ void main() {
     await settle(tester);
     expect(find.text('Show all four corner squares'), findsOneWidget);
   });
+}
+
+/// An auto-capturing camera whose next photo arrives when the test says so.
+class _GatedCamera extends FakeCaptureSource {
+  _GatedCamera() : super(Uint8List.fromList([1, 2, 3]));
+  final next = Completer<Uint8List>();
+  var _first = true;
+  @override
+  Future<Uint8List> capture({bool retake = false}) {
+    if (!_first) return Completer<Uint8List>().future; // later captures wait for the next sheet
+    _first = false;
+    return next.future;
+  }
 }

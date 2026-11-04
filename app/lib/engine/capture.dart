@@ -26,6 +26,10 @@ abstract class CaptureSource {
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
+  /// The torch (the camera's flash light) on or off. True when it took effect; false (never throws)
+  /// when the device has no flash or the camera refused.
+  Future<bool> setTorch(bool on);
+
   Future<void> dispose();
 }
 
@@ -93,6 +97,16 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Stream<String?> get hints => _gated.hints;
+
+  @override
+  Future<bool> setTorch(bool on) async {
+    try {
+      await _controller.setFlashMode(on ? FlashMode.torch : FlashMode.off);
+      return true;
+    } catch (_) {
+      return false; // no flash on this device
+    }
+  }
 
   @override
   Future<void> dispose() async {
@@ -216,7 +230,8 @@ Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
 
 /// The shutter returns [bytes]; [capture] returns the [auto] photos in turn, then waits forever.
 class FakeCaptureSource implements CaptureSource {
-  FakeCaptureSource(this.bytes, {List<Uint8List> auto = const [], this.hints = const Stream.empty()})
+  FakeCaptureSource(this.bytes,
+      {List<Uint8List> auto = const [], this.hints = const Stream.empty(), this.hasTorch = true})
       : _auto = List.of(auto);
 
   final Uint8List bytes;
@@ -245,6 +260,16 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   void rearm() => rearms++;
+
+  /// Every [setTorch] call; [setTorch] fails when there is no [hasTorch].
+  final torch = <bool>[];
+  final bool hasTorch;
+
+  @override
+  Future<bool> setTorch(bool on) async {
+    torch.add(on);
+    return hasTorch;
+  }
 
   @override
   Future<void> dispose() async {}
