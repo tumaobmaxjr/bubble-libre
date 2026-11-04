@@ -1,0 +1,11 @@
+<!-- The BubbleLibre mark (spec: Logo.dc.html). On a tile it fills 62% of the width. Below 32 px use
+     stroke 5.4 and bubble r 8.5; at about 18 px stroke 6.4, bubble r 9 and corner radius 5. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <g fill="none" stroke="#1B1E21" stroke-width="4.6" stroke-linecap="round">
+    <path d="M6 17.5V10.5A4.5 4.5 0 0 1 10.5 6H17.5"/>
+    <path d="M30.5 6H37.5A4.5 4.5 0 0 1 42 10.5V17.5"/>
+    <path d="M42 30.5V37.5A4.5 4.5 0 0 1 37.5 42H30.5"/>
+    <path d="M17.5 42H10.5A4.5 4.5 0 0 1 6 37.5V30.5"/>
+  </g>
+  <circle cx="24" cy="24" r="8" fill="#1B1E21"/>
+</svg>

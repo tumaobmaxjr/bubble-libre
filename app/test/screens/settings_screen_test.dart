@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/main.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:bubblelibre/widgets/brand_mark.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -147,6 +148,7 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
+    expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
     await pumpScreen(tester, db, const SettingsScreen(), height: 1100, brightness: Brightness.dark);

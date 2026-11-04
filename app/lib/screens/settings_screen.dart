@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
 import '../theme.dart';
+import '../widgets/brand_mark.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/ruled.dart';
@@ -219,7 +220,10 @@ class SettingsScreen extends ConsumerWidget {
                 OutlinedButton(onPressed: () => _restore(context, ref), child: const Text('Restore from a backup file')),
                 small('Moving to a new phone? Send the backup file to it, then restore it here.'),
                 small('Exports include full student names and IDs. Share them only with school staff.'),
-                Padding(padding: const EdgeInsets.only(top: 8), child: small('BubbleLibre 1.0')),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(spacing: 10, children: [const BrandMark(), small('BubbleLibre 1.0')]),
+                ),
               ]),
             ),
           ]);
