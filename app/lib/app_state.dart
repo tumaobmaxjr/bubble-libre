@@ -89,34 +89,117 @@ final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () asyn
       return files.isEmpty ? null : files.first.path;
     });
 
-/// Replaces the phone's database with the backup at [path], which [AppDb.isBackup] accepted. The old
-/// file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was.
+/// Removes the copies the picker made of files the teacher picked.
+final clearPickedFilesProvider = Provider<Future<void> Function()>((ref) => FilePicker.clearTemporaryFiles);
+
+/// A restore failed and the old database could not be put back: it is kept as `<db>.old`, and
+/// [recoverDbFiles] brings it back at the next launch.
+class RestoreRollbackFailed implements Exception {
+  const RestoreRollbackFailed();
+}
+
+/// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
+/// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;
+/// if even that fails, throws [RestoreRollbackFailed].
 final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => (path) async {
       final live = await ref.read(dbFileProvider)();
       final incoming = File('${live.path}.restoring');
       final old = File('${live.path}.old');
-      await File(path).copy(incoming.path);
-      await ref.read(dbProvider).close();
+      if (await old.exists()) throw const RestoreRollbackFailed(); // the only good copy: never overwrite it
       var swapped = false;
       try {
+        await File(path).copy(incoming.path);
+        await _flush(incoming);
+        await ref.read(dbProvider).close();
         await live.copy(old.path);
+        await _flush(old);
         await incoming.rename(live.path); // atomic: a crash leaves one whole database or the other
         swapped = true;
         ref.invalidate(dbProvider);
         await ref.read(dbProvider).getPref('theme'); // opening it runs the migrations
       } catch (_) {
         if (swapped) {
-          await ref.read(dbProvider).close();
-          await old.rename(live.path);
+          try {
+            await ref.read(dbProvider).close();
+          } catch (_) {} // the rename back matters more
+          try {
+            await _putBack(old, live);
+          } catch (_) {
+            ref.invalidate(dbProvider);
+            throw const RestoreRollbackFailed();
+          }
+        } else {
+          await _deleteQuietly(old); // the live file was not touched, so this is only a copy
         }
         ref.invalidate(dbProvider);
         rethrow;
       } finally {
-        for (final f in [incoming, old]) {
-          if (await f.exists()) await f.delete();
-        }
+        await _deleteQuietly(incoming);
       }
+      await _deleteQuietly(old);
     });
+
+/// Run before the database opens: finishes what a killed restore left, and removes full backups
+/// lingering in [cache]. A `.old` file is deleted only once the live file is known to work. Throws if
+/// that could not be decided or `.old` could not be put back; `.old` is then kept for the next launch.
+Future<void> recoverDbFiles(File live, Directory cache) async {
+  // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
+  // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
+  for (final name in ['shared-backup', 'share_plus']) {
+    await _deleteQuietly(Directory('${cache.path}/$name'));
+  }
+  await _deleteQuietly(File('${live.path}.restoring'));
+  final old = File('${live.path}.old');
+  if (!await old.exists()) return;
+  if (await _opens(live)) {
+    await _deleteQuietly(old);
+  } else {
+    await _putBack(old, live);
+  }
+}
+
+/// True if [file] is one of our databases and upgrades: sqlite would happily "open" a missing or
+/// empty file as a new, empty database.
+Future<bool> _opens(File file) async {
+  final probe = AppDb.memory();
+  try {
+    if (!await file.exists() || await probe.backupContents(file.path) == null) return false;
+  } finally {
+    await probe.close();
+  }
+  final db = AppDb.open(file);
+  try {
+    await db.getPref('theme'); // opening it runs the migrations
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    await db.close().catchError((Object _) {});
+  }
+}
+
+Future<void> _putBack(File old, File live) async {
+  // sqlite would replay a journal left by the file being replaced onto the good copy.
+  for (final suffix in ['-journal', '-wal', '-shm']) {
+    await _deleteQuietly(File('${live.path}$suffix'));
+  }
+  await old.rename(live.path);
+}
+
+Future<void> _flush(File file) async {
+  final open = await file.open(mode: FileMode.append);
+  try {
+    await open.flush();
+  } finally {
+    await open.close();
+  }
+}
+
+Future<void> _deleteQuietly(FileSystemEntity entity) async {
+  try {
+    if (await entity.exists()) await entity.delete(recursive: true);
+  } catch (_) {} // a leftover the next launch tries again
+}
 
 /// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to
 /// [share]. The file must outlive share(): the receiving app may read it later. Earlier shared

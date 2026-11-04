@@ -263,7 +263,7 @@ void main() {
     test('restored as a backup, it is accepted and goes through the same upgrade', () async {
       final file = await v3File();
       final phone = AppDb.memory();
-      expect(await phone.isBackup(file.path), isTrue);
+      expect(await phone.backupContents(file.path), isNotNull);
       await phone.close(); // as restoreDbProvider does before it opens the backup
       final db = AppDb.open(file); // restoreDbProvider swaps the file in and opens it like this
       addTearDown(db.close);
@@ -277,7 +277,90 @@ void main() {
       await db.getQuiz(3); // opening runs the migrations
       final copy = '${file.path}.backup';
       await db.backupTo(copy);
-      expect(await db.isBackup(copy), isTrue);
+      expect(await db.backupContents(copy), isNotNull);
+    });
+  });
+
+  group('what a backup holds', () {
+    late Directory dir;
+    late AppDb phone;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('bl_backup');
+      phone = AppDb.memory();
+    });
+    tearDown(() async {
+      await phone.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    /// A current database file, changed by hand with [statements].
+    Future<String> file(List<String> statements) async {
+      final path = '${dir.path}/backup.sqlite';
+      final db = AppDb.open(File(path));
+      await _quiz(db, 1);
+      await _quiz(db, 2);
+      final list = await db.addClassList('A');
+      await db.addSheet(quizId: 1, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      for (final s in statements) {
+        await db.customStatement(s);
+      }
+      await db.close();
+      return path;
+    }
+
+    test('counts its quizzes and sheets', () async {
+      final held = await phone.backupContents(await file([]));
+      expect(held?.quizzes, 2);
+      expect(held?.sheets, 1);
+    });
+
+    test('a v3 file without sheet_photos is refused', () async {
+      expect(await phone.backupContents(await file(['DROP TABLE sheet_photos', 'PRAGMA user_version = 3'])), isNull);
+    });
+
+    test('a v2 file without prefs is refused', () async {
+      expect(await phone.backupContents(await file(['DROP TABLE prefs', 'DROP TABLE sheet_photos', 'PRAGMA user_version = 2'])), isNull);
+    });
+
+    test('a v4 file without quiz_classes is refused', () async {
+      expect(await phone.backupContents(await file(['DROP TABLE quiz_classes'])), isNull);
+    });
+
+    test('a v2 file is not asked for what v3 added', () async {
+      expect(await phone.backupContents(await file(['DROP TABLE sheet_photos', 'DROP TABLE quiz_classes', 'PRAGMA user_version = 2'])), isNotNull);
+    });
+
+    test('a table listed in the file that cannot be read is refused', () async {
+      final path = await file([
+        'DROP TABLE sheet_photos',
+        'PRAGMA writable_schema = ON',
+        "INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql) "
+            "VALUES ('table', 'sheet_photos', 'sheet_photos', 0, 'CREATE VIRTUAL TABLE sheet_photos USING gone(x)')",
+      ]);
+      expect(await phone.backupContents(path), isNull);
+    });
+
+    test('a file locked by another connection is an error, not "not a backup"', () async {
+      final path = await file([]);
+      final holder = AppDb.open(File(path));
+      addTearDown(holder.close);
+      await holder.customStatement('BEGIN EXCLUSIVE');
+      await expectLater(phone.backupContents(path), throwsA(anything));
+      await holder.customStatement('COMMIT');
+      expect(await phone.backupContents(path), isNotNull);
+    });
+
+    test('a file that cannot be opened is an error, not "not a backup"', () async {
+      await expectLater(phone.backupContents('${dir.path}/no/such/file'), throwsA(anything));
+    });
+
+    test('a DETACH that throws does not change the answer or block the next check', () async {
+      final path = await file([]);
+      await phone.customStatement('BEGIN'); // sqlite refuses DETACH inside a transaction
+      expect(await phone.backupContents(path), isNotNull);
+      await phone.customStatement('COMMIT');
+      expect(await phone.backupContents(path), isNotNull);
     });
   });
 

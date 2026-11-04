@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
@@ -6,6 +7,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/main.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -63,8 +65,31 @@ void main() {
       }),
       dbFileProvider.overrideWithValue(() async => live),
       pickBackupProvider.overrideWithValue(() async => pick),
+      clearPickedFilesProvider.overrideWithValue(() async {}),
     ]);
     addTearDown(() => tester.pumpWidget(const SizedBox()));
+  }
+
+  /// Taps Restore and waits for the confirm dialog on a backup holding [quiz].
+  Future<void> toConfirm(WidgetTester tester, List<Override> extra) async {
+    final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+    final db = testDb(tester);
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      pickBackupProvider.overrideWithValue(() async => backup.path),
+      clearPickedFilesProvider.overrideWithValue(() async {}),
+      ...extra,
+    ]);
+    await tester.tap(find.text('Restore from a backup file'));
+    await waitFor(tester, find.text('Replace everything on this phone?'));
+  }
+
+  /// A few frames, for screens with a spinner, where pumpAndSettle never returns.
+  Future<void> frames(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   testWidgets('a new install opens in light mode', (tester) async {
@@ -161,10 +186,16 @@ void main() {
     final db = testDb(tester);
     await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 5}]);
     final shared = <String>[];
+    final copy = '${tmp.path}/received.sqlite';
+    var alongside = 0;
     await pumpApp(tester, [
       dbProvider.overrideWithValue(db),
       tempDirProvider.overrideWithValue(() async => tmp),
-      shareBackupProvider.overrideWithValue((path) async => shared.add(path)),
+      shareBackupProvider.overrideWithValue((path) async {
+        alongside = File(path).parent.listSync().length;
+        File(path).copySync(copy); // what the share menu does with it
+        shared.add(path);
+      }),
     ]);
     await tester.tap(find.text('Back up everything to a file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
@@ -173,13 +204,219 @@ void main() {
     }
     final today = DateTime.now().toIso8601String().substring(0, 10);
     expect(shared.single.split('/').last, 'bubblelibre-backup-$today.sqlite');
-    expect(File(shared.single).parent.listSync(), hasLength(1));
+    expect(alongside, 1);
+    await settle(tester);
 
     // The file is a whole database, not an empty shell.
     await tester.runAsync(() async {
-      final copy = AppDb.open(File(shared.single));
-      expect((await copy.allQuizzes()).single.name, 'Math Quiz 3');
-      await copy.close();
+      final received = AppDb.open(File(copy));
+      expect((await received.allQuizzes()).single.name, 'Math Quiz 3');
+      await received.close();
+    });
+  });
+
+  group('after the share menu closes', () {
+    Future<File> sharedFile(WidgetTester tester) async {
+      final db = testDb(tester);
+      String? shared;
+      await pumpApp(tester, [
+        dbProvider.overrideWithValue(db),
+        tempDirProvider.overrideWithValue(() async => tmp),
+        shareBackupProvider.overrideWithValue((path) async => shared = path),
+      ]);
+      await tester.tap(find.text('Back up everything to a file'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      for (var i = 0; i < 100 && shared == null; i++) {
+        await frames(tester);
+      }
+      await settle(tester);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      return File(shared!);
+    }
+
+    testWidgets('Android: our copy is deleted, since share_plus made its own', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final file = await sharedFile(tester);
+      debugDefaultTargetPlatformOverride = null;
+      expect(file.existsSync(), isFalse);
+    });
+
+    testWidgets('iOS: our copy stays until the next launch, since the share reads it directly', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final file = await sharedFile(tester);
+      debugDefaultTargetPlatformOverride = null;
+      expect(file.existsSync(), isTrue);
+    });
+  });
+
+  testWidgets('a failed backup leaves no file behind', (tester) async {
+    final db = testDb(tester);
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      tempDirProvider.overrideWithValue(() async => tmp),
+      shareBackupProvider.overrideWithValue((path) async => throw StateError('no share menu')),
+    ]);
+    await tester.tap(find.text('Back up everything to a file'));
+    await waitFor(tester, find.text('Could not make the backup. Try again.'));
+    expect(Directory('${tmp.path}/shared-backup').existsSync(), isFalse);
+    await settle(tester);
+  });
+
+  testWidgets('a second back up tap does nothing while one runs', (tester) async {
+    final db = testDb(tester);
+    final done = Completer<void>();
+    var shares = 0;
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      tempDirProvider.overrideWithValue(() async => tmp),
+      shareBackupProvider.overrideWithValue((path) {
+        shares++;
+        return done.future;
+      }),
+    ]);
+    final button = find.text('Back up everything to a file');
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await waitFor(tester, find.byType(CircularProgressIndicator));
+    for (var i = 0; i < 100 && shares == 0; i++) {
+      await frames(tester);
+    }
+    await tester.tap(button, warnIfMissed: false);
+    await frames(tester);
+    done.complete();
+    await settle(tester);
+    expect(shares, 1);
+  });
+
+  testWidgets('a second restore tap does nothing while one runs', (tester) async {
+    final picked = Completer<String?>();
+    var picks = 0;
+    final db = testDb(tester);
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      pickBackupProvider.overrideWithValue(() {
+        picks++;
+        return picked.future;
+      }),
+      clearPickedFilesProvider.overrideWithValue(() async {}),
+    ]);
+    final button = find.text('Restore from a backup file');
+    await tester.tap(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+    expect(picks, 1);
+    picked.complete(null);
+    await settle(tester);
+    await tester.tap(button); // and it is free again afterwards
+    await settle(tester);
+    expect(picks, 2);
+  });
+
+  testWidgets('while restoring nothing else can be reached, and the end is announced', (tester) async {
+    final restoring = Completer<void>();
+    await toConfirm(tester, [restoreDbProvider.overrideWithValue((_) => restoring.future)]);
+    await tester.tap(find.text('Replace'));
+    await frames(tester);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.tap(find.text('Quizzes'), warnIfMissed: false); // blocked by the dialog
+    await tester.tap(find.text('Restore from a backup file'), warnIfMissed: false);
+    await frames(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('Replace everything on this phone?'), findsNothing);
+    await tester.binding.handlePopRoute(); // the phone's back button
+    await frames(tester);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    restoring.complete();
+    await settle(tester);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Restored from the backup'), findsOneWidget);
+  });
+
+  testWidgets('the confirm dialog says what the backup holds', (tester) async {
+    await toConfirm(tester, []);
+    expect(find.textContaining('This backup holds 1 quiz and 0 sheets.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+  });
+
+  testWidgets('a failed rollback says the data is kept, not that nothing changed', (tester) async {
+    // A fake failure here: restore_test.dart makes the real one, with real files.
+    await toConfirm(tester, [restoreDbProvider.overrideWithValue((_) async => throw const RestoreRollbackFailed())]);
+    await tester.tap(find.text('Replace'));
+    await waitFor(tester, find.text('Could not restore that file. Your data is kept: close the app and open it again to bring it back.'));
+    expect(find.textContaining('Nothing was changed'), findsNothing);
+    await settle(tester);
+  });
+
+  testWidgets('a database too busy to read the file says so, not "not a backup"', (tester) async {
+    final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+    final db = testDb(tester);
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      pickBackupProvider.overrideWithValue(() async => backup.path),
+      clearPickedFilesProvider.overrideWithValue(() async {}),
+    ]);
+    final holder = AppDb.open(backup); // another connection holding the file locked
+    await tester.runAsync(() => holder.customStatement('BEGIN EXCLUSIVE'));
+    await tester.tap(find.text('Restore from a backup file'));
+    await waitFor(tester, find.text('Could not read that file. Nothing was changed. Try again.'));
+    await tester.runAsync(holder.close);
+    await settle(tester);
+  });
+
+  group('the picked file is cleared from the cache', () {
+    Future<int> restoring(WidgetTester tester, String? pick) async {
+      var clears = 0;
+      final db = testDb(tester);
+      await pumpApp(tester, [
+        dbProvider.overrideWithValue(db),
+        pickBackupProvider.overrideWithValue(() async => pick),
+        clearPickedFilesProvider.overrideWithValue(() async => clears++),
+        restoreDbProvider.overrideWithValue((_) async {}),
+      ]);
+      await tester.tap(find.text('Restore from a backup file'));
+      await settle(tester);
+      if (find.text('Replace').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Replace'));
+        await settle(tester);
+      }
+      return clears;
+    }
+
+    testWidgets('when the teacher cancels', (tester) async {
+      expect(await restoring(tester, null), 1);
+    });
+
+    testWidgets('when the file is refused', (tester) async {
+      final bad = File('${tmp.path}/notes.sqlite')..writeAsStringSync('not a database' * 100);
+      expect(await restoring(tester, bad.path), 1);
+    });
+
+    testWidgets('after a restore', (tester) async {
+      final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+      expect(await restoring(tester, backup.path), 1);
+    });
+
+    testWidgets('a clear that fails is not a failed restore', (tester) async {
+      final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+      final db = testDb(tester);
+      await pumpApp(tester, [
+        dbProvider.overrideWithValue(db),
+        pickBackupProvider.overrideWithValue(() async => backup.path),
+        clearPickedFilesProvider.overrideWithValue(() async => throw StateError('no plugin')),
+        restoreDbProvider.overrideWithValue((_) async {}),
+      ]);
+      await tester.tap(find.text('Restore from a backup file'));
+      await waitFor(tester, find.text('Replace'));
+      await tester.tap(find.text('Replace'));
+      await waitFor(tester, find.text('Restored from the backup'));
+      await settle(tester);
     });
   });
 
@@ -224,6 +461,7 @@ void main() {
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Before photos'));
+    await settle(tester); // the restore tidies up after the new database opens
   });
 
   testWidgets('a backup that cannot be opened leaves the phone as it was', (tester) async {

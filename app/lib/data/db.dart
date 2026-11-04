@@ -115,27 +115,47 @@ class AppDb extends _$AppDb {
   /// Writes a whole copy of the database, photos included, to the new file [path].
   Future<void> backupTo(String path) => customStatement('VACUUM INTO ?', [path]);
 
-  /// True if [path] is an intact BubbleLibre database this version of the app can open.
-  Future<bool> isBackup(String path) async {
+  /// How many quizzes and sheets the backup at [path] holds; null if it is not an intact BubbleLibre
+  /// database this version of the app can open. Throws if [path] could not be examined, such as
+  /// when this database is busy: that says nothing about the file.
+  Future<({int quizzes, int sheets})?> backupContents(String path) async {
+    await _detachBackup(); // one that failed to detach last time would block the ATTACH
     try {
       await customStatement('ATTACH DATABASE ? AS backup', [path]);
-    } catch (_) {
-      return false;
+    } catch (e) {
+      // By message: on the phone the error arrives wrapped, from the database's isolate.
+      if ('$e'.contains('not a database') || '$e'.contains('malformed')) return null;
+      rethrow;
     }
-    Future<Object?> value(String pragma) async => (await customSelect('PRAGMA backup.$pragma').getSingle()).data.values.first;
+    Future<Object?> value(String sql) async => (await customSelect(sql).getSingle()).data.values.first;
     try {
-      final rows = await customSelect("SELECT name FROM backup.sqlite_master WHERE type = 'table'").get();
-      final tables = rows.map((r) => r.read<String>('name')).toSet();
-      final version = await value('user_version') as int;
-      return tables.containsAll(const ['quizzes', 'class_lists', 'students', 'sheets']) &&
-          version >= 1 &&
-          version <= schemaVersion &&
-          await value('quick_check') == 'ok';
-    } catch (_) {
-      return false; // sqlite could not read it: not a database, or a damaged one
+      final version = await value('PRAGMA backup.user_version') as int;
+      if (version < 1 || version > schemaVersion) return null;
+      for (final table in [
+        'quizzes', 'class_lists', 'students', 'sheets',
+        if (version >= 2) 'prefs',
+        if (version >= 3) 'sheet_photos',
+        if (version >= 4) 'quiz_classes',
+      ]) {
+        await customSelect('SELECT * FROM backup.$table LIMIT 0').get();
+      }
+      if (await value('PRAGMA backup.quick_check') != 'ok') return null;
+      return (
+        quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
+        sheets: await value('SELECT COUNT(*) FROM backup.sheets') as int,
+      );
+    } catch (e) {
+      if ('$e'.contains('locked')) rethrow;
+      return null; // sqlite could not read it: not a database, a damaged one, or a table missing
     } finally {
-      await customStatement('DETACH DATABASE backup');
+      await _detachBackup();
     }
+  }
+
+  Future<void> _detachBackup() async {
+    try {
+      await customStatement('DETACH DATABASE backup');
+    } catch (_) {} // nothing attached, or sqlite refused: the answer does not depend on it
   }
 
   /// max(existing) + 1, within 0..62499.

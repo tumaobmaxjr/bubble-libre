@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,49 +15,119 @@ import '../widgets/ruled.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _backUp(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
+  /// A backup or restore is running. Static: a restore rebuilds this screen on the new database.
+  static bool _running = false;
+
+  /// Runs [work] unless a backup or restore is already running, whose second tap does nothing.
+  static Future<void> _once(Future<void> Function() work) async {
+    if (_running) return;
+    _running = true;
     try {
-      final dir = Directory('${(await ref.read(tempDirProvider)()).path}/shared-backup');
-      // Earlier backups are deleted first, so at most one copy is ever left on the phone.
-      if (await dir.exists()) await dir.delete(recursive: true);
-      await dir.create(recursive: true);
-      final path = '${dir.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.sqlite';
-      await ref.read(dbProvider).backupTo(path);
-      await ref.read(shareBackupProvider)(path);
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not make the backup. Try again.')));
+      await work();
+    } finally {
+      _running = false;
     }
   }
 
-  Future<void> _restore(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final restore = ref.read(restoreDbProvider); // this screen is rebuilt on the new database, so read it now
-    final path = await ref.read(pickBackupProvider)();
-    if (path == null || !context.mounted) return;
-    if (!await ref.read(dbProvider).isBackup(path)) {
-      messenger.showSnackBar(const SnackBar(content: Text('That file is not a BubbleLibre backup. Nothing was changed.')));
-      return;
-    }
-    if (!context.mounted) return;
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Replace everything on this phone?'),
-        content: const Text('The quizzes, classes and scanned sheets on this phone are replaced by the ones in the backup. This cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
-        ],
+  /// Runs [work] behind a dialog the teacher cannot dismiss, so nothing else can be reached meanwhile.
+  static Future<T> _withProgress<T>(NavigatorState navigator, String label, Future<T> Function() work) async {
+    final route = DialogRoute<void>(
+      context: navigator.context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(spacing: 16, children: [const CircularProgressIndicator(), Expanded(child: Text(label))]),
+        ),
       ),
     );
-    if (yes != true) return;
+    unawaited(navigator.push(route));
     try {
-      await restore(path);
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not restore that file. Nothing was changed.')));
+      return await work();
+    } finally {
+      navigator.removeRoute(route);
     }
   }
+
+  Future<void> _backUp(BuildContext context, WidgetRef ref) => _once(() async {
+        final messenger = ScaffoldMessenger.of(context);
+        final navigator = Navigator.of(context, rootNavigator: true);
+        Directory? dir;
+        var keep = false;
+        try {
+          await _withProgress(navigator, 'Making the backup…', () async {
+            dir = Directory('${(await ref.read(tempDirProvider)()).path}/shared-backup');
+            // Earlier backups are deleted first, so at most one copy is ever left on the phone.
+            if (await dir!.exists()) await dir!.delete(recursive: true);
+            await dir!.create(recursive: true);
+            final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.sqlite';
+            await ref.read(dbProvider).backupTo(path);
+            await ref.read(shareBackupProvider)(path);
+            // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
+            // one and may still be reading it, so it stays until the next launch clears it.
+            keep = defaultTargetPlatform != TargetPlatform.android;
+          });
+        } catch (_) {
+          messenger.showSnackBar(const SnackBar(content: Text('Could not make the backup. Try again.')));
+        } finally {
+          try {
+            if (!keep) await dir?.delete(recursive: true);
+          } catch (_) {} // the next launch clears it
+        }
+      });
+
+  Future<void> _restore(BuildContext context, WidgetRef ref) => _once(() async {
+        final messenger = ScaffoldMessenger.of(context);
+        final navigator = Navigator.of(context, rootNavigator: true);
+        void say(String message) => messenger.showSnackBar(SnackBar(content: Text(message)));
+        // This screen is rebuilt on the new database, so read these now.
+        final restore = ref.read(restoreDbProvider);
+        final clearPicked = ref.read(clearPickedFilesProvider);
+        final db = ref.read(dbProvider);
+        try {
+          final path = await ref.read(pickBackupProvider)();
+          if (path == null || !context.mounted) return;
+          final ({int quizzes, int sheets})? held;
+          try {
+            held = await _withProgress(navigator, 'Checking the file…', () => db.backupContents(path));
+          } catch (_) {
+            say('Could not read that file. Nothing was changed. Try again.');
+            return;
+          }
+          if (held == null) {
+            say('That file is not a BubbleLibre backup. Nothing was changed.');
+            return;
+          }
+          if (!context.mounted) return;
+          final (:quizzes, :sheets) = held;
+          final yes = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Replace everything on this phone?'),
+              content: Text('This backup holds $quizzes ${quizzes == 1 ? 'quiz' : 'quizzes'} and '
+                  '$sheets ${sheets == 1 ? 'sheet' : 'sheets'}. The quizzes, classes and scanned sheets on '
+                  'this phone are replaced by the ones in the backup. This cannot be undone.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
+              ],
+            ),
+          );
+          if (yes != true) return;
+          try {
+            await _withProgress(navigator, 'Restoring…', () => restore(path));
+            say('Restored from the backup');
+          } on RestoreRollbackFailed {
+            say('Could not restore that file. Your data is kept: close the app and open it again to bring it back.');
+          } catch (_) {
+            say('Could not restore that file. Nothing was changed.');
+          }
+        } finally {
+          try {
+            await clearPicked();
+          } catch (_) {} // the next launch tries again
+        }
+      });
 
   Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
     final paper = await showDialog<String>(

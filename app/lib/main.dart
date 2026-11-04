@@ -8,6 +8,10 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final container = ProviderContainer();
+  try {
+    await recoverDbFiles(await container.read(dbFileProvider)(), await container.read(tempDirProvider)());
+    await container.read(clearPickedFilesProvider)();
+  } catch (_) {} // the app must still open; a kept .old file is tried again at the next launch
   await container.read(themeModeProvider.notifier).loaded;
   runApp(UncontrolledProviderScope(container: container, child: const BubbleLibreApp()));
 }
