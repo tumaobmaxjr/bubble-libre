@@ -23,5 +23,18 @@ void main() {
       expect(bubbleLibreTheme(b).extension<Palette>(), p);
       expect(bubbleLibreTheme(b).textTheme.bodySmall!.color, p.muted);
     });
+
+    test('${b.name} theme: no outlined chips or buttons, a tone step instead', () {
+      final t = bubbleLibreTheme(b);
+      expect(t.chipTheme.side, BorderSide.none);
+      expect(t.chipTheme.backgroundColor, p.soft);
+      expect(t.chipTheme.selectedColor, p.ink);
+      final unselected = t.chipTheme.labelStyle!.color!;
+      expect(WidgetStateProperty.resolveAs(unselected, {}), p.ink);
+      expect(WidgetStateProperty.resolveAs(unselected, {WidgetState.selected}), p.paper);
+      expect(t.outlinedButtonTheme.style!.side!.resolve({}), BorderSide.none);
+      expect(t.outlinedButtonTheme.style!.backgroundColor!.resolve({}), p.soft);
+      expect(t.segmentedButtonTheme.style!.side!.resolve({}), BorderSide.none);
+    });
   }
 }
