@@ -10,10 +10,13 @@ bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1
 
 /// A screen with a big title, an optional line under it, and buttons pinned to the bottom.
 class TitledPage extends StatelessWidget {
-  const TitledPage({super.key, required this.title, this.subtitle, this.actions, required this.body, this.bottom});
+  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.actions, required this.body, this.bottom});
 
   final String title;
   final String? subtitle;
+
+  /// Instead of [subtitle], for a line with icons.
+  final Widget? subtitleWidget;
   final List<Widget>? actions;
   final Widget body;
   final Widget? bottom;
@@ -22,7 +25,7 @@ class TitledPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: subtitle == null ? 72 : 88,
+        toolbarHeight: subtitle == null && subtitleWidget == null ? 72 : 88,
         titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal ?? false ? 0 : 18,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -32,6 +35,7 @@ class TitledPage extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: sheetText(30, weight: FontWeight.w800, color: context.palette.ink).copyWith(letterSpacing: -0.3)),
             if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
+            ?subtitleWidget,
           ],
         ),
         actions: [...?actions, const SizedBox(width: 6)],

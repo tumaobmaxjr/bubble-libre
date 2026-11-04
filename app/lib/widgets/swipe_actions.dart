@@ -6,10 +6,13 @@ import '../theme.dart';
 /// A row that slides left to show [actions] (label, colour, what it does). A screen reader gets the
 /// actions without the swipe.
 class SwipeActions extends StatefulWidget {
-  const SwipeActions({super.key, required this.child, required this.actions});
+  const SwipeActions({super.key, required this.child, required this.actions, this.subject});
 
   final Widget child;
   final List<(String, Color, VoidCallback)> actions;
+
+  /// Whom the actions are for, said after each to a screen reader: "Rename Grade 8 Kamagong".
+  final String? subject;
 
   @override
   State<SwipeActions> createState() => _SwipeActionsState();
@@ -38,7 +41,8 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
     return Semantics(
       container: true,
       customSemanticsActions: {
-        for (final (label, _, action) in widget.actions) CustomSemanticsAction(label: label): action,
+        for (final (label, _, action) in widget.actions)
+          CustomSemanticsAction(label: widget.subject == null ? label : '$label ${widget.subject}'): action,
       },
       child: GestureDetector(
         onHorizontalDragUpdate: (d) => _open.value -= d.primaryDelta! / _width,

@@ -11,10 +11,13 @@ import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
+import '../widgets/class_dot.dart';
 import '../widgets/highlight.dart';
+import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/swipe_actions.dart';
+import 'new_class_screen.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
 
@@ -93,37 +96,54 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   @override
   Widget build(BuildContext context) {
     return Live(
-      load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId)),
-      builder: (context, (ClassList, List<StudentReport>) data) {
-        final (list, reports) = data;
+      load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId), (await db.quizzesOfClass(classListId)).length),
+      builder: (context, (ClassList, List<StudentReport>, int) data) {
+        final (list, reports, quizCount) = data;
         final p = context.palette;
         final latest = reports.firstOrNull?.latest;
         final students = [for (final r in reports) r.student];
         final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
         return Scaffold(
           appBar: AppBar(actions: [
+            // The canvas has only Edit class; the way to the latest quiz's results is kept as an icon.
             if (latest != null)
-              OutlinedButton(
+              IconButton(
+                tooltip: 'Results: ${latest.name}',
+                icon: const Icon(Icons.bar_chart),
                 onPressed: () => Navigator.push(
                     context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: latest.id, classListId: classListId))),
-                child: Text(latest.name),
               ),
-            const SizedBox(width: 12),
+            IconButton(
+              tooltip: 'Edit class',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list))),
+            ),
+            const SizedBox(width: 6),
           ]),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Class', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                      child: Row(spacing: 8, children: [
+                        ClassDot(list),
+                        Text('CLASS',
+                            semanticsLabel: 'Class',
+                            style: sheetText(13, weight: FontWeight.w700, color: p.muted).copyWith(letterSpacing: 0.78)),
+                      ]),
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
                       child: Text(list.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text(reports.isEmpty ? '0 students' : '${plural(reports.length, 'student')} · tap a name for the report card',
-                          style: sheetText(15, color: p.muted)),
+                      child: Wrap(spacing: 14, children: [
+                        IconCount(Icons.people_outline, '${reports.length}', label: plural(reports.length, 'student')),
+                        IconCount(Icons.format_list_bulleted, plural(quizCount, 'quiz', 'quizzes'), label: plural(quizCount, 'quiz', 'quizzes')),
+                      ]),
                     ),
                     if (reports.isEmpty)
                       const EmptyNote('No students yet')
@@ -135,6 +155,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                           style: sheetText(16, color: p.ink),
                           decoration: InputDecoration(
                             hintText: 'Find a student by name or ID',
+                            prefixIcon: Icon(Icons.search, size: 20, color: p.muted),
                             constraints: const BoxConstraints(minHeight: 48),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
@@ -142,18 +163,23 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                           ),
                         ),
                       ),
-                      if (latest != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-                          child: Text.rich(
-                            TextSpan(children: [
-                              const TextSpan(text: 'Averages in '),
-                              TextSpan(text: 'red', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
-                              TextSpan(text: ' are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}.'),
-                            ]),
-                            style: sheetText(13, color: p.muted).copyWith(height: 1.4),
-                          ),
-                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+                        child: Row(children: [
+                          Expanded(child: Text('Student', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+                          Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+                          if (latest != null)
+                            Semantics(
+                              label: 'Averages in red are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}',
+                              excludeSemantics: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text('<${latest.passPercent}%', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
+                              ),
+                            ),
+                          const SizedBox(width: 23), // under the chevrons
+                        ]),
+                      ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                         child: Text('Swipe a student left to remove them.', style: sheetText(13, color: p.muted)),
@@ -205,22 +231,27 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     final toCheck = r.rows.where((q) => q.result == ReportResult.toCheck).length;
     return SwipeActions(
       key: ValueKey(r.student.id),
+      subject: r.student.name,
       actions: [('Remove', p.red, () => showPaperSheet(context, (_) => _RemoveStudentSheet(r)))],
       child: RuledRow(
         title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-        subtitle: Text.rich(TextSpan(children: [
-          TextSpan(text: 'ID ${r.student.studentId}'),
-          if (average != null) ...[
-            const TextSpan(text: ' · Average '),
-            TextSpan(
-              text: '${shownPercent(average, mark)}%',
-              style: below ? sheetText(13, weight: FontWeight.w700, color: p.red) : null,
+        subtitle: Text(r.student.studentId),
+        trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+          if (toCheck > 0)
+            Semantics(
+              label: '${plural(toCheck, 'sheet')} to check',
+              excludeSemantics: true,
+              child: Highlight(
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                  const Icon(Icons.flag_outlined, size: 14),
+                  Text('$toCheck', style: sheetText(12, weight: FontWeight.w800)),
+                ]),
+              ),
             ),
-            if (below) const TextSpan(text: ' · below pass mark'),
-          ],
-        ])),
-        trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-          if (toCheck > 0) Highlight(child: Text('$toCheck to check', style: sheetText(12, weight: FontWeight.w800))),
+          if (average != null)
+            Text('${shownPercent(average, mark)}%',
+                semanticsLabel: '${shownPercent(average, mark)}%${below ? ', below the pass mark' : ''}',
+                style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink)),
           Icon(Icons.chevron_right, size: 17, color: p.muted),
         ]),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),
