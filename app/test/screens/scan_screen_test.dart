@@ -204,6 +204,17 @@ void main() {
     expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
   });
 
+  for (final height in [640.0, 844.0]) {
+    testWidgets('the guide is a portrait sheet on a phone $height high', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), height: height, overrides: scanOverrides([]));
+      final guide = tester.getSize(find.byKey(const Key('sheet-guide')));
+      expect(guide.height / guide.width, closeTo(297 / 210, 0.01));
+      expect(guide.width, greaterThan(200)); // big enough to aim with
+    });
+  }
+
   testWidgets('large text', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

@@ -44,6 +44,8 @@ void main() {
     expect(todo(q(1)), 'Not printed yet');
     expect(todo(q(1, printed: today)), 'Answer key not set');
     expect(todo(q(1, printed: today, key: '{}')), 'Printed, key set');
+    // Sheets came from copies of it: it was printed somehow.
+    expect(todo(q(1, sheets: [sheet(1)])), 'Answer key not set');
   });
 
   test('quizSummaries counts only matched sheets of the latest class', () async {

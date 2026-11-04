@@ -246,7 +246,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only}) async {
 }
 
 String todo(QuizSummary q) {
-  if (q.quiz.printedAt == null) return 'Not printed yet';
+  if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
   if (q.quiz.keyJson == null) return 'Answer key not set';
   final c = q.latestClass;
   return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';

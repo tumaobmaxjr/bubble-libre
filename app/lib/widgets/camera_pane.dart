@@ -79,15 +79,22 @@ class _CameraPaneState extends State<CameraPane> {
                   fit: StackFit.expand,
                   children: [
                     if (source != null) source.preview(),
+                    // Clear of the top row and the hint; the shape of a sheet, whatever room the phone has.
                     Positioned(
                       left: 44,
                       right: 44,
-                      top: 140,
-                      bottom: 148,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.white54, width: 2),
-                          borderRadius: BorderRadius.circular(6),
+                      top: 72,
+                      bottom: 100,
+                      child: Center(
+                        child: AspectRatio(
+                          aspectRatio: 210 / 297,
+                          child: DecoratedBox(
+                            key: const Key('sheet-guide'),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: Colors.white54, width: 2),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
                         ),
                       ),
                     ),
