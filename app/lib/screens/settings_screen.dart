@@ -148,8 +148,8 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final theme = ref.watch(themeModeProvider);
-    Text title(String t) => Text(t, style: sheetText(17, color: p.ink));
-    Text small(String t) => Text(t, style: sheetText(12, color: p.muted));
+    Text title(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(17, color: p.ink));
+    Text small(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(12, color: p.muted));
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
     return TitledPage(
       title: 'Settings',
@@ -168,61 +168,72 @@ class SettingsScreen extends ConsumerWidget {
               child: PillChoice<ThemeMode>(
                 options: const [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark'), (ThemeMode.system, 'System')],
                 current: theme,
+                icons: const {
+                  ThemeMode.light: Icons.light_mode_outlined,
+                  ThemeMode.dark: Icons.dark_mode_outlined,
+                  ThemeMode.system: Icons.smartphone,
+                },
                 onPick: ref.read(themeModeProvider.notifier).set,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-              child: Text('New installs start on Light.', style: sheetText(13, color: p.muted)),
-            ),
-            const Eyebrow('When a sheet is scanned'),
+            const Eyebrow('After each scan'),
             RuledList(rows: [
               RuledRow(
-                title: title('Beep'),
-                subtitle: small('A short tone confirms a saved sheet'),
+                icon: Icons.volume_up_outlined,
+                title: title('Beep', say: 'Beep, a short tone confirms a saved sheet'),
                 trailing: Switch(value: mode.beeps, onChanged: setBeep),
                 onTap: () => setBeep(!mode.beeps),
               ),
               RuledRow(
-                title: title('Vibrate'),
-                subtitle: small('Useful in a noisy classroom'),
+                icon: Icons.vibration,
+                title: title('Vibrate', say: 'Vibrate, useful in a noisy classroom'),
                 trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
                 onTap: () => setVibrate(!mode.vibrates),
               ),
             ]),
-            const Eyebrow('Printing and grading'),
+            const Eyebrow('Printing'),
             RuledList(rows: [
               RuledRow(
-                title: title('Paper size'),
-                subtitle: small('Used for answer sheets and report cards'),
+                icon: Icons.print_outlined,
+                title: title('Paper size', say: 'Paper size, used for answer sheets and report cards'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                   value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
                   Icon(Icons.chevron_right, size: 20, color: p.muted),
                 ]),
                 onTap: () => _pickPaper(context, ref),
               ),
-              RuledRow(
-                title: title('Pass mark'),
-                subtitle: small('Set for each quiz when you create it'),
-                trailing: value('Per quiz'),
-              ),
             ]),
             const Eyebrow('Your data'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Text('Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
-                  style: sheetText(15, color: p.ink).copyWith(height: 1.5)),
+              child: Row(spacing: 10, children: [
+                Icon(Icons.lock_outline, size: 20, color: p.ink),
+                Expanded(
+                  child: Text('Stays on this phone. Works offline.',
+                      semanticsLabel: 'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
+                      style: sheetText(15, color: p.ink).copyWith(height: 1.5)),
+                ),
+              ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-                OutlinedButton(onPressed: () => _backUp(context, ref), child: const Text('Back up everything to a file')),
-                OutlinedButton(onPressed: () => _restore(context, ref), child: const Text('Restore from a backup file')),
-                small('Moving to a new phone? Send the backup file to it, then restore it here.'),
-                small('Exports include full student names and IDs. Share them only with school staff.'),
+                OutlinedButton.icon(
+                    onPressed: () => _backUp(context, ref), icon: const Icon(Icons.file_upload_outlined), label: const Text('Back up to a file')),
+                OutlinedButton.icon(
+                    onPressed: () => _restore(context, ref), icon: const Icon(Icons.settings_backup_restore), label: const Text('Restore from a file')),
+                // The canvas dropped this warning; the backup holds every name, so a short form stays.
+                small('Exports show names and IDs. Staff only.',
+                    say: 'Exports include full student names and IDs. Share them only with school staff.'),
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Row(spacing: 10, children: [const BrandMark(), small('BubbleLibre 1.0')]),
+                  child: Row(spacing: 10, children: [
+                    const BrandMark(),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('BubbleLibre', style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                      small('Version 1.0'),
+                    ]),
+                  ]),
                 ),
               ]),
             ),

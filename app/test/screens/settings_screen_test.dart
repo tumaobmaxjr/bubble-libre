@@ -81,7 +81,7 @@ void main() {
       clearPickedFilesProvider.overrideWithValue(() async {}),
       ...extra,
     ]);
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
   }
 
@@ -130,24 +130,36 @@ void main() {
   testWidgets('the rows use the canvas copy', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    final handle = tester.ensureSemantics();
     for (final text in [
       'APPEARANCE',
-      'New installs start on Light.',
-      'WHEN A SHEET IS SCANNED',
-      'A short tone confirms a saved sheet',
-      'Useful in a noisy classroom',
-      'PRINTING AND GRADING',
-      'Used for answer sheets and report cards',
-      'Set for each quiz when you create it',
-      'Per quiz',
+      'AFTER EACH SCAN',
+      'PRINTING',
       'YOUR DATA',
-      'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
-      'Moving to a new phone? Send the backup file to it, then restore it here.',
-      'Exports include full student names and IDs. Share them only with school staff.',
-      'BubbleLibre 1.0',
+      'Stays on this phone. Works offline.',
+      'Exports show names and IDs. Staff only.',
+      'BubbleLibre',
+      'Version 1.0',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
+    // What the old rows said survives for a screen reader.
+    for (final said in [
+      'Beep, a short tone confirms a saved sheet',
+      'Vibrate, useful in a noisy classroom',
+      'Paper size, used for answer sheets and report cards',
+      'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
+      'Exports include full student names and IDs. Share them only with school staff.',
+    ]) {
+      expect(find.bySemanticsLabel(RegExp(said)), findsOneWidget, reason: said);
+    }
+    // Gone with the canvas: the install note, the Pass mark row, the new-phone line. Restore stays.
+    for (final gone in ['New installs start on Light.', 'Pass mark', 'Per quiz', 'WHEN A SHEET IS SCANNED', 'PRINTING AND GRADING']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+    expect(find.textContaining('Moving to a new phone'), findsNothing);
+    expect(find.text('Restore from a file'), findsOneWidget);
+    handle.dispose();
     expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
@@ -199,7 +211,7 @@ void main() {
         shared.add(path);
       }),
     ]);
-    await tester.tap(find.text('Back up everything to a file'));
+    await tester.tap(find.text('Back up to a file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
@@ -226,7 +238,7 @@ void main() {
         tempDirProvider.overrideWithValue(() async => tmp),
         shareBackupProvider.overrideWithValue((path) async => shared = path),
       ]);
-      await tester.tap(find.text('Back up everything to a file'));
+      await tester.tap(find.text('Back up to a file'));
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       for (var i = 0; i < 100 && shared == null; i++) {
@@ -261,7 +273,7 @@ void main() {
       tempDirProvider.overrideWithValue(() async => tmp),
       shareBackupProvider.overrideWithValue((path) async => throw StateError('no share menu')),
     ]);
-    await tester.tap(find.text('Back up everything to a file'));
+    await tester.tap(find.text('Back up to a file'));
     await waitFor(tester, find.text('Could not make the backup. Try again.'));
     expect(Directory('${tmp.path}/shared-backup').existsSync(), isFalse);
     await settle(tester);
@@ -279,7 +291,7 @@ void main() {
         return done.future;
       }),
     ]);
-    final button = find.text('Back up everything to a file');
+    final button = find.text('Back up to a file');
     await tester.tap(button);
     await tester.tap(button, warnIfMissed: false);
     await waitFor(tester, find.byType(CircularProgressIndicator));
@@ -305,7 +317,7 @@ void main() {
       }),
       clearPickedFilesProvider.overrideWithValue(() async {}),
     ]);
-    final button = find.text('Restore from a backup file');
+    final button = find.text('Restore from a file');
     await tester.tap(button);
     await tester.pump();
     await tester.tap(button);
@@ -326,7 +338,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await tester.tap(find.text('Quizzes'), warnIfMissed: false); // blocked by the dialog
-    await tester.tap(find.text('Restore from a backup file'), warnIfMissed: false);
+    await tester.tap(find.text('Restore from a file'), warnIfMissed: false);
     await frames(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.text('Replace everything on this phone?'), findsNothing);
@@ -366,7 +378,7 @@ void main() {
     ]);
     final holder = AppDb.open(backup); // another connection holding the file locked
     await tester.runAsync(() => holder.customStatement('BEGIN EXCLUSIVE'));
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Could not read that file. Nothing was changed. Try again.'));
     await tester.runAsync(holder.close);
     await settle(tester);
@@ -382,7 +394,7 @@ void main() {
         clearPickedFilesProvider.overrideWithValue(() async => clears++),
         restoreDbProvider.overrideWithValue((_) async {}),
       ]);
-      await tester.tap(find.text('Restore from a backup file'));
+      await tester.tap(find.text('Restore from a file'));
       await settle(tester);
       if (find.text('Replace').evaluate().isNotEmpty) {
         await tester.tap(find.text('Replace'));
@@ -414,7 +426,7 @@ void main() {
         clearPickedFilesProvider.overrideWithValue(() async => throw StateError('no plugin')),
         restoreDbProvider.overrideWithValue((_) async {}),
       ]);
-      await tester.tap(find.text('Restore from a backup file'));
+      await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Replace'));
       await tester.tap(find.text('Replace'));
       await waitFor(tester, find.text('Restored from the backup'));
@@ -427,7 +439,7 @@ void main() {
     final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
     await pumpOnFile(tester, live, backup.path);
 
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Cancel'));
     await settle(tester);
@@ -437,7 +449,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await settle(tester);
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('From the old phone'));
@@ -460,7 +472,7 @@ void main() {
     ]);
     await pumpOnFile(tester, live, backup.path);
 
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Before photos'));
@@ -474,7 +486,7 @@ void main() {
     await tamper(tester, backup, ['PRAGMA user_version = 1']);
     await pumpOnFile(tester, live, backup.path);
 
-    await tester.tap(find.text('Restore from a backup file'));
+    await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Could not restore that file. Nothing was changed.'));
@@ -489,7 +501,7 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       final before = live.readAsBytesSync();
       await pumpOnFile(tester, live, bad.path);
-      await tester.tap(find.text('Restore from a backup file'));
+      await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);
       expect(live.readAsBytesSync(), before);

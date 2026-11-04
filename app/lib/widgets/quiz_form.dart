@@ -699,9 +699,12 @@ class _QuizFormState extends State<QuizForm> {
 
 /// One pill holding a few choices, the chosen one in ink.
 class PillChoice<T> extends StatelessWidget {
-  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}});
+  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}, this.icons = const {}});
 
   final List<(T, String)> options;
+
+  /// An icon before a choice's label.
+  final Map<T, IconData> icons;
   final T current;
   final ValueChanged<T> onPick;
 
@@ -738,7 +741,14 @@ class PillChoice<T> extends StatelessWidget {
                           style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : disabled.contains(value) ? p.faint : p.ink)
                               .copyWith(height: 1.1));
                       // Several words wrap under large text; one word has nowhere to wrap, so it shrinks to fit.
-                      return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
+                      final icon = icons[value];
+                      final content = icon == null
+                          ? text
+                          : Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                              Icon(icon, size: 18, color: text.style!.color),
+                              Flexible(child: text),
+                            ]);
+                      return label.contains(' ') ? content : FittedBox(fit: BoxFit.scaleDown, child: content);
                     }(),
                   ),
                 ),
