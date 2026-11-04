@@ -211,7 +211,13 @@ void main() {
   testWidgets('an older backup is upgraded by the normal migrations', (tester) async {
     final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
     final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'Before photos');
-    await tamper(tester, backup, ['DROP TABLE sheet_photos', 'PRAGMA user_version = 2']);
+    // Everything v2 did not have yet, as a real file of that age.
+    await tamper(tester, backup, [
+      'DROP TABLE quiz_classes',
+      'ALTER TABLE quizzes DROP COLUMN pass_percent',
+      'DROP TABLE sheet_photos',
+      'PRAGMA user_version = 2',
+    ]);
     await pumpOnFile(tester, live, backup.path);
 
     await tester.tap(find.text('Restore from a backup file'));

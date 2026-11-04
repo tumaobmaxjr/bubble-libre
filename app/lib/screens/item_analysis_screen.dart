@@ -67,7 +67,7 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
                         onSelectionChanged: (s) => setState(() => _mostMissed = s.first),
                       ),
                     ),
-                    RuledList(rows: [for (final i in shown) _row(context, i, keyAnswer(quiz.keyJson, i.questionId))]),
+                    RuledList(rows: [for (final i in shown) _row(context, i, keyAnswer(quiz.keyJson, i.questionId), quiz.passPercent)]),
                   ]),
                 ),
           bottom: FilledButton.icon(
@@ -80,7 +80,7 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
     );
   }
 
-  Widget _row(BuildContext context, ItemStat i, String answer) {
+  Widget _row(BuildContext context, ItemStat i, String answer, int passPercent) {
     final p = context.palette;
     final pct = i.percent.round();
     return RuledRow(

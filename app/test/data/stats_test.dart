@@ -43,7 +43,7 @@ void main() {
   });
 
   test('classStats counts only final scores', () {
-    final s = classStats(sheets);
+    final s = classStats(sheets, quiz.passPercent);
     expect(s.counted, 3);
     expect(s.waiting, 1);
     expect(s.mps, closeTo(75, 1e-9));
@@ -54,8 +54,37 @@ void main() {
     expect([s.bands[9], s.bands[7], s.bands[5]], [1, 1, 1]);
   });
 
+  test('a 70% pass mark: 14/20 passes, 13/20 does not', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final id = await createQuiz(db, {
+      'name': 'Twenty',
+      'sections': [
+        {'type': 'options', 'options': 4, 'count': 20},
+      ],
+    });
+    final questions = [for (var i = 1; i <= 20; i++) 'q$i'];
+    await db.setKey(id, jsonEncode({'questions': {for (final q in questions) q: {'answer': 'A'}}}));
+    final list = await db.addClassList('P');
+    for (final right in [14, 13]) {
+      final s = await db.addStudent(classListId: list, studentId: '$right', name: 'S$right');
+      await db.addSheet(
+          quizId: id,
+          classListId: list,
+          studentRowId: s,
+          responsesJson: jsonEncode({for (var i = 0; i < 20; i++) questions[i]: i < right ? 'A' : 'B'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+    }
+    final q = (await db.getQuiz(id))!;
+    final views = await sheetViews(db, q);
+    expect(q.passPercent, 70);
+    expect(classStats(views, q.passPercent).passed, 1);
+    expect(classStats(views, 65).passed, 2); // another quiz's mark gives another count
+  });
+
   test('classStats of nothing', () {
-    final s = classStats([]);
+    final s = classStats([], 70);
     expect(s.counted, 0);
     expect(s.mps, isNull);
     expect(s.bands, everyElement(0));

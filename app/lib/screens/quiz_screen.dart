@@ -85,7 +85,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final latest = latestSheet(sheets)?.classListId;
         final selected = classIds.contains(_classId) ? _classId : latest;
         final mine = [for (final s in sheets) if (s.row.classListId == selected) s];
-        final st = classStats(mine);
+        final st = classStats(mine, quiz.passPercent);
         final toCheck = mine.fold(0, (n, s) => n + s.toCheck);
         final created = quiz.createdAt;
         void print() => _print(quiz);
@@ -170,7 +170,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   if (step == _Step.print) Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
                 ]),
               ),
-              if (st.counted > 0) ClassSummary(st),
+              if (st.counted > 0) ClassSummary(st, passPercent: quiz.passPercent),
               RuledList(rows: [
                 if (step != _Step.print)
                   RuledRow(icon: Icons.print_outlined, title: const Text('Print'), subtitle: Text(printed ? 'Printed' : 'Not yet'), onTap: print),

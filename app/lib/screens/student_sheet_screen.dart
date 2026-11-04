@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
 import '../data/quiz_data.dart';
-import '../data/stats.dart';
 import '../theme.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
@@ -46,7 +45,7 @@ class StudentSheetScreen extends StatelessWidget {
                   : Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
                       Text('${fmtNum(score)}/${fmtNum(grade.maxScore)}', style: sheetText(40, weight: FontWeight.w800)),
                       Text('${percent!.round()}%',
-                          style: sheetText(20, weight: FontWeight.w800, color: percent < passPercent ? p.red : p.ink)),
+                          style: sheetText(20, weight: FontWeight.w800, color: percent < quiz.passPercent ? p.red : p.ink)),
                     ]),
             ),
             if (photo != null)

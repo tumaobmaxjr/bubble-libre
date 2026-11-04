@@ -131,6 +131,9 @@ void main() {
     expect(await db.studentsIn(1), hasLength(1));
     await db.setPref('a', 'b'); // prefs table exists after upgrade
     expect(await db.sheetPhoto(1), isNull); // and so does the photo table
+    expect((await db.getQuiz(3))!.passPercent, 75); // through every migration to the latest
+    expect(await db.classesOf(3), [1]);
+    expect(await db.classesOf(4), isEmpty);
   });
 
   test('a v2 database upgrades, keeps its data, and old sheets have no photo', () async {
@@ -168,7 +171,7 @@ void main() {
 
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
@@ -176,6 +179,8 @@ void main() {
     expect(sheet.responsesJson, '{"q1":"A"}');
     expect(sheet.nameCrop, [1, 2, 3]);
     expect(await db.sheetPhoto(sheet.id), isNull);
+    expect((await db.getQuiz(3))!.passPercent, 75);
+    expect(await db.classesOf(3), [1]);
 
     // the upgraded file behaves like a new one: a new sheet's photo goes with its row
     final added = await db.addSheet(
@@ -183,6 +188,241 @@ void main() {
     expect(await db.sheetPhoto(added), [9]);
     await db.deleteSheet(added);
     expect(await db.select(db.sheetPhotos).get(), isEmpty);
+  });
+
+  group('a v3 database', () {
+    Future<File> v3File() async {
+      final dir = Directory.systemTemp.createTempSync('bl_v3');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/app.sqlite');
+      final raw = NativeDatabase(file);
+      await raw.ensureOpen(_OldUser(3));
+      for (final stmt in '''
+        CREATE TABLE quizzes (id INTEGER NOT NULL, name TEXT NOT NULL, template_json TEXT NOT NULL,
+          key_json TEXT NULL, printed_at INTEGER NULL, quiz_date INTEGER NULL, created_at INTEGER NULL,
+          PRIMARY KEY (id));
+        CREATE TABLE class_lists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+          class_list_id INTEGER NOT NULL REFERENCES class_lists (id), student_id TEXT NOT NULL,
+          name TEXT NOT NULL, UNIQUE (class_list_id, student_id));
+        CREATE TABLE sheets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+          quiz_id INTEGER NOT NULL REFERENCES quizzes (id),
+          class_list_id INTEGER NOT NULL REFERENCES class_lists (id),
+          student_row_id INTEGER NULL REFERENCES students (id), responses_json TEXT NOT NULL,
+          flags_json TEXT NOT NULL, resolved_json TEXT NOT NULL, name_crop BLOB NULL,
+          created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)));
+        CREATE TABLE sheet_photos (sheet_id INTEGER NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
+          webp BLOB NOT NULL, PRIMARY KEY (sheet_id));
+        CREATE TABLE prefs (key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key));
+        INSERT INTO quizzes (id, name, template_json, key_json, printed_at) VALUES (3, 'Scanned', '{}', '{"questions":{}}', 1700000000);
+        INSERT INTO quizzes (id, name, template_json) VALUES (4, 'Never scanned', '{}');
+        INSERT INTO class_lists (name) VALUES ('Period 1');
+        INSERT INTO class_lists (name) VALUES ('Period 2');
+        INSERT INTO class_lists (name) VALUES ('Period 3');
+        INSERT INTO students (class_list_id, student_id, name) VALUES (1, '004217', 'Ada');
+        INSERT INTO sheets (quiz_id, class_list_id, student_row_id, responses_json, flags_json, resolved_json, name_crop)
+          VALUES (3, 1, 1, '{"q1":"A"}', '[]', '{}', x'010203');
+        INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 1, '{}', '[]', '{}');
+        INSERT INTO sheets (quiz_id, class_list_id, responses_json, flags_json, resolved_json) VALUES (3, 2, '{}', '[]', '{}');
+        INSERT INTO sheet_photos (sheet_id, webp) VALUES (1, x'09');
+        INSERT INTO prefs (key, value) VALUES ('theme', 'dark');
+        PRAGMA user_version = 3;
+      '''.split(';')) {
+        if (stmt.trim().isNotEmpty) await raw.runCustom(stmt);
+      }
+      await raw.close();
+      return file;
+    }
+
+    Future<void> expectUpgraded(AppDb db) async {
+      expect(db.schemaVersion, 4);
+      final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
+      expect(scanned.passPercent, 75); // the old constant, so old quizzes keep their grades
+      expect(never.passPercent, 75);
+      expect(scanned.printedAt, isNotNull);
+      expect(scanned.keyJson, '{"questions":{}}');
+      expect(await db.classesOf(3), [1, 2]); // distinct: Period 1 has two sheets
+      expect(await db.classesOf(4), isEmpty);
+      final sheets = await db.sheetsFor(3);
+      expect(sheets, hasLength(3));
+      expect(sheets.first.responsesJson, '{"q1":"A"}');
+      expect(sheets.first.nameCrop, [1, 2, 3]);
+      expect(await db.sheetPhoto(sheets.first.id), [9]);
+      expect((await db.allClassLists()).map((c) => c.name), ['Period 1', 'Period 2', 'Period 3']);
+      expect((await db.studentsIn(1)).single.name, 'Ada');
+      expect(await db.getPref('theme'), 'dark');
+    }
+
+    test('upgrades to v4: quizzes get pass mark 75 and their scanned classes, nothing is lost', () async {
+      final file = await v3File();
+      final db = AppDb.open(file);
+      addTearDown(db.close);
+      await expectUpgraded(db);
+    });
+
+    test('restored as a backup, it is accepted and goes through the same upgrade', () async {
+      final file = await v3File();
+      final phone = AppDb.memory();
+      expect(await phone.isBackup(file.path), isTrue);
+      await phone.close(); // as restoreDbProvider does before it opens the backup
+      final db = AppDb.open(file); // restoreDbProvider swaps the file in and opens it like this
+      addTearDown(db.close);
+      await expectUpgraded(db);
+    });
+
+    test('an upgraded file makes a backup that a new phone accepts', () async {
+      final file = await v3File();
+      final db = AppDb.open(file);
+      addTearDown(db.close);
+      await db.getQuiz(3); // opening runs the migrations
+      final copy = '${file.path}.backup';
+      await db.backupTo(copy);
+      expect(await db.isBackup(copy), isTrue);
+    });
+  });
+
+  group('schema v4', () {
+    late AppDb db;
+    late int a, b;
+
+    setUp(() async {
+      db = AppDb.memory();
+      addTearDown(db.close);
+      a = await db.addClassList('A');
+      b = await db.addClassList('B');
+    });
+
+    Future<int> sheet(int quiz, int list, {int? student, List<int>? photo}) => db.addSheet(
+        quizId: quiz,
+        classListId: list,
+        studentRowId: student,
+        responsesJson: '{"student_id":"004217"}',
+        flagsJson: '[]',
+        resolvedJson: '{}',
+        photo: photo == null ? null : Uint8List.fromList(photo));
+
+    test('a new quiz starts at a 70% pass mark, and it can change', () async {
+      final id = await createQuiz(db, _spec);
+      expect((await db.getQuiz(id))!.passPercent, 70);
+      await db.setPassPercent(id, 80);
+      expect((await db.getQuiz(id))!.passPercent, 80);
+    });
+
+    test('setQuizClasses replaces the classes of that quiz only', () async {
+      final one = await createQuiz(db, _spec), two = await createQuiz(db, _spec);
+      await db.setQuizClasses(one, [a, b]);
+      await db.setQuizClasses(two, [a]);
+      expect(await db.classesOf(one), [a, b]);
+      await db.setQuizClasses(one, [b]);
+      expect(await db.classesOf(one), [b]);
+      expect(await db.classesOf(two), [a]);
+    });
+
+    test('a sheet scanned for an unassigned class puts that class on the quiz', () async {
+      final id = await createQuiz(db, _spec);
+      await db.setQuizClasses(id, [a]);
+      await sheet(id, b);
+      await sheet(id, b); // already assigned: no error, no second row
+      await sheet(id, a);
+      expect(await db.classesOf(id), [a, b]);
+    });
+
+    test('deleteQuiz removes its sheets and photos and nothing else', () async {
+      final gone = await createQuiz(db, _spec), kept = await createQuiz(db, _spec);
+      await db.setQuizClasses(gone, [a]);
+      await db.setQuizClasses(kept, [a]);
+      await sheet(gone, a, photo: [1]);
+      final keptSheet = await sheet(kept, a, photo: [2]);
+      await db.deleteQuiz(gone);
+      expect(await db.getQuiz(gone), isNull);
+      expect(await db.sheetsFor(gone), isEmpty);
+      expect(await db.classesOf(gone), isEmpty);
+      expect((await db.select(db.sheetPhotos).get()).map((p) => p.sheetId), [keptSheet]);
+      expect((await db.sheetsFor(kept)).single.id, keptSheet);
+      expect(await db.classesOf(kept), [a]);
+      expect(await db.allClassLists(), hasLength(2));
+    });
+
+    test('deleteClassList keeps the quiz and other classes\' sheets', () async {
+      final id = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      final bea = await db.addStudent(classListId: b, studentId: '2', name: 'Bea');
+      await sheet(id, a, student: ada, photo: [1]);
+      final kept = await sheet(id, b, student: bea, photo: [2]);
+      await db.deleteClassList(a);
+      expect(await db.getQuiz(id), isNotNull);
+      expect(await db.classesOf(id), [b]);
+      expect((await db.sheetsFor(id)).single.id, kept);
+      expect((await db.sheetsFor(id)).single.studentRowId, bea);
+      expect((await db.select(db.sheetPhotos).get()).map((p) => p.sheetId), [kept]);
+      expect((await db.allClassLists()).map((c) => c.id), [b]);
+      expect((await db.allStudents()).map((s) => s.id), [bea]);
+    });
+
+    test('deleteStudent keeps their sheet, which goes back to unmatched', () async {
+      final id = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
+      final other = await db.addStudent(classListId: a, studentId: '2', name: 'Bea');
+      final kept = await sheet(id, a, student: ada, photo: [1]);
+      final untouched = await sheet(id, a, student: other);
+      await db.deleteStudent(ada);
+      expect((await db.allStudents()).map((s) => s.id), [other]);
+      final rows = await db.sheetsFor(id);
+      expect(rows.map((r) => r.id), [kept, untouched]);
+      expect(rows.map((r) => r.studentRowId), [null, other]);
+      expect(await db.sheetPhoto(kept), [1]);
+      final view = (await sheetViews(db, (await db.getQuiz(id))!)).first;
+      expect(view.name, 'Unknown student');
+      expect(view.studentId, '004217'); // what the engine read is still there
+      expect(view.toCheck, 1);
+    });
+
+    test('duplicateQuiz copies key, pass mark and classes, not sheets', () async {
+      final id = await createQuiz(db, _spec, quizDate: DateTime(2026, 11, 10));
+      await db.setKey(id, jsonEncode({'template_id': id, 'questions': {'q1': {'answer': 'A'}}}));
+      await db.setPassPercent(id, 60);
+      await db.setQuizClasses(id, [a, b]);
+      await sheet(id, a);
+      await db.markPrinted(id);
+      final original = (await db.getQuiz(id))!;
+
+      final copyId = await db.duplicateQuiz(id, name: 'Quiz (copy)');
+      expect(copyId, id + 1);
+      final copy = (await db.getQuiz(copyId))!;
+      expect(copy.name, 'Quiz (copy)');
+      expect(copy.passPercent, 60);
+      expect(copy.printedAt, isNull);
+      expect(await db.classesOf(copyId), [a, b]);
+      expect(await db.sheetsFor(copyId), isEmpty);
+
+      // printed sheets carry the id in their markers, so everything naming the quiz must follow it
+      expect(templateOf(copy).id, copyId);
+      expect(specOf(copy), {..._spec, 'name': 'Quiz (copy)'});
+      expect(jsonDecode(copy.templateJson)['name'], 'Quiz (copy)');
+      final key = jsonDecode(copy.keyJson!);
+      expect(key['template_id'], copyId);
+      expect(key['questions'], {'q1': {'answer': 'A'}});
+
+      // the original is untouched
+      expect((await db.getQuiz(id))!.templateJson, original.templateJson);
+      expect((await db.getQuiz(id))!.keyJson, original.keyJson);
+      expect(await db.sheetsFor(id), hasLength(1));
+    });
+
+    test('duplicateQuiz works on a quiz with no key and on an old template with no spec', () async {
+      final id = await createQuiz(db, _spec);
+      final noKey = (await db.getQuiz(await db.duplicateQuiz(id, name: 'No key')))!;
+      expect(noKey.keyJson, isNull);
+
+      await _quiz(db, 900, name: 'Old'); // its template has no spec
+      final old = (await db.getQuiz(await db.duplicateQuiz(900, name: 'Old 2')))!;
+      expect(jsonDecode(old.templateJson), {'id': 901, 'name': 'Old 2'});
+    });
+
+    test('duplicateQuiz of a quiz that is gone throws and adds nothing', () async {
+      expect(() => db.duplicateQuiz(404, name: 'x'), throwsStateError);
+      expect(await db.allQuizzes(), isEmpty);
+    });
   });
 
   test('a sheet\'s photo is kept with it across a reopen and deleted with it', () async {

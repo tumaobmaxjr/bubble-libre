@@ -5,13 +5,13 @@ import '../data/stats.dart' as stats;
 import '../theme.dart';
 
 /// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. Bands that end
-/// at or below the pass mark are red. [passPercent] null hides the pass line.
+/// at or below [passPercent] are red. The compact chart hides the pass line.
 class ScoreBands extends StatelessWidget {
-  const ScoreBands({super.key, required this.bands, this.compact = false, this.passPercent = stats.passPercent});
+  const ScoreBands({super.key, required this.bands, this.compact = false, required this.passPercent});
 
   final List<int> bands;
   final bool compact;
-  final double? passPercent;
+  final int passPercent;
 
   String get _label {
     final parts = [
@@ -24,8 +24,7 @@ class ScoreBands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final pass = compact ? null : passPercent;
-    final height = compact ? 28.0 : 120.0;
+        final height = compact ? 28.0 : 120.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
@@ -48,25 +47,25 @@ class ScoreBands extends StatelessWidget {
                         child: Container(
                           // An empty band keeps a thin base mark so the scale stays readable.
                           height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.hairline : (i * 10 + 10 <= (passPercent ?? stats.passPercent) ? p.red : p.ink),
+                          color: bands[i] == 0 ? p.hairline : (i * 10 + 10 <= passPercent ? p.red : p.ink),
                         ),
                       ),
                   ],
                 ),
-                if (pass != null)
+                if (!compact)
                   Positioned.fill(
                     child: FractionallySizedBox(
                       alignment: Alignment.centerLeft,
-                      widthFactor: pass / 100,
+                      widthFactor: passPercent / 100,
                       child: Align(alignment: Alignment.centerRight, child: Container(width: 1.5, color: p.muted)),
                     ),
                   ),
               ]),
             ),
-            if (pass != null)
+            if (!compact)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text('75% pass', style: sheetText(12, color: p.muted)),
+                child: Text('$passPercent% pass', style: sheetText(12, color: p.muted)),
               ),
           ],
         ),
@@ -77,9 +76,10 @@ class ScoreBands extends StatelessWidget {
 
 /// How a class did: the class average set large, the score chart, passed, highest and lowest.
 class ClassSummary extends StatelessWidget {
-  const ClassSummary(this.st, {super.key});
+  const ClassSummary(this.st, {super.key, required this.passPercent});
 
   final stats.ClassStats st;
+  final int passPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +89,7 @@ class ClassSummary extends StatelessWidget {
         Text('${st.mps!.round()}%', style: sheetText(72, weight: FontWeight.w800).copyWith(height: 1.05, letterSpacing: -1)),
         Text('Class average (MPS)', style: sheetText(14, color: context.palette.muted)),
         const SizedBox(height: 16),
-        ScoreBands(bands: st.bands),
+        ScoreBands(bands: st.bands, passPercent: passPercent),
         const SizedBox(height: 12),
         Wrap(spacing: 18, runSpacing: 4, children: [
           for (final t in ['${st.passed} passed', '${fmtNum(st.highest!)} highest', '${fmtNum(st.lowest!)} lowest'])

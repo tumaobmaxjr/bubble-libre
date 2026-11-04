@@ -89,14 +89,14 @@ void main() {
     expect(find.text('needs review'), findsOneWidget);
   });
 
-  testWidgets('results: 70% is red, 80% is not', (tester) async {
+  testWidgets('results: below the quiz\'s pass mark is red, at it is not', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}], key: {
       'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}
     });
     final list = (await tester.runAsync(() async {
       final l = await db.addClassList('C');
-      for (final (id, right) in [('1', 7), ('2', 8)]) {
+      for (final (id, right) in [('1', 6), ('2', 7)]) {
         final s = await db.addStudent(classListId: l, studentId: id, name: 'S$id');
         await db.addSheet(
             quizId: quiz,
@@ -109,7 +109,7 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(tester.widget<Text>(find.text('7/10')).style!.color, Palette.light.red);
-    expect(tester.widget<Text>(find.text('8/10')).style!.color, isNot(Palette.light.red));
+    expect(tester.widget<Text>(find.text('6/10')).style!.color, Palette.light.red);
+    expect(tester.widget<Text>(find.text('7/10')).style!.color, isNot(Palette.light.red));
   });
 }

@@ -40,14 +40,14 @@ class ResultsScreen extends ConsumerWidget {
       },
       builder: (context, (Quiz, ClassList, List<SheetView>) data) {
         final (quiz, list, sheets) = data;
-        final st = classStats(sheets);
+        final st = classStats(sheets, quiz.passPercent);
         return TitledPage(
           title: quiz.name,
           subtitle: '${list.name}, ${plural(sheets.length, 'sheet')}',
           body: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (st.counted > 0) ClassSummary(st),
-              RuledList(rows: [for (final s in byName(sheets)) _row(context, s)]),
+              if (st.counted > 0) ClassSummary(st, passPercent: quiz.passPercent),
+              RuledList(rows: [for (final s in byName(sheets)) _row(context, s, quiz.passPercent)]),
             ]),
           ),
           bottom: FilledButton(
@@ -59,7 +59,7 @@ class ResultsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _row(BuildContext context, SheetView s) {
+  Widget _row(BuildContext context, SheetView s, int passPercent) {
     final score = s.score, percent = s.percent;
     return RuledRow(
       title: Text(s.name),

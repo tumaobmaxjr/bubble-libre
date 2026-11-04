@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -16,6 +17,7 @@ class Quizzes extends Table {
   DateTimeColumn get printedAt => dateTime().nullable()();
   DateTimeColumn get quizDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().nullable()();
+  IntColumn get passPercent => integer().withDefault(const Constant(70))();
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -62,6 +64,14 @@ class SheetPhotos extends Table {
   Set<Column> get primaryKey => {sheetId};
 }
 
+/// The classes taking a quiz, scanned yet or not.
+class QuizClasses extends Table {
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  IntColumn get classListId => integer().references(ClassLists, #id, onDelete: KeyAction.cascade)();
+  @override
+  Set<Column> get primaryKey => {quizId, classListId};
+}
+
 class Prefs extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -69,14 +79,14 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, Prefs])
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -90,6 +100,14 @@ class AppDb extends _$AppDb {
                 '(SELECT MIN(created_at) FROM sheets WHERE sheets.quiz_id = quizzes.id))');
           }
           if (from < 3) await m.createTable(sheetPhotos);
+          if (from < 4) {
+            await m.addColumn(quizzes, quizzes.passPercent);
+            // 75 was the one pass mark before v4: old quizzes keep the grades they had
+            await customStatement('UPDATE quizzes SET pass_percent = 75');
+            await m.createTable(quizClasses);
+            await customStatement(
+                'INSERT INTO quiz_classes (quiz_id, class_list_id) SELECT DISTINCT quiz_id, class_list_id FROM sheets');
+          }
         },
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
@@ -169,6 +187,69 @@ class AppDb extends _$AppDb {
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
 
+  Future<void> setPassPercent(int quizId, int percent) => (update(quizzes)..where((r) => r.id.equals(quizId)))
+      .write(QuizzesCompanion(passPercent: Value(percent)));
+
+  /// The ids of the classes taking the quiz.
+  Future<List<int>> classesOf(int quizId) async => (await (select(quizClasses)
+            ..where((c) => c.quizId.equals(quizId))
+            ..orderBy([(c) => OrderingTerm.asc(c.classListId)]))
+          .get())
+      .map((c) => c.classListId)
+      .toList();
+
+  Future<void> setQuizClasses(int quizId, List<int> classListIds) => transaction(() async {
+        await (delete(quizClasses)..where((c) => c.quizId.equals(quizId))).go();
+        for (final id in classListIds) {
+          await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: id));
+        }
+      });
+
+  /// Deletes the quiz and its sheets; the database deletes their photos and the quiz's assignments.
+  Future<void> deleteQuiz(int quizId) => transaction(() async {
+        await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
+        await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
+      });
+
+  /// Deletes the class with its sheets and students; the database deletes the photos and assignments.
+  /// Quizzes stay, with their other classes' sheets.
+  Future<void> deleteClassList(int id) => transaction(() async {
+        await (delete(sheets)..where((s) => s.classListId.equals(id))).go();
+        await (delete(students)..where((s) => s.classListId.equals(id))).go();
+        await (delete(classLists)..where((c) => c.id.equals(id))).go();
+      });
+
+  /// A scanned sheet is never lost: the student's sheets go back to unmatched.
+  Future<void> deleteStudent(int id) => transaction(() async {
+        await (update(sheets)..where((s) => s.studentRowId.equals(id)))
+            .write(const SheetsCompanion(studentRowId: Value(null)));
+        await (delete(students)..where((s) => s.id.equals(id))).go();
+      });
+
+  /// A new unprinted, undated quiz with the same questions, key, pass mark and classes, and no sheets.
+  /// The layout does not depend on the id or name, so it is copied, not laid out again.
+  Future<int> duplicateQuiz(int quizId, {required String name}) => transaction(() async {
+        final q = await getQuiz(quizId);
+        if (q == null) throw StateError('no quiz $quizId');
+        final id = await nextTemplateId();
+        final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
+        await into(quizzes).insert(QuizzesCompanion.insert(
+          id: Value(id),
+          name: name,
+          templateJson: jsonEncode({
+            ...template,
+            'id': id,
+            'name': name,
+            if (template['spec'] case final Map<String, dynamic> spec) 'spec': {...spec, 'name': name},
+          }),
+          keyJson: Value(q.keyJson == null ? null : jsonEncode({...jsonDecode(q.keyJson!) as Map<String, dynamic>, 'template_id': id})),
+          passPercent: Value(q.passPercent),
+          createdAt: Value(DateTime.now()),
+        ));
+        await setQuizClasses(id, await classesOf(quizId));
+        return id;
+      });
+
   /// [load] now and again after every write to the database, for screens that show live data.
   // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.
   Stream<T> live<T>(Future<T> Function() load) async* {
@@ -220,6 +301,9 @@ class AppDb extends _$AppDb {
           resolvedJson: resolvedJson,
           nameCrop: Value(nameCrop),
         ));
+        // scanning a class puts it on the quiz, so classesOf always covers the quiz's sheets
+        await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: classListId),
+            mode: InsertMode.insertOrIgnore);
         if (photo != null) await into(sheetPhotos).insert(SheetPhotosCompanion.insert(sheetId: Value(id), webp: photo));
         return id;
       });

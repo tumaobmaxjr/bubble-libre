@@ -3,7 +3,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 QuizSummary q(int id, {DateTime? date, DateTime? created, DateTime? printed, String? key, List<SheetView> sheets = const [], latestClass}) =>
-    QuizSummary(Quiz(id: id, name: 'Q$id', templateJson: '{}', keyJson: key, printedAt: printed, quizDate: date, createdAt: created), 0, const [], sheets,
+    QuizSummary(Quiz(id: id, name: 'Q$id', templateJson: '{}', keyJson: key, printedAt: printed, quizDate: date, createdAt: created, passPercent: 70), 0, const [], sheets,
         latestClass: latestClass);
 
 void main() {

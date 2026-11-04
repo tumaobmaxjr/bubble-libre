@@ -332,6 +332,18 @@ void main() {
     expect(find.text('100%'), findsOneWidget);
   });
 
+  testWidgets('the class summary uses this quiz\'s own pass mark', (tester) async {
+    final db = testDb(tester);
+    final id = await statsQuiz(tester, db, {'Period 3': [20, 13]});
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
+    expect(find.text('70% pass'), findsOneWidget);
+    expect(find.text('1 passed'), findsOneWidget);
+    await tester.runAsync(() => db.setPassPercent(id, 65));
+    await settle(tester);
+    expect(find.text('65% pass'), findsOneWidget);
+    expect(find.text('2 passed'), findsOneWidget);
+  });
+
   testWidgets('pending checks in a class that is not selected show on its Students row', (tester) async {
     final db = testDb(tester);
     final id = await statsQuiz(tester, db, {'Period 1': [20]});

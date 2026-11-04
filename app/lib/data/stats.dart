@@ -1,8 +1,6 @@
 import '../sheet/template.dart';
 import 'quiz_data.dart';
 
-const passPercent = 75.0;
-
 class ClassStats {
   const ClassStats(this.counted, this.waiting, this.passed, this.mps, this.highest, this.lowest, this.bands);
 
@@ -16,7 +14,7 @@ class ClassStats {
   final List<int> bands;
 }
 
-ClassStats classStats(List<SheetView> sheets) {
+ClassStats classStats(List<SheetView> sheets, int passPercent) {
   final bands = List.filled(10, 0);
   final percents = <double>[], scores = <double>[];
   for (final s in sheets) {

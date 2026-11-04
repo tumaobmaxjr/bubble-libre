@@ -56,7 +56,7 @@ class QuizzesScreen extends StatelessWidget {
 
   Widget _row(BuildContext context, QuizSummary q, DateTime t, bool done) {
     final p = context.palette;
-    final s = classStats(q.sheets);
+    final s = classStats(q.sheets, q.quiz.passPercent);
     final mps = s.mps;
     final Widget? trailing = q.toCheck > 0
         ? Semantics(
@@ -66,7 +66,7 @@ class QuizzesScreen extends StatelessWidget {
           )
         : done && mps != null
             ? Row(spacing: 8, mainAxisSize: MainAxisSize.min, children: [
-                ScoreBands(bands: s.bands, compact: true),
+                ScoreBands(bands: s.bands, compact: true, passPercent: q.quiz.passPercent),
                 Text('${mps.round()}%',
                     semanticsLabel: 'MPS ${mps.round()} percent', style: sheetText(22, weight: FontWeight.w800, color: p.ink)),
               ])
