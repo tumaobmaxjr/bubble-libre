@@ -300,10 +300,27 @@ print(json.dumps({
       expect(File(out).existsSync(), isFalse);
     });
 
-    test('a truncated workbook is a format error', () async {
+    test('a truncated backup is damaged, not just "not a backup"', () async {
       final bytes = File(xlsx).readAsBytesSync();
       final cut = File('${tmp.path}/cut.xlsx')..writeAsBytesSync(bytes.sublist(0, bytes.length ~/ 2));
-      await expectLater(extractBackupDb(cut.path, out), throwsA(isA<FormatException>()));
+      await expectLater(extractBackupDb(cut.path, out), throwsA(isA<DamagedBackup>()));
+    });
+
+    test('a truncated zip that is no workbook is only a format error', () async {
+      final big = ZipEncoder().encode(Archive()..add(ArchiveFile.string('notes.txt', 'hello ' * 500)));
+      final cut = File('${tmp.path}/cut.zip')..writeAsBytesSync(big.sublist(0, big.length ~/ 2));
+      await expectLater(extractBackupDb(cut.path, out), throwsA(allOf(isA<FormatException>(), isNot(isA<DamagedBackup>()))));
+    });
+
+    test('a part bigger than the free space is refused before anything is written', () async {
+      await expectLater(extractBackupDb(xlsx, out, freeBytes: 1000), throwsA(isA<NotEnoughSpace>()));
+      expect(File(out).existsSync(), isFalse);
+      expect(await extractBackupDb(xlsx, out, freeBytes: 1 << 40), isTrue);
+    });
+
+    test('a part declared bigger than the cap is refused before anything is written', () async {
+      await expectLater(extractBackupDb(xlsx, out, maxBytes: 1000), throwsA(isA<FormatException>()));
+      expect(File(out).existsSync(), isFalse);
     });
 
     test('a flipped byte inside the database is caught by the checksum, even if sqlite would not notice', () async {
@@ -318,7 +335,7 @@ print(json.dumps({
       expect(at, greaterThan(0));
       bytes[at] ^= 0xFF;
       File(zipped).writeAsBytesSync(bytes);
-      await expectLater(extractBackupDb(zipped, out), throwsA(isA<FormatException>()));
+      await expectLater(extractBackupDb(zipped, out), throwsA(isA<DamagedBackup>()));
     });
   });
 

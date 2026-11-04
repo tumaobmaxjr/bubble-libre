@@ -88,6 +88,7 @@ class SettingsScreen extends ConsumerWidget {
         final clearPicked = ref.read(clearPickedFilesProvider);
         final db = ref.read(dbProvider);
         final tempDir = ref.read(tempDirProvider);
+        final freeSpace = ref.read(freeSpaceProvider);
         Directory? unpacked;
         try {
           final picked = await ref.read(pickBackupProvider)();
@@ -102,13 +103,29 @@ class SettingsScreen extends ConsumerWidget {
                 if (await dir.exists()) await dir.delete(recursive: true);
                 await dir.create(recursive: true);
                 path = '${dir.path}/backup.sqlite';
-                noBackupInside = !await extractBackupDb(picked, path);
+                try {
+                  noBackupInside = !await extractBackupDb(picked, path, freeBytes: await freeSpace(dir));
+                } finally {
+                  // The picker's copy is not needed once unpacked; a big backup would sit on the phone twice.
+                  try {
+                    await clearPicked();
+                  } catch (_) {} // the next launch tries again
+                }
                 if (noBackupInside) return null;
               }
               return db.backupContents(path);
             });
+          } on DamagedBackup {
+            say('This backup file is damaged or incomplete. Nothing was changed.');
+            return;
           } on FormatException {
             say('That file is not a BubbleLibre backup. Nothing was changed.');
+            return;
+          } on NotEnoughSpace {
+            say('Not enough space on the phone to restore this file. Nothing was changed.');
+            return;
+          } on FileSystemException {
+            say('Not enough space on the phone to restore this file. Nothing was changed.');
             return;
           } catch (_) {
             say('Could not read that file. Nothing was changed. Try again.');

@@ -98,6 +98,17 @@ final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () asyn
       return files.isEmpty ? null : files.first.path;
     });
 
+/// Free bytes on the disk holding [dir], or null if they cannot be read (then a full disk shows as a write error).
+final freeSpaceProvider = Provider<Future<int?> Function(Directory dir)>((ref) => (dir) async {
+      try {
+        final out = await Process.run('df', ['-Pk', dir.path]);
+        final kb = int.tryParse((out.stdout as String).trim().split('\n').last.split(RegExp(r'\s+'))[3]);
+        return out.exitCode == 0 && kb != null ? kb * 1024 : null;
+      } catch (_) {
+        return null;
+      }
+    });
+
 /// Removes the copies the picker made of files the teacher picked.
 final clearPickedFilesProvider = Provider<Future<void> Function()>((ref) => FilePicker.clearTemporaryFiles);
 

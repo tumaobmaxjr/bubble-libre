@@ -59,7 +59,7 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// The app running on a real database file, as on a phone, with [pick] as the file picked.
-  Future<void> pumpOnFile(WidgetTester tester, File live, String pick) async {
+  Future<void> pumpOnFile(WidgetTester tester, File live, String pick, {int? freeSpace, void Function()? onClear}) async {
     await pumpApp(tester, [
       dbProvider.overrideWith((ref) {
         final db = AppDb.open(live);
@@ -69,7 +69,8 @@ void main() {
       dbFileProvider.overrideWithValue(() async => live),
       tempDirProvider.overrideWithValue(() async => tmp),
       pickBackupProvider.overrideWithValue(() async => pick),
-      clearPickedFilesProvider.overrideWithValue(() async {}),
+      clearPickedFilesProvider.overrideWithValue(() async => onClear?.call()),
+      freeSpaceProvider.overrideWithValue((_) async => freeSpace),
     ]);
     addTearDown(() => tester.pumpWidget(const SizedBox()));
   }
@@ -519,6 +520,40 @@ void main() {
       await settle(tester);
     });
 
+    testWidgets('a part bigger than the free space is refused before it is written', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final before = live.readAsBytesSync();
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'), freeSpace: 1000);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Not enough space on the phone to restore this file. Nothing was changed.'));
+      expect(live.readAsBytesSync(), before);
+      expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
+      await settle(tester);
+    });
+
+    testWidgets('a disk error while unpacking says there is not enough space', (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final before = live.readAsBytesSync();
+      File('${tmp.path}/restoring-backup').writeAsStringSync('in the way'); // creating the folder fails
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Not enough space on the phone to restore this file. Nothing was changed.'));
+      expect(live.readAsBytesSync(), before);
+      await settle(tester);
+    });
+
+    testWidgets("the picker's copy is deleted as soon as the backup is unpacked, before the confirm", (tester) async {
+      final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      var cleared = 0;
+      await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'), onClear: () => cleared++);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Replace everything on this phone?'));
+      expect(cleared, 1);
+      await tester.tap(find.text('Cancel'));
+      await frames(tester);
+      await settle(tester);
+    });
+
     testWidgets('a truncated file is refused and nothing changes', (tester) async {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       final before = live.readAsBytesSync();
@@ -526,7 +561,7 @@ void main() {
       final cut = File('${tmp.path}/cut.xlsx')..writeAsBytesSync(whole.sublist(0, whole.length ~/ 2));
       await pumpOnFile(tester, live, cut.path);
       await tester.tap(find.text('Restore from a file'));
-      await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
+      await waitFor(tester, find.text('This backup file is damaged or incomplete. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);
       expect(live.readAsBytesSync(), before);
       expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);

@@ -149,16 +149,62 @@ Future<bool> isZipFile(String path) async {
   return head.length == 4 && head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04;
 }
 
-/// Writes the database inside the workbook at [xlsx] to [dest]; false if it holds none. Throws a
-/// [FormatException] if the file is damaged, checksum included: sqlite's own check does not read a photo's bytes.
-Future<bool> extractBackupDb(String xlsx, String dest) => Isolate.run(() {
+/// A real backup that is cut short or fails its checksum.
+class DamagedBackup extends FormatException {
+  const DamagedBackup() : super('damaged backup');
+}
+
+/// The database inside needs more room than the phone has free.
+class NotEnoughSpace implements Exception {
+  const NotEnoughSpace();
+}
+
+class _TooLarge extends FormatException {
+  _TooLarge(int size) : super('backup too large: $size');
+}
+
+const _twoGb = 2 * 1024 * 1024 * 1024;
+
+/// Whether a zip that can't be read names the workbook or the backup part, as a cut-short backup still does in
+/// its local headers (the central directory at the end is what a cut loses).
+Future<bool> _looksLikeWorkbook(String path) async {
+  final names = ['xl/workbook.xml', backupPart].map(ascii.encode).toList();
+  final keep = names.map((n) => n.length).reduce((a, b) => a > b ? a : b) - 1;
+  var tail = <int>[];
+  await for (final chunk in File(path).openRead()) {
+    final window = [...tail, ...chunk];
+    for (final name in names) {
+      for (var i = 0; i + name.length <= window.length; i++) {
+        var j = 0;
+        while (j < name.length && window[i + j] == name[j]) {
+          j++;
+        }
+        if (j == name.length) return true;
+      }
+    }
+    tail = window.sublist(window.length > keep ? window.length - keep : 0);
+  }
+  return false;
+}
+
+/// Writes the database inside the workbook at [xlsx] to [dest]; false if it holds none. A part declared bigger
+/// than [maxBytes] is a [FormatException]; bigger than [freeBytes], when known, is [NotEnoughSpace]: neither is
+/// written. A real backup that is cut short or fails its checksum throws [DamagedBackup], any other bad zip a
+/// [FormatException]; sqlite's own check does not read a photo's bytes, so the checksum matters.
+Future<bool> extractBackupDb(String xlsx, String dest, {int? freeBytes, int maxBytes = _twoGb}) async {
+  try {
+    return await Isolate.run(() {
       final input = InputFileStream(xlsx);
       try {
         final part = ZipDecoder().decodeStream(input, verify: true).findFile(backupPart);
         if (part == null) return false;
+        if (part.size > maxBytes) throw _TooLarge(part.size);
+        if (freeBytes != null && part.size > freeBytes) throw const NotEnoughSpace();
         final output = OutputFileStream(dest);
         try {
           part.writeContent(output);
+        } on FormatException {
+          throw const DamagedBackup();
         } finally {
           output.closeSync();
         }
@@ -167,3 +213,12 @@ Future<bool> extractBackupDb(String xlsx, String dest) => Isolate.run(() {
         input.closeSync();
       }
     });
+  } on DamagedBackup {
+    rethrow;
+  } on _TooLarge {
+    rethrow;
+  } on FormatException {
+    if (await _looksLikeWorkbook(xlsx)) throw const DamagedBackup();
+    rethrow;
+  }
+}
