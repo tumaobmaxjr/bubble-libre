@@ -1,11 +1,9 @@
-<!-- The BubbleLibre mark (spec: Logo.dc.html). On a tile it fills 62% of the width. Below 32 px use
-     stroke 5.4 and bubble r 8.5; at about 18 px stroke 6.4, bubble r 9 and corner radius 5. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-  <g fill="none" stroke="#1B1E21" stroke-width="4.6" stroke-linecap="round">
-    <path d="M6 17.5V10.5A4.5 4.5 0 0 1 10.5 6H17.5"/>
-    <path d="M30.5 6H37.5A4.5 4.5 0 0 1 42 10.5V17.5"/>
-    <path d="M42 30.5V37.5A4.5 4.5 0 0 1 37.5 42H30.5"/>
-    <path d="M17.5 42H10.5A4.5 4.5 0 0 1 6 37.5V30.5"/>
-  </g>
-  <circle cx="24" cy="24" r="8" fill="#1B1E21"/>
+<!-- The BubbleLibre mark, option A "Bubble grid" (spec: Logo.dc.html): four answer bubbles, one marked yellow.
+     Up to 32 px use mark-small.svg (ring stroke 3, bubbles r 4.9/4.8). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <rect width="44" height="44" rx="11" fill="#1B1E21"/>
+  <circle cx="14" cy="15" r="4.6" fill="#FFE14D"/>
+  <circle cx="30" cy="15" r="4.4" fill="none" stroke="#FBFBF8" stroke-width="2"/>
+  <circle cx="14" cy="30" r="4.4" fill="none" stroke="#FBFBF8" stroke-width="2"/>
+  <circle cx="30" cy="30" r="4.6" fill="#FBFBF8"/>
 </svg>
