@@ -96,7 +96,14 @@ void main() {
       expect(students, contains('<is><t xml:space="preserve">000018</t></is>'));
     });
 
-    test('a name starting with = stays text', () {
+    test('text is escaped in the XML itself, which the unescaping reader above would hide', () {
+      final classes = utf8.decode(_parts(xlsx)['xl/worksheets/sheet2.xml']!);
+      expect(classes, contains('<t xml:space="preserve">Grade 8 Ñiño &amp; &lt;Co&gt;</t>'));
+    });
+
+    test('a name starting with = is the exact text cell, not a formula', () {
+      final students = utf8.decode(_parts(xlsx)['xl/worksheets/sheet3.xml']!);
+      expect(students, contains('<c r="B2" t="inlineStr"><is><t xml:space="preserve">=HYPERLINK("http://x","Ben")</t></is></c>'));
       for (final part in _parts(xlsx).entries.where((p) => p.key.startsWith('xl/worksheets/'))) {
         expect(utf8.decode(part.value), isNot(contains('<f>')), reason: part.key);
       }
@@ -200,7 +207,10 @@ print(json.dumps({
       expect(seen['names'], containsAll([['=HYPERLINK("http://x","Ben")', 's']]));
       expect(seen['missed'].sublist(5), [null, null, null, 'Missed']); // empty cells keep the columns in line
       expect(seen['score'], ['Grade 8 Ñiño & <Co>', 'Ana Reyes', '004217', 'Math Quiz 3', '2026-09-19', 7, 10, 70, 'Passed']);
-    }, skip: _openpyxl == null ? 'openpyxl not found: set BL_PYTHON to a Python that has it' : false);
+    }, // In CI (CI=true) it must run, so a missing openpyxl fails there rather than skipping.
+        skip: _openpyxl == null && Platform.environment['CI'] == null
+            ? 'openpyxl not found: set BL_PYTHON to a Python that has it (python3 -m pip install openpyxl)'
+            : false);
 
     test('LibreOffice headless converts it without error', () async {
       final out = await Process.run(_soffice!, ['--headless', '--convert-to', 'csv', '--outdir', tmp.path, xlsx]);
