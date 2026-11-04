@@ -14,11 +14,18 @@ class SheetPreview extends StatelessWidget {
     return Semantics(
       label: 'Preview of the sheet',
       image: true,
-      child: AspectRatio(
-        aspectRatio: template.widthMm / template.heightMm,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: Palette.light.paper, border: Border.all(color: Palette.light.rule, width: 1.5)),
-          child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
+      // A tone step behind the page, so the white sheet has an edge in both themes without an outline.
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: context.palette.soft, borderRadius: BorderRadius.circular(8)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: AspectRatio(
+            aspectRatio: template.widthMm / template.heightMm,
+            child: ColoredBox(
+              color: Palette.light.paper,
+              child: CustomPaint(painter: _SheetPainter(template, Palette.light)),
+            ),
+          ),
         ),
       ),
     );
