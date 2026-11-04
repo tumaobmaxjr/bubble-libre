@@ -215,8 +215,9 @@ Future<void> autoScan(CaptureSource source,
   }
 }
 
-/// Takes a photo the camera saves to its cache, reads it, then deletes the file: full photos are
-/// never kept (ADR-0006).
+/// Takes a photo the camera saves to its cache, reads it, then deletes the file. The app keeps a
+/// small straightened copy as evidence of what the student marked, so a score can be disputed and
+/// checked (issue #5), in the app's database (ADR-0006); this color original is not needed for that.
 @visibleForTesting
 Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
   final file = await take();

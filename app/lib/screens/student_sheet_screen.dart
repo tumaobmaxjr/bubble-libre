@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
@@ -10,7 +12,7 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'check_screen.dart';
 
-/// One student's sheet: the score, each question right or wrong, and Fix for open checks.
+/// One student's sheet: the score, its photo, each question right or wrong, and Fix for open checks.
 class StudentSheetScreen extends StatelessWidget {
   const StudentSheetScreen({super.key, required this.quizId, required this.sheetId});
 
@@ -23,10 +25,10 @@ class StudentSheetScreen extends StatelessWidget {
       load: (db) async {
         final quiz = (await db.getQuiz(quizId))!;
         final sheets = await sheetViews(db, quiz);
-        return (quiz, sheets.where((s) => s.row.id == sheetId).firstOrNull);
+        return (quiz, sheets.where((s) => s.row.id == sheetId).firstOrNull, await db.sheetPhoto(sheetId));
       },
-      builder: (context, (Quiz, SheetView?) data) {
-        final (quiz, s) = data;
+      builder: (context, (Quiz, SheetView?, Uint8List?) data) {
+        final (quiz, s, photo) = data;
         // Deleted or replaced by a re-scan.
         if (s == null) return const TitledPage(title: 'Sheet', body: EmptyNote('This sheet is gone.'));
         final p = context.palette;
@@ -47,7 +49,19 @@ class StudentSheetScreen extends StatelessWidget {
                           style: sheetText(20, weight: FontWeight.w800, color: percent < passPercent ? p.red : p.ink)),
                     ]),
             ),
-            // Evidence photo (issue #5) goes here.
+            if (photo != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                child: Tooltip(
+                  message: 'View the photo of this sheet',
+                  child: InkWell(
+                    onTap: () => Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: s.name, photo: photo))),
+                    // gaplessPlayback: a reload hands over new bytes of the same photo; it must not blink
+                    child: Image.memory(photo, height: 200, gaplessPlayback: true, errorBuilder: _noPhoto),
+                  ),
+                ),
+              ),
             if (crop != null)
               Container(
                 margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
@@ -89,6 +103,9 @@ class StudentSheetScreen extends StatelessWidget {
     );
   }
 
+  /// A photo that cannot be decoded shows nothing, like a sheet without one.
+  static Widget _noPhoto(BuildContext _, Object _, StackTrace? _) => const SizedBox.shrink();
+
   Widget _row(BuildContext context, Quiz quiz, String label, QuestionScore r) {
     final p = context.palette;
     final resp = r.response;
@@ -114,4 +131,21 @@ class StudentSheetScreen extends StatelessWidget {
               : Text('Key: ${keyAnswer(quiz.keyJson, r.questionId)}'),
     );
   }
+}
+
+/// The sheet's photo, full screen: pinch to zoom in on a mark.
+class _PhotoScreen extends StatelessWidget {
+  const _PhotoScreen({required this.name, required this.photo});
+
+  final String name;
+  final Uint8List photo;
+
+  @override
+  Widget build(BuildContext context) => TitledPage(
+        title: name,
+        body: InteractiveViewer(
+          maxScale: 6,
+          child: Image.memory(photo, semanticLabel: 'Photo of the sheet', errorBuilder: StudentSheetScreen._noPhoto),
+        ),
+      );
 }

@@ -1,5 +1,6 @@
-/// The on-phone engine: `scan()` of engine/bubblelibre/scan.py, plus the name and flag crops the app
-/// keeps instead of the photo (ADR-0006). Held to the reference by test/engine/photo_parity_test.dart.
+/// The on-phone engine: `scan()` of engine/bubblelibre/scan.py, plus the name and flag crops and the
+/// straightened evidence photo the app keeps instead of the camera's original (ADR-0006). Held to the
+/// reference by test/engine/photo_parity_test.dart.
 library;
 
 import 'dart:isolate';
@@ -72,6 +73,7 @@ class PhoneEngine implements Engine {
             : _png(aligned, pyRound(b.x * pxPerMm), pyRound(b.y * pxPerMm), pyRound(b.w * pxPerMm),
                 pyRound(b.h * pxPerMm)),
         flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, t.question(f.questionId), f.cells)},
+        photoWebp: _photo(aligned),
       );
     } finally {
       gray.dispose();
@@ -79,6 +81,18 @@ class PhoneEngine implements Engine {
       dark?.dispose();
     }
   }
+}
+
+/// The aligned sheet (cropped, straightened, gray) as the evidence photo: see [ScanOutcome.photoWebp].
+Uint8List _photo(cv.Mat aligned) {
+  final scale = 1200 / math.max(aligned.rows, aligned.cols);
+  final small = cv.resize(aligned, (0, 0), fx: scale, fy: scale, interpolation: cv.INTER_AREA);
+  final params = cv.VecI32.fromList([cv.IMWRITE_WEBP_QUALITY, 70]);
+  final (ok, webp) = cv.imencode('.webp', small, params: params);
+  small.dispose();
+  params.dispose();
+  if (!ok) throw StateError('WebP encoding failed');
+  return webp;
 }
 
 /// Close-up of the whole row of bubbles a flag is in, like export_app_fixtures.py `flag_crop`: a number

@@ -114,7 +114,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Remove this sheet?'),
-        content: const Text('Its answers are deleted. Scan it again to bring it back.'),
+        content: const Text('Its answers and photo are deleted. Scan it again to bring it back.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),

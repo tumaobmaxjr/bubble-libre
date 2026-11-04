@@ -19,9 +19,9 @@ class ScanFailure implements Exception {
   String toString() => message;
 }
 
-/// What the engine read from one photo. Full photos are never kept, only these crops.
+/// What the engine read from one photo. The camera's original is never kept, only these images.
 class ScanOutcome {
-  ScanOutcome({required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}});
+  ScanOutcome({required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp});
 
   /// Question id -> response, as the reference engine's `ScanResult.responses`.
   final Map<String, Object?> responses;
@@ -33,6 +33,10 @@ class ScanOutcome {
   /// Flagged question id -> close-up of the whole row of bubbles the flag is in (the whole question
   /// for a number or code, digit_columns), with about 4 mm margin, as PNG: the marks can be compared.
   final Map<String, Uint8List> flagCropsPng;
+
+  /// The whole sheet as the engine straightened it: grayscale WebP, kept as evidence of what the
+  /// student marked. Quality 70, long edge 1200 px: name, Student ID and answers stay readable (issue #5).
+  final Uint8List? photoWebp;
 }
 
 /// A response the engine is not sure about (ADR-0005).

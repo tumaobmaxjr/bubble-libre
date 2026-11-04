@@ -127,7 +127,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
-  /// Matches the sheet to the class list by Student ID and saves it; nothing else is kept of the photo.
+  /// Matches the sheet to the class list by Student ID and saves it with its evidence photo.
   /// Returns the new sheet's id, or null if the first was kept.
   Future<int?> _save(AppDb db, ScanOutcome o) async {
     final classId = _classListId!;
@@ -153,6 +153,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         flagsJson: flagsToJson(o.flags, o.flagCropsPng),
         resolvedJson: '{}',
         nameCrop: o.nameCropPng,
+        photo: o.photoWebp,
       );
     });
   }
