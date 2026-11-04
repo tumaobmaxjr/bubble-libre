@@ -48,7 +48,7 @@ class ScoreBands extends StatelessWidget {
                         child: Container(
                           // An empty band keeps a thin base mark so the scale stays readable.
                           height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.rule : (i * 10 + 10 <= (passPercent ?? stats.passPercent) ? p.red : p.ink),
+                          color: bands[i] == 0 ? p.hairline : (i * 10 + 10 <= (passPercent ?? stats.passPercent) ? p.red : p.ink),
                         ),
                       ),
                   ],

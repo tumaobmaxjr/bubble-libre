@@ -8,7 +8,6 @@ import '../widgets/charts.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
-import 'class_lists_screen.dart';
 import 'new_quiz_screen.dart';
 import 'quiz_screen.dart';
 
@@ -29,13 +28,6 @@ class QuizzesScreen extends StatelessWidget {
         final t = DateTime(now.year, now.month, now.day);
         return TitledPage(
           title: 'Quizzes',
-          actions: [
-            IconButton(
-              tooltip: 'Class lists',
-              icon: const Icon(Icons.groups_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassListsScreen())),
-            ),
-          ],
           body: quizzes.isEmpty
               ? const EmptyNote('No quizzes yet. Make one to print.')
               : SingleChildScrollView(

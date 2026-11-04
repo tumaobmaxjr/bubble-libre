@@ -144,7 +144,7 @@ class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: Text('Paper', style: sheetText(15))),
+              Expanded(child: Text('Paper', style: sheetText(17, weight: FontWeight.w700))),
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(value: 'a4', label: Text('A4')),
@@ -158,7 +158,7 @@ class _SectionsEditorState extends ConsumerState<SectionsEditorScreen> {
           ),
           Row(
             children: [
-              Expanded(child: Text('Student ID digits', style: sheetText(15))),
+              Expanded(child: Text('Student ID digits', style: sheetText(17, weight: FontWeight.w700))),
               IconButton(
                 tooltip: 'Fewer Student ID digits',
                 icon: const Icon(Icons.remove),

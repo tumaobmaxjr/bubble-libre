@@ -26,6 +26,17 @@ void main() {
     expect(defaultPaper(const Locale('fil')), 'a4');
   });
 
+  testWidgets('the paper size chosen in Settings is the one new quizzes use', (tester) async {
+    final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('paper', 'a4')); // the test phone's region would say Letter
+    await pumpScreen(tester, db, const NewQuizScreen());
+    await waitFor(tester, find.text('20 questions A–D'));
+    await tester.tap(find.text('20 questions A–D'));
+    await settle(tester);
+    final q = (await tester.runAsync(() => db.getQuiz(1)))!;
+    expect(specOf(q)!['paper'], 'a4');
+  });
+
   testWidgets('picking a ready-made sheet makes the quiz under the next template id', (tester) async {
     final db = testDb(tester);
     await seedQuiz(tester, db, 'Old', [{...abcd, 'count': 5}]); // id 1

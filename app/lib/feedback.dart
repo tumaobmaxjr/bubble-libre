@@ -6,7 +6,18 @@ import 'package:flutter/services.dart';
 
 import 'data/db.dart';
 
-enum FeedbackMode { both, sound, vibrate }
+enum FeedbackMode {
+  both(true, true),
+  sound(true, false),
+  vibrate(false, true),
+  off(false, false);
+
+  const FeedbackMode(this.beeps, this.vibrates);
+  final bool beeps, vibrates;
+
+  static FeedbackMode of({required bool beeps, required bool vibrates}) =>
+      values.firstWhere((m) => m.beeps == beeps && m.vibrates == vibrates);
+}
 
 enum ScanSignal { saved, needsCheck }
 
@@ -30,7 +41,7 @@ class ScanFeedback {
       final check = s == ScanSignal.needsCheck;
       final android = defaultTargetPlatform == TargetPlatform.android;
       // Separate try blocks: a failed beep must not cancel the vibration, nor the reverse.
-      if (m != FeedbackMode.vibrate) {
+      if (m.beeps) {
         try {
           if (android) {
             await channel.invokeMethod('beep', check ? 'check' : 'saved');
@@ -39,7 +50,7 @@ class ScanFeedback {
           }
         } catch (_) {}
       }
-      if (m != FeedbackMode.sound) {
+      if (m.vibrates) {
         try {
           if (android) {
             // HapticFeedback is faint on Android and silent if touch feedback is off.

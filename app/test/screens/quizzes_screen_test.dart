@@ -2,7 +2,6 @@ import 'package:flutter/material.dart' show Brightness;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/quiz_data.dart';
-import 'package:bubblelibre/screens/class_lists_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
@@ -75,7 +74,7 @@ void main() {
     expect(find.text('1'), findsOneWidget); // Math Quiz 3 to check
     expect(find.text('84%'), findsOneWidget); // Reading check MPS
     expect(find.bySemanticsLabel(RegExp('Score chart')), findsOneWidget);
-    expect(find.byTooltip('Class lists'), findsOneWidget);
+    expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
     await pumpScreen(tester, db, QuizzesScreen(today: today), brightness: Brightness.dark);
@@ -93,16 +92,11 @@ void main() {
     expect(find.byType(QuizScreen), findsOneWidget);
   });
 
-  testWidgets('New quiz and Class lists open their screens', (tester) async {
+  testWidgets('New quiz opens its screen', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const QuizzesScreen());
     await tester.tap(find.text('New quiz'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsOneWidget);
-    await tester.pageBack();
-    await settle(tester);
-    await tester.tap(find.byTooltip('Class lists'));
-    await settle(tester);
-    expect(find.byType(ClassListsScreen), findsOneWidget);
   });
 }

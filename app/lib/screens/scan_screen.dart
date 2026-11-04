@@ -192,6 +192,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       FeedbackMode.both => (const [Icons.volume_up_outlined, Icons.vibration], 'Sound and vibration'),
       FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
       FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
+      FeedbackMode.off => (const [Icons.notifications_off_outlined], 'No sound or vibration'),
     };
     return Row(
       children: [

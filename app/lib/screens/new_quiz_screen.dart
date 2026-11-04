@@ -42,13 +42,17 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     if (d != null) setState(() => _date = _day(d));
   }
 
-  String get _paper => defaultPaper(View.of(context).platformDispatcher.locale);
+  /// The size chosen in Settings, else the region's.
+  Future<String> _paper() async {
+    final region = defaultPaper(View.of(context).platformDispatcher.locale);
+    return await ref.read(dbProvider).getPref('paper') ?? region;
+  }
 
   Future<void> _pick(Map<String, dynamic> sheet) async {
     final name = _name.text.trim().isEmpty ? sheet['name'] as String : _name.text.trim();
     final id = await createQuiz(ref.read(dbProvider), {
       'name': name,
-      'paper': _paper,
+      'paper': await _paper(),
       'student_id_digits': 6,
       'sections': sheet['sections'],
     }, quizDate: _date);
@@ -90,10 +94,14 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               RuledRow(
                 title: const Text('Build your own'),
                 subtitle: const Text('Choose the sections yourself'),
-                onTap: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => SectionsEditorScreen(paper: _paper, name: _name.text.trim(), quizDate: _date)),
-                ),
+                onTap: () async {
+                  final paper = await _paper();
+                  if (!context.mounted) return;
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => SectionsEditorScreen(paper: paper, name: _name.text.trim(), quizDate: _date)),
+                  );
+                },
               ),
             ]),
           ],

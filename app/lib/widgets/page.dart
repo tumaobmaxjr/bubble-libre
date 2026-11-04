@@ -46,6 +46,21 @@ class TitledPage extends StatelessWidget {
   }
 }
 
+/// The small tracked heading above a group of rows.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(18, 26, 18, 8)});
+  final String text;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Text(text.toUpperCase(),
+            semanticsLabel: text,
+            style: sheetText(13, weight: FontWeight.w700, color: context.palette.muted).copyWith(letterSpacing: 0.78)),
+      );
+}
+
 /// A short line of text where a list would be, saying what to do next.
 class EmptyNote extends StatelessWidget {
   const EmptyNote(this.text, {super.key});

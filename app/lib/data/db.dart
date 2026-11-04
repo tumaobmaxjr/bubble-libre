@@ -94,6 +94,32 @@ class AppDb extends _$AppDb {
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       );
 
+  /// Writes a whole copy of the database, photos included, to the new file [path].
+  Future<void> backupTo(String path) => customStatement('VACUUM INTO ?', [path]);
+
+  /// True if [path] is an intact BubbleLibre database this version of the app can open.
+  Future<bool> isBackup(String path) async {
+    try {
+      await customStatement('ATTACH DATABASE ? AS backup', [path]);
+    } catch (_) {
+      return false;
+    }
+    Future<Object?> value(String pragma) async => (await customSelect('PRAGMA backup.$pragma').getSingle()).data.values.first;
+    try {
+      final rows = await customSelect("SELECT name FROM backup.sqlite_master WHERE type = 'table'").get();
+      final tables = rows.map((r) => r.read<String>('name')).toSet();
+      final version = await value('user_version') as int;
+      return tables.containsAll(const ['quizzes', 'class_lists', 'students', 'sheets']) &&
+          version >= 1 &&
+          version <= schemaVersion &&
+          await value('quick_check') == 'ok';
+    } catch (_) {
+      return false; // sqlite could not read it: not a database, or a damaged one
+    } finally {
+      await customStatement('DETACH DATABASE backup');
+    }
+  }
+
   /// max(existing) + 1, within 0..62499.
   Future<int> nextTemplateId() async {
     final maxId = quizzes.id.max();
