@@ -178,7 +178,7 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
   return [
     for (final r in await db.sheetsFor(quiz.id))
       if (classListId == null || r.classListId == classListId)
-        if (sheetViewOrNull(r, byId[r.studentRowId], key, onBad) case final v?) v
+        ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
   ];
 }
 

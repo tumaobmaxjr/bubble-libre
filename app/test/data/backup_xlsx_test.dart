@@ -173,6 +173,28 @@ void main() {
       expect(_rows(file, 'Classes').any((r) => r.first == 'Badname\u{1F600}'), isTrue);
     });
 
+    test('a cell is cut at 32,767 characters, never inside a surrogate pair', () async {
+      final db = AppDb.open(source);
+      await db.addClassList('${'a' * 32766}\u{1F600}tail');
+      await db.addClassList('b' * 40000);
+      final file = '${tmp.path}/long.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final names = _rows(file, 'Classes').skip(1).map((r) => r.first).toList();
+      expect(names.map((n) => n.length), containsAll([32766, 32767]));
+      expect(names.every((n) => !n.contains('\u{1F600}') && n.runes.every((r) => r < 0xD800 || r > 0xDFFF)), isTrue);
+    });
+
+    test('text that looks like an XML character code is kept literally', () async {
+      final db = AppDb.open(source);
+      await db.addClassList('Room _x0041_ & _x005F_');
+      final file = '${tmp.path}/code.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final xml = utf8.decode(_parts(file)['xl/worksheets/sheet2.xml']!);
+      expect(xml, contains('<t xml:space="preserve">Room _x005F_x0041_ &amp; _x005F_x005F_</t>'));
+    });
+
     test('the file opens with Python openpyxl and has the five sheets', () async {
       final out = await Process.run(_openpyxl!, [
         '-c',
@@ -310,6 +332,18 @@ print(json.dumps({
       final big = ZipEncoder().encode(Archive()..add(ArchiveFile.string('notes.txt', 'hello ' * 500)));
       final cut = File('${tmp.path}/cut.zip')..writeAsBytesSync(big.sublist(0, big.length ~/ 2));
       await expectLater(extractBackupDb(cut.path, out), throwsA(allOf(isA<FormatException>(), isNot(isA<DamagedBackup>()))));
+    });
+
+    test('two entries named like the backup part are refused', () async {
+      // The encoder keeps one entry per name, so the second is renamed in the bytes, same length.
+      final other = '${backupPart.substring(0, backupPart.length - 1)}X';
+      final bytes = ZipEncoder().encode(Archive()
+        ..add(ArchiveFile.string(backupPart, 'first'))
+        ..add(ArchiveFile.string(other, 'second')));
+      final text = latin1.decode(bytes).replaceAll(other, backupPart);
+      final two = File('${tmp.path}/two.xlsx')..writeAsBytesSync(latin1.encode(text));
+      await expectLater(extractBackupDb(two.path, out), throwsA(isA<FormatException>()));
+      expect(File(out).existsSync(), isFalse);
     });
 
     test('a part bigger than the free space is refused before anything is written', () async {

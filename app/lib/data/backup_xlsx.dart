@@ -28,6 +28,22 @@ const _readMe = [
   'This file holds full student names and IDs. Share it only with school staff.',
 ];
 
+/// Excel holds at most 32,767 characters in a cell.
+const _maxCell = 32767;
+
+/// What looks like an escaped character code (_x0041_) in text, which Excel would turn into that character.
+final _looksEscaped = RegExp(r'_x[0-9A-Fa-f]{4}_');
+
+String _cellText(String value) {
+  var text = value.replaceAll(_notXml, '');
+  if (text.length > _maxCell) {
+    // Not between the halves of a surrogate pair.
+    final cut = (text.codeUnitAt(_maxCell - 1) & 0xFC00) == 0xD800 ? _maxCell - 1 : _maxCell;
+    text = text.substring(0, cut);
+  }
+  return const HtmlEscape(HtmlEscapeMode.element).convert(text.replaceAllMapped(_looksEscaped, (m) => '_x005F${m[0]}'));
+}
+
 final _notXml = RegExp(r'[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]', unicode: true);
 
 /// A String is always written as text, so an ID keeps its zeros and a leading = never runs. Null leaves the cell empty.
@@ -41,7 +57,7 @@ String _sheetXml(List<List<Object?>> rows) {
         case num():
           out.write('<c r="$at"><v>$value</v></c>');
         case String():
-          final text = const HtmlEscape(HtmlEscapeMode.element).convert(value.replaceAll(_notXml, ''));
+          final text = _cellText(value);
           out.write('<c r="$at" t="inlineStr"><is><t xml:space="preserve">$text</t></is></c>');
       }
     }
@@ -121,11 +137,11 @@ Map<String, String> _parts(Map<String, List<List<Object?>>> sheets) {
   };
 }
 
-// Streamed: the database goes through the zip in chunks, and not on the UI thread.
-Future<void> _zip(Map<String, String> parts, String dbPath, String path) => Isolate.run(() async {
+// The XML is built from plain rows and the database goes through the zip in chunks, both off the UI thread.
+Future<void> _zip(Map<String, List<List<Object?>>> sheets, String dbPath, String path) => Isolate.run(() async {
       final zip = ZipFileEncoder()..create(path);
       try {
-        parts.forEach((name, xml) => zip.addArchiveFile(ArchiveFile.string(name, xml)));
+        _parts(sheets).forEach((name, xml) => zip.addArchiveFile(ArchiveFile.string(name, xml)));
         await zip.addFile(File(dbPath), backupPart);
       } finally {
         await zip.close();
@@ -137,7 +153,7 @@ Future<void> writeBackupXlsx(AppDb db, String path) async {
   final snapshot = File('$path.sqlite');
   try {
     await db.backupTo(snapshot.path);
-    await _zip(_parts(await _sheets(db)), snapshot.path, path);
+    await _zip(await _sheets(db), snapshot.path, path);
   } finally {
     if (await snapshot.exists()) await snapshot.delete();
   }
@@ -196,7 +212,13 @@ Future<bool> extractBackupDb(String xlsx, String dest, {int? freeBytes, int maxB
     return await Isolate.run(() {
       final input = InputFileStream(xlsx);
       try {
-        final part = ZipDecoder().decodeStream(input, verify: true).findFile(backupPart);
+        final decoder = ZipDecoder();
+        final archive = decoder.decodeStream(input, verify: true);
+        // The archive keeps one of two same-named entries; which is the backup is a guess, so neither is restored.
+        if (decoder.directory.fileHeaders.where((h) => h.filename == backupPart).length > 1) {
+          throw const FormatException('two backup parts');
+        }
+        final part = archive.findFile(backupPart);
         if (part == null) return false;
         if (part.size > maxBytes) throw _TooLarge(part.size);
         if (freeBytes != null && part.size > freeBytes) throw const NotEnoughSpace();
