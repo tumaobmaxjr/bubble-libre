@@ -56,7 +56,7 @@ class StudentReportScreen extends ConsumerWidget {
                     ),
                     _strip(context, r),
                     const SizedBox(height: 22),
-                    RuledList(rows: [for (final q in r.rows) _row(context, q)]),
+                    RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
                     if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
@@ -125,13 +125,14 @@ class StudentReportScreen extends ConsumerWidget {
           VerticalDivider(width: 1, thickness: 1, color: p.hairline),
           cell('Quizzes taken', Text('${r.taken} of ${r.assigned}', style: big), const EdgeInsets.fromLTRB(10, 12, 10, 12)),
           VerticalDivider(width: 1, thickness: 1, color: p.hairline),
-          cell('Pass mark', latest == null ? none : Text('${latest.passPercent}%', style: big), const EdgeInsets.fromLTRB(10, 12, 0, 12)),
+          cell('Pass mark', latest == null ? none : Text(r.passPercents.length > 1 ? 'Varies' : '${latest.passPercent}%', style: big),
+              const EdgeInsets.fromLTRB(10, 12, 0, 12)),
         ]),
       ),
     );
   }
 
-  Widget _row(BuildContext context, ReportRow q) {
+  Widget _row(BuildContext context, StudentReport r, ReportRow q) {
     final p = context.palette;
     final d = q.date;
     final detail = switch (q.result) {
@@ -144,7 +145,7 @@ class StudentReportScreen extends ConsumerWidget {
     };
     final percent = q.percent, sheetId = q.sheetId;
     final below = q.result == ReportResult.below;
-    final label = q.result.label;
+    final label = r.resultLabel(q);
     return RuledRow(
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       subtitle: Text(d == null ? detail : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),

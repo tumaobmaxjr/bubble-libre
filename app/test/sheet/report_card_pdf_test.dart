@@ -76,9 +76,11 @@ void main() {
     final db = AppDb.memory();
     addTearDown(db.close);
     final r = await sample(db);
-    await db.setPassPercent(r.rows.first.quiz.id, 60);
+    await db.setPassPercent(r.rows.first.quiz.id, 85);
     final text = await textOf(await reportCardPdf(await studentReport(db, r.student.id), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-marks');
-    expect(text, contains('Pass marks: 60%, 70%'));
+    expect(text, contains('Pass marks: 70%, 85%'));
+    expect(text, contains('Below pass (85%)'));
+    expect(text, contains('Passed (70%)'));
   });
 
   test('a sheet not matched prints that, with a note, and never Missed', () async {

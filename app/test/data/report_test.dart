@@ -121,6 +121,21 @@ void main() {
     expect((await studentReport(db, ben)).rows.single.result, ReportResult.missed);
   });
 
+  test('with different pass marks, a scored row names its mark; with one, it does not', () async {
+    final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1), pass: 75);
+    final q2 = await quizFor(db, 'Q2', cls, DateTime(2026, 9, 2), pass: 60);
+    await sheetFor(db, q1, cls, ana, 14); // 70 at 75
+    await sheetFor(db, q2, cls, ben, 14);
+    var r = await studentReport(db, ana);
+    expect(r.resultLabel(r.rows[0]), 'Below pass (75%)');
+    expect(r.resultLabel(r.rows[1]), 'Missed');
+    final b = await studentReport(db, ben);
+    expect(b.resultLabel(b.rows[1]), 'Passed (60%)');
+    await db.setPassPercent(q2, 75);
+    r = await studentReport(db, ana);
+    expect(r.resultLabel(r.rows[0]), 'Below pass');
+  });
+
   group('a late enrollee', () {
     test('gets the sheet already scanned with their ID, and its score', () async {
       final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));

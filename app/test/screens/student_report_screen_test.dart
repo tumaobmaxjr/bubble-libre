@@ -83,8 +83,20 @@ void main() {
     final (_, ana, q1, _) = await seedAna(tester, db);
     await tester.runAsync(() => db.setPassPercent(q1, 81));
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
-    expect(find.text('Below pass'), findsOneWidget);
+    expect(find.text('Below pass (81%)'), findsOneWidget);
     expect(tester.widget<Text>(find.text('80%')).style!.color, Palette.light.red);
+  });
+
+  testWidgets('mixed pass marks: each scored row names its mark and the strip reads Varies', (tester) async {
+    final db = testDb(tester);
+    final (_, ana, q1, _) = await seedAna(tester, db);
+    await tester.runAsync(() => db.setPassPercent(q1, 85));
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
+    expect(find.text('Varies'), findsOneWidget);
+    expect(find.text('Below pass (85%)'), findsOneWidget);
+    expect(find.text('Passed (70%)'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget);
+    await expectGuidelines(tester);
   });
 
   testWidgets('a sheet not matched: the row, an open highlight, out of the average, and the note', (tester) async {

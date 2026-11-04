@@ -54,6 +54,11 @@ class StudentReport {
   /// The different pass marks of the counted quizzes, low to high.
   List<int> get passPercents => ({for (final r in _counted) r.quiz.passPercent}.toList()..sort());
 
+  /// With different pass marks, a passed or below row says which mark it was held to.
+  String resultLabel(ReportRow r) => passPercents.length > 1 && (r.result == ReportResult.passed || r.result == ReportResult.below)
+      ? '${r.result.label} (${r.quiz.passPercent}%)'
+      : r.result.label;
+
   bool get hasOpenRows => rows.any((r) => const {ReportResult.toCheck, ReportResult.noKey, ReportResult.notMatched}.contains(r.result));
 }
 
