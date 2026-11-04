@@ -6,6 +6,10 @@ Builds on `2026-11-03-bubblelibre-v1-app-design.md` (the v1 spec). Terms follow 
 Items marked **(my call)** were decided by the designer, not the project owner; the owner can
 overturn them. Everything else was said or chosen by the owner in the brainstorm.
 
+**Superseded look:** the app design v2 canvas (`2026-11-04-app-design-v2/`, one `.dc.html` per
+screen) replaces this spec's look and wherever it says something different. This spec still holds
+where the canvas is silent.
+
 ## Intent
 
 The owner ran v1 on their phone and found it "too generic and ugly": it looks like a default
