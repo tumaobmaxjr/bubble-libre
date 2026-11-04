@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -320,22 +320,33 @@ void main() {
     expect(q.passPercent, 70);
   });
 
-  testWidgets('the pencil on the Quiz page opens Edit quiz, printed or not', (tester) async {
-    final db = testDb(tester);
-    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [
-      printPdfProvider.overrideWithValue((pdf, name) async => true),
-    ]);
-    await tester.tap(find.byTooltip('Edit quiz'));
-    await settle(tester);
-    expect(find.byType(EditQuizScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Close without saving'));
-    await settle(tester);
-    await tester.tap(find.text('Print'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('Edit quiz'));
-    await settle(tester);
-    expect(find.byType(EditQuizScreen), findsOneWidget);
+  group('Danger zone', () {
+    testWidgets('Delete this quiz opens the delete sheet; Keep this quiz stays on the form', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      expect(find.text('Danger zone'), findsOneWidget);
+      await _tap(tester, 'Delete this quiz');
+      expect(find.byType(DeleteQuizSheet), findsOneWidget);
+      await _tap(tester, 'Keep this quiz');
+      expect(find.byType(EditQuizScreen), findsOneWidget);
+    });
+
+    testWidgets('deleting from the form removes the quiz and returns Home', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() async {
+        final c = await db.addClassList('A');
+        await db.addSheet(quizId: id, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      });
+      await _pump(tester, db, id);
+      await _tap(tester, 'Delete this quiz');
+      await _tap(tester, 'Delete quiz and 1 sheet');
+      expect(find.byType(EditQuizScreen), findsNothing);
+      expect(find.text('Quiz page'), findsOneWidget); // the first route
+      expect(await tester.runAsync(() => db.getQuiz(id)), isNull);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   for (final (brightness, golden) in [(Brightness.light, 'edit_quiz_screen'), (Brightness.dark, 'edit_quiz_screen_dark')]) {

@@ -104,6 +104,50 @@ class _LiveState<T> extends ConsumerState<Live<T>> {
       );
 }
 
+/// A bottom sheet that scrolls when its content does not fit: large text on a small phone.
+Future<void> showPaperSheet(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SingleChildScrollView(child: builder(context)),
+    );
+
+/// The yellow-edged note that says what a change will do.
+class NoteBox extends StatelessWidget {
+  const NoteBox(this.text, {super.key, this.size = 14, this.margin = EdgeInsets.zero});
+  final String text;
+  final double size;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: margin,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(color: p.note, border: Border(left: BorderSide(color: p.needsYou, width: 3))),
+      child: Text(text, style: sheetText(size, color: p.ink)),
+    );
+  }
+}
+
+/// A red-outlined pill for what cannot be undone.
+class DangerButton extends StatelessWidget {
+  const DangerButton(this.label, {super.key, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final red = context.palette.red;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(foregroundColor: red, side: BorderSide(color: red), minimumSize: const Size(48, 52)),
+      onPressed: onPressed,
+      child: Text(label),
+    );
+  }
+}
+
 /// Asks for one line of text; null if the teacher cancels.
 Future<String?> askText(BuildContext context,
     {required String title, required String label, required String action, String initial = ''}) {

@@ -168,6 +168,8 @@ class QuizSummary {
     final p = [for (final s in sheets) ?s.percent];
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
+
+  bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }
 
 /// The most recent sheet (newest, then highest id), or null if there are none.
@@ -178,14 +180,15 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
         return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
       });
 
-Future<List<QuizSummary>> quizSummaries(AppDb db) async {
+/// Every quiz, or just [only].
+Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c.name};
   final sizes = <int, int>{};
   for (final s in await db.allStudents()) {
     sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
   }
   final out = <QuizSummary>[];
-  for (final q in await db.allQuizzes()) {
+  for (final q in only != null ? [only] : await db.allQuizzes()) {
     final sheets = await sheetViews(db, q);
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
@@ -218,18 +221,23 @@ String todo(QuizSummary q) {
   return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
 }
 
-/// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and the
-/// class to go on with: the unfinished one scanned last, else the first with no sheets yet.
+/// The class to go on with: the unfinished one scanned last, else the first with no sheets yet. Null if all are finished.
+ClassProgress? classToGoOn(QuizSummary quiz) {
+  final left = quiz.classes.where((c) => c.unfinished).toList();
+  if (left.isEmpty) return null;
+  final lastLeft = latestSheet([
+    for (final s in quiz.sheets) if (left.any((c) => c.id == s.row.classListId)) s
+  ]);
+  return left.firstWhere((c) => c.id == lastLeft?.classListId, orElse: () => left.first);
+}
+
+/// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and its [classToGoOn].
 ({QuizSummary quiz, ClassProgress cls})? inProgress(List<QuizSummary> all) {
   final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
   final last = latestSheet([for (final q in open) ...q.sheets]);
   if (last == null) return null;
   final quiz = open.firstWhere((q) => q.quiz.id == last.quizId);
-  final left = quiz.classes.where((c) => c.unfinished).toList();
-  final lastLeft = latestSheet([
-    for (final s in quiz.sheets) if (left.any((c) => c.id == s.row.classListId)) s
-  ]);
-  return (quiz: quiz, cls: left.firstWhere((c) => c.id == lastLeft?.classListId, orElse: () => left.first));
+  return (quiz: quiz, cls: classToGoOn(quiz)!);
 }
 
 /// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.

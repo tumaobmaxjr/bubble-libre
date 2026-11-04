@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
+import '../data/quiz_data.dart';
+import '../screens/results_screen.dart';
+import '../theme.dart';
+import 'page.dart';
+
+/// Asks before deleting the quiz; deleting returns Home. [context] stays open under the sheet for Export.
+Future<void> showDeleteQuizSheet(BuildContext context, int quizId) => showPaperSheet(
+      context,
+      (_) => DeleteQuizSheet(quizId: quizId, onExport: (classes) => openResultsToExport(context, quizId, classes)),
+    );
+
+class DeleteQuizSheet extends ConsumerWidget {
+  const DeleteQuizSheet({super.key, required this.quizId, required this.onExport});
+
+  final int quizId;
+  final void Function(List<ClassProgress> classes) onExport;
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(dbProvider).deleteQuiz(quizId);
+      nav.popUntil((route) => route.isFirst);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not delete the quiz. Try again.')));
+    }
+  }
+
+  /// "A", "A and B", "A, B and C".
+  static String _names(List<String> names) => names.length == 1
+      ? names.single
+      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Live<QuizSummary?>(
+      load: (db) async {
+        final quiz = await db.getQuiz(quizId);
+        return quiz == null ? null : (await quizSummaries(db, only: quiz)).single;
+      },
+      builder: (context, q) {
+        if (q == null) return const SizedBox.shrink(); // just deleted, on its way Home
+        final p = context.palette;
+        final n = q.sheets.length;
+        final notScanned = [for (final c in q.classes) if (!q.hasSheets(c)) c.name];
+        final scanned = [for (final c in q.classes) if (q.hasSheets(c)) c];
+
+        Widget count(String label, String value) => Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+              child: Row(spacing: 12, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: sheetText(15, color: p.muted)),
+                Expanded(
+                  child: Text(value, textAlign: TextAlign.right, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                ),
+              ]),
+            );
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(spacing: 10, children: [
+              Icon(Icons.error_outline, size: 22, color: p.red),
+              Expanded(
+                child: Text('Delete ${q.quiz.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 14),
+              child: Text('This cannot be undone. The quiz, its answer key and every sheet scanned for it are deleted.',
+                  style: sheetText(16, color: p.ink)),
+            ),
+            Divider(height: 1, thickness: 1, color: p.hairline),
+            count('Scanned sheets', '$n'),
+            count('Report cards to redo', '$n'),
+            count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => c.name).join(', ')),
+            if (notScanned.isNotEmpty)
+              NoteBox(
+                '${_names(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
+                margin: const EdgeInsets.only(top: 12),
+              ),
+            if (n > 0) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 14),
+                child: Text('Export the results first if you might need the scores later.', style: sheetText(14, color: p.muted)),
+              ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52)),
+                onPressed: () {
+                  Navigator.pop(context);
+                  onExport(scanned);
+                },
+                child: const Text('Export results first'),
+              ),
+            ],
+            const SizedBox(height: 10),
+            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this quiz')),
+            const SizedBox(height: 8),
+            DangerButton(n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}', onPressed: () => _delete(context, ref)),
+          ]),
+        );
+      },
+    );
+  }
+}

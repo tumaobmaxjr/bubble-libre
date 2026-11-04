@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
+import '../widgets/charts.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'new_quiz_screen.dart';
@@ -60,17 +61,13 @@ class QuizzesScreen extends StatelessWidget {
   Widget _row(BuildContext context, QuizSummary q, DateTime t, bool marked) {
     final p = context.palette;
     final average = marked ? q.average : null;
-    final below = average != null && average < q.quiz.passPercent;
     return RuledRow(
       leading: _dateTile(context, q.day, t, marked),
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       subtitle: Text(homeLine(q, marked: marked)),
       trailing: average == null
           ? Icon(Icons.chevron_right, size: 18, color: p.muted)
-          // Floored below the mark: 69.57 must not read "70%" in red at a 70 mark.
-          : Text('${below ? average.floor() : average.round()}%',
-              semanticsLabel: 'Average ${below ? average.floor() : average.round()} percent${below ? ', below the pass mark' : ''}',
-              style: sheetText(20, weight: FontWeight.w800, color: below ? p.red : p.ink)),
+          : AverageText(average, passPercent: q.quiz.passPercent),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: q.quiz.id))),
     );
   }

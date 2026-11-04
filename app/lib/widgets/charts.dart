@@ -4,6 +4,23 @@ import '../data/quiz_data.dart' show fmtNum;
 import '../data/stats.dart' as stats;
 import '../theme.dart';
 
+/// A class's average, red below the pass mark. Floored there: 69.57 must not read "70%" in red at a 70 mark.
+class AverageText extends StatelessWidget {
+  const AverageText(this.average, {super.key, required this.passPercent});
+
+  final double average;
+  final int passPercent;
+
+  @override
+  Widget build(BuildContext context) {
+    final below = average < passPercent;
+    final shown = below ? average.floor() : average.round();
+    return Text('$shown%',
+        semanticsLabel: 'Average $shown percent${below ? ', below the pass mark' : ''}',
+        style: sheetText(20, weight: FontWeight.w800, color: below ? context.palette.red : context.palette.ink));
+  }
+}
+
 /// Score chart: one bar per 10-point band, 0-9 on the left to 90-100 on the right. A band is red when
 /// every score it holds is below [passPercent].
 class ScoreBands extends StatelessWidget {

@@ -71,3 +71,11 @@ List<ItemStat> itemAnalysis(List<SheetView> sheets, Template t) {
   }
   return out;
 }
+
+/// One line on the question a class found hardest; ties go to the earliest question.
+String hardestLine(List<ItemStat> items) {
+  final hardest = items.reduce((a, b) => b.percent < a.percent ? b : a);
+  if (hardest.right == hardest.counted) return 'No question was missed';
+  final q = 'Q${hardest.label.replaceAll('.', '')}';
+  return hardest.percent < 50 ? '$q was missed by most of the class' : '$q was missed the most';
+}

@@ -154,6 +154,14 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       labelStyle: sheetText(15, weight: FontWeight.w700)
           .copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? p.paper : p.ink)),
     ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.paper,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: p.outline,
+      dragHandleSize: const Size(40, 4),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: p.ink,

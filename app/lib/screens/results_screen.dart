@@ -13,6 +13,30 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'student_sheet_screen.dart';
 
+/// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
+Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassProgress> classes) async {
+  final nav = Navigator.of(context);
+  final classListId = classes.length == 1
+      ? classes.single.id
+      : await showDialog<int>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Export which class?'),
+            children: [
+              for (final c in classes)
+                SimpleDialogOption(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  onPressed: () => Navigator.pop(context, c.id),
+                  child: Text(c.name),
+                ),
+            ],
+          ),
+        );
+  if (classListId != null) {
+    nav.push(MaterialPageRoute(builder: (_) => ResultsScreen(quizId: quizId, classListId: classListId)));
+  }
+}
+
 /// The class's gradebook for one quiz, and Save as CSV.
 class ResultsScreen extends ConsumerWidget {
   const ResultsScreen({super.key, required this.quizId, required this.classListId});

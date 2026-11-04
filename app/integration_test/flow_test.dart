@@ -8,6 +8,7 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/main.dart';
+import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,7 +74,7 @@ void main() {
     final photographed = (jsonDecode(File('$_fixtures/flow.json').readAsStringSync()) as Map)['template'];
     expect({...quiz}..remove('spec'), photographed);
     expect(printed, ['Math Quiz 3']);
-    expect(find.byTooltip('Edit quiz'), findsOneWidget);
+    expect(find.byTooltip(quizOptionsLabel), findsOneWidget);
 
     // 2. Type the key in.
     await tapText(tester, 'Answer key');
@@ -130,7 +131,7 @@ void main() {
     // 6. Results and the CSV.
     await tester.pageBack();
     await settle(tester);
-    await tapText(tester, 'Students');
+    await tapText(tester, 'Period 3');
     expect(find.text('Period 3, 3 sheets'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);

@@ -6,6 +6,7 @@ import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
@@ -165,15 +166,12 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
               onPrimary: ready ? () => _save(v) : null,
               children: [
                 if (n > 0)
-                  Container(
+                  NoteBox(
+                    n == 1
+                        ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'
+                        : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their report cards.',
+                    size: 13,
                     margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    decoration: BoxDecoration(color: p.note, border: Border(left: BorderSide(color: p.needsYou, width: 3))),
-                    child: Text(
-                        n == 1
-                            ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'
-                            : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their report cards.',
-                        style: sheetText(13)),
                   ),
                 QuizForm(
                   values: v,
@@ -195,6 +193,15 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                         );
                       }(),
                   ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 30, 18, 0),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Divider(height: 1, thickness: 1, color: p.hairline),
+                    const SizedBox(height: 20),
+                    const FieldLabel('Danger zone'),
+                    DangerButton('Delete this quiz', onPressed: () => showDeleteQuizSheet(context, widget.quizId)),
+                  ]),
                 ),
               ],
             );
