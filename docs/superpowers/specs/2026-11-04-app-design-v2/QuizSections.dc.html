@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz sections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:#1B1E21;text-decoration:none}
+.seg{position:relative;flex:1;cursor:pointer}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.seg span{display:flex;align-items:center;justify-content:center;height:44px;border-radius:999px;font-size:14px;font-weight:700;color:#1B1E21;text-align:center}
+.seg input:checked+span{background:#1B1E21;color:#FBFBF8}
+.seg input:focus-visible+span{outline:3px solid #1B1E21;outline-offset:2px}
+.lbl{display:block;font-size:13px;font-weight:700;color:#5A5F65;margin-bottom:6px}
+.step{width:44px;height:44px;border:1px solid #C9CCD0;border-radius:10px;background:#FBFBF8;color:#1B1E21;display:flex;align-items:center;justify-content:center}
+.card{border:1px solid #C9CCD0;border-radius:14px;padding:14px 14px 16px}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 48px 12px 0">
+    <a href="NewQuiz.dc.html" aria-label="Back to the new quiz" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+  </div>
+
+  <div style="padding: 6px 20px 0">
+    <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">New quiz · Math Quiz 4</div>
+    <h1 style="margin: 4px 0 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15">Sections</h1>
+    <div style="font-size: 15px; line-height: 1.45; color: #5A5F65; margin-top: 6px">Mix question types in one quiz. Each section gets its own type and number of questions, and prints in this order.</div>
+  </div>
+
+  <div style="padding: 18px 20px 0; display: flex; flex-direction: column; gap: 12px">
+
+    <div class="card">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div><div style="font-size: 17px; font-weight: 800">Section 1</div><div style="font-size: 13px; color: #5A5F65">Questions 1 to 10</div></div>
+        <button aria-label="Remove section 1" class="step" style="width: 44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg></button>
+      </div>
+      <div style="margin-top: 12px">
+        <div class="lbl" id="s1t">Question type</div>
+        <div style="padding: 4px; background: #F2F3F0; border-radius: 999px; display: flex; gap: 4px" role="radiogroup" aria-labelledby="s1t">
+          <label class="seg"><input type="radio" name="s1" checked=""><span>True / False</span></label>
+          <label class="seg"><input type="radio" name="s1"><span>A to D</span></label>
+          <label class="seg"><input type="radio" name="s1"><span>A to E</span></label>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 12px">
+        <div><div style="font-size: 26px; font-weight: 800; line-height: 1.1">10</div><div style="font-size: 13px; color: #5A5F65">questions</div></div>
+        <div style="display: flex; gap: 8px">
+          <button aria-label="Fewer questions in section 1" class="step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <button aria-label="More questions in section 1" class="step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div><div style="font-size: 17px; font-weight: 800">Section 2</div><div style="font-size: 13px; color: #5A5F65">Questions 11 to 30</div></div>
+        <button aria-label="Remove section 2" class="step" style="width: 44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg></button>
+      </div>
+      <div style="margin-top: 12px">
+        <div class="lbl" id="s2t">Question type</div>
+        <div style="padding: 4px; background: #F2F3F0; border-radius: 999px; display: flex; gap: 4px" role="radiogroup" aria-labelledby="s2t">
+          <label class="seg"><input type="radio" name="s2"><span>True / False</span></label>
+          <label class="seg"><input type="radio" name="s2" checked=""><span>A to D</span></label>
+          <label class="seg"><input type="radio" name="s2"><span>A to E</span></label>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 12px">
+        <div><div style="font-size: 26px; font-weight: 800; line-height: 1.1">20</div><div style="font-size: 13px; color: #5A5F65">questions</div></div>
+        <div style="display: flex; gap: 8px">
+          <button aria-label="Fewer questions in section 2" class="step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <button aria-label="More questions in section 2" class="step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <button style="height: 52px; border: 1px dashed #5A5F65; border-radius: 14px; background: transparent; color: #1B1E21; font-family: inherit; font-size: 16px; font-weight: 700">Add a section</button>
+  </div>
+
+  <div style="margin: 18px 20px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #C9CCD0; border-bottom: 1px solid #C9CCD0">
+    <div style="padding: 11px 0; border-right: 1px solid #E3E5E1"><div style="font-size: 12px; color: #5A5F65">Total</div><div style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-top: 1px">30</div></div>
+    <div style="padding: 11px 10px; border-right: 1px solid #E3E5E1"><div style="font-size: 12px; color: #5A5F65">Pass mark</div><div style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-top: 1px">70%</div></div>
+    <div style="padding: 11px 0 11px 10px"><div style="font-size: 12px; color: #5A5F65">To pass</div><div style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-top: 1px">21<span style="font-size: 14px; color: #5A5F65"> of 30</span></div></div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 26px; background: #FBFBF8; border-top: 1px solid #E3E5E1">
+    <div style="font-size: 12px; color: #5A5F65; margin-bottom: 10px">10 True / False + 20 A to D · one answer sheet, two parts</div>
+    <div style="display: flex; gap: 10px">
+      <a href="NewQuiz.dc.html" style="flex: 0 0 auto; height: 56px; padding: 0 22px; border: 1px solid #C9CCD0; border-radius: 999px; display: flex; align-items: center; font-size: 16px; font-weight: 700">Cancel</a>
+      <a href="NewQuiz.dc.html" style="flex: 1; height: 56px; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">Use these sections</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

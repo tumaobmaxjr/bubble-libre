@@ -25,7 +25,7 @@ a{color:#1B1E21;text-decoration:none}
 .step{width:44px;height:44px;border:1px solid #C9CCD0;border-radius:10px;background:#FBFBF8;color:#1B1E21;display:flex;align-items:center;justify-content:center}
 </style>
 </helmet>
-<div style="width: 390px; height: 1360px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+<div style="width: 390px; height: 1540px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
 
   <div style="display: flex; align-items: center; justify-content: space-between; padding: 48px 12px 0">
     <a href="Main.dc.html" aria-label="Close and discard" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
@@ -82,10 +82,18 @@ a{color:#1B1E21;text-decoration:none}
     <div style="margin-top: 22px">
       <div class="lbl" id="lbl-c">Choices per question</div>
       <div style="padding: 4px; background: #F2F3F0; border-radius: 999px; display: flex; gap: 4px" role="radiogroup" aria-labelledby="lbl-c">
+        <label class="seg"><input type="radio" name="choices"><span>T / F</span></label>
         <label class="seg"><input type="radio" name="choices"><span>A to C</span></label>
         <label class="seg"><input type="radio" name="choices" checked=""><span>A to D</span></label>
         <label class="seg"><input type="radio" name="choices"><span>A to E</span></label>
       </div>
+    </div>
+
+    <div style="margin-top: 14px">
+      <a href="QuizSections.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #C9CCD0; border-radius: 12px">
+        <span style="flex: 1"><span style="font-size: 16px; font-weight: 700; display: block">Mix question types</span><span style="font-size: 12px; line-height: 1.4; color: #5A5F65">For example 10 True / False and 20 A to D, in separate sections</span></span>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+      </a>
     </div>
 
     <fieldset style="border: 0; margin: 22px 0 0; padding: 0; min-width: 0">
@@ -140,7 +148,7 @@ a{color:#1B1E21;text-decoration:none}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1360}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1540}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }
