@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
-import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
@@ -23,16 +22,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 import 'scan_helpers.dart';
 
-/// The one primary action pinned at the bottom of the page.
+/// The text button pinned at the bottom while there is nothing to scan yet.
 Finder next() => find.byType(FilledButton);
 String nextLabel(WidgetTester tester) =>
     tester.widget<Text>(find.descendant(of: next(), matching: find.byType(Text))).data!;
+
+/// The scan button beside the class being scanned.
+Finder scan(String className) => find.byTooltip('Scan $className sheets');
 
 const _flag = [{'question': 'q1', 'reason': 'unclear', 'cells': [[0, 0]], 'suggestion': null}];
 
 Future<void> _tap(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).last);
   await tester.tap(find.text(text).last);
+  await settle(tester);
+}
+
+/// A class row: its name is also on the Scanning card, which is further down.
+Future<void> _tapRow(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text).first);
   await settle(tester);
 }
 
@@ -91,9 +99,11 @@ void main() {
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
       await tester.runAsync(() => db.setQuizDate(id, DateTime(2020, 1, 1)));
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(find.text('QUIZ'), findsOneWidget);
+      expect(find.text('QUIZ'), findsNothing);
       expect(find.text('Math Quiz 3'), findsOneWidget);
-      expect(find.text('Wed, Jan 1 · 20 questions · choices A to D'), findsOneWidget);
+      expect(find.text('Wed, Jan 1'), findsOneWidget);
+      expect(find.text('20 items'), findsOneWidget);
+      expect(find.text('A–D'), findsOneWidget);
     });
 
     testWidgets('today reads Today', (tester) async {
@@ -101,48 +111,47 @@ void main() {
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await tester.runAsync(() => db.setQuizDate(id, DateTime.now()));
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(find.text('Today · 5 questions · choices A to D'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('5 items'), findsOneWidget);
     });
 
     testWidgets('several sections are named in the line under the title', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(find.text('30 questions · 10 True / False + 20 A to D'), findsOneWidget);
+      expect(find.text('30 items'), findsOneWidget);
+      expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
     });
 
-    testWidgets('the strip and bar count every class: scanned, left and to check', (tester) async {
+    testWidgets('the strip counts every class: scanned, left and to check', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Malunggay': [20, 15], 'Kamagong': [18]}, flagged: 3, absent: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Printed'), findsOneWidget);
+      expect(find.text('Sheets'), findsNothing);
       expect(find.text('Set'), findsOneWidget);
-      expect(find.text('3 / 7'), findsOneWidget);
-      expect(find.text('4 sheets left to scan'), findsOneWidget);
-      expect(find.text('3 need a check'), findsOneWidget);
-      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, closeTo(3 / 7, .001));
-      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).semanticsLabel,
-          '3 of 7 sheets scanned, 4 still to scan');
+      expect(find.text('3/7'), findsOneWidget);
+      expect(find.bySemanticsLabel('3 of 7 sheets scanned, 4 still to scan'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.bySemanticsLabel('3 sheets to check'), findsOneWidget); // a bare number keeps its full label
+      handle.dispose();
     });
 
-    testWidgets('one left and one to check read in the singular; none says nothing', (tester) async {
+    testWidgets('one to check reads in the singular', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]}, absent: 1, flagged: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('1 sheet left to scan'), findsOneWidget);
-      expect(find.text('1 needs a check'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      final done = await statsQuiz(tester, db, {'B': [20]});
-      await pumpScreen(tester, db, QuizScreen(quizId: done), height: 1000);
-      expect(find.textContaining('left to scan'), findsNothing);
-      expect(find.textContaining('a check'), findsNothing);
+      expect(find.bySemanticsLabel('1 sheet to check'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 of 2 sheets scanned, 1 still to scan'), findsNothing);
+      expect(find.bySemanticsLabel('1 of 2 sheets scanned, 1 still to scan'), findsOneWidget);
+      handle.dispose();
     });
 
-    testWidgets('the answer key cell opens the key; the sheet cell says when not printed', (tester) async {
+    testWidgets('the answer key cell opens the key', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(find.text('Not yet'), findsOneWidget);
       expect(find.text('Not set'), findsOneWidget);
       await tester.tap(find.text('Not set'));
       await settle(tester);
@@ -167,10 +176,10 @@ void main() {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Grade 8 Malunggay': [20, 15]}, flagged: 1, absent: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Classes taking it'), findsOneWidget);
-      expect(find.text('2 of 4 scanned · 1 to check'), findsOneWidget);
+      expect(find.text('Classes'), findsOneWidget);
+      expect(find.text('2/4'), findsNWidgets(2)); // the strip and the class
       expect(find.text('88%'), findsOneWidget); // (100 + 75) / 2, the sheet to check not counted
-      await tester.tap(find.text('Grade 8 Malunggay'));
+      await tester.tap(find.text('Grade 8 Malunggay').first); // the card below names it too
       await settle(tester);
       expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
@@ -194,44 +203,46 @@ void main() {
         return c;
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(find.text('No sheets scanned yet'), findsOneWidget);
       expect(find.text('—'), findsOneWidget);
       await tester.tap(find.text('Kamagong'));
       await settle(tester);
       expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, kamagong);
     });
 
-    testWidgets('Add a class opens Edit quiz', (tester) async {
+    testWidgets('Add (a class) opens Edit quiz', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      await _tap(tester, 'Add a class');
+      expect(find.byTooltip('Add a class'), findsOneWidget);
+      await _tap(tester, 'Add');
       expect(tester.widget<EditQuizScreen>(find.byType(EditQuizScreen)).quizId, id);
     });
   });
 
-  group('look closer', () {
+  group('hardest question', () {
     testWidgets('is hidden until a sheet has a final score', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': []}, flagged: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Which questions were hard'), findsNothing);
+      expect(find.textContaining('Hardest'), findsNothing);
     });
 
     testWidgets('names a question most missed, and opens item analysis for the class', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [6, 6, 6]}); // q7 to q20 all missed; q7 comes first
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Q7 was missed by most of the class'), findsOneWidget);
-      await _tap(tester, 'Which questions were hard');
+      expect(find.text('Hardest: Q7'), findsOneWidget);
+      expect(find.text('0 of 3 right'), findsOneWidget);
+      await _tap(tester, 'Hardest: Q7');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
 
-    testWidgets('does not say most when under half missed it', (tester) async {
+    testWidgets('a question only one missed is still the hardest', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20, 20, 19]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Q20 was missed the most'), findsOneWidget);
+      expect(find.text('Hardest: Q20'), findsOneWidget);
+      expect(find.text('2 of 3 right'), findsOneWidget);
     });
 
     testWidgets('says when no question was missed', (tester) async {
@@ -250,13 +261,13 @@ void main() {
         await db.setQuizClasses(id, [...await db.classesOf(id), c]);
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(nextLabel(tester), 'Scan Next');
-      await _tap(tester, 'Which questions were hard');
+      expect(scan('Next'), findsOneWidget);
+      await _tap(tester, 'Hardest: Q7');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
   });
 
-  group('the footer', () {
+  group('the bottom bar', () {
     testWidgets('Print sends the sheet PDF and locks the quiz', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
@@ -267,14 +278,12 @@ void main() {
           return true;
         }),
       ]);
-      expect(nextLabel(tester), 'Print');
       await expectGuidelines(tester);
-      await tester.tap(next());
+      await tester.tap(find.byTooltip('Print answer sheets'));
       await settle(tester);
       expect(printed.single.$2, 'Math Quiz 3');
       expect(String.fromCharCodes(printed.single.$1.take(4)), '%PDF');
       expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-      expect(find.text('Printed'), findsOneWidget);
     });
 
     for (final (what, printer) in [
@@ -285,20 +294,16 @@ void main() {
         final db = testDb(tester);
         final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
         await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
-        await tester.tap(next());
+        await tester.tap(find.byTooltip('Print answer sheets'));
         await settle(tester);
         expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
       });
     }
 
-    testWidgets('the primary action is the next step', (tester) async {
+    testWidgets('the key comes before scanning', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: scanOverrides([]));
-      expect(nextLabel(tester), 'Print');
-
-      await tester.runAsync(() => db.markPrinted(id));
-      await settle(tester);
       expect(nextLabel(tester), 'Answer key');
 
       await tester.runAsync(() => db.setKey(id, '{"questions": {}}'));
@@ -310,7 +315,7 @@ void main() {
       expect(find.text('Pick a class'), findsOneWidget); // no class assigned yet: Scan asks which
     });
 
-    testWidgets('sheets from copies of an unprinted quiz: Print is not the next step', (tester) async {
+    testWidgets('sheets from copies of an unprinted quiz can be scanned', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}], key: {'questions': {}});
       await tester.runAsync(() async {
@@ -318,15 +323,15 @@ void main() {
         await db.addSheet(quizId: id, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(nextLabel(tester), 'Scan P');
+      expect(scan('P'), findsOneWidget);
     });
 
     testWidgets('Scan goes on with the unfinished class scanned last', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]}, absent: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(nextLabel(tester), 'Scan Two');
-      await tester.tap(next());
+      expect(scan('Two'), findsOneWidget);
+      await tester.tap(scan('Two'));
       await settle(tester);
       expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 2);
       expect(find.text('Pick a class'), findsNothing);
@@ -336,7 +341,7 @@ void main() {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(nextLabel(tester), 'Scan Two');
+      expect(scan('Two'), findsOneWidget);
     });
 
     testWidgets('a class ready to start is next once the others are done', (tester) async {
@@ -348,21 +353,20 @@ void main() {
         await db.setQuizClasses(id, [...await db.classesOf(id), c]);
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(nextLabel(tester), 'Scan Waiting');
+      expect(scan('Waiting'), findsOneWidget);
     });
 
-    testWidgets('Check N is an outline button that opens the class with sheets to check', (tester) async {
+    testWidgets('To check opens the results of the class with sheets to check', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Period 3': [20]}, flagged: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.widgetWithText(OutlinedButton, 'Check 2'), findsOneWidget);
-      expect(nextLabel(tester), 'Scan Period 3');
-      await tester.tap(find.text('Check 2'));
+      expect(scan('Period 3'), findsOneWidget);
+      await tester.tap(find.text('To check'));
       await settle(tester);
-      expect(tester.widget<CheckScreen>(find.byType(CheckScreen)).classListId, 1);
+      expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
 
-    testWidgets('Check counts one class, even when Scan is on another', (tester) async {
+    testWidgets('To check counts one class, even when Scan is on another', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]}, flagged: 2);
       await tester.runAsync(() async {
@@ -372,63 +376,90 @@ void main() {
         await db.addSheet(quizId: id, classListId: 2, studentRowId: 2, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(nextLabel(tester), 'Scan Two');
-      await tester.tap(find.text('Check 2'));
+      expect(scan('Two'), findsOneWidget);
+      await tester.tap(find.text('To check'));
       await settle(tester);
-      expect(tester.widget<CheckScreen>(find.byType(CheckScreen)).classListId, 1);
+      expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
 
-    testWidgets('no sheets to check: no Check button', (tester) async {
+    testWidgets('no sheets to check: To check shows 0 and opens nothing', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Period 3': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.byType(OutlinedButton), findsOneWidget); // only Add a class
-      expect(find.textContaining('Check'), findsNothing);
+      expect(find.text('0'), findsOneWidget);
+      await tester.tap(find.text('To check'));
+      await settle(tester);
+      expect(find.byType(ResultsScreen), findsNothing);
     });
 
-    testWidgets('a long class name ellipsizes in the button and is read out whole', (tester) async {
+    testWidgets('Change class picks the class Scan goes to', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]}, absent: 1);
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
+      await tester.tap(find.text('Scanning'));
+      await settle(tester);
+      await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('One')));
+      await settle(tester);
+      expect(scan('One'), findsOneWidget);
+      await tester.tap(scan('One'));
+      await settle(tester);
+      expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, 1);
+    });
+
+    testWidgets('a long class name ellipsizes beside the scan button and is read out whole', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       const long = 'Grade 8 Section Malunggay of the Afternoon Shift Year Two';
       final id = await statsQuiz(tester, db, {long: [20]}, flagged: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       expect(tester.takeException(), isNull);
-      final label = tester.widget<Text>(find.text('Scan $long'));
+      final label = tester.widget<Text>(find.text(long).last);
       expect(label.maxLines, 1);
       expect(label.overflow, TextOverflow.ellipsis);
-      expect(find.bySemanticsLabel('Scan $long'), findsOneWidget);
+      expect(find.bySemanticsLabel('Class to scan: $long'), findsOneWidget);
+      expect(scan(long), findsOneWidget);
+      handle.dispose();
     });
   });
 
   group('the options sheet', () {
     testWidgets('lists what the canvas does, with real counts', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20, 18]}, absent: 3);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       await _options(tester);
       expect(find.descendant(of: find.byType(QuizOptionsSheet), matching: find.text('Stats')), findsOneWidget);
-      expect(find.text('20 questions · 2 of 5 sheets scanned'), findsOneWidget);
-      expect(find.text('Edit quiz, questions and key'), findsOneWidget);
-      expect(find.text('Print answer sheets again'), findsOneWidget);
-      expect(find.text('3 students have not handed one in'), findsOneWidget);
-      expect(find.text('Duplicate for another class'), findsOneWidget);
-      expect(find.text('Copies the questions and the key'), findsOneWidget);
+      expect(find.descendant(of: find.byType(QuizOptionsSheet), matching: find.text('20')), findsOneWidget);
+      expect(find.descendant(of: find.byType(QuizOptionsSheet), matching: find.text('2/5')), findsOneWidget);
+      expect(find.byTooltip('2 of 5 sheets scanned'), findsOneWidget);
+      expect(find.text('Edit quiz'), findsOneWidget);
+      expect(find.text('Print sheets'), findsOneWidget);
+      expect(find.bySemanticsLabel('Print sheets, 3 students have not handed one in'), findsOneWidget);
+      expect(find.text('Duplicate'), findsOneWidget);
+      expect(find.bySemanticsLabel('Duplicate for another class, copies the questions and the key'), findsOneWidget);
       expect(find.text('Export results'), findsOneWidget);
       expect(find.text('Delete quiz'), findsOneWidget);
-      expect(find.text('Also deletes its 2 scanned sheets'), findsOneWidget);
+      expect(find.text('Removes 2 scanned sheets'), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing);
       await expectGuidelines(tester);
 
-      await _tap(tester, 'Cancel');
+      await tester.tap(find.byTooltip('Close'));
+      await settle(tester);
+      handle.dispose();
       expect(find.byType(QuizOptionsSheet), findsNothing);
       expect(find.byType(QuizScreen), findsOneWidget);
     });
 
     testWidgets('one reads in the singular', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]}, absent: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       await _options(tester);
-      expect(find.text('1 student has not handed one in'), findsOneWidget);
-      expect(find.text('Also deletes its 1 scanned sheet'), findsOneWidget);
+      expect(find.bySemanticsLabel('Print sheets, 1 student has not handed one in'), findsOneWidget);
+      expect(find.text('Removes 1 scanned sheet'), findsOneWidget);
+      handle.dispose();
     });
 
     testWidgets('no sheets: nothing about handing in or deleting sheets, and no Export', (tester) async {
@@ -436,10 +467,10 @@ void main() {
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       await _options(tester);
-      expect(find.text('5 questions'), findsOneWidget);
-      expect(find.text('Print answer sheets'), findsOneWidget); // never printed: not "again"
-      expect(find.textContaining('handed'), findsNothing);
-      expect(find.textContaining('Also deletes'), findsNothing);
+      expect(find.byTooltip('5 questions'), findsOneWidget);
+      expect(find.text('Print sheets'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('handed')), findsNothing);
+      expect(find.textContaining('Removes'), findsNothing);
       expect(find.text('Export results'), findsNothing);
     });
 
@@ -448,7 +479,7 @@ void main() {
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       await _options(tester);
-      await _tap(tester, 'Edit quiz, questions and key');
+      await _tap(tester, 'Edit quiz');
       expect(find.byType(QuizOptionsSheet), findsNothing);
       expect(find.byType(EditQuizScreen), findsOneWidget);
     });
@@ -464,7 +495,7 @@ void main() {
         }),
       ]);
       await _options(tester);
-      await _tap(tester, 'Print answer sheets again');
+      await _tap(tester, 'Print sheets');
       expect(printed, ['Stats']);
       expect(find.byType(QuizOptionsSheet), findsNothing);
     });
@@ -474,7 +505,7 @@ void main() {
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       await _options(tester);
-      await _tap(tester, 'Duplicate for another class');
+      await _tap(tester, 'Duplicate');
 
       final copyId = tester.widget<EditQuizScreen>(find.byType(EditQuizScreen)).quizId;
       expect(copyId, isNot(id));
@@ -510,7 +541,7 @@ void main() {
         await tester.tap(find.text('Home'));
         await settle(tester);
         await _options(tester);
-        await _tap(tester, 'Duplicate for another class');
+        await _tap(tester, 'Duplicate');
         expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
 
         await leave(tester);
@@ -532,7 +563,7 @@ void main() {
       await tester.tap(find.text('Home'));
       await settle(tester);
       await _options(tester);
-      await _tap(tester, 'Duplicate for another class');
+      await _tap(tester, 'Duplicate');
       await _tap(tester, 'Save changes');
       expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
       await tester.binding.handlePopRoute();
@@ -545,14 +576,14 @@ void main() {
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
       await _options(tester);
-      await _tap(tester, 'Duplicate for another class');
+      await _tap(tester, 'Duplicate');
       await _tap(tester, 'Delete this quiz');
       await _tap(tester, 'Delete quiz');
       expect(tester.takeException(), isNull);
       expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
     });
 
-    testWidgets('a quiz with no stored questions offers no Edit, Duplicate or Add a class, but can be deleted', (tester) async {
+    testWidgets('a quiz with no stored questions offers no Edit, Duplicate or Add, but can be deleted', (tester) async {
       final db = testDb(tester);
       final id = await tester.runAsync(() async {
         final id = await db.nextTemplateId();
@@ -563,10 +594,10 @@ void main() {
         return id;
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id!), height: 1000);
-      expect(find.text('Add a class'), findsNothing);
+      expect(find.byTooltip('Add a class'), findsNothing);
       await _options(tester);
-      expect(find.text('Edit quiz, questions and key'), findsNothing);
-      expect(find.text('Duplicate for another class'), findsNothing);
+      expect(find.text('Edit quiz'), findsNothing);
+      expect(find.text('Duplicate'), findsNothing);
       await _tap(tester, 'Delete quiz');
       expect(find.byType(DeleteQuizSheet), findsOneWidget);
     });
@@ -706,18 +737,18 @@ void main() {
     expect(find.text('73%'), findsOneWidget);
     await _tap(tester, 'Stats');
     expect(find.text('73%'), findsOneWidget);
-    await _tap(tester, 'Malunggay');
+    await _tapRow(tester, 'Malunggay');
     expect(find.text('2 / 2', findRichText: true), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
 
     await _options(tester);
-    await _tap(tester, 'Edit quiz, questions and key');
+    await _tap(tester, 'Edit quiz');
     await _tap(tester, '75%');
     await _tap(tester, 'Save changes');
 
     expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // the class row
-    await _tap(tester, 'Malunggay');
+    await _tapRow(tester, 'Malunggay');
     expect(find.text('1 / 2', findRichText: true), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
@@ -805,7 +836,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id!), height: 1000);
       expect(tester.takeException(), isNull);
       expect(find.text('Survey'), findsOneWidget);
-      expect(find.text('Look closer'), findsNothing);
+      expect(find.textContaining('Hardest'), findsNothing);
       await _options(tester);
       await _tap(tester, 'Delete quiz');
       expect(find.byType(DeleteQuizSheet), findsOneWidget);
