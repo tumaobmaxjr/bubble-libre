@@ -46,9 +46,6 @@ class Palette extends ThemeExtension<Palette> {
   /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
   Color get faint => Color.lerp(paper, muted, .45)!;
 
-  /// The small tone step that tells list rows apart, in place of a rule.
-  Color get band => Color.lerp(paper, soft, .5)!;
-
   @override
   Palette copyWith({Color? paper, Color? ink, Color? muted, Color? hairline, Color? outline, Color? soft, Color? red, Color? needsYou, Color? onNeedsYou, Color? note}) =>
       Palette(

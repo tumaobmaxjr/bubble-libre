@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
+import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
@@ -21,16 +23,258 @@ bool saveEnabled(WidgetTester tester) =>
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('key rows have a tone step, not a rule', (tester) async {
+  /// One sheet per string in [answers], each string being q1, q2... in turn; '-' is left blank.
+  Future<int> scanned(WidgetTester tester, AppDb db, int quiz, List<String> answers, {String list = 'Grade 8 Rizal'}) async =>
+      (await tester.runAsync(() async {
+        final l = await db.addClassList(list);
+        var n = 0;
+        for (final a in answers) {
+          final s = await db.addStudent(classListId: l, studentId: '$list${++n}', name: 'S$n');
+          await db.addSheet(
+              quizId: quiz,
+              classListId: l,
+              studentRowId: s,
+              responsesJson: jsonEncode({
+                'student_id': '$list$n',
+                for (var i = 0; i < a.length; i++) 'q${i + 1}': a[i] == '-' ? null : a[i],
+              }),
+              flagsJson: '[]',
+              resolvedJson: '{}');
+        }
+        return l;
+      }))!;
+
+  Map<String, Object?> keyOf(String letters) => {
+        'questions': {for (var i = 0; i < letters.length; i++) 'q${i + 1}': {'answer': letters[i]}}
+      };
+
+  BoxDecoration? deco(WidgetTester tester, String qid) =>
+      tester.widget<Container>(find.byKey(ValueKey('key-$qid'))).decoration as BoxDecoration?;
+
+  testWidgets('rows are ruled with hairlines and have no tone step', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     await tester.tap(find.text('Type it in'));
     await settle(tester);
-    BoxDecoration? deco(String qid) => tester.widget<Container>(find.byKey(ValueKey('key-$qid'))).decoration as BoxDecoration?;
-    expect(deco('q1')?.border, isNull);
-    expect(deco('q2')?.color, Palette.light.band);
-    expect(deco('q2')?.border, isNull);
+    for (final q in ['q1', 'q2', 'q3']) {
+      expect(deco(tester, q)?.color, isNull);
+      expect((deco(tester, q)?.border as Border).top.color, Palette.light.hairline);
+    }
+  });
+
+  testWidgets('tapping C on Q7 sets it and Save key stores it', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: keyOf('A' * 20));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    final c = inRow('q7', find.text('C'));
+    await tester.scrollUntilVisible(c, 100, scrollable: find.byType(Scrollable).first);
+    await tester.tap(c);
+    await settle(tester);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    final key = jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map;
+    expect(key['questions']['q7'], {'answer': 'C'});
+    expect(key['questions']['q6'], {'answer': 'A'});
+  });
+
+  testWidgets('the header shows the quiz, the eyebrow and how many answers are set', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
+    expect(find.text('ANSWER KEY'), findsOneWidget);
+    expect(find.text('Math Quiz 3'), findsOneWidget);
+    expect(find.text('0 / 20'), findsOneWidget);
+    expect(find.text('Tap the correct letter'), findsOneWidget);
+    expect(find.text('Scroll for Q11–20'), findsOneWidget);
+    await tester.tap(inRow('q1', find.text('B')));
+    await settle(tester);
+    expect(find.text('1 / 20'), findsOneWidget);
+  });
+
+  testWidgets('100 / 100 stays on one line on a 360 dp phone', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'options', 'options': 3, 'count': 100}], key: {
+      'questions': {for (var q = 1; q <= 100; q++) 'q$q': {'answer': 'A'}}
+    });
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(tester.renderObject<RenderBox>(find.text('100 / 100')).size.height, lessThan(40));
+  });
+
+  testWidgets('a short quiz has no scroll hint', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
+    expect(find.textContaining('Scroll for'), findsNothing);
+  });
+
+  testWidgets('the letter spread counts the key, as it changes', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}], key: keyOf('ADBCABCDACADBCABADCA'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.text('A7 · B4 · C5 · D4'), findsOneWidget);
+    await tester.tap(inRow('q1', find.text('B')));
+    await settle(tester);
+    expect(find.text('A6 · B5 · C5 · D4'), findsOneWidget);
+  });
+
+  testWidgets('the letter spread follows the choices of a True/False quiz', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 3}], key: keyOf('TFT'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.text('T2 · F1'), findsOneWidget);
+  });
+
+  testWidgets('the letter spread leaves out numbers and rankings, and counts each multi-select letter', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [
+      {'type': 'multi_select', 'options': 3, 'count': 1},
+      {'type': 'numerical', 'digits': 2},
+      {'type': 'ranking', 'items': ['Math', 'Reading']},
+    ], key: {
+      'questions': {
+        'q1': {'answer': ['A', 'C']},
+        'q2': {'answer': '12'},
+        'q3': {'answer': ['Math', 'Reading']},
+      }
+    });
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.text('A1 · B0 · C1'), findsOneWidget);
+    expect(find.text('3 / 3'), findsOneWidget);
+  });
+
+  testWidgets('each row offers the question\'s real choices, also on a narrow phone', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [
+      {'type': 'true_false', 'count': 1},
+      {'type': 'options', 'options': 3, 'count': 1},
+      {...abcd, 'count': 1},
+      {'type': 'options', 'options': 5, 'count': 1},
+    ], key: keyOf('TAAA'));
+    await scanned(tester, db, quiz, ['FBBB', 'FBBB', 'TBBB']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 900);
+    List<String> letters(String qid) =>
+        [for (final t in tester.widgetList<Text>(inRow(qid, find.byKey(const ValueKey('pill'))))) t.data!];
+    expect(letters('q1'), ['T', 'F']);
+    expect(letters('q2'), ['A', 'B', 'C']);
+    expect(letters('q3'), ['A', 'B', 'C', 'D']);
+    expect(letters('q4'), ['A', 'B', 'C', 'D', 'E']);
+    await expectGuidelines(tester);
+    tester.view.physicalSize = const Size(320, 900);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(letters('q4'), ['A', 'B', 'C', 'D', 'E']);
+  });
+
+  testWidgets('a selected letter is said to be checked', (tester) async {
+    final handle = tester.ensureSemantics();
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 1}], key: keyOf('B'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(tester.getSemantics(inRow('q1', find.text('B'))), matchesSemantics(
+      label: 'B', hasCheckedState: true, isChecked: true, isInMutuallyExclusiveGroup: true,
+      isFocusable: true, hasTapAction: true, hasFocusAction: true,
+    ));
+    handle.dispose();
+  });
+
+  testWidgets('the two hardest questions are marked with how many got them right', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 4}], key: keyOf('AAAA'));
+    // q1 all right, q2 1 of 4, q3 2 of 4, q4 3 of 4
+    await scanned(tester, db, quiz, ['AAAA', 'ABAA', 'ABBA', 'A-BB']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(inRow('q2', find.text('1 of 4\nright')), findsOneWidget);
+    expect(inRow('q3', find.text('2 of 4\nright')), findsOneWidget);
+    expect(find.textContaining('\nright'), findsNWidgets(2));
+    final hard = deco(tester, 'q2')!;
+    expect(hard.color, Palette.light.note);
+    expect((hard.border as Border).left.color, Palette.light.needsYou);
+    expect(deco(tester, 'q1')?.color, isNull);
+    expect(deco(tester, 'q4')?.color, isNull);
+    await expectGuidelines(tester);
+  });
+
+  testWidgets('ties for hardest go to the earliest question; a question everyone got right is never hard', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
+    await scanned(tester, db, quiz, ['ABA']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(inRow('q2', find.text('0 of 1\nright')), findsOneWidget);
+    expect(find.textContaining('\nright'), findsOneWidget);
+    expect(find.textContaining('Yellow rows'), findsOneWidget);
+  });
+
+  testWidgets('with no sheets there is no note, no hard row and no Hard items', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.textContaining('Changing a letter'), findsNothing);
+    expect(find.textContaining('\nright'), findsNothing);
+    expect(find.text('Hard items'), findsNothing);
+    expect(find.text('Re-scores'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+  });
+
+  testWidgets('the note and Re-scores count the sheets; one sheet reads in the singular', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
+    await scanned(tester, db, quiz, ['AB']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.text('Changing a letter re-scores the 1 sheet already scanned. Yellow rows were the hardest for this class.'),
+        findsOneWidget);
+  });
+
+  testWidgets('sheets from two classes: the note says these classes', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
+    await scanned(tester, db, quiz, ['AB']);
+    await scanned(tester, db, quiz, ['AB'], list: 'Grade 8 Luna');
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(find.text('Changing a letter re-scores the 2 sheets already scanned. Yellow rows were the hardest for these classes.'),
+        findsOneWidget);
+    expect(find.text('1 of 2\nright'), findsNothing);
+    expect(find.text('0 of 2\nright'), findsOneWidget);
+  });
+
+  testWidgets('sheets but no key yet: the note has no yellow rows to speak of', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
+    await scanned(tester, db, quiz, ['AB']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
+    expect(find.text('Changing a letter re-scores the 1 sheet already scanned.'), findsOneWidget);
+    expect(find.text('Hard items'), findsNothing);
+  });
+
+  testWidgets('Hard items opens the item analysis of the class', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
+    await scanned(tester, db, quiz, ['AB']);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(find.text('Hard items'));
+    await settle(tester);
+    expect(find.byType(ItemAnalysisScreen), findsOneWidget);
+    expect(find.text('Quiz, Grade 8 Rizal'), findsOneWidget);
+  });
+
+  testWidgets('Scan key sheet in the footer replaces what was typed with what was read', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
+        overrides: scanOverrides([() => outcome('000000', {'q1': 'C', 'q2': 'D'})]));
+    await tester.tap(find.text('Scan key sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('A0 · B0 · C1 · D1'), findsOneWidget);
+  });
+
+  testWidgets('answers still to fix are counted under the title', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
+    expect(find.text('2 to fix'), findsOneWidget);
+    expect(find.text('Quiz'), findsOneWidget);
   });
 
   testWidgets('scanned key: unclear marks are "? tap to fix" and block Save key until fixed', (tester) async {

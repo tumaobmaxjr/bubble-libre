@@ -28,9 +28,6 @@ void main() {
       expect(contrast(p.ink, p.paper), greaterThanOrEqualTo(7));
       expect(contrast(p.muted, p.paper), greaterThanOrEqualTo(4.5));
       expect(contrast(p.red, p.paper), greaterThanOrEqualTo(4.5));
-      expect(contrast(p.muted, p.band), greaterThanOrEqualTo(4.5));
-      expect(contrast(p.red, p.band), greaterThanOrEqualTo(4.5));
-      expect(p.band, isNot(p.paper));
       expect(contrast(p.faint, p.paper), greaterThanOrEqualTo(1.8));
       expect(contrast(p.onNeedsYou, p.needsYou), greaterThanOrEqualTo(4.5));
       expect(contrast(p.ink, p.note), greaterThanOrEqualTo(7));

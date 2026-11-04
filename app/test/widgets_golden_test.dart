@@ -111,8 +111,6 @@ void main() {
     expect(dy[0], lessThan(tester.getTopLeft(find.text('Ana')).dy));
     expect(dy[1], allOf(greaterThan(tester.getTopLeft(find.text('Ana')).dy), lessThan(tester.getTopLeft(find.text('Ben')).dy)));
     expect(dy[3], greaterThan(tester.getTopLeft(find.text('Carla')).dy));
-    final tones = find.ancestor(of: find.text('Ben'), matching: find.byType(Material));
-    expect(tester.widgetList<Material>(tones).map((m) => m.color), isNot(contains(Palette.light.band)));
   });
 
   testWidgets('an empty list draws no lines', (tester) async {
