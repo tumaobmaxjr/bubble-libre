@@ -716,6 +716,39 @@ void main() {
     await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/quiz_screen_empty_dark.png'));
   });
 
+  for (final (what, section, answer) in const <(String, Map<String, dynamic>, Object)>[
+    ('rating-scale', {'type': 'ordinal_scale', 'min': 1, 'max': 5, 'count': 3}, '4'),
+    ('grid', {'type': 'matrix', 'rows': ['Clear', 'Fair'], 'columns': ['Yes', 'No']}, ['Yes', 'No']),
+  ]) {
+    testWidgets('a $what quiz has nothing to look closer at, and its page still opens to Options and Delete', (tester) async {
+      final db = testDb(tester);
+      final id = await tester.runAsync(() async {
+        final id = await createQuiz(db, {'name': 'Survey', 'sections': [section]});
+        final t = templateOf((await db.getQuiz(id))!);
+        // What Save key writes for questions that are recorded, not scored.
+        await db.setKey(id, jsonEncode({'template_id': id, 'questions': {for (final q in t.questions) q.id: {'scoring': 'record_only'}}}));
+        final list = await db.addClassList('A');
+        await db.setQuizClasses(id, [list]);
+        final row = await db.addStudent(classListId: list, studentId: '1', name: 'S');
+        await db.addSheet(
+            quizId: id,
+            classListId: list,
+            studentRowId: row,
+            responsesJson: jsonEncode({for (final q in t.questions) q.id: answer}),
+            flagsJson: '[]',
+            resolvedJson: '{}');
+        return id;
+      });
+      await pumpScreen(tester, db, QuizScreen(quizId: id!), height: 1000);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Survey'), findsOneWidget);
+      expect(find.text('Look closer'), findsNothing);
+      await _options(tester);
+      await _tap(tester, 'Delete quiz');
+      expect(find.byType(DeleteQuizSheet), findsOneWidget);
+    });
+  }
+
   for (final brightness in Brightness.values) {
     testWidgets('large text, ${brightness.name}: no overflow and guidelines hold, sheets too', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;

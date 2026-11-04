@@ -104,6 +104,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             : scored.any((s) => s.row.classListId == focus?.id)
                 ? focus!.id
                 : latestSheet(scored)!.classListId;
+        // Empty when nothing is scored, as with only rating scales or grids.
+        final closerItems = closerClass == null ? const <ItemStat>[] : itemAnalysis(ofClass(closerClass), templateOf(quiz));
 
         // Sheets can be scanned from copies of an unprinted quiz: then Print is not the next step.
         final (nextLabel, nextTap) = !printed && sheets.isEmpty
@@ -220,14 +222,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ),
                       ),
                     ),
-                  if (closerClass != null) ...[
+                  if (closerItems.isNotEmpty) ...[
                     heading('Look closer', 24),
                     RuledList(rows: [
                       RuledRow(
                         title: Text('Which questions were hard', style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                        subtitle: Text(hardestLine(itemAnalysis(ofClass(closerClass), templateOf(quiz)))),
+                        subtitle: Text(hardestLine(closerItems)),
                         trailing: chevron,
-                        onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass)),
+                        onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!)),
                       ),
                     ]),
                   ],
