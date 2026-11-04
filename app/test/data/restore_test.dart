@@ -96,6 +96,56 @@ void main() {
       expect(incoming.existsSync(), isFalse);
     });
 
+    group('template ids do not rewind: sheets printed since the backup are still out there', () {
+      Future<void> onFile(File file, Future<void> Function(AppDb db) change) async {
+        final db = AppDb.open(file);
+        await change(db);
+        await db.close();
+      }
+
+      Future<void> addQuizzes(AppDb db, int upTo) async {
+        while (await db.nextTemplateId() <= upTo) {
+          await createQuiz(db, {'name': 'Quiz', 'sections': [_abcd]});
+        }
+      }
+
+      test('a quiz made after the backup', () async {
+        await onFile(live, (db) => addQuizzes(db, 6));
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)(backup.path);
+        expect((await phone.read(dbProvider).allQuizzes()).single.name, 'From the old phone');
+        expect(await phone.read(dbProvider).nextTemplateId(), 7);
+      });
+
+      test('a quiz deleted on the phone before the restore', () async {
+        await onFile(live, (db) async {
+          await addQuizzes(db, 6);
+          await db.deleteQuiz(6);
+        });
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)(backup.path);
+        expect(await phone.read(dbProvider).nextTemplateId(), 7);
+      });
+
+      test('a backup ahead of the phone keeps its own ids and its mark', () async {
+        await onFile(backup, (db) async {
+          await addQuizzes(db, 9);
+          await db.deleteQuiz(9);
+        });
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)(backup.path);
+        expect(await phone.read(dbProvider).getPref('highest_deleted_template_id'), '9');
+        expect(await phone.read(dbProvider).nextTemplateId(), 10);
+      });
+
+      test('a phone too damaged to say its ids can still be restored: it is the way back', () async {
+        await tamper(live, ['DROP TABLE quizzes']);
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)(backup.path);
+        expect((await phone.read(dbProvider).allQuizzes()).single.name, 'From the old phone');
+      });
+    });
+
     test('a failed rollback keeps the .old file, says so, and the next launch brings it back', () async {
       final before = live.readAsBytesSync();
       await tamper(backup, ['PRAGMA user_version = 1']); // its upgrade fails, which starts the rollback

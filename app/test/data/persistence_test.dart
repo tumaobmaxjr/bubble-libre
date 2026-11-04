@@ -502,6 +502,50 @@ void main() {
       expect(jsonDecode(old.templateJson), {'id': 901, 'name': 'Old 2'});
     });
 
+    group('a deleted quiz\'s template id is never used again: its printed sheets are still out there', () {
+      test('delete the newest: the next id is higher', () async {
+        await createQuiz(db, _spec);
+        final newest = await createQuiz(db, _spec);
+        await db.deleteQuiz(newest);
+        expect(await db.nextTemplateId(), newest + 1);
+      });
+
+      test('delete them all: the next id is still higher', () async {
+        final one = await createQuiz(db, _spec), two = await createQuiz(db, _spec);
+        await db.deleteQuiz(one);
+        await db.deleteQuiz(two);
+        expect(await db.allQuizzes(), isEmpty);
+        expect(await db.nextTemplateId(), two + 1);
+      });
+
+      test('deleting an older one after a newer one does not lower the mark', () async {
+        final older = await createQuiz(db, _spec), newer = await createQuiz(db, _spec);
+        await db.deleteQuiz(newer);
+        await db.deleteQuiz(older);
+        expect(await db.getPref('highest_deleted_template_id'), '$newer');
+        expect(await db.nextTemplateId(), newer + 1);
+      });
+
+      test('a live quiz above the mark still counts', () async {
+        final older = await createQuiz(db, _spec), newer = await createQuiz(db, _spec);
+        await db.deleteQuiz(older);
+        expect(await db.nextTemplateId(), newer + 1);
+      });
+
+      test('duplicateQuiz after a delete gets a new id', () async {
+        final kept = await createQuiz(db, _spec), gone = await createQuiz(db, _spec);
+        await db.deleteQuiz(gone);
+        expect(await db.duplicateQuiz(kept, name: 'Copy'), gone + 1);
+      });
+
+      test('a delete that fails does not raise the mark', () async {
+        final id = await createQuiz(db, _spec);
+        await db.customStatement('CREATE TRIGGER no_delete BEFORE DELETE ON quizzes BEGIN SELECT RAISE(ABORT, \'no\'); END');
+        await expectLater(db.deleteQuiz(id), throwsA(anything));
+        expect(await db.getPref('highest_deleted_template_id'), isNull);
+      });
+    });
+
     test('duplicateQuiz of a quiz that is gone throws and adds nothing', () async {
       expect(() => db.duplicateQuiz(404, name: 'x'), throwsStateError);
       expect(await db.allQuizzes(), isEmpty);

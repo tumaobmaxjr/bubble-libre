@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -158,11 +159,24 @@ class AppDb extends _$AppDb {
     } catch (_) {} // nothing attached, or sqlite refused: the answer does not depend on it
   }
 
-  /// max(existing) + 1, within 0..62499.
-  Future<int> nextTemplateId() async {
+  /// The highest template id that may be on printed sheets: a live quiz's or a deleted one's. The
+  /// scanner only checks the marker id, so a reused id would grade an old sheet against a new key.
+  Future<int> highestTemplateId() async {
     final maxId = quizzes.id.max();
     final top = await (selectOnly(quizzes)..addColumns([maxId])).map((r) => r.read(maxId)).getSingle();
-    final next = (top ?? 0) + 1;
+    return max(top ?? 0, await _retiredTemplateId());
+  }
+
+  Future<int> _retiredTemplateId() async => int.tryParse(await getPref('highest_deleted_template_id') ?? '') ?? 0;
+
+  /// Keeps ids up to [id] from being used again; never lowers the mark.
+  Future<void> retireTemplateIds(int id) => transaction(() async {
+        if (id > await _retiredTemplateId()) await setPref('highest_deleted_template_id', '$id');
+      });
+
+  /// One above every id ever used, within 0..62499.
+  Future<int> nextTemplateId() async {
+    final next = await highestTemplateId() + 1;
     if (next > maxTemplateId) throw StateError('no template ids left');
     return next;
   }
@@ -229,6 +243,7 @@ class AppDb extends _$AppDb {
   Future<void> deleteQuiz(int quizId) => transaction(() async {
         await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
         await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
+        await retireTemplateIds(quizId);
       });
 
   /// Deletes the class with its sheets and students; the database deletes the photos and assignments.
