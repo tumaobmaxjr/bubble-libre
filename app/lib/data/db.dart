@@ -80,6 +80,17 @@ class Prefs extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Compares IDs when a spreadsheet may have dropped the leading zeros: 004217 and 4217 are the same student.
+String studentIdKey(String id) => id.replaceFirst(RegExp(r'^0+'), '');
+
+/// The student with [id]: the exact ID, else the only one equal ignoring leading zeros. Two such are never guessed between.
+Student? studentWithId(List<Student> students, String id) {
+  final exact = students.where((s) => s.studentId == id).firstOrNull;
+  if (exact != null) return exact;
+  final alike = students.where((s) => studentIdKey(s.studentId) == studentIdKey(id)).toList();
+  return alike.length == 1 ? alike.single : null;
+}
+
 /// The Student ID read on the sheet; null when it was flagged or left blank.
 String? clearlyReadId(SheetRow sheet) {
   final id = jsonDecode(sheet.responsesJson)['student_id'];
@@ -363,9 +374,11 @@ class AppDb extends _$AppDb {
               ..where((s) => s.classListId.equals(classListId) & s.studentRowId.isNull())
               ..orderBy([(s) => OrderingTerm.desc(s.id)]))
             .get();
+        final classmates = await studentsIn(classListId);
         final quizzesDone = <int>{};
         for (final s in unmatched) {
-          if (clearlyReadId(s) == studentId && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
+          final read = clearlyReadId(s);
+          if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
         }
         return id;
       });

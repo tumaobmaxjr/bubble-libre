@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,19 +18,27 @@ import '../widgets/swipe_actions.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
 
+/// Excel drops the leading zeros of IDs. Matching ignores them, so the warning only asks the teacher to look.
+String shortIdWarning(int digits) => 'Some IDs have fewer than $digits digits, the length on the answer sheet. '
+    'Excel may have dropped their leading zeros. They still match their sheets.';
+
 /// Adds the students in [text] to the class and says what it did with every row. An [existing] ID is not added twice.
 Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, String text) async {
   final (:students, :problems) = parseClassListCsv(text);
-  final have = {for (final s in existing) s.studentId};
+  final have = {for (final s in existing) studentIdKey(s.studentId)};
+  final quizzes = await db.quizzesOfClass(classListId);
+  final digits = quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
   var added = 0;
+  var short = false;
   final already = <String>[];
   await db.transaction(() async {
     for (final s in students) {
-      if (have.contains(s.studentId)) {
+      if (have.contains(studentIdKey(s.studentId))) {
         already.add(s.studentId);
       } else {
         await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
         added++;
+        short = short || s.studentId.length < digits;
       }
     }
   });
@@ -43,6 +53,7 @@ Future<void> importStudents(BuildContext context, AppDb db, int classListId, Lis
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
         children: [
+          if (short) Text(shortIdWarning(digits)),
           if (already.isNotEmpty) Text('Already on the list: ${already.join(', ')}'),
           for (final row in problems.emptyRows) Text('No ID in row $row'),
           for (final row in problems.badIds) Text('ID in row $row is not all digits'),
@@ -167,7 +178,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                         icon: const Icon(Icons.add),
                         onPressed: () => showDialog<void>(
                           context: context,
-                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) s.studentId}),
+                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
                         ),
                         label: const Text('Add student'),
                       ),
@@ -258,7 +269,7 @@ class _RemoveStudentSheet extends ConsumerWidget {
 class _AddStudentDialog extends ConsumerStatefulWidget {
   const _AddStudentDialog({required this.classListId, required this.taken});
   final int classListId;
-  final Set<String> taken;
+  final Set<String> taken; // by studentIdKey
 
   @override
   ConsumerState<_AddStudentDialog> createState() => _AddStudentDialogState();
@@ -271,7 +282,7 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
   Future<void> _add() async {
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
-    if (widget.taken.contains(id)) return setState(() => _error = '$id is already on this list.');
+    if (widget.taken.contains(studentIdKey(id))) return setState(() => _error = '$id is already on this list.');
     await ref.read(dbProvider).addStudent(classListId: widget.classListId, studentId: id, name: name);
     if (mounted) Navigator.pop(context);
   }

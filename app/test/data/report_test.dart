@@ -136,6 +136,43 @@ void main() {
     expect(r.resultLabel(r.rows[0]), 'Below pass');
   });
 
+  group('IDs with stripped leading zeros', () {
+    const stored = [
+      Student(id: 1, classListId: 1, studentId: '4217', name: 'Short'),
+      Student(id: 2, classListId: 1, studentId: '004218', name: 'Long'),
+    ];
+
+    test('studentWithId ignores leading zeros both ways', () {
+      expect(studentWithId(stored, '004217')?.id, 1);
+      expect(studentWithId(stored, '4218')?.id, 2);
+      expect(studentWithId(stored, '004219'), isNull);
+      expect(studentWithId(stored, '42170'), isNull);
+    });
+
+    test('an exact ID wins; two only-similar IDs match nobody, never a guess', () {
+      const both = [...stored, Student(id: 3, classListId: 1, studentId: '004217', name: 'Exact')];
+      expect(studentWithId(both, '004217')?.id, 3);
+      expect(studentWithId(both, '04217'), isNull);
+    });
+
+    test('a late enrollee typed as 4217 gets the sheet that reads 004217, and the ID stays as typed', () async {
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, null, 16, id: '009999');
+      final late = await db.addStudent(classListId: cls, studentId: '9999', name: 'Late Comer');
+      final r = await studentReport(db, late);
+      expect(r.rows.single.percent, 80);
+      expect(r.student.studentId, '9999');
+    });
+
+    test('an unmatched sheet reading their ID with zeros is not Missed for a student typed without', () async {
+      final short = await db.addStudent(classListId: cls, studentId: '555', name: 'Short ID'); // on the list before the scan
+      final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+      await sheetFor(db, q1, cls, null, 16, id: '000555');
+      expect((await studentReport(db, short)).rows.single.result, ReportResult.notMatched);
+      expect((await studentReport(db, ana)).rows.single.result, ReportResult.missed);
+    });
+  });
+
   group('a late enrollee', () {
     test('gets the sheet already scanned with their ID, and its score', () async {
       final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));

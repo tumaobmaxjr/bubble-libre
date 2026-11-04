@@ -67,7 +67,10 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
   if (s == null) {
     if (classSheets.isEmpty) return ReportRow(quiz, ReportResult.notScanned);
     // An unmatched sheet that may be theirs: telling a parent "Missed" could be false.
-    final maybeTheirs = classSheets.any((c) => c.row.studentRowId == null && (clearlyReadId(c.row) ?? student.studentId) == student.studentId);
+    final maybeTheirs = classSheets.any((c) {
+      final read = clearlyReadId(c.row);
+      return c.row.studentRowId == null && (read == null || studentIdKey(read) == studentIdKey(student.studentId));
+    });
     return ReportRow(quiz, maybeTheirs ? ReportResult.notMatched : ReportResult.missed);
   }
   final percent = s.percent;

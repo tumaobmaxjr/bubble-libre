@@ -136,7 +136,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final sid = o.responses['student_id'];
     final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
     final readId = idUnclear || sid is! String || sid.isEmpty ? null : sid;
-    final student = readId == null ? null : (await db.studentsIn(classId)).where((s) => s.studentId == readId).firstOrNull;
+    final student = readId == null ? null : studentWithId(await db.studentsIn(classId), readId);
     // the same sheet again: same student, or (not on the list) the same clearly read ID
     bool same(SheetRow s) => student != null
         ? s.studentRowId == student.id

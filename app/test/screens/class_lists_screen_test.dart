@@ -391,6 +391,62 @@ void main() {
     expect(find.text('3 students · tap a name for the report card'), findsOneWidget);
   });
 
+  testWidgets('Import: 4217 is already on the list as 004217, and an ID shorter than the sheet warns once', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+      pickCsvProvider.overrideWithValue(() async => '4217,Ana Reyes\r\n4218,Ben Cruz\r\n4219,Carla\r\n'),
+    ]);
+    await tester.tap(find.text('Import CSV'));
+    await settle(tester);
+    expect(find.text('Imported 2 students'), findsOneWidget);
+    expect(find.text('Already on the list: 4217'), findsOneWidget);
+    expect(find.text(shortIdWarning(6)), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    final ids = (await tester.runAsync(() => db.studentsIn(list)))!.map((s) => s.studentId);
+    expect(ids, unorderedEquals(['004217', '4218', '4219'])); // stored as typed
+  });
+
+  testWidgets('Import: IDs as long as the sheet\'s do not warn; the class\'s quizzes set the length', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      final q = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 4, 'sections': [{...abcd, 'count': 10}]});
+      await db.setQuizClasses(q, [l]);
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+      pickCsvProvider.overrideWithValue(() async => '4218,Ben Cruz\r\n'),
+    ]);
+    await tester.tap(find.text('Import CSV'));
+    await settle(tester);
+    expect(find.text('Imported 1 student'), findsOneWidget);
+    expect(find.textContaining('leading zeros'), findsNothing);
+  });
+
+  testWidgets('Add student: 4217 is taken by 004217', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await tester.tap(find.text('Add student'));
+    await settle(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Student ID'), '4217');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Someone');
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student')));
+    await settle(tester);
+    expect(find.text('4217 is already on this list.'), findsOneWidget);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
+  });
+
   testWidgets('a student added by CSV gets the sheet already scanned with their ID', (tester) async {
     final db = testDb(tester);
     final (list, quiz) = (await tester.runAsync(() async {

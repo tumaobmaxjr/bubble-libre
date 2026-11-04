@@ -9,6 +9,12 @@ void main() {
     expect(parseClassListCsv(fromExcel).students.single.name, 'Peña');
   });
 
+  test('4217 and 004217 in one file are the same student; the first row is kept, as typed', () {
+    final r = parseClassListCsv('004217,Ana\n4217,Ana Again\n');
+    expect(r.students.single.studentId, '004217');
+    expect(r.problems.duplicates, ['4217']);
+  });
+
   test('a UTF-8 BOM is still handled after decoding', () {
     final text = decodeCsvBytes([0xEF, 0xBB, 0xBF, ...'004217,Ana\n'.codeUnits]);
     expect(parseClassListCsv(text).students.single.studentId, '004217');

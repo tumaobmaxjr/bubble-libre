@@ -35,6 +35,9 @@ Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<Strin
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
 
+/// How many digits the sheet has for the Student ID.
+int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;
+
 /// The key's answer for [questionId] as text ('' if none); a list answer is joined with ', '.
 String keyAnswer(String? keyJson, String questionId) {
   final a = ((jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?)?['answer'];
