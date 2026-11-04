@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
-const privacy = 'Exports include full student names and IDs. Share them only with school staff.';
+const privacy = 'Exports show names and IDs. Staff only.';
 
 /// A quiz of [count] questions and a class: each of [students] is (id, name, right answers or null for no
 /// sheet, flagged).
@@ -66,27 +66,32 @@ void main() {
       ('004221', 'Ella Tan', null, false),
     ], count: 50);
     final shared = <(String, String)>[];
+    final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: [
       shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
     ]);
 
     expect(find.text('RESULTS'), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal · 4 of 5 sheets scanned'), findsOneWidget);
-    expect(find.text('Class average'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal'), findsOneWidget);
+    expect(find.text('4/5'), findsOneWidget);
+    expect(find.text('Average'), findsOneWidget);
     expect(find.text('78%'), findsOneWidget); // (46 + 50 + 21 of 50) / 3: the sheet to check does not count
-    expect(find.text('2 / 3', findRichText: true), findsOneWidget);
-    expect(find.text('Score distribution'), findsOneWidget);
-    expect(find.text('Pass mark 70%'), findsOneWidget);
-    expect(find.text('ID 004217 · passed'), findsOneWidget);
+    expect(find.text('2/3', findRichText: true), findsOneWidget);
+    expect(find.text('Score distribution'), findsNothing);
+    expect(find.text('Pass mark 70%'), findsNothing);
+    expect(find.textContaining('70s ▲ pass'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Pass mark 70 percent')), findsOneWidget);
+    expect(find.text('004217'), findsOneWidget); // no "ID" before it
     expect(find.text('46/50'), findsOneWidget);
-    expect(find.text('ID 004218 · needs a check'), findsOneWidget);
-    expect(find.text('1 to check'), findsOneWidget);
-    expect(find.text('ID 004220 · below pass'), findsOneWidget);
-    expect(find.text('Not scanned 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Passed')), findsNWidgets(3)); // Ana, Carla and the strip's own label
+    expect(find.bySemanticsLabel(RegExp('Needs a check')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Below pass')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 to check')), findsOneWidget); // Ben's row says only Check
+    expect(find.text('1 missing'), findsOneWidget);
     expect(find.text(privacy), findsOneWidget);
     expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
-    expect(tester.widget<Text>(find.text('ID 004220 · below pass')).style!.color, Palette.light.red);
+    expect(tester.widget<Icon>(find.byIcon(Icons.close)).color, Palette.light.red);
     expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
     await expectGuidelines(tester);
@@ -97,11 +102,12 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('Export'));
+    await tester.tap(find.byTooltip('Export results'));
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('Not scanned lists the class\'s students without a sheet', (tester) async {
@@ -113,11 +119,11 @@ void main() {
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(find.text('Dan Lim'), findsNothing);
-    await tester.tap(find.text('Not scanned 2'));
+    await tester.tap(find.text('2 missing'));
     await settle(tester);
     expect(find.text('Ana Reyes'), findsNothing);
     expect(rowNames(tester, ['Carla Santos', 'Dan Lim']), ['Carla Santos', 'Dan Lim']);
-    expect(find.text('ID 3'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
   });
 
   testWidgets('a student scanned in another quiz is still not scanned in this one', (tester) async {
@@ -129,8 +135,8 @@ void main() {
       await db.addSheet(quizId: other, classListId: list, studentRowId: student.id, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     });
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('Not scanned 1'), findsOneWidget);
-    expect(find.text('Grade 8 Rizal · 0 of 1 sheets scanned'), findsOneWidget);
+    expect(find.text('1 missing'), findsOneWidget);
+    expect(find.text('0/1'), findsOneWidget);
   });
 
   testWidgets('By score sorts high to low with needs-a-check last', (tester) async {
@@ -145,12 +151,13 @@ void main() {
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
     const all = ['Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Dan Lim', 'Ella Tan'];
     expect(rowNames(tester, all), all); // By name first
-    await tester.tap(find.text('By score'));
+    await tester.tap(find.text('Score'));
     await settle(tester);
     expect(rowNames(tester, all), ['Carla Santos', 'Dan Lim', 'Ella Tan', 'Ana Reyes', 'Ben Cruz']);
   });
 
   testWidgets('bands count 5 sheets correctly at each boundary (49, 50, 69, 70, 90)', (tester) async {
+    final handle = tester.ensureSemantics();
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [
       ('1', 'A', 1, false), // 49
@@ -160,13 +167,14 @@ void main() {
       ('5', 'E', 5, false), // 90
     ], count: 6, points: [49, 1, 19, 1, 20, 10]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    for (final label in ['<50\n1', '50–69\n2', '70–79\n1', '80–89\n0', '90+\n1']) {
+    for (final label in ['<50\n1', '50s–60s\n2', '70s ▲ pass\n1', '80s\n0', '90+\n1']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(
         find.bySemanticsLabel('Score distribution out of 5 students: 1 below 50 percent, 2 from 50 to 69, '
-            '1 from 70 to 79, 0 from 80 to 89, 1 from 90 to 100'),
+            '1 from 70 to 79, 0 from 80 to 89, 1 from 90 to 100. Pass mark 70 percent.'),
         findsOneWidget);
+    handle.dispose();
   });
 
   group('the distribution reads the quiz\'s own pass mark', () {
@@ -176,24 +184,25 @@ void main() {
         final chart = tester.getRect(find.byType(ScoreBands));
         final line = tester.getRect(find.byKey(const ValueKey('pass-line')));
         expect(line.right - chart.left, closeTo(chart.width * fraction, .01));
-        for (final label in ['<50\n1', '50–69\n1', '70–79\n1', '80–89\n1', '90+\n1']) {
-          expect(find.text(label), findsOneWidget);
-        }
+        expect(find.textContaining('▲ pass'), findsOneWidget);
+        expect(find.textContaining('${['<50', '50s–60s', '70s', '80s', '90+'][[0, 50, 70, 80, 90].lastIndexWhere((e) => e <= mark)]} ▲ pass'), findsOneWidget);
       });
     }
 
     testWidgets('a 65 mark: the same sheet is below pass there and passed at 50', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 12, false)], pass: 65);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-      expect(find.text('Pass mark 65%'), findsOneWidget);
-      expect(find.text('ID 1 · below pass'), findsOneWidget);
-      expect(find.text('0 / 1', findRichText: true), findsOneWidget);
+      expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget); // the mark is moved to the band holding 65
+      expect(find.bySemanticsLabel(RegExp('Below pass')), findsOneWidget);
+      expect(find.text('0/1', findRichText: true), findsOneWidget);
       await tester.runAsync(() => db.setPassPercent(quiz, 50));
       await settle(tester);
-      expect(find.text('Pass mark 50%'), findsOneWidget);
-      expect(find.text('ID 1 · passed'), findsOneWidget);
-      expect(find.text('1 / 1', findRichText: true), findsOneWidget);
+      expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Passed')), findsNWidgets(2)); // the row and the strip's label
+      expect(find.text('1/1', findRichText: true), findsNWidgets(2)); // passed, and sheets scanned
+      handle.dispose();
     });
   });
 
@@ -213,8 +222,9 @@ void main() {
             resolvedJson: '{}');
       });
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-      expect(find.text('3'), findsOneWidget); // Ben, Carla, the unmatched sheet: 3 sheets, with 5 things to check
-      final target = find.byTooltip('Check');
+      // Ben, Carla, the unmatched sheet: 3 sheets, with 5 things to check
+      expect(find.descendant(of: find.byTooltip('3 sheets to check'), matching: find.text('3')), findsOneWidget);
+      final target = find.byTooltip('3 sheets to check');
       expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
       await tester.tap(target);
       await settle(tester);
@@ -226,7 +236,7 @@ void main() {
       final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false)]);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('0'), findsOneWidget);
-      expect(find.byTooltip('Check'), findsNothing);
+      expect(find.byTooltip('0 sheets to check'), findsNothing);
     });
 
     testWidgets('still there when no sheet is finished, with no average or chart', (tester) async {
@@ -237,12 +247,13 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('78%'), findsNothing);
       expect(find.text('Score distribution'), findsNothing);
-      expect(find.text('No Student ID · needs a check'), findsOneWidget);
-      expect(find.byTooltip('Check'), findsOneWidget);
+      expect(find.text('No Student ID'), findsOneWidget);
+      expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     });
   });
 
   testWidgets('a quiz with no key says neither passed nor below pass, and asks for no check', (tester) async {
+    final handle = tester.ensureSemantics();
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Q', [{...abcd, 'count': 10}]);
     final list = (await tester.runAsync(() async {
@@ -252,17 +263,20 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('ID 1'), findsOneWidget);
-    expect(find.textContaining('to check'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+    for (final status in ['Passed', 'Below pass', 'Needs a check']) {
+      expect(find.bySemanticsLabel(status), findsNothing); // neither passed nor below pass, and nothing to check
+    }
+    handle.dispose();
   });
 
   testWidgets('no sheets yet: Export is off, the class is still listed as Not scanned', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', null, false)]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Export')).onPressed, isNull);
-    expect(find.text('Class average'), findsNothing);
-    expect(find.text('Not scanned 1'), findsOneWidget);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.file_download_outlined)).onPressed, isNull);
+    expect(find.text('Average'), findsNothing);
+    expect(find.text('1 missing'), findsOneWidget);
   });
 
   testWidgets('results: below the quiz\'s pass mark is red, at it is not', (tester) async {

@@ -32,16 +32,20 @@ class ScoreBands extends StatelessWidget {
   final List<int> bands;
   final int passPercent;
 
-  static const _labels = ['<50', '50–69', '70–79', '80–89', '90+'];
+  static const _labels = ['<50', '50s–60s', '70s', '80s', '90+'];
   static const _edges = [0, 50, 70, 80, 90, 100];
 
   String get _label =>
       'Score distribution out of ${plural(bands.fold(0, (a, b) => a + b), 'student')}: ${bands[0]} below 50 percent, '
-      '${bands[1]} from 50 to 69, ${bands[2]} from 70 to 79, ${bands[3]} from 80 to 89, ${bands[4]} from 90 to 100';
+      '${bands[1]} from 50 to 69, ${bands[2]} from 70 to 79, ${bands[3]} from 80 to 89, ${bands[4]} from 90 to 100. '
+      'Pass mark $passPercent percent.';
+
+  /// The band holding the pass mark, which carries the ▲.
+  int get _markBand => _edges.lastIndexWhere((e) => e <= passPercent).clamp(0, _labels.length - 1);
 
   /// Where [passPercent] falls across the chart, 0 to 1: each band is a fifth of it.
   double get _line {
-    final i = _edges.lastIndexWhere((e) => e <= passPercent).clamp(0, _labels.length - 1);
+    final i = _markBand;
     return (i + (passPercent - _edges[i]) / (_edges[i + 1] - _edges[i])) / _labels.length;
   }
 
@@ -50,7 +54,6 @@ class ScoreBands extends StatelessWidget {
     final p = context.palette;
     const height = 74.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
-    final heading = sheetText(14, weight: FontWeight.w700, color: p.muted);
     return Semantics(
       label: _label,
       excludeSemantics: true,
@@ -58,11 +61,6 @@ class ScoreBands extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Wrap(alignment: WrapAlignment.spaceBetween, children: [
-            Text('Score distribution', style: heading),
-            Text('Pass mark $passPercent%', style: heading),
-          ]),
-          const SizedBox(height: 10),
           SizedBox(
             height: height,
             child: Stack(children: [
@@ -99,7 +97,7 @@ class ScoreBands extends StatelessWidget {
           Row(spacing: 8, children: [
             for (var i = 0; i < bands.length; i++)
               Expanded(
-                child: Text('${_labels[i]}\n${bands[i]}', textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
+                child: Text('${_labels[i]}${i == _markBand ? ' ▲ pass' : ''}\n${bands[i]}', textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
               ),
           ]),
         ],
