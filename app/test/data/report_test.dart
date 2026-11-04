@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/report.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
 const _sections = [{'type': 'options', 'options': 4, 'count': 20}];
@@ -328,5 +330,51 @@ void main() {
     expect(i.quizzes.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2', 'Math Quiz 3']);
     expect(i.scanned.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2']);
     expect(await classImpact(db, 999), isNull);
+  });
+
+  test('sheetsOfClass gives only that class\'s sheets, oldest first, without the name crops', () async {
+    final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+    final other = await db.addClassList('Other');
+    final first = await db.addSheet(quizId: q1, classListId: cls, studentRowId: ana, responsesJson: '{"q1":"A"}', flagsJson: '[]', resolvedJson: '{}', nameCrop: Uint8List(9));
+    await db.addSheet(quizId: q1, classListId: other, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    final second = await db.addSheet(quizId: q1, classListId: cls, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    final rows = await db.sheetsOfClass(cls);
+    expect(rows.map((s) => s.id), [first, second]);
+    final full = (await db.sheetsFor(q1)).first;
+    expect(rows.first.nameCrop, isNull);
+    expect(rows.first.copyWith(nameCrop: Value(full.nameCrop)), full); // every other column read back as stored
+  });
+
+  test('a report does not decode the close-up crops', () async {
+    final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
+    await db.addSheet(quizId: q1, classListId: cls, studentRowId: ana, responsesJson: jsonEncode({for (var n = 1; n <= 20; n++) 'q$n': 'A'}), resolvedJson: '{"q7":"A"}',
+        flagsJson: jsonEncode([{'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A', 'crop_png': 'not base64!'}]));
+    expect((await studentReport(db, ana)).rows.single.percent, 100); // would throw if they were decoded here
+  });
+
+  test('timing: the Students list and one report, 50 students and 20 quizzes', () async {
+    final students = [for (var i = 0; i < 50; i++) await db.addStudent(classListId: cls, studentId: '1${'$i'.padLeft(5, '0')}', name: 'Student $i')];
+    final crop = Uint8List(30000); // a real name crop is tens of KB
+    final flag = jsonEncode([
+      {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A', 'crop_png': base64Encode(Uint8List(5000))}
+    ]);
+    for (var q = 0; q < 20; q++) {
+      final quiz = await quizFor(db, 'Q$q', cls, DateTime(2026, 9, 1 + q));
+      for (final (i, s) in students.indexed) {
+        await db.addSheet(quizId: quiz, classListId: cls, studentRowId: s, resolvedJson: '{"q7":"A"}', nameCrop: crop, flagsJson: i % 5 == 0 ? flag : '[]',
+            responsesJson: jsonEncode({for (var n = 1; n <= 20; n++) 'q$n': 'A'}));
+      }
+    }
+    final list = Stopwatch()..start();
+    final all = await classReports(db, cls);
+    list.stop();
+    final one = Stopwatch()..start();
+    final r = await studentReport(db, students.first);
+    one.stop();
+    // ignore: avoid_print
+    print('50 students, 20 quizzes: Students list ${list.elapsedMilliseconds} ms, one report ${one.elapsedMilliseconds} ms');
+    expect(all, hasLength(52));
+    expect(r.rows, hasLength(20));
+    expect(r.average, 100);
   });
 }

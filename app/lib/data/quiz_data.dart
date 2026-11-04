@@ -88,10 +88,6 @@ class SheetView {
       for (final f in flagsFromJson(row.flagsJson))
         if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
     ];
-    crops = {
-      for (final f in (jsonDecode(row.flagsJson) as List).cast<Map<String, dynamic>>())
-        if (f['crop_png'] case final String png) f['question'] as String: base64Decode(png)
-    };
     grade = key == null ? null : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
   }
 
@@ -99,7 +95,12 @@ class SheetView {
   final Student? student; // null until the sheet is matched to the class list
   late final Map<String, Object?> responses;
   late final List<Flag> openFlags;
-  late final Map<String, Uint8List> crops; // flagged question id -> close-up PNG
+
+  /// Flagged question id -> close-up PNG. Lazy: only the check screen looks at them.
+  late final Map<String, Uint8List> crops = {
+    for (final f in (jsonDecode(row.flagsJson) as List).cast<Map<String, dynamic>>())
+      if (f['crop_png'] case final String png) f['question'] as String: base64Decode(png)
+  };
   late final Grade? grade;
 
   int get toCheck => openFlags.length + (student == null ? 1 : 0);
@@ -141,12 +142,15 @@ List<SheetView> byScore(List<SheetView> sheets) {
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 
-Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId}) async {
-  final students = {for (final s in await db.allStudents()) s.id: s};
-  final key = quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+Map<String, dynamic>? keyOf(Quiz quiz) => quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+
+/// [students] by row id, when the caller has them already.
+Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz, {int? classListId, Map<int, Student>? students}) async {
+  final byId = students ?? {for (final s in await db.allStudents()) s.id: s};
+  final key = keyOf(quiz);
   return [
     for (final r in await db.sheetsFor(quiz.id))
-      if (classListId == null || r.classListId == classListId) SheetView(r, students[r.studentRowId], key)
+      if (classListId == null || r.classListId == classListId) SheetView(r, byId[r.studentRowId], key)
   ];
 }
 
@@ -205,13 +209,14 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c.name};
+  final students = {for (final s in await db.allStudents()) s.id: s};
   final sizes = <int, int>{};
-  for (final s in await db.allStudents()) {
+  for (final s in students.values) {
     sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
   }
   final out = <QuizSummary>[];
   for (final q in only != null ? [only] : await db.allQuizzes()) {
-    final sheets = await sheetViews(db, q);
+    final sheets = await sheetViews(db, q, students: students);
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id] ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {

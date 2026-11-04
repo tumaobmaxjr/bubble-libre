@@ -90,27 +90,33 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
   );
 }
 
-Future<List<StudentReport>> _reports(AppDb db, int classListId, List<Student> students) async {
+/// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
+Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only}) async {
   final className = (await db.getClassList(classListId)).name;
   final quizzes = await db.quizzesOfClass(classListId);
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
   quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
-  final sheets = {for (final q in quizzes) q.id: await sheetViews(db, q, classListId: classListId)};
+  final students = await db.studentsIn(classListId);
+  final byId = {for (final s in students) s.id: s};
+  final keys = {for (final q in quizzes) q.id: keyOf(q)};
+  final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
+  for (final r in await db.sheetsOfClass(classListId)) {
+    sheets[r.quizId]?.add(SheetView(r, byId[r.studentRowId], keys[r.quizId]));
+  }
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
-      StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
+      if (only == null || s.id == only) StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
   ];
 }
 
 Future<StudentReport> studentReport(AppDb db, int studentRowId) async {
   final s = await (db.select(db.students)..where((r) => r.id.equals(studentRowId))).getSingle();
-  return (await _reports(db, s.classListId, [s])).single;
+  return (await _reports(db, s.classListId, only: s.id)).single;
 }
 
 /// Every student of the class by name, read in one go for the Students list.
-Future<List<StudentReport>> classReports(AppDb db, int classListId) async =>
-    _reports(db, classListId, await db.studentsIn(classListId));
+Future<List<StudentReport>> classReports(AppDb db, int classListId) => _reports(db, classListId);
 
 /// By name or ID, as text: "0042" finds 004217.
 bool matchesStudent(Student s, String query) {

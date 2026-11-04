@@ -345,7 +345,7 @@ class AppDb extends _$AppDb {
       });
 
   /// [load] now and again after every write to the database, for screens that show live data.
-  // shortcut: reloads on every write and decodes crops each time; upgrade when classes exceed a few hundred sheets.
+  // shortcut: reloads on every write; upgrade when classes exceed a few hundred sheets.
   Stream<T> live<T>(Future<T> Function() load) async* {
     yield await load();
     await for (final _ in tableUpdates()) {
@@ -370,13 +370,9 @@ class AppDb extends _$AppDb {
   /// a sheet scanned before they were on the list would otherwise never be theirs.
   Future<int> addStudent({required int classListId, required String studentId, required String name}) => transaction(() async {
         final id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
-        final unmatched = await (select(sheets)
-              ..where((s) => s.classListId.equals(classListId) & s.studentRowId.isNull())
-              ..orderBy([(s) => OrderingTerm.desc(s.id)]))
-            .get();
         final classmates = await studentsIn(classListId);
         final quizzesDone = <int>{};
-        for (final s in unmatched) {
+        for (final s in (await sheetsOfClass(classListId)).reversed.where((s) => s.studentRowId == null)) {
           final read = clearlyReadId(s);
           if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
         }
@@ -418,6 +414,26 @@ class AppDb extends _$AppDb {
   /// The sheet's evidence photo; null for a sheet scanned before photos were kept.
   Future<Uint8List?> sheetPhoto(int sheetId) async =>
       (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
+
+  /// The class's sheets on every quiz, oldest first, without their name crops: reports read them all on every reload.
+  Future<List<SheetRow>> sheetsOfClass(int classListId) {
+    final q = selectOnly(sheets)
+      ..addColumns([sheets.id, sheets.quizId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson, sheets.resolvedJson, sheets.createdAt])
+      ..where(sheets.classListId.equals(classListId))
+      ..orderBy([OrderingTerm.asc(sheets.id)]);
+    return q
+        .map((r) => SheetRow(
+              id: r.read(sheets.id)!,
+              quizId: r.read(sheets.quizId)!,
+              classListId: classListId,
+              studentRowId: r.read(sheets.studentRowId),
+              responsesJson: r.read(sheets.responsesJson)!,
+              flagsJson: r.read(sheets.flagsJson)!,
+              resolvedJson: r.read(sheets.resolvedJson)!,
+              createdAt: r.read(sheets.createdAt)!,
+            ))
+        .get();
+  }
 
   Future<void> deleteSheet(int id) => (delete(sheets)..where((s) => s.id.equals(id))).go();
 
