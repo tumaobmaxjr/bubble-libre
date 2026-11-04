@@ -84,15 +84,20 @@ class PhoneEngine implements Engine {
 }
 
 /// The aligned sheet (cropped, straightened, gray) as the evidence photo: see [ScanOutcome.photoWebp].
-Uint8List _photo(cv.Mat aligned) {
+/// Null if encoding fails: the sheet was read fine, so it is saved without a photo rather than refused.
+Uint8List? _photo(cv.Mat aligned) {
   final scale = 1200 / math.max(aligned.rows, aligned.cols);
   final small = cv.resize(aligned, (0, 0), fx: scale, fy: scale, interpolation: cv.INTER_AREA);
   final params = cv.VecI32.fromList([cv.IMWRITE_WEBP_QUALITY, 70]);
-  final (ok, webp) = cv.imencode('.webp', small, params: params);
-  small.dispose();
-  params.dispose();
-  if (!ok) throw StateError('WebP encoding failed');
-  return webp;
+  try {
+    final (ok, webp) = cv.imencode('.webp', small, params: params);
+    return ok ? webp : null;
+  } catch (_) {
+    return null;
+  } finally {
+    small.dispose();
+    params.dispose();
+  }
 }
 
 /// Close-up of the whole row of bubbles a flag is in, like export_app_fixtures.py `flag_crop`: a number

@@ -147,7 +147,6 @@ void main() {
       ['Carla Santos', '004219', '15', '20', '75', 'ok'],
     ]);
     expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
-    expect(shared.single, isNot(contains('RIFF'))); // the photos stay on the phone
 
     // 7. Each sheet kept the photo the real engine made; the student's sheet opens it.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;

@@ -58,7 +58,7 @@ class StudentSheetScreen extends StatelessWidget {
                     onTap: () => Navigator.push(
                         context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: s.name, photo: photo))),
                     // gaplessPlayback: a reload hands over new bytes of the same photo; it must not blink
-                    child: Image.memory(photo, height: 200, gaplessPlayback: true, errorBuilder: _noPhoto),
+                    child: Image.memory(photo, height: 200, cacheHeight: 600, gaplessPlayback: true, errorBuilder: _noPhoto),
                   ),
                 ),
               ),
