@@ -14,6 +14,7 @@ import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/charts.dart';
+import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import 'check_screen.dart';
 import 'class_lists_screen.dart';
@@ -215,6 +216,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               decoration: BoxDecoration(color: cameraScrim, borderRadius: BorderRadius.circular(14)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
                 Row(spacing: 8, children: [
+                  ClassDot(list),
                   Expanded(child: Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: text)),
                   Text('$matched / $size', style: text),
                 ]),
@@ -251,20 +253,33 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final toCheck = sheets.where((s) => s.toCheck > 0).length;
     if (toCheck == 0) return const SizedBox.shrink();
     final p = context.palette;
-    return Material(
-      color: p.needsYou,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId, classListId: list.id))),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Center(
-              widthFactor: 1,
-              child: Text('$toCheck to check', style: sheetText(15, weight: FontWeight.w800, color: p.onNeedsYou)),
+    final label = '${plural(toCheck, 'sheet')} to check';
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: p.needsYou,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId, classListId: list.id))),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52, minWidth: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  widthFactor: 1,
+                  child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                    Icon(Icons.flag_outlined, size: 20, color: p.onNeedsYou),
+                    Text('$toCheck', style: sheetText(18, weight: FontWeight.w800, color: p.onNeedsYou)),
+                  ]),
+                ),
+              ),
             ),
           ),
         ),
@@ -305,7 +320,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 if (problem != null)
                   Text(problem, style: sheetText(15, color: fg))
                 else
-                  Text('ID ${s.studentId} · saved, show the next sheet', style: sheetText(12, color: p.muted)),
+                  Text('${s.studentId} · Saved',
+                      semanticsLabel: 'ID ${s.studentId}, saved. Show the next sheet', style: sheetText(12, color: p.muted)),
                 if (problem != null) Text('Tap to fix now', style: sheetText(15, weight: FontWeight.w700, color: fg)),
               ],
             ),

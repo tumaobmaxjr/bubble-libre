@@ -57,7 +57,7 @@ void main() {
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, QuizScreen(quizId: id),
         overrides: [printPdfProvider.overrideWithValue((pdf, name) async => throw StateError('internal detail'))]);
-    await tester.tap(find.text('Print'));
+    await tester.tap(find.byTooltip('Print answer sheets'));
     await settle(tester);
     expect(find.text('Could not print. Try again.'), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);
