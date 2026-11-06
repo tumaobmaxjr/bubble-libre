@@ -125,6 +125,26 @@ void main() {
     });
   });
 
+  testWidgets('changing only the instructions saves them, and clearing them removes them', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+    await tester.runAsync(() => db.markPrinted(id)); // locked: the note is not layout, so it still saves in place
+    await _pump(tester, db, id);
+    await _tap(tester, 'More options');
+    await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Show your work.');
+    await settle(tester);
+    await _tap(tester, 'Save changes');
+    expect(specOf(await _get(tester, db, id))!['instructions'], 'Show your work.');
+    expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+
+    await _pump(tester, db, id);
+    await _tap(tester, 'More options');
+    await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), '');
+    await settle(tester);
+    await _tap(tester, 'Save changes');
+    expect(specOf(await _get(tester, db, id))!.containsKey('instructions'), isFalse);
+  });
+
   testWidgets('an unprinted quiz without a key changes its questions without asking', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);

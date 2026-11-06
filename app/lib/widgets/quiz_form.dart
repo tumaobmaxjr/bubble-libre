@@ -99,14 +99,19 @@ class QuizFormValues extends ChangeNotifier {
     Set<int>? classIds,
     this.date,
   })  : name = TextEditingController(text: name),
+        instructions = TextEditingController(text: base['instructions'] as String? ?? ''),
         base = {...base},
         _sections = sections,
         classIds = classIds ?? {} {
     _error = sectionsError(sections, base);
     this.name.addListener(notifyListeners);
+    instructions.addListener(notifyListeners);
   }
 
   final TextEditingController name;
+
+  /// Printed on the sheet under "From your teacher"; kept in the quiz spec, left out when blank.
+  final TextEditingController instructions;
   final Map<String, dynamic> base;
   int passPercent;
 
@@ -161,11 +166,16 @@ class QuizFormValues extends ChangeNotifier {
 
   String get trimmedName => name.text.trim();
 
-  Map<String, dynamic> get spec => {...base, 'name': trimmedName, 'sections': _sections};
+  Map<String, dynamic> get spec {
+    final s = {...base, 'name': trimmedName, 'sections': _sections}..remove('instructions');
+    if (instructions.text.trim().isNotEmpty) s['instructions'] = instructions.text.trim();
+    return s;
+  }
 
   @override
   void dispose() {
     name.dispose();
+    instructions.dispose();
     super.dispose();
   }
 }
@@ -555,6 +565,30 @@ class _QuizFormState extends State<QuizForm> {
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const FieldLabel('Instructions for students'),
+          TextField(
+            key: const ValueKey('quiz-instructions'),
+            controller: _v.instructions,
+            textCapitalization: TextCapitalization.sentences,
+            style: sheetText(15),
+            decoration: _box(context),
+            minLines: 3,
+            maxLines: 3,
+            // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
+            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), LengthLimitingTextInputFormatter(160)],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: ListenableBuilder(
+              listenable: _v.instructions,
+              builder: (context, _) => Row(spacing: 8, children: [
+                Expanded(child: Text('Prints on every sheet', style: sheetText(12, color: p.muted))),
+                Text('${_v.instructions.text.length} / 160', style: sheetText(12, color: p.muted)),
+              ]),
+            ),
+          ),
+        ]),
       ])),
     ]);
   }

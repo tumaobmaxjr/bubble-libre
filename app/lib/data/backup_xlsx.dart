@@ -51,25 +51,34 @@ String _cellText(String value) {
 
 final _notXml = RegExp(r'[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]', unicode: true);
 
-/// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label, 5 percent, 6 banded percent.
+/// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label, 5 percent, 6 banded percent, 7 table cell,
+/// 8 and 9 red bold (plain, banded), 10 and 11 grey (plain, banded), 12 right-aligned heading. Table cells have a thin grey border.
 const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
     '<numFmts count="1"><numFmt numFmtId="164" formatCode="0&quot;%&quot;"/></numFmts>'
-    '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font>'
     '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
-    '<font><b/><sz val="16"/><name val="Calibri"/></font>'
-    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<font><b/><sz val="20"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFB3261E"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5A5F65"/><name val="Calibri"/></font></fonts>'
     '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1B1E21"/></patternFill></fill>'
     '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F3F0"/></patternFill></fill></fills>'
-    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>'
+    '<border><left style="thin"><color rgb="FFC9CCD0"/></left><right style="thin"><color rgb="FFC9CCD0"/></right><top style="thin"><color rgb="FFC9CCD0"/></top><bottom style="thin"><color rgb="FFC9CCD0"/></bottom><diagonal/></border>'
+    '<border><left style="thin"><color rgb="FF1B1E21"/></left><right style="thin"><color rgb="FF1B1E21"/></right><top style="thin"><color rgb="FF1B1E21"/></top><bottom style="thin"><color rgb="FF1B1E21"/></bottom><diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+    '<cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-    '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
     '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs>'
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>'
+    '<xf numFmtId="164" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs>'
     '</styleSheet>';
 
 /// A tab: the rows, the index of its heading row, if it has one (the rows above it are the title block), and
@@ -90,18 +99,34 @@ String _sheetXml(_Tab tab) {
   if (head != null) {
     out.write('<sheetViews><sheetView workbookViewId="0"><pane ySplit="${head + 1}" topLeftCell="A${head + 2}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
   }
+  if (head != null) out.write('<sheetFormatPr defaultRowHeight="22.5" customHeight="1"/>');
   // shortcut: width is the longest cell, capped, not measured text; upgrade if Excel clips real names.
   out.write('<cols>${[
     for (final (c, w) in (head == null ? [100] : widths.map((w) => (w + 3).clamp(10, 50))).indexed)
       '<col min="${c + 1}" max="${c + 1}" width="$w" customWidth="1"/>'
   ].join()}</cols><sheetData>');
+  // columns of numbers get right-aligned headings
+  final numeric = {
+    for (final row in tab.rows.skip((head ?? tab.rows.length) + 1))
+      for (final (c, v) in row.indexed)
+        if (v is num) c
+  };
   for (final (r, row) in tab.rows.indexed) {
     // style: title, label cells of the info line, heading, then every other data row banded
     final style = r == 0 ? 2 : r == head ? 1 : head != null && r > head && (r - head).isEven ? 3 : 0;
     out.write('<row r="${r + 1}">');
     for (final (c, value) in row.indexed) {
       final at = '${String.fromCharCode(65 + c)}${r + 1}';
-      final look = r >= 1 && r <= 3 && c == 0 ? 4 : c == tab.percent && r > (head ?? r) ? (style == 3 ? 6 : 5) : style;
+      final banded = style == 3;
+      final inTable = head != null && r > head;
+      // the Result words that stand out: red bold, or grey
+      final word = inTable && value is String ? (value.startsWith('Below pass mark') ? 8 : value.startsWith('Not scanned') ? 10 : 0) : 0;
+      final look = r >= 1 && r <= 3 && c == 0 ? 4
+          : r == head && numeric.contains(c) ? 12
+          : c == tab.percent && inTable ? (banded ? 6 : 5)
+          : word != 0 ? word + (banded ? 1 : 0)
+          : inTable && !banded ? 7
+          : style;
       final s = look == 0 ? '' : ' s="$look"';
       switch (value) {
         case num():
@@ -109,7 +134,7 @@ String _sheetXml(_Tab tab) {
         case String():
           final text = _cellText(value);
           out.write('<c r="$at"$s t="inlineStr"><is><t xml:space="preserve">$text</t></is></c>');
-        case null when style != 0:
+        case null when look != 0:
           out.write('<c r="$at"$s/>'); // so the heading and bands run unbroken
         case null:
       }
@@ -145,12 +170,13 @@ List<List<Object?>> _top(String title, String? school, String? teacher, DateTime
       ['School', school],
       ['Teacher', teacher],
       ['Saved on', '${_months[now.month - 1]} ${now.day}, ${now.year}'],
+      [], // the gap before the table
     ];
 
 Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) async {
   final now = DateTime.now();
   _Tab tab(String title, List<List<Object?>> rows, {int? percent}) =>
-      (rows: [..._top(title, school, teacher, now), ...rows], head: 4, percent: percent);
+      (rows: [..._top(title, school, teacher, now), ...rows], head: 5, percent: percent);
   final bad = <String>{}; // quizzes and sheets left out: they are still in the database part
   final classes = <List<Object?>>[['Class', 'Students', 'Quizzes']];
   final students = <List<Object?>>[['Class', 'Student', 'ID']];

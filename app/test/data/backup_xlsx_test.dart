@@ -52,8 +52,8 @@ List<List<String>> _rows(String xlsx, String sheet) {
   ];
 }
 
-/// Rows below the title, School/Teacher/date line and blank row: the heading row, then the data.
-List<List<String>> _body(String xlsx, String sheet) => _rows(xlsx, sheet).skip(4).toList();
+/// Rows below the title, School/Teacher/date lines and the gap: the heading row, then the data.
+List<List<String>> _body(String xlsx, String sheet) => _rows(xlsx, sheet).skip(5).toList();
 
 void main() {
   late Directory tmp;
@@ -248,8 +248,8 @@ print(json.dumps({
     "sheets": wb.sheetnames,
     "ids": [[c.value, c.data_type] for c in wb["Students"]["C"]],
     "names": [[c.value, c.data_type] for c in wb["Students"]["B"]],
-    "missed": [c.value for c in wb["Scores"][5]],
-    "score": [c.value for c in wb["Scores"][6]],
+    "missed": [c.value for c in wb["Scores"][7]],
+    "score": [c.value for c in wb["Scores"][8]],
 }))
 ''',
         xlsx,
@@ -310,9 +310,9 @@ print(json.dumps({
 
     test('heading row frozen and styled', () {
       final scores = sheetXml(xlsx, 'Scores');
-      expect(scores, contains('<pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/>'));
-      expect(scores, contains('<c r="A5" s="1" t="inlineStr">'));
-      expect(scores, isNot(contains('<c r="A6" s="1"')));
+      expect(scores, contains('<pane ySplit="6" topLeftCell="A7" activePane="bottomLeft" state="frozen"/>'));
+      expect(scores, contains('<c r="A6" s="1" t="inlineStr">'));
+      expect(scores, isNot(contains('<c r="A7" s="1"')));
       expect(sheetXml(xlsx, 'Read me'), isNot(contains('<pane')));
       final styles = utf8.decode(_parts(xlsx)['xl/styles.xml']!);
       expect(styles, contains('FF1B1E21')); // the dark heading
@@ -333,14 +333,26 @@ print(json.dumps({
 
     test('percent is a number shown with a % sign, and dates read like the board', () {
       expect(utf8.decode(_parts(xlsx)['xl/styles.xml']!), contains('formatCode="0&quot;%&quot;"'));
-      expect(sheetXml(xlsx, 'Scores'), contains('<c r="I7" s="6"><v>70</v></c>')); // banded row
+      expect(sheetXml(xlsx, 'Scores'), contains('<c r="I8" s="6"><v>70</v></c>')); // banded row
       expect(_body(xlsx, 'Quizzes')[1][1], 'Sep 19, 2026');
+    });
+
+    test('the board\'s look: bordered cells, right-aligned number heads, 22.5pt rows, 20pt title, red and grey words', () {
+      final scores = sheetXml(xlsx, 'Scores');
+      expect(scores, contains('<sheetFormatPr defaultRowHeight="22.5" customHeight="1"/>'));
+      expect(scores, contains('<c r="G6" s="12" t="inlineStr">')); // Score
+      expect(scores, contains('<c r="A6" s="1" t="inlineStr">')); // Class stays left
+      expect(scores, contains('<c r="G7" s="7"/>')); // a blank Score on a plain row keeps its border
+      final styles = utf8.decode(_parts(xlsx)['xl/styles.xml']!);
+      for (final s in ['FFC9CCD0', '<sz val="20"/>', 'FFB3261E', 'FF5A5F65']) {
+        expect(styles, contains(s));
+      }
     });
 
     test('rows are lightly banded', () {
       final scores = sheetXml(xlsx, 'Scores');
-      expect(scores, contains('<c r="A6" t="inlineStr">')); // first data row plain
-      expect(scores, contains('<c r="A7" s="3" t="inlineStr">'));
+      expect(scores, contains('<c r="A7" s="7" t="inlineStr">')); // first data row plain, bordered
+      expect(scores, contains('<c r="A8" s="3" t="inlineStr">'));
     });
 
     test('column widths set', () {

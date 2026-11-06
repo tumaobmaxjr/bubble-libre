@@ -188,12 +188,12 @@ void main() {
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(printed.single.$2, 'Ana Reyes report card');
+    expect(printed.single.$2, 'Ana Reyes student summary');
     expect(latin1.decode(printed.single.$1), contains('612 792'));
     await tester.tap(find.text('Share PDF'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(shared.single.$2, 'Ana Reyes report card.pdf');
+    expect(shared.single.$2, 'Ana Reyes student summary.pdf');
   });
 
   testWidgets('a failed Print and a failed Share each say so; a double tap sends once', (tester) async {
