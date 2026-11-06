@@ -99,8 +99,8 @@ class ScanCardView extends StatelessWidget {
           onClose: flow.setAside,
           attention: true,
           title: 'Unknown ID ${c.sheet.studentId}',
-          line: 'This ID is not in ${c.list.name}. It may be miscopied, or from another class.',
-          place: flow.quizId == null ? c.quiz.name : null,
+          line: "This ID isn't on any class list. It may be miscopied.",
+          place: _home(c),
           close: 'Close',
           actions: [
             _Button('Add to class', () => _add(context, c)),

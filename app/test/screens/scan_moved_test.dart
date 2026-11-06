@@ -216,6 +216,8 @@ void main() {
       final db = testDb(tester);
       await seedClassQuiz(tester, db);
       await scanFromHome(tester, db, () => outcome('999999', answers));
+      expect(find.text("This ID isn't on any class list. It may be miscopied."), findsOneWidget);
+      expect(find.textContaining('another class'), findsNothing);
       expectNames('Math Quiz 3');
       expectNames('Grade 8 Rizal');
     });
