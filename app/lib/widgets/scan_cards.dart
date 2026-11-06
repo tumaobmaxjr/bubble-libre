@@ -4,6 +4,8 @@ import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../screens/scan_flow.dart';
 import '../theme.dart';
+import 'board_icons.dart';
+import 'class_dot.dart';
 import 'pick_student_sheet.dart';
 
 const cantReadText =
@@ -33,73 +35,68 @@ class ScanCardView extends StatelessWidget {
       liveRegion: true,
       child: switch (card) {
         Saved c => _Shell(
-          onClose: flow.setAside,
-          leading: _tick(p),
+          leading: _disc(p.ink, BoardIcons.check(size: 22, color: p.paper, stroke: 2.6)),
           title: c.sheet.name,
-          line: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : '${c.sheet.studentId} · Saved',
+          // from Home nothing was selected, so the card says where: quiz, then the class with its dot
+          lineWidget: flow.quizId == null
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.quiz.name, style: sheetText(14, weight: FontWeight.w700, color: p.ink))),
+                  _classLine(p, c.list, 13),
+                ])
+              : null,
+          line: flow.quizId == null ? null : '${c.sheet.studentId} · Saved',
+          lineSize: 12,
           trailing: _answers(context, c),
         ),
         SavedNoKey c => _Shell(
-          onClose: flow.setAside,
-          leading: _tick(p),
           title: 'Saved to ${c.quiz.name}, no score yet',
           line: 'That quiz has no answer key. Scores appear once you add it.',
           place: _home(c),
           extra: flow.quizId == null ? [Text(c.sheet.name, style: sheetText(15, weight: FontWeight.w700, color: p.ink))] : const [],
-          actions: [_Button('Scan next sheet', flow.setAside)],
+          actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         CheckQuestion c => _Shell(
-          onClose: flow.setAside,
-          title: c.sheet.name,
-          line: 'Check Q${c.label}',
+          leading: _disc(p.needsYou, BoardIcons.flag(size: 22, color: p.onNeedsYou)),
+          title: 'Check Q${c.label}',
+          line: '${c.sheet.name} · Tap to fix now',
           place: _home(c),
-          hint: 'Tap to fix now',
+          trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
           onTap: () => onFix(c),
         ),
         MovedQuiz c => _Shell(
-          onClose: flow.setAside,
           band: 'This sheet is from another quiz',
           title: 'Saved to ${c.quiz.name}${_noScore(c)}',
+          titleSize: 21,
           line: c.from == null ? null : 'Not ${c.from!.name}. Nothing was added to it.',
-          extra: [
-            Text(
-              c.unmatched ? 'Sheet not matched' : c.sheet.name,
-              style: sheetText(15, weight: FontWeight.w700, color: p.ink),
-            ),
-            Text(c.list.name, style: sheetText(12, color: p.muted)),
-          ],
-          trailing: _answers(context, c),
+          lineSize: 14,
+          block: _movedBlock(p, c.unmatched ? 'Sheet not matched' : c.sheet.name, _classLine(p, c.list, 13), _answers(context, c, size: 20)),
         ),
         MovedClass c => _Shell(
-          onClose: flow.setAside,
           band: 'This student is in another class',
           title: 'Saved to ${c.list.name}${_noScore(c)}',
+          titleDot: classColor(c.list),
+          titleSize: 21,
           line: c.from == null ? null : 'Same quiz, not ${c.from!.name}.',
-          extra: [
-            Text(
-              c.sheet.name,
-              style: sheetText(15, weight: FontWeight.w700, color: p.ink),
-            ),
-            Text(c.quiz.name, style: sheetText(12, color: p.muted)),
-          ],
-          trailing: _answers(context, c),
+          lineSize: 14,
+          block: _movedBlock(p, c.sheet.name, Text(c.quiz.name, style: sheetText(13, color: p.muted)), _answers(context, c, size: 20)),
         ),
         NoStudentId c => _Shell(
-          onClose: flow.setAside,
+          leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
           title: 'No student ID',
           line: 'The ID bubbles are empty or unclear. Pick the student, or leave it unmatched for now.',
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
-          close: 'Close',
           actions: [
             _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched)),
             _Button('Pick student', () => _pick(context, c), filled: true),
           ],
         ),
         UnknownId c => _Shell(
-          onClose: flow.setAside,
+          leading: _disc(p.needsYou, BoardIcons.people(size: 22, color: p.onNeedsYou)),
           title: 'Unknown ID ${c.sheet.studentId}',
           line: "This ID isn't on any class list. It may be miscopied.",
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
+          // the board draws no X here, but this card has no Leave unmatched: without the X a miscopied ID blocks the camera
+          onClose: flow.setAside,
           close: 'Close',
           actions: [
             _Button('Add to class', () => _add(context, c)),
@@ -107,21 +104,19 @@ class ScanCardView extends StatelessWidget {
           ],
         ),
         LeftUnmatched c => _Shell(
-          onClose: flow.setAside,
           title: 'Sheet not matched',
           line: 'Saved to ${c.list.name}, with no student.',
           place: _home(c),
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         AlreadyScanned c => _Shell(
-          onClose: flow.setAside,
+          leading: _disc(const Color(0xFF23262A), BoardIcons.copy(size: 22, color: Colors.white)),
           title: 'Already scanned: ${c.name}',
           line:
               'Their sheet was saved at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt))}. '
               'Keep that one, or replace it with this scan?',
           // the teacher is always told where a sheet is going when that is not the quiz and class being scanned
           place: flow.quizId == null || c.quiz.id != flow.quizId || c.list.id != flow.classId ? '${c.quiz.name} · ${c.list.name}' : null,
-          close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : 'Keep first and set this sheet aside',
           actions: [
             _Button('Keep first', () => _answer(context, ScanAnswer.keepFirst)),
             _Button('Replace', () => _answer(context, ScanAnswer.replace), filled: true),
@@ -129,15 +124,20 @@ class ScanCardView extends StatelessWidget {
         ),
         WhichClass c => _Shell(
           onClose: flow.setAside,
-          title: c.readId == null ? 'Which class is this sheet for?' : 'Which class is ID ${c.readId} in?',
+          title: c.name != null
+              ? 'Which class is ${c.name} in?'
+              : c.readId == null
+                  ? 'Which class is this sheet for?'
+                  : 'Which class is ID ${c.readId} in?',
           line: c.readId == null
               ? '${c.quiz.name} is used by more than one class.'
               : 'This ID is on more than one class list for ${c.quiz.name}.',
           close: 'Set this sheet aside, nothing is saved',
-          actions: [
-            for (final k in c.options) _Button(k.name, () => _answer(context, k)),
-            if (c.stackOf case final s?) _Button('All of this stack is ${s.name}', () => _answer(context, AllOfStack(s)), filled: true),
-          ],
+          actions: [for (final k in c.options) _Button(shortClassName(k.name), () => _answer(context, k), strong: true)],
+          wide: switch (c.stackOf) {
+            final s? => _Button('All of this stack is ${shortClassName(s.name)}', () => _answer(context, AllOfStack(s)), filled: true),
+            null => null,
+          },
         ),
         AddClass c => _Shell(
           onClose: flow.setAside,
@@ -145,31 +145,29 @@ class ScanCardView extends StatelessWidget {
               ? "${c.options.single.$2.name}'s class isn't on this quiz"
               : "This student's class isn't on this quiz",
           line: c.options.length == 1
-              ? "${c.options.single.$1.name} doesn't use ${c.quiz.name}."
+              ? "They are in ${c.options.single.$1.name}, which doesn't use ${c.quiz.name}."
               : "They are in ${joinNames([for (final (k, _) in c.options) k.name])}, which don't use ${c.quiz.name}.",
           close: 'Set this sheet aside, nothing is saved',
           actions: [
-            _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched)),
-            for (final (k, _) in c.options) _Button('Add ${k.name} to quiz', () => _answer(context, k), filled: true),
+            _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched), strong: true),
+            for (final (k, _) in c.options) _Button('Add ${shortClassName(k.name)} to quiz', () => _answer(context, k), filled: true),
           ],
         ),
         ClassToAdd c =>
           c.options.isEmpty
               ? _Shell(
-                  onClose: flow.setAside,
                   title: 'Add a class first',
                   line: 'There are no classes on this phone yet. Add one under Classes, then scan this sheet again. Nothing was saved.',
-                  close: 'Close',
+                  actions: [_Button('Close', flow.setAside, filled: true)],
                 )
               : _Shell(
                   onClose: flow.setAside,
                   title: 'Which class took this quiz?',
                   line: 'Pick one. It is added to ${c.quiz.name}, and this sheet is saved there.',
                   close: 'Set this sheet aside, nothing is saved',
-                  actions: [for (final k in c.options) _Button(k.name, () => _answer(context, k))],
+                  actions: [for (final k in c.options) _Button(shortClassName(k.name), () => _answer(context, k), strong: true)],
                 ),
         Trouble c => _Shell(
-          onClose: flow.setAside,
           title: c.saved ? 'Sheet saved' : "Couldn't save this sheet",
           line: c.saved
               ? 'It was saved, but this card could not be shown. Find it in Results.'
@@ -177,13 +175,12 @@ class ScanCardView extends StatelessWidget {
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         CantRead() => _Shell(
-          onClose: flow.setAside,
+          leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
           title: "Can't read this sheet",
           line: cantReadText,
           actions: [_Button('Retake', flow.setAside, filled: true)],
         ),
         NotOnPhone() => _Shell(
-          onClose: flow.setAside,
           title: "This quiz isn't on this phone",
           line: 'It was deleted, or made on another phone. Nothing was saved.',
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
@@ -197,14 +194,35 @@ class ScanCardView extends StatelessWidget {
 
   String _noScore(SheetCard c) => c.quiz.keyJson == null ? ', no score yet' : '';
 
-  Widget _tick(Palette p) => Container(
+  Widget _disc(Color bg, Widget icon) => Container(
     width: 40,
     height: 40,
-    decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
-    child: Icon(Icons.check, size: 22, color: p.paper),
+    decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+    child: icon,
   );
 
-  Widget _answers(BuildContext context, SheetCard c) {
+  Widget _classLine(Palette p, ClassList c, double size) => Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+    ClassDot(c),
+    Flexible(child: Text(c.name, style: sheetText(size, color: p.muted))),
+  ]);
+
+  /// The student under a moved card's rule: name, one detail line, and the answers read.
+  Widget _movedBlock(Palette p, String name, Widget detail, Widget answers) => Container(
+    margin: const EdgeInsets.only(top: 11),
+    padding: const EdgeInsets.only(top: 11),
+    decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+    child: Row(spacing: 12, children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+          Text(name, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
+          detail,
+        ]),
+      ),
+      answers,
+    ]),
+  );
+
+  Widget _answers(BuildContext context, SheetCard c, {double size = 22}) {
     final p = context.palette;
     final toCheck = c.sheet.toCheck;
     return Column(
@@ -212,7 +230,7 @@ class ScanCardView extends StatelessWidget {
       children: [
         Text(
           answersRead(c),
-          style: sheetText(22, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1),
+          style: sheetText(size, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1),
         ),
         Text('answers read', style: sheetText(12, color: p.muted)),
         if (toCheck > 0)
@@ -284,97 +302,134 @@ class _NameDialogState extends State<_NameDialog> {
   );
 }
 
+/// A card's button: 44 drawn, the tap area padded to 48. [strong] is the darker border of the ask cards.
 class _Button extends StatelessWidget {
-  const _Button(this.label, this.onPressed, {this.filled = false});
+  const _Button(this.label, this.onPressed, {this.filled = false, this.strong = false});
   final String label;
   final VoidCallback onPressed;
-  final bool filled;
+  final bool filled, strong;
 
   @override
   Widget build(BuildContext context) {
-    final style = ButtonStyle(minimumSize: const WidgetStatePropertyAll(Size(48, 48)));
+    final p = context.palette;
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+      textStyle: WidgetStatePropertyAll(sheetText(15, weight: FontWeight.w700)),
+      side: filled ? null : WidgetStatePropertyAll(BorderSide(color: strong ? p.muted : p.outline)),
+    );
+    final text = Text(label, textAlign: TextAlign.center); // a long class name wraps; the buttons of a row grow together
     return filled
-        ? FilledButton(style: style, onPressed: onPressed, child: Text(label))
-        : OutlinedButton(style: style, onPressed: onPressed, child: Text(label));
+        ? FilledButton(style: style, onPressed: onPressed, child: text)
+        : OutlinedButton(style: style, onPressed: onPressed, child: text);
   }
 }
 
 /// The card's frame, always paper: yellow is only ever a small pill or a disc (exam R1). [band] is the black strip of a moved sheet;
-/// [close] is the X (its tooltip), which sets the sheet aside.
+/// [close] is the X (its tooltip), which sets the sheet aside. [actions] share the width of one row, or stack from three;
+/// [wide] is one more full-width button below them.
 class _Shell extends StatelessWidget {
   const _Shell({
     this.leading,
     this.band,
     required this.title,
+    this.titleSize = 17,
+    this.titleDot,
     this.line,
-    this.hint,
+    this.lineWidget,
+    this.lineSize = 13,
     this.place,
     this.extra = const [],
+    this.block,
     this.trailing,
     this.actions = const [],
+    this.wide,
     this.close,
     this.onTap,
-    required this.onClose,
+    this.onClose,
   });
 
-  final Widget? leading, trailing;
-  final String? band, line, hint, place, close;
+  final Widget? leading, trailing, block, lineWidget, wide;
+  final String? band, line, place, close;
   final String title;
+  final double titleSize, lineSize;
+  final Color? titleDot;
   final List<Widget> extra, actions;
-  final VoidCallback? onTap;
-  final VoidCallback onClose;
+  final VoidCallback? onTap, onClose;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final fg = p.ink;
+    final titleText = Text(title, style: sheetText(titleSize, weight: FontWeight.w800, color: p.ink).copyWith(height: titleSize > 17 ? 1.2 : null));
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
         children: [
           Row(
             spacing: 12,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: leading != null && lineWidget == null && block == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               ?leading,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: sheetText(17, weight: FontWeight.w800, color: fg),
-                    ),
-                    if (line != null) Text(line!, style: sheetText(15, color: p.muted)),
-                    if (place != null) Text(place!, style: sheetText(12, color: p.muted)),
-                    if (hint != null)
-                      Text(
-                        hint!,
-                        style: sheetText(15, weight: FontWeight.w700, color: fg),
+                    if (titleDot != null)
+                      Row(spacing: 8, children: [
+                        Container(width: 14, height: 14, decoration: BoxDecoration(color: titleDot, shape: BoxShape.circle)),
+                        Expanded(child: titleText),
+                      ])
+                    else
+                      titleText,
+                    if (line != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(line!, style: sheetText(lineSize, color: p.muted).copyWith(height: lineSize == 12 ? null : lineSize == 14 ? 1.3 : 1.4)),
                       ),
+                    ?lineWidget,
+                    if (place != null) Text(place!, style: sheetText(12, color: p.muted)),
                     ...extra,
                   ],
                 ),
               ),
               ?trailing,
+              // the X tucks into the corner, hanging out over the card's padding on the right, above and below
               if (close != null)
-                IconButton(
-                  tooltip: close,
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  color: fg,
-                  icon: const Icon(Icons.close),
-                  onPressed: onClose,
+                SizedBox(
+                  width: 33,
+                  height: 22,
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    maxWidth: 48,
+                    maxHeight: 48,
+                    child: IconButton(
+                      tooltip: close,
+                      style: IconButton.styleFrom(fixedSize: const Size(48, 48)),
+                      color: p.ink,
+                      icon: BoardIcons.close(size: 20, stroke: 2.4),
+                      onPressed: onClose,
+                    ),
+                  ),
                 ),
             ],
           ),
-          // many classes scroll within the free height, so every option can be reached
+          ?block,
           if (actions.isNotEmpty)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
-              child: SingleChildScrollView(child: Wrap(spacing: 8, runSpacing: 8, children: actions)),
+            Padding(
+              padding: EdgeInsets.only(top: close != null ? 10 : 12),
+              // many classes scroll within the free height, so every option can be reached
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+                child: SingleChildScrollView(
+                  child: actions.length > 2
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: actions)
+                      : IntrinsicHeight(child: Row(spacing: 8, crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final a in actions) Expanded(child: a)])),
+                ),
+              ),
             ),
+          if (wide != null) Padding(padding: const EdgeInsets.only(top: 6), child: wide),
         ],
       ),
     );
@@ -388,12 +443,12 @@ class _Shell extends StatelessWidget {
           children: [
             if (band != null)
               Container(
-                color: cameraBlack,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text(
-                  band!,
-                  style: sheetText(13, weight: FontWeight.w800, color: Colors.white),
-                ),
+                color: p.ink,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                child: Row(spacing: 10, children: [
+                  BoardIcons.arrowRight(size: 20, color: p.paper, stroke: 2.4),
+                  Expanded(child: Text(band!, style: sheetText(15, weight: FontWeight.w800, color: p.paper))),
+                ]),
               ),
             body,
           ],

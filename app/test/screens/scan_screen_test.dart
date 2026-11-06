@@ -59,7 +59,7 @@ void main() {
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('12 / 20'), findsOneWidget);
     expect(find.bySemanticsLabel('12 of 20 sheets scanned'), findsOneWidget);
-    expect(find.text('Ben Cruz'), findsOneWidget);
+    expect(find.textContaining('Ben Cruz'), findsOneWidget);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     expect(fb.signals, [ScanSignal.saved, ScanSignal.needsCheck]);
@@ -90,7 +90,7 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget); // two flags, one sheet
-    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1 to check')), findsOneWidget);
   });
 
   testWidgets('the to check button is hidden while a card waits for an answer (review finding 2)', (tester) async {
@@ -200,9 +200,9 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
+    expect(find.textContaining('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Tap to fix now'), findsNothing);
+    expect(find.textContaining('Tap to fix now'), findsNothing);
     expect(find.text('Ben Cruz'), findsNothing);
   });
 
@@ -239,7 +239,7 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    await tester.tap(find.text('Tap to fix now'));
+    await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);
     await tester.tap(find.text('Leave blank'));
@@ -264,7 +264,7 @@ void main() {
     ]);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    await tester.tap(find.text('Tap to fix now'));
+    await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);
     camera.next.complete(Uint8List.fromList([9]));
@@ -299,7 +299,7 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Tap to fix now'), findsOneWidget);
+    expect(find.textContaining('Tap to fix now'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

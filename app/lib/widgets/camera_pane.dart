@@ -81,19 +81,21 @@ class _CameraPaneState extends State<CameraPane> {
                   children: [
                     if (source != null) source.preview(),
                     // Clear of the top row and the hint; the shape of a sheet, whatever room the phone has.
-                    Positioned(
-                      left: 44,
-                      right: 44,
-                      top: 72,
-                      bottom: 100,
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: 210 / 297,
-                          child: DecoratedBox(
-                            key: const Key('sheet-guide'),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Colors.white54, width: 2),
-                              borderRadius: BorderRadius.circular(6),
+                    Positioned.fill(
+                      // The board's guide starts 140 down and stops above the card; a phone too short for that keeps a bigger one.
+                      child: LayoutBuilder(
+                        builder: (context, box) => Padding(
+                          padding: EdgeInsets.fromLTRB(44, box.maxHeight >= 600 ? 140 : 72, 44, box.maxHeight >= 600 ? 148 : 100),
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 210 / 297,
+                              child: DecoratedBox(
+                                key: const Key('sheet-guide'),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.white54, width: 2),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -126,7 +128,7 @@ class _CameraPaneState extends State<CameraPane> {
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           spacing: 10,
                                           children: [
-                                            Icon(Icons.error_outline, color: context.palette.ink),
+                                            BoardIcons.warning(size: 24, color: context.palette.ink),
                                             Expanded(child: Text(widget.banner!, style: sheetText(15))),
                                           ],
                                         ),
@@ -152,27 +154,24 @@ class _CameraPaneState extends State<CameraPane> {
                   ],
                 ),
               ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+              // 152 high with the system inset inside it, as the board draws the bar
+              Container(
+                  height: 152,
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+                  // space-between, as the board draws it: a wide "to check" pill nudges the shutter left
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: 'Torch',
-                            style: IconButton.styleFrom(
-                              fixedSize: const Size(52, 52),
-                              backgroundColor: _torch ? const Color(0xFF4A4E52) : const Color(0xFF23262A),
-                              disabledBackgroundColor: const Color(0xFF23262A),
-                            ),
-                            color: Colors.white,
-                            icon: BoardIcons.torch(size: 22),
-                            onPressed: source == null ? null : () => _toggleTorch(source),
-                          ),
+                      IconButton(
+                        tooltip: 'Torch',
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size(52, 52),
+                          backgroundColor: _torch ? const Color(0xFF4A4E52) : const Color(0xFF23262A),
+                          disabledBackgroundColor: const Color(0xFF23262A),
                         ),
+                        color: Colors.white,
+                        icon: BoardIcons.torch(size: 22),
+                        onPressed: source == null ? null : () => _toggleTorch(source),
                       ),
                       Semantics(
                         button: true,
@@ -182,8 +181,8 @@ class _CameraPaneState extends State<CameraPane> {
                             onTap: snap.hasData && !widget.busy ? widget.onShutter : null,
                             radius: 40,
                             child: Container(
-                              width: 76,
-                              height: 76,
+                              width: 84, // 66 solid, a 5 dark gap, a 4 ring
+                              height: 84,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(color: Colors.white, width: 4),
@@ -199,11 +198,16 @@ class _CameraPaneState extends State<CameraPane> {
                           ),
                         ),
                       ),
-                      Expanded(child: Align(alignment: Alignment.centerRight, child: widget.trailing)),
+                      // at big text a wide pill shrinks rather than push the shutter off
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 52),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
             ],
           );
         },

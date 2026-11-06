@@ -92,8 +92,12 @@ class AlreadyScanned extends ScanCard {
 }
 
 class WhichClass extends ScanCard {
-  WhichClass(this.options, this.readId, this.quiz, {this.stackOf});
+  WhichClass(this.options, this.readId, this.quiz, {this.stackOf, this.name});
   final List<ClassList> options;
+
+  /// The student's name when every class that has the ID lists the same one: the card then asks "Which class is [name] in?".
+  /// Null when the names differ (rule 2: the same ID with another name is another child).
+  final String? name;
 
   /// The class being scanned when this is rule 2's question: the card then offers "All of this stack is [stackOf]".
   final ClassList? stackOf;
@@ -164,6 +168,9 @@ class ScanFlow extends ChangeNotifier {
 
   /// Sheets saved this visit and still there, moved or not.
   int get savedThisVisit => _savedIds.length;
+
+  /// Their ids, for the any-quiz scanner's "to check" pill.
+  List<int> get savedIds => List.unmodifiable(_savedIds);
 
   _Held? _held;
   var _working = false, _disposed = false;
@@ -309,11 +316,13 @@ class ScanFlow extends ChangeNotifier {
         await _commit(held, await _db.getClassList(route.classListId), route.student, route.moved);
       case AskWhichClass():
         // the ID is only claimed to be on these lists when it is (rule 4), not for an unmatched sheet
-        var onLists = false;
+        final names = <Student>[];
         for (final c in route.options) {
-          if (await _matchIn(c, held.readId) != null) onLists = true;
+          if (await _matchIn(c, held.readId) case final student?) names.add(student);
         }
-        _ask(held, route.moved, WhichClass(route.options, onLists ? held.readId : null, held.quiz, stackOf: route.stackOf));
+        final same = names.isNotEmpty && names.every((n) => foldName(n.name) == foldName(names.first.name));
+        _ask(held, route.moved,
+            WhichClass(route.options, names.isNotEmpty ? held.readId : null, held.quiz, stackOf: route.stackOf, name: same ? names.first.name : null));
       case AskAddClass():
         _ask(held, route.moved, AddClass(route.options, held.quiz));
       case AskClassToAdd():

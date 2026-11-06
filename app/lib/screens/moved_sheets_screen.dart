@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
+import '../widgets/class_dot.dart';
+import '../widgets/ruled.dart';
 import '../widgets/page.dart';
 import 'scan_flow.dart';
 import 'student_sheet_screen.dart';
@@ -32,69 +34,87 @@ class MovedSheetsScreen extends StatelessWidget {
       builder: (context, (List<(SheetRow, Quiz, ClassList?, Student?)>, Quiz?, ClassList?) data) {
         final (rows, from, fromClass) = data;
         final p = context.palette;
+        Widget group(String heading, String movedFrom, double top) {
+          final mine = [for (final r in rows) if ((r.$1.movedFrom == 'quiz') == (movedFrom == 'quiz')) r];
+          if (mine.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, top, gutter, 8),
+              child: Text(heading, style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+            ),
+            RuledList(rows: [
+              for (final (row, quiz, list, student) in mine)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 13),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(student?.name ?? 'Sheet not matched', style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+                    Padding(padding: const EdgeInsets.only(top: 3), child: Text('Saved to ${quiz.name}', style: sheetText(14, color: p.ink))),
+                    if (list != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(spacing: 6, children: [
+                          ClassDot(list),
+                          Flexible(child: Text(list.name, style: sheetText(13, color: p.muted))),
+                        ]),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(spacing: 8, children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: _button(p.muted),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: quiz.id, sheetId: row.id)),
+                            ),
+                            child: const Text('View sheet'),
+                          ),
+                        ),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: _button(p.red).copyWith(foregroundColor: WidgetStatePropertyAll(p.red)),
+                            onPressed: () => _remove(context, row.id),
+                            child: const Text('Remove scan'),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+            ]),
+          ]);
+        }
+
         return TitledPage(
           title: '${plural(rows.length, 'sheet')} moved',
-          subtitle:
-              "These didn't belong to ${[?from?.name, ?fromClass?.name].join(', ')}, so they were saved where they belong.",
           body: ListView(
-            padding: const EdgeInsets.all(gutter),
             children: [
-              for (final (row, quiz, list, student) in rows)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(14)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 4,
-                      children: [
-                        Text(
-                          row.movedFrom == 'quiz' ? 'Another quiz' : 'Another class, same quiz',
-                          style: sheetText(12, weight: FontWeight.w800, color: p.muted),
-                        ),
-                        Text(
-                          student?.name ?? 'Sheet not matched',
-                          style: sheetText(17, weight: FontWeight.w800, color: p.ink),
-                        ),
-                        Text(
-                          'Saved to ${quiz.name}',
-                          style: sheetText(15, color: p.ink),
-                        ),
-                        if (list != null) Text(list.name, style: sheetText(12, color: p.muted)),
-                        Row(
-                          spacing: 8,
-                          children: [
-                            OutlinedButton(
-                              style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
-                              onPressed: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => StudentSheetScreen(quizId: quiz.id, sheetId: row.id),
-                                ),
-                              ),
-                              child: const Text('View sheet'),
-                            ),
-                            TextButton(
-                              style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
-                              onPressed: () => _remove(context, row.id),
-                              child: Text('Remove scan', style: TextStyle(color: p.red)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
+                child: Text(
+                  "These didn't belong to ${[?from?.name, ?fromClass?.name].join(', ')}, so they were saved where they belong.",
+                  style: sheetText(15, color: p.muted).copyWith(height: 1.4),
                 ),
-              Text(
-                'Remove scan deletes the score and photo. You can scan the paper sheet again.',
-                style: sheetText(12, color: p.muted),
               ),
+              group('Another quiz', 'quiz', 8),
+              group('Another class, same quiz', 'class', 18),
             ],
+          ),
+          bottom: Text(
+            'Remove scan deletes the score and photo. You can scan the paper sheet again.',
+            style: sheetText(13, color: p.muted).copyWith(height: 1.4),
           ),
         );
       },
     ),
+  );
+
+  /// 44 drawn, the tap area padded to 48.
+  ButtonStyle _button(Color border) => OutlinedButton.styleFrom(
+    side: BorderSide(color: border),
+    minimumSize: const Size(0, 44),
+    tapTargetSize: MaterialTapTargetSize.padded,
+    textStyle: sheetText(15, weight: FontWeight.w700),
   );
 
   Future<void> _remove(BuildContext context, int sheetId) async {

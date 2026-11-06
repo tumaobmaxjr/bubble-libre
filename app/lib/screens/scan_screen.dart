@@ -149,7 +149,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           tooltip: 'Stop scanning',
           style: IconButton.styleFrom(fixedSize: const Size(48, 48), backgroundColor: cameraScrim),
           color: Colors.white,
-          icon: const Icon(Icons.close),
+          icon: BoardIcons.close(size: 22, stroke: 2.4),
           onPressed: () => Navigator.maybePop(context),
         ),
         top: Column(
@@ -164,7 +164,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ],
         ),
         card: _card(context),
-        trailing: quizId == null ? null : Live(load: (db) => _progress(db, quizId, classId!), builder: _toCheckButton),
+        trailing: quizId == null
+            ? Live(
+                key: ValueKey(_flow.savedIds.join(',')), // reload when a sheet is added to the visit: the database changes first
+                load: _flagged, builder: (context, flagged) => _checkPill(flagged?.n ?? 0, flagged == null ? null : ResultsScreen(quizId: flagged.quizId, classListId: flagged.classId)))
+            : Live(load: (db) => _progress(db, quizId, classId!), builder: _toCheckButton),
       ),
     );
   }
@@ -176,22 +180,69 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     await sheetViews(db, (await db.getQuiz(quizId))!, classListId: classId),
   );
 
+  /// The sheets this visit saved that still have something to check, and where the newest of them is (exam D5).
+  Future<({int n, int quizId, int classId})?> _flagged(AppDb db) async {
+    final ids = _flow.savedIds.toSet();
+    if (ids.isEmpty) return null;
+    final rows = await (db.select(db.sheets)..where((s) => s.id.isIn(ids))).get();
+    var n = 0;
+    SheetRow? newest;
+    for (final where in {for (final r in rows) (r.quizId, r.classListId)}) {
+      final quiz = await db.getQuiz(where.$1);
+      if (quiz == null) continue;
+      for (final v in await sheetViews(db, quiz, classListId: where.$2)) {
+        if (!ids.contains(v.row.id) || v.toCheck == 0) continue;
+        n++;
+        if (newest == null || v.row.id > newest.id) newest = v.row;
+      }
+    }
+    return newest == null ? null : (n: n, quizId: newest.quizId, classId: newest.classListId);
+  }
+
   Widget _anyCounter(BuildContext context) {
-    final text = sheetText(13, weight: FontWeight.w700, color: Colors.white);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: cameraScrim, borderRadius: BorderRadius.circular(14)),
-      child: Semantics(
-        label: 'Any quiz, any class. ${plural(_flow.savedThisVisit, 'sheet')} saved so far',
-        excludeSemantics: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Any quiz, any class', style: text),
-            Text('${plural(_flow.savedThisVisit, 'sheet')} saved so far', style: sheetText(12, color: Colors.white70)),
-          ],
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(color: cameraScrim, borderRadius: BorderRadius.circular(14)),
+            child: Semantics(
+              label: 'Any quiz, any class. ${plural(_flow.savedThisVisit, 'sheet')} saved so far',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Any quiz, any class', style: sheetText(15, weight: FontWeight.w800, color: Colors.white)),
+                  Text('${plural(_flow.savedThisVisit, 'sheet')} saved so far', style: sheetText(13, color: const Color(0xFFE3E5E1))),
+                ],
+              ),
+            ),
+          ),
         ),
-      ),
+        _soundButton(),
+      ],
+    );
+  }
+
+  Widget _soundButton() {
+    final (icon, tip) = switch (_mode) {
+      FeedbackMode.both => (const [Icons.volume_up_outlined], 'Sound and vibration'),
+      FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
+      FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
+      FeedbackMode.off => (const [Icons.notifications_off_outlined], 'No sound or vibration'),
+    };
+    return IconButton(
+      tooltip: '$tip, tap to change',
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48), backgroundColor: cameraScrim),
+      color: Colors.white,
+      icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),
+      onPressed: () {
+        final next = FeedbackMode.values[(_mode.index + 1) % FeedbackMode.values.length];
+        setState(() => _mode = next);
+        ref.read(scanFeedbackProvider).setMode(next);
+      },
     );
   }
 
@@ -213,10 +264,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  label,
-                  style: sheetText(13, weight: FontWeight.w700, color: Colors.white),
-                ),
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                  BoardIcons.arrowRight(size: 18, color: Colors.white, stroke: 2.2),
+                  Text(label, style: sheetText(14, weight: FontWeight.w800, color: Colors.white)),
+                ]),
               ),
             ),
           ),
@@ -229,12 +280,6 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final (list, size, sheets) = data;
     final matched = sheets.where((s) => s.onList).length;
     final text = sheetText(13, weight: FontWeight.w700, color: Colors.white);
-    final (icon, tip) = switch (_mode) {
-      FeedbackMode.both => (const [Icons.volume_up_outlined, Icons.vibration], 'Sound and vibration'),
-      FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
-      FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
-      FeedbackMode.off => (const [Icons.notifications_off_outlined], 'No sound or vibration'),
-    };
     return Row(
       spacing: 8,
       children: [
@@ -255,25 +300,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                   value: size == 0 ? 0 : matched / size,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(3),
-                  color: context.palette.needsYou,
-                  backgroundColor: Colors.white30,
+                  color: Palette.light.paper, // yellow is reserved for "needs you"
+                  backgroundColor: Colors.white.withValues(alpha: .28),
                   stopIndicatorColor: Colors.transparent,
                 ),
               ]),
             ),
           ),
         ),
-        IconButton(
-          tooltip: '$tip, tap to change',
-          style: IconButton.styleFrom(minimumSize: const Size(48, 48), backgroundColor: cameraScrim),
-          color: Colors.white,
-          icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),
-          onPressed: () {
-            final next = FeedbackMode.values[(_mode.index + 1) % FeedbackMode.values.length];
-            setState(() => _mode = next);
-            ref.read(scanFeedbackProvider).setMode(next);
-          },
-        ),
+        _soundButton(),
       ],
     );
   }
@@ -281,9 +316,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// The yellow pill to the class's Results; nothing while no sheet waits for a check.
   Widget _toCheckButton(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, _, sheets) = data;
-    final toCheck = sheets.where((s) => s.toCheck > 0).length;
-    // while a card waits the teacher answers it first: the check screen would change the sheet the card holds
-    if (toCheck == 0 || _flow.waiting) return const SizedBox.shrink();
+    return _checkPill(sheets.where((s) => s.toCheck > 0).length, ResultsScreen(quizId: widget.quizId!, classListId: list.id));
+  }
+
+  /// [open] is where the pill goes; [toCheck] sheets wait. While a card waits the teacher answers it first:
+  /// the check screen would change the sheet the card holds.
+  Widget _checkPill(int toCheck, Widget? open) {
+    if (toCheck == 0 || open == null || _flow.waiting) return const SizedBox.shrink();
     final p = context.palette;
     final label = '${plural(toCheck, 'sheet')} to check';
     return Semantics(
@@ -298,17 +337,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => Navigator.push(
-                context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId!, classListId: list.id))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => open)),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 52, minWidth: 52),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Center(
                   widthFactor: 1,
                   child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                     BoardIcons.flag(size: 20, color: p.onNeedsYou),
-                    Text('$toCheck', style: sheetText(18, weight: FontWeight.w800, color: p.onNeedsYou)),
+                    Text('$toCheck to check', style: sheetText(16, weight: FontWeight.w800, color: p.onNeedsYou)),
                   ]),
                 ),
               ),
