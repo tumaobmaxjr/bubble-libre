@@ -15,11 +15,11 @@ import '../widgets/camera_pane.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart';
-import 'check_screen.dart';
 import 'class_lists_screen.dart';
 import 'moved_sheets_screen.dart';
 import 'results_screen.dart';
 import 'scan_flow.dart';
+import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 
 /// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
@@ -43,6 +43,9 @@ class ScanScreen extends ConsumerStatefulWidget {
   final int? quizId;
   final int? classListId;
 
+  /// Scanners alive now; the Scanned sheet hides Rescan while one is, so two never open the camera.
+  static int open = 0;
+
   @override
   ConsumerState<ScanScreen> createState() => _ScanScreenState();
 }
@@ -60,6 +63,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   @override
   void initState() {
     super.initState();
+    ScanScreen.open++;
     _flow = ScanFlow(ref.read(dbProvider), quizId: widget.quizId, classId: widget.classListId)..addListener(_onFlow);
     ref.read(scanFeedbackProvider).mode().then((m) {
       if (mounted) setState(() => _mode = m);
@@ -68,6 +72,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   @override
   void dispose() {
+    ScanScreen.open--;
     _cardTimer?.cancel();
     _flow.dispose(); // a card still open saves nothing
     _source?.then((s) => s.dispose(), onError: (_) {});
@@ -373,7 +378,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => CheckScreen(quizId: c.quiz.id, classListId: c.list.id, onlySheetId: c.sheet.row.id),
+            builder: (_) => StudentSheetScreen(quizId: c.quiz.id, sheetId: c.sheet.row.id),
           ),
         );
       },

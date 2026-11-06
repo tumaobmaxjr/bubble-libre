@@ -178,13 +178,17 @@ void main() {
       expect(find.text('Show scores'), findsOneWidget);
     });
 
-    testWidgets('results_shows_scores_and_no_button_when_the_switch_is_on', (tester) async {
+    testWidgets('results_shows_scores_and_can_hide_them_when_the_switch_is_on', (tester) async {
       final db = testDb(tester);
       final (quiz, list) = await withTags(tester, db);
       await scoresOn(tester, db);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('18/20'), findsOneWidget);
       expect(find.text('Show scores'), findsNothing);
+      await tester.tap(find.text('Hide scores')); // same as the dashboard
+      await settle(tester);
+      expect(find.text('18/20'), findsNothing);
+      expect(find.text('Show scores'), findsOneWidget);
     });
 
     testWidgets('results_class_numbers_stay_visible', (tester) async {

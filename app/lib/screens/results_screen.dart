@@ -57,7 +57,7 @@ class ResultsScreen extends ConsumerStatefulWidget {
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   var _view = _View.byName;
-  var _reveal = false; // "Show scores" lasts this visit only
+  bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
   var _query = '';
 
   Future<void> _save(Quiz quiz, ClassList list, List<SheetView> sheets) async {
@@ -86,7 +86,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       builder: (context, (Quiz, ClassList, List<SheetView>, List<Student>) data) {
         final (quiz, list, sheets, students) = data;
         final p = context.palette;
-        final scores = ref.watch(showScoresProvider) || _reveal;
+        final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final st = classStats(sheets, quiz.passPercent);
         final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
@@ -142,24 +142,22 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         child: ScoreBands(bands: st.resultBands, passPercent: quiz.passPercent),
                       ),
                     Padding(
-                      padding: EdgeInsets.fromLTRB(gutter, ref.watch(showScoresProvider) ? 10 : 6, gutter, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
                       child: Row(spacing: 8, children: [
                         Expanded(child: SearchField(hint: 'Name or ID', height: 40, label: 'Find a student by name or ID', onChanged: (v) => setState(() => _query = v))),
-                        // with the global switch on there is nothing to show
-                        if (!ref.watch(showScoresProvider))
-                          Semantics(
-                            toggled: _reveal,
-                            child: OutlinedButton(
-                              style: ButtonStyle(
-                                minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
-                                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-                                tapTargetSize: MaterialTapTargetSize.padded,
-                                textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
-                              ),
-                              onPressed: () => setState(() => _reveal = !_reveal),
-                              child: Text(_reveal ? 'Hide scores' : 'Show scores'),
+                        Semantics(
+                          toggled: scores,
+                          child: OutlinedButton(
+                            style: ButtonStyle(
+                              minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
+                              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                              textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
                             ),
+                            onPressed: () => setState(() => _reveal = !scores),
+                            child: Text(scores ? 'Hide scores' : 'Show scores'),
                           ),
+                        ),
                       ]),
                     ),
                     Padding(

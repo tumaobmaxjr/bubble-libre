@@ -8,9 +8,9 @@ import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/feedback.dart';
-import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -241,10 +241,12 @@ void main() {
     await settle(tester);
     await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsOneWidget);
-    await tester.tap(find.text('Leave blank'));
+    expect(find.byType(StudentSheetScreen), findsOneWidget); // the Scanned sheet, as the board links it
+    expect(find.text('Rescan'), findsNothing); // a second camera over the live one could kill its preview
+    await tester.tap(find.text('Leave blank (no point)'));
+    await tester.tap(find.text('Save and re-score'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsNothing);
+    expect(find.byType(StudentSheetScreen), findsNothing);
     expect(find.byType(ScanScreen), findsOneWidget);
   });
 
@@ -266,12 +268,13 @@ void main() {
     await settle(tester);
     await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsOneWidget);
+    expect(find.byType(StudentSheetScreen), findsOneWidget);
     camera.next.complete(Uint8List.fromList([9]));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(1)); // not read behind the check screen
     expect(fb.signals, [ScanSignal.needsCheck]);
-    await tester.tap(find.text('Leave blank'));
+    await tester.tap(find.text('Leave blank (no point)'));
+    await tester.tap(find.text('Save and re-score'));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
   });
