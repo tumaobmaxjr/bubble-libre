@@ -142,7 +142,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         child: ScoreBands(bands: st.resultBands, passPercent: quiz.passPercent),
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
+                      padding: EdgeInsets.fromLTRB(gutter, ref.watch(showScoresProvider) ? 10 : 6, gutter, 0),
                       child: Row(spacing: 8, children: [
                         Expanded(child: SearchField(hint: 'Name or ID', height: 40, label: 'Find a student by name or ID', onChanged: (v) => setState(() => _query = v))),
                         // with the global switch on there is nothing to show
@@ -163,15 +163,15 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       ]),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
+                      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 1),
                       child: Wrap(spacing: 8, children: [
                         _chip('Last name', _View.byName, BoardIcons.sort, say: 'Sorted by last name'),
                         _chip('To check ${checking.length}', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, ${checking.length}'),
                         _chip('Missing ${missing.length}', _View.notScanned, BoardIcons.person, say: 'Not scanned ${missing.length}'),
                       ]),
                     ),
-                    RuledList(
-                      rows: switch (_view) {
+                    Builder(builder: (_) {
+                      final rows = switch (_view) {
                         _View.byName => [for (final s in byLastName(sheets)) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
                         _View.toCheck => [for (final s in checking) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
                         _View.notScanned => [
@@ -185,8 +185,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                                   onTap: () => _openReport(s.id),
                                 ),
                           ],
-                      },
-                    ),
+                      };
+                      return rows.isNotEmpty
+                          ? RuledList(rows: rows)
+                          : EmptyNote(_query.trim().isNotEmpty
+                              ? 'No student matches.'
+                              : _view == _View.toCheck
+                                  ? 'Nothing to check.'
+                                  : _view == _View.notScanned
+                                      ? 'Everyone is scanned.'
+                                      : 'No sheets yet.');
+                    }),
                   ]),
                 ),
               ),
@@ -322,27 +331,39 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       vertical: 11,
       title: _title(context, s.name),
       subtitle: Text(id, style: sheetText(12, color: p.muted, tabular: true)),
-      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-        if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
-        if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
-        if (s.toCheck > 0)
-          Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: 'Check'))
-        else if (score != null && !scores)
-          Semantics(
-            label: 'Score hidden',
-            excludeSemantics: true,
-            child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-              BoardIcons.eyeOff(size: 15, color: p.muted),
-              Text('••', style: sheetText(15, weight: FontWeight.w800, color: p.muted)),
+      trailing: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          // the pills wrap onto a second line at big text, with the chevron kept apart
+          Flexible(
+            child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
+              if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
+              if (s.toCheck > 0)
+                Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: 'Check'))
+              else if (score != null && !scores)
+                Semantics(
+                  label: 'Score hidden',
+                  excludeSemantics: true,
+                  child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                    BoardIcons.eyeOff(size: 15, color: p.muted),
+                    Text('••', style: sheetText(15, weight: FontWeight.w800, color: p.muted)),
+                  ]),
+                )
+              else if (score != null)
+                Semantics(
+                  label: '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}${below ? ', below pass' : ''}',
+                  excludeSemantics: true,
+                  child: Text(
+                    '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
+                    style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
+                  ),
+                ),
             ]),
-          )
-        else if (score != null)
-          Text(
-            '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-            style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
           ),
-        BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
-      ]),
+          BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+        ]),
+      ),
       gap: 12,
       // Something to check, or an unknown student with no report yet: the sheet is where it gets fixed or matched.
       onTap: student != null && s.toCheck == 0

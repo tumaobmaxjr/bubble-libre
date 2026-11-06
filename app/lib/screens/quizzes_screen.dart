@@ -109,14 +109,14 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       ]),
       gap: 14,
       // Results is one class: a marked quiz with one class goes there, with several to the quiz to pick (exam D4)
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => marked && q.classes.length == 1
-              ? ResultsScreen(quizId: q.quiz.id, classListId: q.classes.single.id)
-              : QuizScreen(quizId: q.quiz.id),
-        ),
-      ),
+      // Back from Results lands on the quiz, as the board draws it.
+      onTap: () {
+        final nav = Navigator.of(context);
+        nav.push(MaterialPageRoute(builder: (_) => QuizScreen(quizId: q.quiz.id)));
+        if (marked && q.classes.length == 1) {
+          nav.push(MaterialPageRoute(builder: (_) => ResultsScreen(quizId: q.quiz.id, classListId: q.classes.single.id)));
+        }
+      },
     );
   }
 
@@ -128,7 +128,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        ClassDots([for (final c in q.classes) c.list]),
+        if (q.classes.isNotEmpty) ClassDots([for (final c in q.classes) c.list]),
         if (marked) ...[
           Text(n == 1 ? shortClassName(q.classNames.single) : plural(n, 'class', 'classes'), style: style),
           IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
@@ -220,7 +220,7 @@ class _InProgressCard extends StatelessWidget {
                 child: Align(
                   alignment: AlignmentDirectional.topStart,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: 6, bottom: 12),
                     child: Text(q.quiz.name, style: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24, height: 1.2)),
                   ),
                 ),

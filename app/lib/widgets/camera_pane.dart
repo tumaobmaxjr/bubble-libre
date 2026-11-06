@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../engine/capture.dart';
@@ -108,6 +110,7 @@ class _CameraPaneState extends State<CameraPane> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
                               spacing: 8,
                               children: [
                                 widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
@@ -115,9 +118,14 @@ class _CameraPaneState extends State<CameraPane> {
                               ],
                             ),
                           ),
-                          const Spacer(),
+                          // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
+                          Expanded(
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                              child: Column(children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            padding: EdgeInsets.zero,
                             child: widget.card ??
                                 (widget.banner != null
                                     ? Container(
@@ -148,6 +156,9 @@ class _CameraPaneState extends State<CameraPane> {
                                         ),
                                       )),
                           ),
+                              ]),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -157,7 +168,7 @@ class _CameraPaneState extends State<CameraPane> {
               // 152 high with the system inset inside it, as the board draws the bar
               Container(
                   height: 152,
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+                  padding: EdgeInsets.fromLTRB(24, 0, 24, math.max(20, MediaQuery.paddingOf(context).bottom)),
                   // space-between, as the board draws it: a wide "to check" pill nudges the shutter left
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

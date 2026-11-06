@@ -228,16 +228,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Widget _soundButton() {
     final (icon, tip) = switch (_mode) {
-      FeedbackMode.both => (const [Icons.volume_up_outlined], 'Sound and vibration'),
-      FeedbackMode.sound => (const [Icons.volume_up_outlined], 'Sound only'),
-      FeedbackMode.vibrate => (const [Icons.vibration], 'Vibrate only'),
-      FeedbackMode.off => (const [Icons.notifications_off_outlined], 'No sound or vibration'),
+      FeedbackMode.both => (<Widget>[BoardIcons.speaker(size: 22)], 'Sound and vibration'),
+      FeedbackMode.sound => (<Widget>[BoardIcons.speaker(size: 22)], 'Sound only'),
+      FeedbackMode.vibrate => (const <Widget>[Icon(Icons.vibration)], 'Vibrate only'),
+      FeedbackMode.off => (const <Widget>[Icon(Icons.notifications_off_outlined)], 'No sound or vibration'),
     };
     return IconButton(
       tooltip: '$tip, tap to change',
       style: IconButton.styleFrom(minimumSize: const Size(48, 48), backgroundColor: cameraScrim),
       color: Colors.white,
-      icon: Row(mainAxisSize: MainAxisSize.min, children: [for (final i in icon) Icon(i)]),
+      icon: Row(mainAxisSize: MainAxisSize.min, children: icon),
       onPressed: () {
         final next = FeedbackMode.values[(_mode.index + 1) % FeedbackMode.values.length];
         setState(() => _mode = next);
@@ -322,10 +322,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// [open] is where the pill goes; [toCheck] sheets wait. While a card waits the teacher answers it first:
   /// the check screen would change the sheet the card holds.
   Widget _checkPill(int toCheck, Widget? open) {
-    if (toCheck == 0 || open == null || _flow.waiting) return const SizedBox.shrink();
+    if (toCheck == 0 || open == null) return const SizedBox.shrink();
     final p = context.palette;
     final label = '${plural(toCheck, 'sheet')} to check';
-    return Semantics(
+    final pill = Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
@@ -355,6 +355,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
       ),
     );
+    // While a card waits the pill is hidden but keeps its room, so the shutter stays put.
+    return _flow.waiting ? Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: pill) : pill;
   }
 
   /// The latest card above the thumb; null shows the banner or the hint instead.

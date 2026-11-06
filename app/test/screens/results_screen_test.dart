@@ -83,7 +83,7 @@ void main() {
     expect(find.text('2/3', findRichText: true), findsOneWidget);
     expect(find.text('Score distribution'), findsNothing);
     expect(find.text('Pass mark 70%'), findsNothing);
-    expect(find.textContaining('70s ▲ pass'), findsOneWidget);
+    expect(find.textContaining('70s \uFFFC pass'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Pass mark 70 percent')), findsOneWidget);
     expect(find.text('004217'), findsOneWidget); // no "ID" before it
     expect(find.text('46/50'), findsOneWidget);
@@ -206,7 +206,7 @@ void main() {
       ('5', 'E', 5, false), // 90
     ], count: 6, points: [49, 1, 19, 1, 20, 10]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    for (final label in ['<50', '50s–60s', '70s ▲ pass', '80s', '90+']) {
+    for (final label in ['<50', '50s–60s', '70s \uFFFC pass', '80s', '90+']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(
@@ -220,8 +220,8 @@ void main() {
     for (final mark in [50, 60, 70, 75, 100]) {
       testWidgets('at $mark the mark sits on its own band, and there is no pass line', (tester) async {
         await pumpScreen(tester, testDb(tester), ScoreBands(bands: const [1, 1, 1, 1, 1], passPercent: mark));
-        expect(find.textContaining('▲ pass'), findsOneWidget);
-        expect(find.textContaining('${['<50', '50s–60s', '70s', '80s', '90+'][[0, 50, 70, 80, 90].lastIndexWhere((e) => e <= mark)]} ▲ pass'), findsOneWidget);
+        expect(find.textContaining("\uFFFC pass"), findsOneWidget);
+        expect(find.textContaining('${['<50', '50s–60s', '70s', '80s', '90+'][[0, 50, 70, 80, 90].lastIndexWhere((e) => e <= mark)]} \uFFFC pass'), findsOneWidget);
         expect(find.byKey(const ValueKey('pass-line')), findsNothing);
       });
     }
@@ -232,11 +232,11 @@ void main() {
     await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
       final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 12, false)], pass: 65);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-      expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget); // the mark is moved to the band holding 65
+      expect(find.textContaining('50s–60s \uFFFC pass'), findsOneWidget); // the mark is moved to the band holding 65
       expect(find.text('0/1', findRichText: true), findsOneWidget);
       await tester.runAsync(() => db.setPassPercent(quiz, 50));
       await settle(tester);
-      expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget);
+      expect(find.textContaining('50s–60s \uFFFC pass'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('Passed')), findsOneWidget); // the strip's label
       expect(find.text('1/1', findRichText: true), findsNWidgets(2)); // passed, and sheets scanned
       handle.dispose();

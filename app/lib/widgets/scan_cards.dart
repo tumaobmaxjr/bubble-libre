@@ -81,7 +81,7 @@ class ScanCardView extends StatelessWidget {
           block: _movedBlock(p, c.sheet.name, Text(c.quiz.name, style: sheetText(13, color: p.muted)), _answers(context, c, size: 20)),
         ),
         NoStudentId c => _Shell(
-          leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
+          leading: _disc(p.needsYou, BoardIcons.person(size: 22, color: p.onNeedsYou)),
           title: 'No student ID',
           line: 'The ID bubbles are empty or unclear. Pick the student, or leave it unmatched for now.',
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
@@ -110,6 +110,9 @@ class ScanCardView extends StatelessWidget {
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         AlreadyScanned c => _Shell(
+          // after a mis-pick the new sheet is already saved apart: this lets the teacher leave it there
+          onClose: c.sheetSaved ? flow.setAside : null,
+          close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : null,
           leading: _disc(const Color(0xFF23262A), BoardIcons.copy(size: 22, color: Colors.white)),
           title: 'Already scanned: ${c.name}',
           line:
@@ -133,9 +136,9 @@ class ScanCardView extends StatelessWidget {
               ? '${c.quiz.name} is used by more than one class.'
               : 'This ID is on more than one class list for ${c.quiz.name}.',
           close: 'Set this sheet aside, nothing is saved',
-          actions: [for (final k in c.options) _Button(shortClassName(k.name), () => _answer(context, k), strong: true)],
+          actions: [for (final k in c.options) _Button(_pickName(k, c.options), () => _answer(context, k), strong: true)],
           wide: switch (c.stackOf) {
-            final s? => _Button('All of this stack is ${shortClassName(s.name)}', () => _answer(context, AllOfStack(s)), filled: true),
+            final s? => _Button('All of this stack is ${_pickName(s, c.options)}', () => _answer(context, AllOfStack(s)), filled: true),
             null => null,
           },
         ),
@@ -150,7 +153,7 @@ class ScanCardView extends StatelessWidget {
           close: 'Set this sheet aside, nothing is saved',
           actions: [
             _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched), strong: true),
-            for (final (k, _) in c.options) _Button('Add ${shortClassName(k.name)} to quiz', () => _answer(context, k), filled: true),
+            for (final (k, _) in c.options) _Button('Add ${_pickName(k, [for (final (o, _) in c.options) o])} to quiz', () => _answer(context, k), filled: true),
           ],
         ),
         ClassToAdd c =>
@@ -165,7 +168,7 @@ class ScanCardView extends StatelessWidget {
                   title: 'Which class took this quiz?',
                   line: 'Pick one. It is added to ${c.quiz.name}, and this sheet is saved there.',
                   close: 'Set this sheet aside, nothing is saved',
-                  actions: [for (final k in c.options) _Button(shortClassName(k.name), () => _answer(context, k), strong: true)],
+                  actions: [for (final k in c.options) _Button(_pickName(k, c.options), () => _answer(context, k), strong: true)],
                 ),
         Trouble c => _Shell(
           title: c.saved ? 'Sheet saved' : "Couldn't save this sheet",
@@ -192,11 +195,16 @@ class ScanCardView extends StatelessWidget {
   /// "Quiz · class", for the cards of the any-quiz scanner: from Home nothing was selected, so each card says where.
   String? _home(SheetCard c) => flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : null;
 
+  /// The short class name, unless another class in [all] has the same one: Grade 7 Narra and Grade 8 Narra are told apart by the full name.
+  String _pickName(ClassList k, List<ClassList> all) =>
+      all.where((o) => shortClassName(o.name) == shortClassName(k.name)).length > 1 ? k.name : shortClassName(k.name);
+
   String _noScore(SheetCard c) => c.quiz.keyJson == null ? ', no score yet' : '';
 
   Widget _disc(Color bg, Widget icon) => Container(
     width: 40,
     height: 40,
+    alignment: Alignment.center,
     decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
     child: icon,
   );
@@ -362,7 +370,7 @@ class _Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final titleText = Text(title, style: sheetText(titleSize, weight: FontWeight.w800, color: p.ink).copyWith(height: titleSize > 17 ? 1.2 : null));
-    final body = Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -395,24 +403,8 @@ class _Shell extends StatelessWidget {
                 ),
               ),
               ?trailing,
-              // the X tucks into the corner, hanging out over the card's padding on the right, above and below
-              if (close != null)
-                SizedBox(
-                  width: 33,
-                  height: 22,
-                  child: OverflowBox(
-                    alignment: Alignment.centerLeft,
-                    maxWidth: 48,
-                    maxHeight: 48,
-                    child: IconButton(
-                      tooltip: close,
-                      style: IconButton.styleFrom(fixedSize: const Size(48, 48)),
-                      color: p.ink,
-                      icon: BoardIcons.close(size: 20, stroke: 2.4),
-                      onPressed: onClose,
-                    ),
-                  ),
-                ),
+              // room for the X, which sits in the card's corner (a 48 box that really takes taps)
+              if (close != null) const SizedBox(width: 33, height: 22),
             ],
           ),
           ?block,
@@ -433,6 +425,22 @@ class _Shell extends StatelessWidget {
         ],
       ),
     );
+    final body = close == null
+        ? content
+        : Stack(children: [
+            content,
+            Positioned(
+              top: 1,
+              right: 1,
+              child: IconButton(
+                tooltip: close,
+                style: IconButton.styleFrom(fixedSize: const Size(48, 48)),
+                color: p.ink,
+                icon: BoardIcons.close(size: 20, stroke: 2.4),
+                onPressed: onClose,
+              ),
+            ),
+          ]);
     final card = ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(

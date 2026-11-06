@@ -56,6 +56,8 @@ class BoardIcons {
   static final shield = BoardIcon._(['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z']);
   static final chevronDown = BoardIcon._(['M6 9l6 6 6-6']);
   static final sort = BoardIcon._(['M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5']);
+  static final passMark = BoardIcon._(const [], filled: ['M12 5l8 14H4z']);
+  static final speaker = BoardIcon._(['M4 9v6h4l5 4V5L8 9H4z', 'M16.5 8.5a5 5 0 0 1 0 7']);
   static final printer = BoardIcon._(['M7 8V3h10v5', _rect(4, 8, 16, 7, 1.5), 'M7 15h10v6H7z']);
 }
 

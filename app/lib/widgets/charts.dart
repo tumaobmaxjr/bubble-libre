@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'board_icons.dart';
 
 import '../data/quiz_data.dart' show plural;
 import '../theme.dart';
@@ -80,7 +81,14 @@ class ScoreBands extends StatelessWidget {
             for (var i = 0; i < bands.length; i++)
               Expanded(
                 child: i == _markBand
-                    ? Text('${_labels[i]} ▲ pass', textAlign: TextAlign.center, style: sheetText(11, weight: FontWeight.w800, color: p.ink))
+                    ? Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: '${_labels[i]} '),
+                          WidgetSpan(alignment: PlaceholderAlignment.middle, child: BoardIcons.passMark(size: 11, color: p.ink)),
+                          const TextSpan(text: ' pass'),
+                        ]),
+                        textAlign: TextAlign.center,
+                        style: sheetText(11, weight: FontWeight.w800, color: p.ink))
                     : Text(_labels[i], textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
               ),
           ]),

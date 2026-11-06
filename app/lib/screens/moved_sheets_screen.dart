@@ -85,6 +85,15 @@ class MovedSheetsScreen extends StatelessWidget {
           ]);
         }
 
+        // At big text a pinned footnote would eat the screen, so it scrolls with the list instead.
+        final big = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+        final footnote = Padding(
+          padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
+          child: Text(
+            'Remove scan deletes the score and photo. You can scan the paper sheet again.',
+            style: sheetText(13, color: p.muted).copyWith(height: 1.4),
+          ),
+        );
         return TitledPage(
           title: '${plural(rows.length, 'sheet')} moved',
           body: ListView(
@@ -98,9 +107,10 @@ class MovedSheetsScreen extends StatelessWidget {
               ),
               group('Another quiz', 'quiz', 8),
               group('Another class, same quiz', 'class', 18),
+              if (big) footnote,
             ],
           ),
-          bottom: Text(
+          bottom: big ? null : Text(
             'Remove scan deletes the score and photo. You can scan the paper sheet again.',
             style: sheetText(13, color: p.muted).copyWith(height: 1.4),
           ),

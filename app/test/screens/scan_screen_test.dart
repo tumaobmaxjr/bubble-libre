@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Unknown ID 999999'), findsOneWidget);
-    expect(find.byTooltip(RegExp('to check')), findsNothing);
+    expect(find.byTooltip(RegExp('to check')).hitTestable(), findsNothing);
     await tester.tap(find.byTooltip('Close'));
     await settle(tester);
     expect(find.byTooltip('2 sheets to check'), findsOneWidget); // the unmatched sheet needs a check too

@@ -282,6 +282,9 @@ void main() {
     expect(find.byType(ResultsScreen), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget); // the quiz page is under Results, so it can still be reached
+    await tester.pageBack();
+    await settle(tester);
     await tester.tap(find.text('Duo'));
     await settle(tester);
     expect(find.byType(QuizScreen), findsOneWidget);

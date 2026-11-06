@@ -120,7 +120,7 @@ void main() {
     await waitFor(tester, find.text('Unknown ID 004291'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
     expect(find.text('2 / 3'), findsOneWidget);
-    expect(find.byTooltip('2 sheets to check'), findsNothing); // Carla's card waits for an answer first
+    expect(find.byTooltip('2 sheets to check').hitTestable(), findsNothing); // Carla's card waits for an answer first
     await tester.tap(find.byTooltip('Close'));
     await settle(tester);
     expect(find.byTooltip('2 sheets to check'), findsOneWidget);

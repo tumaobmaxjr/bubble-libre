@@ -191,7 +191,7 @@ void main() {
       final (quiz, list) = await withTags(tester, db);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('Average'), findsOneWidget);
-      expect(find.textContaining('70s ▲ pass'), findsOneWidget);
+      expect(find.textContaining('70s \uFFFC pass'), findsOneWidget);
       expect(find.textContaining('%'), findsWidgets);
     });
 
