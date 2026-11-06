@@ -91,6 +91,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 3');
     await settle(tester);
     expect(find.text('14 of 20 right to pass'), findsOneWidget);
+    await tapText(tester, 'Classes');
     await tapText(tester, 'Period 3');
     expect(find.text('20 questions · 1 class · 3 students · prints 1 sheet on Letter'), findsOneWidget);
     await tapText(tester, 'Create and print');

@@ -49,8 +49,13 @@ void main() {
         await _open(tester, db, height, const NewQuizScreen());
         expectTextWhole(tester);
         if (height > 640) {
-          await tester.tap(find.text('Custom'));
+          await tester.tap(find.text('Custom').first);
           await settle(tester);
+          expectTextWhole(tester);
+          for (final box in ['Classes', 'Answer key', 'More options']) {
+            await tester.tap(find.text(box));
+            await settle(tester);
+          }
           expectTextWhole(tester);
         }
       });

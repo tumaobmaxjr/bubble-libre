@@ -574,8 +574,10 @@ class _QuizFormState extends State<QuizForm> {
           expanded: open,
           child: InkWell(
             onTap: toggle,
-            child: Padding(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              alignment: Alignment.centerLeft,
               child: Row(spacing: 12, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -799,12 +801,16 @@ class _QuizFormState extends State<QuizForm> {
                   ),
                 ),
                 Expanded(
-                  child: Row(spacing: 8, children: [
-                    ClassDot(c.list),
-                    Expanded(child: Text(c.name, style: sheetText(15, weight: FontWeight.w700))),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(spacing: 8, children: [
+                      ClassDot(c.list),
+                      Expanded(child: Text(c.name, style: sheetText(15, weight: FontWeight.w700))),
+                    ]),
+                    // Large text leaves no room beside the name: the count goes under it.
+                    if (largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
                   ]),
                 ),
-                Text(c.detail, style: sheetText(12, color: p.muted)),
+                if (!largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
               ]),
             ),
           )),
@@ -836,7 +842,7 @@ class _QuizFormState extends State<QuizForm> {
       child: InkWell(
         onTap: _pickDate,
         child: Container(
-          height: 46,
+          height: 48, // the board draws 46; tap targets stay 48
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.centerLeft,
           child: Text(d == null ? 'No date' : '${dayLabel(d)}, ${d.year}', style: sheetText(16)),

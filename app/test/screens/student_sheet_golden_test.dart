@@ -33,6 +33,8 @@ void main() {
           photo: _webp,
         );
       }))!;
+      // The card says when it was scanned: fix the time so the golden does not change by the minute.
+      await tester.runAsync(() => db.customStatement('UPDATE sheets SET created_at = ?', [DateTime(2026, 11, 4, 9, 47).millisecondsSinceEpoch ~/ 1000]));
       await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), brightness: b);
       tester.view.physicalSize = const Size(390, 1240);
       await settle(tester);

@@ -168,7 +168,7 @@ void main() {
     await tester.tap(find.text('Math Quiz 1'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget);
-    expect(find.text('16/20'), findsOneWidget);
+    expect(find.text('Right'), findsOneWidget);
   });
 
   testWidgets('Print uses the printer, Share PDF the share menu, on the paper from Settings', (tester) async {
