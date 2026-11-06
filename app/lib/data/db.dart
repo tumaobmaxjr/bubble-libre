@@ -322,7 +322,8 @@ class AppDb extends _$AppDb {
   }
 
   /// Allowed on locked quizzes: the name is not part of the layout, so the template is not laid out again.
-  Future<void> renameQuiz(int id, String name) async {
+  /// [instructions], if given, is the note printed on the sheet: kept in the spec, removed when blank. It is not layout either.
+  Future<void> renameQuiz(int id, String name, {String? instructions}) async {
     final q = await getQuiz(id);
     if (q == null) throw StateError('no quiz $id');
     final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
@@ -331,7 +332,8 @@ class AppDb extends _$AppDb {
         templateJson: Value(jsonEncode({
           ...template,
           'name': name,
-          if (template['spec'] case final Map<String, dynamic> spec) 'spec': {...spec, 'name': name},
+          if (template['spec'] case final Map<String, dynamic> spec)
+            'spec': {...spec, 'name': name, 'instructions': ?instructions}..removeWhere((k, v) => k == 'instructions' && v == ''),
         }))));
   }
 

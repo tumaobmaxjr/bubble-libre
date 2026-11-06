@@ -115,9 +115,8 @@ Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) asy
   // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
   final capPerPt = font.stringMetrics('H').height;
   const grey = PdfColor.fromInt(0xFF5A5F65);
-  final tick = <double, List<Rect>>{}; // by column, so a column has a tick on every row or on none
   for (final txt in texts) {
-    if (txt.text == t.name && txt.align == 'center') continue; // drawn in the header below
+    if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
     var size = textSizePt(font, txt);
     var w = font.stringMetrics(txt.text).advanceWidth * size;
     final caption = txt.text == 'Student ID' && txt.align == 'left';
@@ -138,19 +137,9 @@ Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) asy
     } else {
       g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
     }
-    // AS11: a tick left of each question number, if it stays 7 mm clear of every bubble
-    if (txt.size == 2.8 && txt.align == 'right') {
-      final row = t.questions.where((q) => q.answerType != 'code' && q.label == txt.text && (q.centers.first.first.dy - txt.y).abs() < .01);
-      if (row.isNotEmpty) tick.putIfAbsent(txt.x, () => []).add(Rect.fromLTWH((x - px(1)) / PdfPageFormat.mm - 2, txt.y - .4, 2, .8));
-    }
   }
   g.setFillColor(PdfColors.black);
-  final centers = t.allCenters().toList();
-  bool clear(Rect r) => centers.every((c) {
-        final dx = math.max(math.max(r.left - c.dx, c.dx - r.right), 0), dy = math.max(math.max(r.top - c.dy, c.dy - r.bottom), 0);
-        return math.sqrt(dx * dx + dy * dy) >= 7;
-      });
-  for (final r in tick.values.where((col) => col.every(clear)).expand((col) => col)) {
+  for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
     g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
     g.fillPath();
     newInkMm.add(r);
@@ -170,6 +159,29 @@ Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) asy
       py(t.heightMm - t.markerMarginMm - 2));
   return doc.save();
 }
+
+/// AS11: a short bar left of every question number (mm). The longest bar of 2 mm or 1.2 mm that keeps every bar 7 mm
+/// from every bubble centre, the same on every row; if none does, none, so a sheet never looks half done.
+List<Rect> sheetTicks(Template t, double Function(String number) widthMm) {
+  final rows = [
+    for (final txt in t.texts)
+      if (txt.size == 2.8 && txt.align == 'right' && t.questions.any((q) => q.answerType != 'code' && q.label == txt.text && (q.centers.first.first.dy - txt.y).abs() < .01))
+        (txt.x - widthMm(txt.text) - 1, txt.y)
+  ];
+  final centers = t.allCenters().toList();
+  bool clear(Rect r) => centers.every((c) {
+        final dx = math.max(math.max(r.left - c.dx, c.dx - r.right), 0), dy = math.max(math.max(r.top - c.dy, c.dy - r.bottom), 0);
+        return math.sqrt(dx * dx + dy * dy) >= 7;
+      });
+  for (final len in [2.0, 1.2]) {
+    final ticks = [for (final (right, y) in rows) Rect.fromLTWH(right - len, y - .4, len, .8)];
+    if (ticks.every(clear)) return ticks;
+  }
+  return [];
+}
+
+/// [s] without the characters the font has no glyph for, which would print as other letters.
+String _printable(PdfFont f, String s) => String.fromCharCodes(s.runes.where(f.isRuneSupported));
 
 /// Caps captions have 0.08 em between letters; the pdf package has no character spacing, so each letter is placed.
 double _spacedWidth(PdfFont f, String s, double size) => _width(f, s, size) + size * .08 * s.length;
@@ -242,9 +254,14 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   // class at the right, quiz name left of it, both on the line y = 17
   var classLeft = right;
   g.setFillColor(PdfColors.black);
+  final name = _printable(bold, t.name);
+  final nameW = _width(bold, name, 16.5) / PdfPageFormat.mm;
   if (info.classes.isNotEmpty) {
     final one = info.classes.length == 1;
-    final label = one ? _fit(bold, info.classes.first.$1, 9.75, px(62)) : 'Class';
+    final cls = one ? _printable(bold, info.classes.first.$1) : 'Class';
+    var label = _fit(bold, cls, 9.75, px(62));
+    // a long name takes the room first: the class gets 40 mm, not 62, so the name stays readable
+    if (22 + nameW + 4 + _width(bold, label, 9.75) / PdfPageFormat.mm + 4.45 > right) label = _fit(bold, cls, 9.75, px(40));
     final w = _width(bold, label, 9.75) / PdfPageFormat.mm;
     final lineW = one ? 0.0 : 32.0;
     final swatch = one ? 2.6 + 1.85 : 0.0;
@@ -265,7 +282,6 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   }
   var size = 16.5;
   final room = px(classLeft - 4 - 22);
-  final name = t.name;
   if (_width(bold, name, size) > room) size *= room / _width(bold, name, size);
   g.setFillColor(PdfColors.black);
   g.drawString(bold, size, name, px(22), baseline(17, size));
@@ -321,7 +337,7 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
     }
   }
 
-  final note = info.instructions.trim();
+  final note = _printable(font, info.instructions).replaceAll(RegExp(r'\s+'), ' ').trim(); // line breaks would push the legend onto the bubbles
   if (note.isNotEmpty) {
     const inset = 2.65, textSize = 9.75, lineH = textSize * 1.4 / PdfPageFormat.mm;
     final room = px(right - x0 - inset);

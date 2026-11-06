@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../sheet/pdf.dart' show SheetInfo, panelX, sheetMeta;
+import '../sheet/layout.dart' show textMm;
+import '../sheet/pdf.dart' show SheetInfo, panelX, sheetMeta, sheetTicks;
 import '../sheet/template.dart';
 import '../theme.dart';
 
@@ -68,7 +69,7 @@ class _SheetPainter extends CustomPainter {
     // Text as grey bars: at this size letters would be unreadable noise.
     final text = Paint()..color = p.faint;
     for (final s in t.texts) {
-      if (s.text == t.name && s.align == 'center') continue; // drawn left, in the header
+      if (s.text == t.name && s.align == 'center' && s.size == 4.5) continue; // drawn left, in the header
       var w = s.text.length * s.size * 0.55 * k;
       final h = s.size * 0.6 * k;
       final x = switch (s.align) { 'center' => s.x * k - w / 2, 'right' => s.x * k - w, _ => s.x * k };
@@ -83,6 +84,12 @@ class _SheetPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTRB((classLeft + 4.45) * k, 15.5 * k, (t.widthMm - 22) * k, 18.5 * k), text);
     }
     canvas.drawRect(Rect.fromLTWH(22 * k, 15.5 * k, math.min(t.name.length * 2.2, classLeft - 26) * k, 3 * k), text);
+    if (info.classes.length > 1) {
+      canvas.drawLine(Offset((t.widthMm - 22 - 32) * k, 18.4 * k), Offset((t.widthMm - 22) * k, 18.4 * k), line);
+    }
+    for (final r in sheetTicks(t, (n) => textMm(n, 2.8))) {
+      canvas.drawRect(Rect.fromLTWH(r.left * k, r.top * k, r.width * k, r.height * k), ink);
+    }
     canvas.drawLine(Offset(20 * k, 22 * k), Offset((t.widthMm - 20) * k, 22 * k), line);
     // side panel: the teacher's note, then the mark legend
     final x0 = panelX(t), right = t.widthMm - 20;
@@ -97,7 +104,7 @@ class _SheetPainter extends CustomPainter {
     }
     canvas.drawRect(Rect.fromLTWH(x0 * k, (y + 1) * k, 9 * k, 2 * k), text);
     for (var i = 0; i < 5; i++) {
-      canvas.drawCircle(Offset((x0 + 12.2 + i * 12.5 + 2.25) * k, (y + 2.5) * k), 2.25 * k, line);
+      canvas.drawCircle(Offset((x0 + 12.2 + i * 12.2 + 2.25) * k, (y + 2.5) * k), 2.25 * k, line);
     }
     canvas.drawRect(Rect.fromLTWH(x0 * k, (y + 6.5) * k, 38 * k, 2 * k), text);
 

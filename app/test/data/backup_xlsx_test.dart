@@ -248,8 +248,8 @@ print(json.dumps({
     "sheets": wb.sheetnames,
     "ids": [[c.value, c.data_type] for c in wb["Students"]["C"]],
     "names": [[c.value, c.data_type] for c in wb["Students"]["B"]],
-    "missed": [c.value for c in wb["Scores"][6]],
-    "score": [c.value for c in wb["Scores"][7]],
+    "missed": [c.value for c in wb["Scores"][7]],
+    "score": [c.value for c in wb["Scores"][8]],
 }))
 ''',
         xlsx,
@@ -342,6 +342,7 @@ print(json.dumps({
       expect(scores, contains('<sheetFormatPr defaultRowHeight="22.5" customHeight="1"/>'));
       expect(scores, contains('<c r="G6" s="12" t="inlineStr">')); // Score
       expect(scores, contains('<c r="A6" s="1" t="inlineStr">')); // Class stays left
+      expect(scores, contains('<c r="G7" s="7"/>')); // a blank Score on a plain row keeps its border
       final styles = utf8.decode(_parts(xlsx)['xl/styles.xml']!);
       for (final s in ['FFC9CCD0', '<sz val="20"/>', 'FFB3261E', 'FF5A5F65']) {
         expect(styles, contains(s));

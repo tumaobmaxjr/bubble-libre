@@ -134,7 +134,7 @@ String _sheetXml(_Tab tab) {
         case String():
           final text = _cellText(value);
           out.write('<c r="$at"$s t="inlineStr"><is><t xml:space="preserve">$text</t></is></c>');
-        case null when style != 0:
+        case null when look != 0:
           out.write('<c r="$at"$s/>'); // so the heading and bands run unbroken
         case null:
       }

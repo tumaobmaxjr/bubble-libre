@@ -32,6 +32,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
   late int _startDigits;
+  late String _startNote;
   late Set<int> _startClasses;
   var _busy = false;
 
@@ -53,6 +54,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       date: d.quiz.quizDate,
     );
     _startDigits = values.digits;
+    _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
     return values;
   }
@@ -133,8 +135,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           await updateQuizSpec(db, quiz.id, v.spec);
           // Only the ID columns moved: the same questions, so the key still fits them.
           if (!newQuestions && quiz.keyJson != null) await db.setKey(quiz.id, quiz.keyJson!);
-        } else if (v.trimmedName != quiz.name) {
-          await db.renameQuiz(quiz.id, v.trimmedName);
+        } else if (v.trimmedName != quiz.name || v.instructions.text.trim() != _startNote) {
+          await db.renameQuiz(quiz.id, v.trimmedName, instructions: v.instructions.text.trim()); // a note is not layout
         }
         await _writeOther(db, quiz.id, v);
       });

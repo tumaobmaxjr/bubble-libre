@@ -539,20 +539,6 @@ class _QuizFormState extends State<QuizForm> {
           ),
         ),
       ])),
-      _gap(top: 14, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const FieldLabel('Instructions for students (optional)'),
-        TextField(
-          key: const ValueKey('quiz-instructions'),
-          controller: _v.instructions,
-          textCapitalization: TextCapitalization.sentences,
-          style: sheetText(17),
-          decoration: _box(context),
-          minLines: 2,
-          maxLines: 4,
-          // printed in the panel beside the Student ID, which has room for about this much
-          inputFormatters: [LengthLimitingTextInputFormatter(160)],
-        ),
-      ])),
       if (_v.simple) ...[
         _gap(top: 14, _count(p)),
         _gap(top: 12, _passMark(p)),
@@ -579,6 +565,30 @@ class _QuizFormState extends State<QuizForm> {
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const FieldLabel('Instructions for students'),
+          TextField(
+            key: const ValueKey('quiz-instructions'),
+            controller: _v.instructions,
+            textCapitalization: TextCapitalization.sentences,
+            style: sheetText(15),
+            decoration: _box(context),
+            minLines: 3,
+            maxLines: 3,
+            // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
+            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), LengthLimitingTextInputFormatter(160)],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: ListenableBuilder(
+              listenable: _v.instructions,
+              builder: (context, _) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('Prints on every sheet', style: sheetText(12, color: p.muted)),
+                Text('${_v.instructions.text.length} / 160', style: sheetText(12, color: p.muted)),
+              ]),
+            ),
+          ),
+        ]),
       ])),
     ]);
   }

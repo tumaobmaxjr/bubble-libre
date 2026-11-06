@@ -53,14 +53,48 @@ void main() {
     }
   });
 
-  test('the same quiz without the new details prints with identical bubbles', () async {
-    final t = Template.fromJson(layoutSheet(spec50()));
-    final a = await sheetPdf(t), b = await sheetPdf(Template.fromJson(layoutSheet(spec50())));
-    expect(a.length, b.length);
-    expect(t.questions.length, 51); // the template itself is untouched: markers, bubbles, ID block
+  test('a note with many line breaks, or glyphs the font lacks, still keeps all ink 7 mm from the bubbles', () async {
+    final t = Template.fromJson(layoutSheet({...spec50(), 'student_id_digits': 12}));
+    await sheetPdf(t, info: SheetInfo(classes: [('Grade 8 🌱 ₱ 学', 0)], instructions: List.filled(40, 'line').join('\n') + ' ₱✓'));
+    for (final Rect r in newInkMm) {
+      for (final c in t.allCenters()) {
+        final dx = [r.left - c.dx, c.dx - r.right, 0.0].reduce((a, b) => a > b ? a : b);
+        final dy = [r.top - c.dy, c.dy - r.bottom, 0.0].reduce((a, b) => a > b ? a : b);
+        expect(dx * dx + dy * dy, greaterThanOrEqualTo(49), reason: '$r is near the bubble at $c');
+      }
+    }
   });
 
-  // engine/tests/test_app_pdf.py scans this file with the reference engine.
+  test('a quiz named A still prints the A column header', () async {
+    final bytes = await sheet({...spec50(), 'name': 'A'}, const SheetInfo());
+    final file = File('build/test-name-a.pdf')..writeAsBytesSync(bytes);
+    final text = (await Process.run('pdftotext', ['-layout', file.path, '-'])).stdout as String;
+    expect(text, matches(RegExp(r'A\s+B\s+C\s+D')));
+  });
+
+  test('every question number gets a tick, and a tick keeps 7 mm from every bubble', () {
+    final t = Template.fromJson(layoutSheet(spec50()));
+    final ticks = sheetTicks(t, (n) => n.length * 1.6);
+    expect(ticks, hasLength(50));
+    for (final r in ticks) {
+      for (final c in t.allCenters()) {
+        final dx = [r.left - c.dx, c.dx - r.right, 0.0].reduce((a, b) => a > b ? a : b);
+        final dy = [r.top - c.dy, c.dy - r.bottom, 0.0].reduce((a, b) => a > b ? a : b);
+        expect(dx * dx + dy * dy, greaterThanOrEqualTo(49));
+      }
+    }
+  });
+
+  test('details on the sheet leave the layout, and so every bubble and marker, as it was', () {
+    final plain = layoutSheet(spec50());
+    final noted = layoutSheet({...spec50(), 'instructions': 'Show your work.'});
+    expect(noted, plain);
+    final t = Template.fromJson(plain);
+    expect((t.question('student_id').centers.first.first.dx, t.question('student_id').centers.first.first.dy), (idX, idY));
+    expect(t.markerSizeMm, 12);
+    expect(t.bubbleDiameterMm, 4.5);
+  });
+
   test('50-abcd sheet PDF is written to build/test-sheet.pdf', () async {
     final spec = jsonDecode(File('../engine/sheets/50-abcd.json').readAsStringSync()) as Map<String, dynamic>;
     final bytes = await sheetPdf(Template.fromJson(layoutSheet(spec)));

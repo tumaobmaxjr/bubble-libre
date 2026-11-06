@@ -66,6 +66,7 @@ void main() {
       }),
     ]);
     await tester.enterText(_name(), 'Math Quiz 4');
+    await _tap(tester, 'More options');
     await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), '  You have 30 minutes. ');
     await _tapCountCustom(tester);
     await tester.enterText(_custom(), '35');

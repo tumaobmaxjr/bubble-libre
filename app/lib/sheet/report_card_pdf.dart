@@ -56,10 +56,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
             child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
               pw.Text('Student summary', style: style(16.5, bold: true)),
               pw.SizedBox(width: 10.5),
-              if (school.trim().isEmpty)
-                writeOn(width: 80)
-              else
-                pw.Expanded(child: pw.Text(school.trim(), style: style(10.5))),
+              pw.Expanded(child: school.trim().isEmpty ? writeOn() : pw.Text(school.trim(), style: style(10.5))),
             ]),
           ),
           pw.SizedBox(width: 10.5),
