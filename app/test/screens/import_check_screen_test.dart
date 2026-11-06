@@ -1,0 +1,185 @@
+import 'dart:typed_data';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/read_xlsx.dart';
+import 'package:bubblelibre/screens/class_list_screen.dart';
+import 'package:bubblelibre/screens/import_check_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../data/xlsx_fixture.dart';
+import 'harness.dart';
+import 'import_helpers.dart';
+
+final _rows = [
+  ['ID No.', 'Surname', 'Given name'],
+  ['260107', 'Cruz', 'Ben'],
+  ['260112', 'Dela Cruz', 'Juan'],
+  ['260104', 'Reyes', 'Ana'],
+  ['', 'Nameless', 'Row'],
+];
+
+Future<void> _pumpCheck(WidgetTester tester, AppDb db, Map<String, List<List<String>>> tabs, {Set<String> removed = const {}, int digits = 6}) =>
+    pumpScreen(tester, db, ImportCheckScreen(fileName: 'Malunggay list.xlsx', tabs: tabs, removedIdKeys: removed, idDigits: digits), height: 900);
+
+void main() {
+  testWidgets('check screen shows the guess, how names will look, and what is left out', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {'Section': _rows});
+    expect(find.text('Malunggay list.xlsx has 5 rows and 3 columns'), findsOneWidget);
+    expect(find.text('Cruz, Ben'), findsOneWidget);
+    expect(find.text('Dela Cruz, Juan'), findsOneWidget);
+    expect(find.text('1 row will be left out'), findsOneWidget);
+    expect(find.text('Row 5 has no ID.'), findsOneWidget);
+    expect(find.text('Add 3 students'), findsOneWidget);
+    expect(find.text('Excel tab'), findsNothing); // one tab, nothing to pick
+  });
+
+  testWidgets('the teacher can change a guess and pick another tab', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'Section': _rows,
+      'Other': [
+        ['Student ID', 'Name'],
+        ['4217', 'Ana Reyes'],
+      ],
+    });
+    await tester.tap(find.byType(DropdownButton<int>).at(1));
+    await settle(tester);
+    await tester.tap(find.text('None').last);
+    await settle(tester);
+    expect(find.text('Ben'), findsOneWidget); // only the first name column is left
+    await tester.tap(find.byType(DropdownButton<String>));
+    await settle(tester);
+    await tester.tap(find.text('Other').last);
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Add 1 student'), findsOneWidget);
+  });
+
+  testWidgets('button_counts_returning', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {'S': _rows}, removed: {studentIdKey('260112')});
+    expect(find.text('Add 3 students'), findsOneWidget);
+    expect(find.text('Returning · 260112'), findsOneWidget);
+  });
+
+  testWidgets('id_longer_than_default_warns', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Name'],
+        ['104000000000', 'Ana'],
+        ['104000000001', 'Ben'],
+      ],
+    });
+    expect(find.text("These IDs have 12 digits. Set quizzes for this class to 12 digits, or they won't fit the sheet."), findsOneWidget);
+    expect(find.textContaining('leading zeros'), findsNothing);
+  });
+
+  testWidgets('mixed_id_lengths_warns', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Name'],
+        ['4217', 'Ana'],
+        ['004218', 'Ben'],
+      ],
+    });
+    expect(find.textContaining('leading zeros'), findsOneWidget);
+    expect(find.textContaining('digits, or they'), findsNothing);
+  });
+
+  testWidgets('nothing_saved_until_button', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,name\r\n004218,Ben Cruz\r\n')]);
+    await tester.tap(find.text('Import Excel'));
+    await settle(tester);
+    await chooseFile(tester);
+    expect(find.text('Add 1 student'), findsOneWidget);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
+    await tester.pageBack(); // back to the guide, then out of it
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.text('Import Excel'));
+    await settle(tester);
+    await chooseAndAdd(tester);
+    expect(find.text('Imported 1 student'), findsOneWidget);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(2));
+  });
+
+  testWidgets('a removed student comes back with the new name and their sheet link', (tester) async {
+    final db = testDb(tester);
+    final (list, id) = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      final s = await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      await db.removeStudent(s);
+      return (l, s);
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,last,first\r\n4217,Reyes,Ana Maria\r\n')]);
+    await tester.tap(find.text('Import Excel'));
+    await settle(tester);
+    await chooseFile(tester);
+    expect(find.text('Returning · 4217'), findsOneWidget);
+    expect(find.text('Add 1 student'), findsOneWidget);
+    await tester.tap(find.text('Add 1 student'));
+    await settle(tester);
+    final students = (await tester.runAsync(() => db.studentsIn(list, includeRemoved: true)))!;
+    expect(students.single.id, id); // the same student, not a duplicate
+    expect(students.single.removedAt, isNull);
+    expect(students.single.name, 'Reyes, Ana Maria');
+  });
+
+  group('the guide', () {
+    Future<void> openGuide(WidgetTester tester, PickedFile? file) async {
+      final db = testDb(tester);
+      final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
+      await pumpScreen(tester, db, ClassListScreen(classListId: list),
+          overrides: [pickListProvider.overrideWithValue(() async => file)]);
+      await tester.tap(find.text('Import Excel'));
+      await settle(tester);
+    }
+
+    testWidgets('a workbook is read and checked', (tester) async {
+      await openGuide(tester, (name: 'list.xlsx', bytes: simpleXlsx([['ID', 'Name'], [4217, 'Ana Reyes']])));
+      await tester.tap(find.text('Choose Excel file'));
+      await waitFor(tester, find.text('Add 1 student'));
+      expect(find.text('Ana Reyes'), findsOneWidget);
+    });
+
+    testWidgets('an old .xls says how to save it, and nothing is imported', (tester) async {
+      await openGuide(tester, (name: 'old.xls', bytes: Uint8List.fromList([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0])));
+      await tester.tap(find.text('Choose Excel file'));
+      await waitFor(tester, find.textContaining('old .xls file'));
+      expect(find.text('Choose Excel file'), findsOneWidget);
+    });
+
+    testWidgets('a damaged file says so', (tester) async {
+      await openGuide(tester, (name: 'x.xlsx', bytes: Uint8List.fromList([0x50, 0x4B, 3, 4, 1, 2, 3])));
+      await tester.tap(find.text('Choose Excel file'));
+      await waitFor(tester, find.textContaining("can't be read"));
+    });
+
+    testWidgets('the blank template is shared as a workbook that reads back empty', (tester) async {
+      String? name;
+      List<int>? bytes;
+      final db = testDb(tester);
+      await pumpScreen(tester, db, ClassListScreen(classListId: (await tester.runAsync(() => db.addClassList('P')))!), overrides: [
+        shareTemplateProvider.overrideWithValue((b, n) async {
+          bytes = b;
+          name = n;
+        }),
+      ]);
+      await tester.tap(find.text('Import Excel'));
+      await settle(tester);
+      await tester.tap(find.text('Get a blank template'));
+      await settle(tester);
+      expect(name, endsWith('.xlsx'));
+      expect(readXlsx(Uint8List.fromList(bytes!)).values.single.single, ['Student ID', 'Last name', 'First name']);
+    });
+  });
+}

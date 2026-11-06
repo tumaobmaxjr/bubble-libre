@@ -17,6 +17,7 @@ import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/swipe_actions.dart';
+import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
@@ -25,12 +26,28 @@ import 'student_report_screen.dart';
 String shortIdWarning(int digits) => 'Some IDs have fewer than $digits digits, the length on the answer sheet. '
     'Excel may have dropped their leading zeros. They still match their sheets.';
 
-/// Adds the students in [text] to the class and says what it did with every row. An [existing] ID is not added twice.
-Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, String text) async {
-  final (:students, :problems) = parseClassListCsv(text);
-  final have = {for (final s in existing) studentIdKey(s.studentId)};
+/// The ID length the class's quizzes use, 6 when it has none.
+Future<int> classIdDigits(AppDb db, int classListId) async {
   final quizzes = await db.quizzesOfClass(classListId);
-  final digits = quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
+  return quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
+}
+
+/// Opens the Excel import for a class that exists and adds what the teacher confirms there.
+Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, List<Student> existing) async {
+  final removed = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) studentIdKey(s.studentId)};
+  final digits = await classIdDigits(db, classListId);
+  if (!context.mounted) return;
+  final list = await importExcel(context, removedIdKeys: removed, idDigits: digits);
+  if (list == null || !context.mounted) return;
+  await importStudents(context, db, classListId, existing, list);
+}
+
+/// Adds the students of [list] to the class and says what it did with every row. An [existing] ID is not added twice;
+/// a removed student's ID brings them back.
+Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, ParsedList list) async {
+  final (:students, :problems) = list;
+  final have = {for (final s in existing) studentIdKey(s.studentId)};
+  final digits = await classIdDigits(db, classListId);
   var added = 0;
   var short = false;
   final already = <String>[];
@@ -87,11 +104,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   int get classListId => widget.classListId;
   var _query = '';
 
-  Future<void> _import(List<Student> existing) async {
-    final text = await ref.read(pickCsvProvider)();
-    if (text == null || !mounted) return;
-    await importStudents(context, ref.read(dbProvider), classListId, existing, text);
-  }
+  Future<void> _import(List<Student> existing) => importIntoClass(context, ref.read(dbProvider), classListId, existing);
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +214,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                       child: OutlinedButton.icon(
                           onPressed: () => _import(students),
                           icon: const Icon(Icons.file_upload_outlined),
-                          label: const Text('Import CSV')),
+                          label: const Text('Import Excel')),
                     ),
                     Expanded(
                       child: FilledButton.icon(

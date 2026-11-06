@@ -1,0 +1,190 @@
+import 'dart:math' show max;
+
+import 'package:flutter/material.dart';
+
+import '../data/import_csv.dart';
+import '../data/quiz_data.dart';
+import '../theme.dart';
+
+/// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
+class ImportCheckScreen extends StatefulWidget {
+  const ImportCheckScreen({super.key, required this.fileName, required this.tabs, this.removedIdKeys = const {}, this.idDigits = 6});
+
+  final String fileName;
+  final Map<String, List<List<String>>> tabs; // visible tab name to rows
+  final Set<String> removedIdKeys;
+  final int idDigits; // the ID length quizzes of this class use
+
+  @override
+  State<ImportCheckScreen> createState() => _ImportCheckScreenState();
+}
+
+class _ImportCheckScreenState extends State<ImportCheckScreen> {
+  late String _tab = widget.tabs.keys.first;
+  late List<List<String>> _rows;
+  late int _heading;
+  late int? _id, _name, _last, _first;
+
+  @override
+  void initState() {
+    super.initState();
+    _pick(_tab);
+  }
+
+  void _pick(String tab) {
+    _tab = tab;
+    _rows = widget.tabs[tab]!;
+    _heading = findHeadingRow(_rows);
+    final g = guessColumns(_rows, _heading);
+    _id = g.idCol;
+    _name = g.nameCol;
+    _last = g.lastCol;
+    _first = g.firstCol;
+  }
+
+  int get _width => _rows.fold(0, (m, r) => max(m, r.length));
+
+  String _label(int col) {
+    final head = _heading < 0 || col >= _rows[_heading].length ? '' : _rows[_heading][col].trim();
+    var letters = '';
+    for (var n = col + 1; n > 0; n = (n - 1) ~/ 26) {
+      letters = String.fromCharCode(65 + (n - 1) % 26) + letters;
+    }
+    return head.isEmpty ? 'Column $letters' : head;
+  }
+
+  Widget _select(String label, int? value, void Function(int?) set) {
+    final p = context.palette;
+    return Row(spacing: 10, children: [
+      SizedBox(width: 96, child: Text(label, style: sheetText(15, weight: FontWeight.w700))),
+      Expanded(
+        child: Semantics(
+          label: label,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(border: Border.all(color: p.muted), borderRadius: BorderRadius.circular(12)),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                isExpanded: true,
+                value: value ?? -1,
+                style: sheetText(15, color: p.ink),
+                items: [
+                  const DropdownMenuItem(value: -1, child: Text('None')),
+                  for (var c = 0; c < _width; c++) DropdownMenuItem(value: c, child: Text(_label(c), overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() => set(v == null || v < 0 ? null : v)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final cols = ColumnGuess(idCol: _id, nameCol: _name, lastCol: _last, firstCol: _first, startRow: _heading + 1);
+    final (:students, :problems) = parseClassList(_rows, cols, removedIdKeys: widget.removedIdKeys);
+    final out = [
+      for (final r in problems.emptyRows) 'Row $r has no ID.',
+      for (final r in problems.badIds) "Row $r has an ID that isn't all digits.",
+      for (final r in problems.noNames) 'Row $r has no name.',
+      for (final id in problems.duplicates) 'ID $id is used more than once. Only its first row is added.',
+    ];
+    final warnings = [
+      if (problems.longestId > widget.idDigits)
+        "These IDs have ${problems.longestId} digits. Set quizzes for this class to ${problems.longestId} digits, or they won't fit the sheet.",
+      if (problems.mixedIdLengths)
+        'Some IDs are shorter than others. Excel may have dropped their leading zeros. They still match their sheets.',
+    ];
+    Widget note(String title, List<String> lines) => Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+            if (title.isNotEmpty) Text(title, style: sheetText(14, weight: FontWeight.w800, color: p.onNeedsYou)),
+            for (final l in lines) Text(l, style: sheetText(13, color: p.onNeedsYou)),
+          ]),
+        );
+    final byName = _last == null && _first == null && _name != null;
+    return Scaffold(
+      appBar: AppBar(),
+      body: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 2, 20, 16), children: [
+              Semantics(header: true, child: Text('Check your list', style: sheetText(28, weight: FontWeight.w800, color: p.ink))),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('${widget.fileName} has ${plural(_rows.length, 'row')} and ${plural(_width, 'column')}', style: sheetText(14, color: p.muted)),
+              ),
+              Padding(padding: const EdgeInsets.only(top: 16, bottom: 8), child: Text('Which column is which?', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
+              Column(spacing: 8, children: [
+                if (widget.tabs.length > 1)
+                  Row(spacing: 10, children: [
+                    SizedBox(width: 96, child: Text('Excel tab', style: sheetText(15, weight: FontWeight.w700))),
+                    Expanded(
+                      child: Semantics(
+                        label: 'Excel tab',
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(border: Border.all(color: p.muted), borderRadius: BorderRadius.circular(12)),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              isExpanded: true,
+                              value: _tab,
+                              style: sheetText(15, color: p.ink),
+                              items: [for (final t in widget.tabs.keys) DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))],
+                              onChanged: (t) => setState(() => _pick(t!)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
+                _select('Student ID', _id, (v) => _id = v),
+                if (byName)
+                  _select('Name', _name, (v) => _name = v)
+                else ...[
+                  _select('Last name', _last, (v) => _last = v),
+                  _select('First name', _first, (v) => _first = v),
+                ],
+              ]),
+              Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text('How it will look', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
+              Container(
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+                child: Column(children: [
+                  for (final s in students.take(3))
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Expanded(child: Text(s.name, style: sheetText(16, weight: FontWeight.w700))),
+                        Text(s.returning ? 'Returning · ${s.studentId}' : s.studentId, style: sheetText(13, color: p.muted)),
+                      ]),
+                    ),
+                ]),
+              ),
+              if (students.length > 3)
+                Padding(padding: const EdgeInsets.only(top: 6), child: Text('and ${students.length - 3} more', style: sheetText(13, color: p.muted))),
+              if (out.isNotEmpty) note('${plural(out.length, 'row')} will be left out', out),
+              if (warnings.isNotEmpty) note('', warnings),
+            ]),
+          ),
+          Container(
+            decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
+            child: FilledButton(
+              onPressed: students.isEmpty ? null : () => Navigator.pop<ParsedList>(context, (students: students, problems: problems)),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+              child: Text(students.isEmpty ? 'No students to add' : 'Add ${plural(students.length, 'student')}'),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}

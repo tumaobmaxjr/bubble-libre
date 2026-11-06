@@ -14,9 +14,10 @@ String decodeCsvBytes(List<int> bytes) {
 }
 
 class ImportedStudent {
-  const ImportedStudent(this.studentId, this.name);
+  const ImportedStudent(this.studentId, this.name, {this.returning = false});
   final String studentId; // text: "004217" stays "004217"
   final String name;
+  final bool returning; // a removed student of the class, who comes back with their scores
 }
 
 /// Rows not imported, so nothing is dropped without the teacher seeing it. Row numbers count
@@ -26,27 +27,88 @@ class ImportProblems {
   final emptyRows = <int>[]; // rows with no ID
   final badIds = <int>[]; // rows whose ID is not all digits
   final noNames = <int>[]; // rows with an ID but no name
+  var mixedIdLengths = false; // imported IDs of different lengths: Excel may have dropped leading zeros
+  var longestId = 0; // digits in the longest imported ID
 
   bool get isEmpty => duplicates.isEmpty && emptyRows.isEmpty && badIds.isEmpty && noNames.isEmpty;
 }
 
+typedef ParsedList = ({List<ImportedStudent> students, ImportProblems problems});
+
+/// Which columns hold what; null for none. A name is [nameCol], or [lastCol] and [firstCol]. Students start at [startRow].
+class ColumnGuess {
+  const ColumnGuess({this.idCol, this.nameCol, this.lastCol, this.firstCol, this.startRow = 0});
+  final int? idCol, nameCol, lastCol, firstCol;
+  final int startRow;
+}
+
 final _digits = RegExp(r'^\d+$');
 
-/// A class list from CSV text: `id,name` per row, an optional header row first.
-({List<ImportedStudent> students, ImportProblems problems}) parseClassListCsv(String text) {
+/// The text of a CSV file as rows. A trailing newline decodes as one last empty row; it is not a row the teacher wrote.
+List<List<String>> csvRows(String text) {
   if (text.startsWith('\uFEFF')) text = text.substring(1);
-  final rows = Csv(skipEmptyLines: false).decode(text);
-  // A trailing newline decodes as one last empty row; it is not a row the teacher wrote.
-  while (rows.isNotEmpty && rows.last.every((f) => '$f'.trim().isEmpty)) {
+  final rows = [
+    for (final r in Csv(skipEmptyLines: false).decode(text)) [for (final f in r) '$f'],
+  ];
+  while (rows.isNotEmpty && rows.last.every((f) => f.trim().isEmpty)) {
     rows.removeLast();
   }
+  return rows;
+}
+
+String _at(List<String> row, int? col) => col == null || col >= row.length ? '' : row[col].trim();
+
+/// The row of column headings above the students, or -1 when the list has none. Title rows above it are skipped.
+int findHeadingRow(List<List<String>> rows) {
+  bool hasIdBelow(int i) => rows.skip(i + 1).any((r) => r.any((c) => _digits.hasMatch(c.trim())));
+  for (var i = 0; i < rows.length && i < 30; i++) {
+    final cells = rows[i].where((c) => c.trim().isNotEmpty);
+    // headings name the columns; a student's row has an ID with digits in it
+    if (cells.length >= 2 && !cells.any((c) => c.contains(RegExp(r'\d'))) && (i == 0 || hasIdBelow(i))) return i;
+  }
+  return -1;
+}
+
+/// Guesses the columns from the headings, then from what the cells hold.
+ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
+  final start = headingRow + 1;
+  final heads = headingRow < 0 ? const <String>[] : rows[headingRow];
+  int? find(bool Function(Set<String> words) test, {int? not}) {
+    for (final (i, h) in heads.indexed) {
+      if (i != not && test(h.toLowerCase().split(RegExp(r'[^a-z]+')).toSet())) return i;
+    }
+    return null;
+  }
+
+  var id = find((w) => w.any({'id', 'lrn', 'no', 'num', 'number'}.contains));
+  final last = find((w) => w.any({'last', 'surname', 'family'}.contains));
+  final first = find((w) => w.any({'first', 'given', 'forename'}.contains));
+  var name = last != null || first != null ? null : find((w) => w.any({'name', 'student', 'learner', 'pupil'}.contains) && !w.contains('id'), not: id);
+  // by contents: an ID column is digits in every shown cell, a name column has letters
+  final width = rows.skip(start).take(50).fold(heads.length, (m, r) => r.length > m ? r.length : m);
+  bool all(int c, bool Function(String) test) {
+    final cells = [for (final r in rows.skip(start).take(50)) _at(r, c)].where((c) => c.isNotEmpty);
+    return cells.isNotEmpty && cells.every(test);
+  }
+
+  id ??= [for (var c = 0; c < width; c++) if (all(c, _digits.hasMatch)) c].firstOrNull;
+  if (name == null && last == null && first == null) {
+    name = [for (var c = 0; c < width; c++) if (c != id && all(c, (s) => s.contains(RegExp(r'[^\d\s]')))) c].firstOrNull;
+  }
+  return ColumnGuess(idCol: id, nameCol: name, lastCol: last, firstCol: first, startRow: start);
+}
+
+/// The students in [rows] from the chosen columns, and every row left out. Two name columns make "Last, First".
+/// A student whose ID is in [removedIdKeys] (by `studentIdKey`) is marked as returning.
+ParsedList parseClassList(List<List<String>> rows, ColumnGuess cols, {required Set<String> removedIdKeys}) {
   final students = <ImportedStudent>[];
   final problems = ImportProblems();
   final seen = <String>{}; // by studentIdKey
-  for (var i = 0; i < rows.length; i++) {
-    final id = rows[i].isEmpty ? '' : '${rows[i][0]}'.trim();
-    final name = rows[i].length < 2 ? '' : '${rows[i][1]}'.trim();
-    if (i == 0 && !id.contains(RegExp(r'\d'))) continue; // header row
+  for (var i = cols.startRow; i < rows.length; i++) {
+    final row = rows[i];
+    final id = _at(row, cols.idCol);
+    final last = _at(row, cols.lastCol), first = _at(row, cols.firstCol);
+    final name = cols.lastCol != null || cols.firstCol != null ? [last, first].where((s) => s.isNotEmpty).join(', ') : _at(row, cols.nameCol);
     if (id.isEmpty) {
       problems.emptyRows.add(i + 1);
     } else if (!_digits.hasMatch(id)) {
@@ -56,8 +118,17 @@ final _digits = RegExp(r'^\d+$');
     } else if (!seen.add(studentIdKey(id))) {
       problems.duplicates.add(id);
     } else {
-      students.add(ImportedStudent(id, name));
+      students.add(ImportedStudent(id, name, returning: removedIdKeys.contains(studentIdKey(id))));
     }
   }
+  final lengths = {for (final s in students) s.studentId.length};
+  problems.mixedIdLengths = lengths.length > 1;
+  problems.longestId = lengths.fold(0, (m, n) => n > m ? n : m);
   return (students: students, problems: problems);
+}
+
+/// A class list from CSV text: `id,name` per row, an optional header row first.
+ParsedList parseClassListCsv(String text) {
+  final rows = csvRows(text);
+  return parseClassList(rows, guessColumns(rows, findHeadingRow(rows)), removedIdKeys: const {});
 }

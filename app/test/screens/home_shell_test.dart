@@ -19,13 +19,13 @@ void main() {
 
     await tester.tap(find.text('Classes'));
     await settle(tester);
-    expect(find.text('Import CSV'), findsOneWidget);
+    expect(find.text('Import Excel'), findsOneWidget);
     expect(find.byTooltip('New quiz'), findsNothing);
 
     await tester.tap(find.text('Settings'));
     await settle(tester);
     expect(find.text('APPEARANCE'), findsOneWidget);
-    expect(find.text('Import CSV'), findsNothing);
+    expect(find.text('Import Excel'), findsNothing);
 
     await tester.tap(find.text('Quizzes'));
     await settle(tester);
