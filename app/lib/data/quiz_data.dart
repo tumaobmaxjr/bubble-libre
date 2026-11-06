@@ -152,18 +152,12 @@ int _nameOrder(SheetView a, SheetView b) {
 List<SheetView> byName(List<SheetView> sheets) =>
     [...sheets]..sort((a, b) => (a.student == null) != (b.student == null) ? (a.student == null ? 1 : -1) : _nameOrder(a, b));
 
-/// High to low, ties by name; sheets with no score yet last, by name.
-List<SheetView> byScore(List<SheetView> sheets) {
-  final named = byName(sheets);
-  return [
-    ...[for (final s in named) if (s.percent != null) s]
-      ..sort((a, b) {
-        final c = b.percent!.compareTo(a.percent!);
-        return c != 0 ? c : _nameOrder(a, b);
-      }),
-    for (final s in named) if (s.percent == null) s,
-  ];
-}
+/// By last name (see [lastNameKey]), then by name; unknown students last. The names themselves are shown as stored.
+List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
+      if ((a.student == null) != (b.student == null)) return a.student == null ? 1 : -1;
+      final c = lastNameKey(a.name).compareTo(lastNameKey(b.name));
+      return c != 0 ? c : _nameOrder(a, b);
+    });
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);

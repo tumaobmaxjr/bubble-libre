@@ -11,6 +11,7 @@ import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/search_field.dart';
 import 'check_screen.dart';
 import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
@@ -41,7 +42,7 @@ Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassPro
   }
 }
 
-enum _View { byName, byScore, notScanned }
+enum _View { byName, toCheck, notScanned }
 
 /// The class's gradebook for one quiz, and Export.
 class ResultsScreen extends ConsumerStatefulWidget {
@@ -57,6 +58,7 @@ class ResultsScreen extends ConsumerStatefulWidget {
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   var _view = _View.byName;
   var _reveal = false; // "Show scores" lasts this visit only
+  var _query = '';
 
   Future<void> _save(Quiz quiz, ClassList list, List<SheetView> sheets) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -89,6 +91,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
         final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
+        final q = foldName(_query.trim());
+        bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
+        final checking = [for (final s in byLastName(sheets)) if (s.toCheck > 0) s];
         return Scaffold(
           appBar: AppBar(actions: [
             IconButton(
@@ -103,59 +108,82 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Results', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
+                    const Eyebrow('Results', padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 0)),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       child: Text(quiz.name, style: pageTitle(p.ink)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
                       child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
-                          ClassDot(list),
-                          Flexible(child: Text(list.name, style: sheetText(15, weight: FontWeight.w700, color: p.ink))),
-                        ]),
+                        Container(
+                          constraints: const BoxConstraints(minHeight: 30),
+                          padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
+                          decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(999)),
+                          child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
+                            ClassDot(list),
+                            Flexible(child: Text(list.name, style: sheetText(14, weight: FontWeight.w700, color: p.ink))),
+                          ]),
+                        ),
                         Semantics(
                           label: '$matched of ${students.length} sheets scanned',
                           excludeSemantics: true,
-                          child: Text('$matched/${students.length}', style: sheetText(15, color: p.muted)),
+                          child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+                            BoardIcons.scan(size: 16, color: p.muted),
+                            Text('$matched/${students.length}', style: sheetText(14, color: p.muted)),
+                          ]),
                         ),
                       ]),
                     ),
                     if (sheets.isNotEmpty) _strip(context, quiz, st, sheets.where((s) => s.toCheck > 0).length),
                     if (st.counted > 0)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
+                        padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
                         child: ScoreBands(bands: st.resultBands, passPercent: quiz.passPercent),
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 4),
-                      child: Wrap(spacing: 8, children: [
-                        _chip('A–Z', _View.byName, say: 'By name'),
-                        if (scores) _chip('Score', _View.byScore, say: 'By score'),
-                        _chip('${missing.length} missing', _View.notScanned, say: 'Not scanned ${missing.length}'),
-                        if (!scores)
-                          OutlinedButton.icon(
-                            style: const ButtonStyle(
-                                minimumSize: WidgetStatePropertyAll(Size(0, 40)), tapTargetSize: MaterialTapTargetSize.padded),
-                            icon: const Icon(Icons.visibility_outlined, size: 18),
-                            label: const Text('Show scores'),
-                            onPressed: () => setState(() => _reveal = true),
+                      padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
+                      child: Row(spacing: 8, children: [
+                        Expanded(child: SearchField(hint: 'Name or ID', height: 40, label: 'Find a student by name or ID', onChanged: (v) => setState(() => _query = v))),
+                        // with the global switch on there is nothing to show
+                        if (!ref.watch(showScoresProvider))
+                          Semantics(
+                            toggled: _reveal,
+                            child: OutlinedButton(
+                              style: ButtonStyle(
+                                minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
+                                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                                textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
+                              ),
+                              onPressed: () => setState(() => _reveal = !_reveal),
+                              child: Text(_reveal ? 'Hide scores' : 'Show scores'),
+                            ),
                           ),
+                      ]),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
+                      child: Wrap(spacing: 8, children: [
+                        _chip('Last name', _View.byName, BoardIcons.sort, say: 'Sorted by last name'),
+                        _chip('To check ${checking.length}', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, ${checking.length}'),
+                        _chip('Missing ${missing.length}', _View.notScanned, BoardIcons.person, say: 'Not scanned ${missing.length}'),
                       ]),
                     ),
                     RuledList(
                       rows: switch (_view) {
-                        _View.byName => [for (final s in byName(sheets)) _row(context, s, quiz.passPercent, scores)],
-                        _View.byScore => [for (final s in byScore(sheets)) _row(context, s, quiz.passPercent, scores)],
+                        _View.byName => [for (final s in byLastName(sheets)) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
+                        _View.toCheck => [for (final s in checking) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
                         _View.notScanned => [
                             for (final s in missing)
-                              RuledRow(
-                                title: _title(context, s.name),
-                                subtitle: Text(s.studentId),
-                                trailing: Icon(Icons.chevron_right, size: 17, color: p.muted),
-                                onTap: () => _openReport(s.id),
-                              ),
+                              if (found(s.name, s.studentId))
+                                RuledRow(
+                                  vertical: 11,
+                                  title: _title(context, s.name),
+                                  subtitle: Text(s.studentId, style: sheetText(12, color: p.muted)),
+                                  trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+                                  onTap: () => _openReport(s.id),
+                                ),
                           ],
                       },
                     ),
@@ -166,7 +194,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
                 child: Row(spacing: 8, children: [
-                  Icon(Icons.shield_outlined, size: 18, color: p.muted),
+                  BoardIcons.shield(size: 16, color: p.muted),
                   Expanded(
                     child: Text('Exports show names and IDs. Staff only.',
                         semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
@@ -181,29 +209,31 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
-  Widget _chip(String label, _View view, {required String say}) {
+  Widget _chip(String label, _View view, BoardIcon icon, {required String say}) {
+    final p = context.palette;
     final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 15)),
+      minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 11)),
       tapTargetSize: MaterialTapTargetSize.padded,
-      textStyle: WidgetStatePropertyAll(sheetText(14, weight: FontWeight.w700)),
+      textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
     );
     final selected = view == _view;
+    Widget content(Color c) => ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [icon(size: 14, color: c), Text(label)]));
     return Semantics(
       selected: selected,
       label: say,
       child: selected
-          ? FilledButton(style: style, onPressed: () {}, child: ExcludeSemantics(child: Text(label)))
-          : OutlinedButton(style: style, onPressed: () => setState(() => _view = view), child: ExcludeSemantics(child: Text(label))),
+          ? FilledButton(style: style, onPressed: () {}, child: content(p.paper))
+          : OutlinedButton(style: style, onPressed: () => setState(() => _view = view), child: content(p.ink)),
     );
   }
 
   /// Average, passed out of the sheets with a final score, and sheets to check.
   Widget _strip(BuildContext context, Quiz quiz, ClassStats st, int toCheck) {
     final p = context.palette;
-    final big = sheetText(28, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.5);
+    final big = sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52);
     final mps = st.mps;
-    Widget cell(String label, BoardIcon icon, Widget value, {EdgeInsets padding = const EdgeInsets.fromLTRB(10, 12, 10, 12)}) => MergeSemantics(
+    Widget cell(String label, BoardIcon icon, Widget value, {EdgeInsets padding = const EdgeInsets.fromLTRB(10, 11, 10, 11)}) => MergeSemantics(
           child: Padding(
             padding: padding,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
@@ -226,7 +256,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       ]),
     );
     return Container(
-      margin: const EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
+      margin: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -234,8 +264,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             child: cell(
               'Average',
               BoardIcons.bars,
-              mps == null ? none : AverageText(mps, passPercent: quiz.passPercent, size: 28),
-              padding: const EdgeInsets.fromLTRB(0, 12, 10, 12),
+              mps == null ? none : AverageText(mps, passPercent: quiz.passPercent, size: 26),
+              padding: const EdgeInsets.fromLTRB(0, 11, 10, 11),
             ),
           ),
           VerticalDivider(width: 1, thickness: 1, color: p.hairline),
@@ -247,7 +277,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   ? none
                   : Text.rich(
                       TextSpan(text: '${st.passed}', children: [
-                        TextSpan(text: '/${st.counted}', style: sheetText(16, color: p.muted)),
+                        TextSpan(text: '/${st.counted}', style: sheetText(15, color: p.muted)),
                       ]),
                       style: big,
                     ),
@@ -287,20 +317,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final p = context.palette;
     final score = s.score, percent = s.percent, student = s.student;
     final below = scores && percent != null && percent < passPercent;
-    // No key yet: no score, and nothing for the teacher to check on this sheet. Hidden scores hide pass and fail too.
-    final status = s.toCheck > 0 ? 'needs a check' : !scores || percent == null ? null : below ? 'below pass' : 'passed';
     final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
     return RuledRow(
-      leading: status == null
-          ? const SizedBox(width: 20)
-          : Semantics(
-              label: switch (status) { 'needs a check' => 'Needs a check', 'below pass' => 'Below pass', _ => 'Passed' },
-              excludeSemantics: true,
-              child: (switch (status) { 'needs a check' => BoardIcons.flag, 'below pass' => BoardIcons.close, _ => BoardIcons.check })(
-                  size: 20, color: below ? p.red : p.ink),
-            ),
+      vertical: 11,
       title: _title(context, s.name),
-      subtitle: Text(id, style: sheetText(13, color: p.muted, tabular: true)),
+      subtitle: Text(id, style: sheetText(12, color: p.muted, tabular: true)),
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
         if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
         if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
@@ -323,8 +344,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
       gap: 12,
-      // An unknown student has no report yet: their sheet is where it gets matched.
-      onTap: student != null
+      // Something to check, or an unknown student with no report yet: the sheet is where it gets fixed or matched.
+      onTap: student != null && s.toCheck == 0
           ? () => _openReport(student.id)
           : () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: widget.quizId, sheetId: s.row.id))),

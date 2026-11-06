@@ -170,7 +170,7 @@ void main() {
       await settle(tester);
       expect(find.text('18/20'), findsOneWidget);
       expect(find.text('••'), findsNothing);
-      expect(find.text('Show scores'), findsNothing);
+      expect(find.text('Hide scores'), findsOneWidget); // a toggle: tap again to hide
       await pumpScreen(tester, db, const SizedBox());
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list)); // a new visit
       expect(find.text('18/20'), findsNothing);

@@ -6,6 +6,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
+import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
@@ -86,17 +87,16 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Pass mark 70 percent')), findsOneWidget);
     expect(find.text('004217'), findsOneWidget); // no "ID" before it
     expect(find.text('46/50'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Passed')), findsNWidgets(3)); // Ana, Carla and the strip's own label
-    expect(find.bySemanticsLabel(RegExp('Needs a check')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Below pass')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Passed')), findsOneWidget); // the strip's own label: rows carry no icon
     expect(find.bySemanticsLabel(RegExp('1 to check')), findsOneWidget); // Ben's row says only Check
-    expect(find.text('1 missing'), findsOneWidget);
+    expect(find.text('Missing 1'), findsOneWidget);
     expect(find.text(privacy), findsOneWidget);
     expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
     expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
     await expectGuidelines(tester);
 
+    await tester.ensureVisible(find.text('Ana Reyes')); // by last name she is further down
     await tester.tap(find.text('Ana Reyes'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
@@ -142,7 +142,7 @@ void main() {
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(find.text('Dan Lim'), findsNothing);
-    await tester.tap(find.text('2 missing'));
+    await tester.tap(find.text('Missing 2'));
     await settle(tester);
     expect(find.text('Ana Reyes'), findsNothing);
     expect(rowNames(tester, ['Carla Santos', 'Dan Lim']), ['Carla Santos', 'Dan Lim']);
@@ -158,26 +158,41 @@ void main() {
       await db.addSheet(quizId: other, classListId: list, studentRowId: student.id, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     });
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('1 missing'), findsOneWidget);
+    expect(find.text('Missing 1'), findsOneWidget);
     expect(find.text('0/1'), findsOneWidget);
   });
 
-  testWidgets('By score sorts high to low with needs-a-check last', (tester) async {
+  testWidgets('Last name sorts by the last word, or the part before a comma', (tester) async {
     final db = testDb(tester);
-    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'Ana Reyes', 12, false),
+      ('2', 'Cruz, Ben', 19, true),
+      ('3', 'Carla Santos', 20, false),
+      ('4', 'Dan Lim', 15, false),
+    ]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
+    expect(rowNames(tester, ['Ana Reyes', 'Cruz, Ben', 'Carla Santos', 'Dan Lim']), ['Cruz, Ben', 'Dan Lim', 'Ana Reyes', 'Carla Santos']);
+    expect(find.text('Score'), findsNothing); // no sort by score
+  });
+
+  testWidgets('the search finds a name or an ID, and To check lists only the sheets to check', (tester) async {
+    final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [
       ('1', 'Ana Reyes', 12, false),
       ('2', 'Ben Cruz', 19, true),
       ('3', 'Carla Santos', 20, false),
-      ('4', 'Dan Lim', 15, false),
-      ('5', 'Ella Tan', 15, false),
-    ]);
+    ], count: 20);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
-    const all = ['Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Dan Lim', 'Ella Tan'];
-    expect(rowNames(tester, all), all); // By name first
-    await tester.tap(find.text('Score'));
+    await tester.enterText(find.byType(TextField), 'cruz');
     await settle(tester);
-    expect(rowNames(tester, all), ['Carla Santos', 'Dan Lim', 'Ella Tan', 'Ana Reyes', 'Ben Cruz']);
+    expect(rowNames(tester, ['Ana Reyes', 'Ben Cruz', 'Carla Santos']), ['Ben Cruz']);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.textContaining('To check'));
+    await settle(tester);
+    expect(rowNames(tester, ['Ana Reyes', 'Ben Cruz', 'Carla Santos']), ['Ben Cruz']);
+    await tester.tap(find.text('Ben Cruz'));
+    await settle(tester);
+    expect(find.byType(StudentSheetScreen), findsOneWidget); // a sheet to check opens the sheet, not the report
   });
 
   testWidgets('bands count 5 sheets correctly at each boundary (49, 50, 69, 70, 90)', (tester) async {
@@ -191,7 +206,7 @@ void main() {
       ('5', 'E', 5, false), // 90
     ], count: 6, points: [49, 1, 19, 1, 20, 10]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    for (final label in ['<50\n1', '50s–60s\n2', '70s ▲ pass\n1', '80s\n0', '90+\n1']) {
+    for (final label in ['<50', '50s–60s', '70s ▲ pass', '80s', '90+']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(
@@ -202,14 +217,12 @@ void main() {
   });
 
   group('the distribution reads the quiz\'s own pass mark', () {
-    for (final (mark, fraction) in [(50, .2), (60, .3), (70, .4), (75, .5), (100, 1.0)]) {
-      testWidgets('at $mark the line sits ${fraction * 100}% across, the bands keep their labels', (tester) async {
+    for (final mark in [50, 60, 70, 75, 100]) {
+      testWidgets('at $mark the mark sits on its own band, and there is no pass line', (tester) async {
         await pumpScreen(tester, testDb(tester), ScoreBands(bands: const [1, 1, 1, 1, 1], passPercent: mark));
-        final chart = tester.getRect(find.byType(ScoreBands));
-        final line = tester.getRect(find.byKey(const ValueKey('pass-line')));
-        expect(line.right - chart.left, closeTo(chart.width * fraction, .01));
         expect(find.textContaining('▲ pass'), findsOneWidget);
         expect(find.textContaining('${['<50', '50s–60s', '70s', '80s', '90+'][[0, 50, 70, 80, 90].lastIndexWhere((e) => e <= mark)]} ▲ pass'), findsOneWidget);
+        expect(find.byKey(const ValueKey('pass-line')), findsNothing);
       });
     }
 
@@ -220,12 +233,11 @@ void main() {
       final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 12, false)], pass: 65);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget); // the mark is moved to the band holding 65
-      expect(find.bySemanticsLabel(RegExp('Below pass')), findsOneWidget);
       expect(find.text('0/1', findRichText: true), findsOneWidget);
       await tester.runAsync(() => db.setPassPercent(quiz, 50));
       await settle(tester);
       expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Passed')), findsNWidgets(2)); // the row and the strip's label
+      expect(find.bySemanticsLabel(RegExp('Passed')), findsOneWidget); // the strip's label
       expect(find.text('1/1', findRichText: true), findsNWidgets(2)); // passed, and sheets scanned
       handle.dispose();
     });
@@ -301,7 +313,7 @@ void main() {
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Export results'), matching: find.byType(IconButton))).onPressed, isNull);
     expect(find.text('Average'), findsNothing);
-    expect(find.text('1 missing'), findsOneWidget);
+    expect(find.text('Missing 1'), findsOneWidget);
   });
 
   testWidgets('results: below the quiz\'s pass mark is red, at it is not', (tester) async {
