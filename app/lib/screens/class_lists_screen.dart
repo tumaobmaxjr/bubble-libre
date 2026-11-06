@@ -59,27 +59,24 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
         return TitledPage(
           title: 'Classes',
           subtitleWidget: Row(spacing: 14, children: [
-            Text(plural(lists.length, 'class', 'classes'), style: sheetText(13, color: p.muted)),
-            Row(spacing: 4, children: [
-              Icon(Icons.people_outline, size: 14, color: p.muted),
-              Text(plural(students.length, 'student'), style: sheetText(13, color: p.muted)),
-            ]),
+            for (final (icon, text) in [(BoardIcons.doc, plural(lists.length, 'class', 'classes')), (BoardIcons.people, plural(students.length, 'student'))])
+              Row(spacing: 5, children: [icon(size: 16, color: p.muted), Text(text, style: sheetText(14, color: p.muted))]),
           ]),
-          actions: [IconButton(tooltip: 'New class', iconSize: 26, icon: const Icon(Icons.add), onPressed: () => _form(NewClassScreen(classCount: lists.length)))],
+          actions: [IconButton(tooltip: 'New class', icon: BoardIcons.plus(), onPressed: () => _form(NewClassScreen(classCount: lists.length)))],
           body: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (lists.isEmpty)
                 const EmptyNote("No classes yet. Add one with your students' IDs and names.")
               else ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 10),
+                  padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 8),
                   child: SearchField(hint: 'Search', label: 'Search classes', onChanged: (v) => setState(() => _query = v)),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 6),
+                  padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
                   child: Row(spacing: 6, children: [
-                    Icon(Icons.arrow_back, size: 14, color: p.muted),
-                    Text('Swipe left to edit', semanticsLabel: 'Swipe a class left to rename or delete it', style: sheetText(13, color: p.muted)),
+                    BoardIcons.arrowLeft(size: 14, color: p.muted),
+                    Text('Swipe left to edit', semanticsLabel: 'Swipe a class left to edit or delete it', style: sheetText(12, color: p.muted)),
                   ]),
                 ),
                 if (shown.isEmpty)
@@ -91,14 +88,15 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
                         key: ValueKey(c.id),
                         subject: c.name,
                         actions: [
-                          ('Rename', p.muted, BoardIcons.pencil, () => _form(NewClassScreen(editing: c))),
+                          ('Edit', p.muted, BoardIcons.pencil, () => _form(NewClassScreen(editing: c))),
                           ('Delete', p.red, BoardIcons.trash, () => showDeleteClassSheet(context, c.id)),
                         ],
                         child: RuledRow(
-                          title: Row(spacing: 8, children: [
-                            ClassDot(c),
-                            Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink))),
-                          ]),
+                          gap: 12,
+                          vertical: 11,
+                          subtitleGap: 3,
+                          leading: ClassDot(c, size: 12),
+                          title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
                           subtitle: Builder(builder: (_) {
                             final n = students.where((s) => s.classListId == c.id).length;
                             final quizzes = assigned.where((a) => a.classListId == c.id).length;
@@ -115,7 +113,7 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
               ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 16),
-                child: OutlinedButton.icon(onPressed: _importClass, icon: const Icon(Icons.file_upload_outlined), label: const Text('Import Excel')),
+                child: OutlinedButton.icon(onPressed: _importClass, icon: BoardIcons.export(size: 20), label: const Text('Import Excel')),
               ),
             ]),
           ),

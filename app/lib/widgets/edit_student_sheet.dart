@@ -54,7 +54,7 @@ class _EditStudentSheetState extends ConsumerState<EditStudentSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 26 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
         Text('Edit student', style: sheetTitle(p.ink)),
         FieldWithLabel('Name', child: TextField(

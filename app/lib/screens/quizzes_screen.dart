@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../data/dates.dart';
+import '../data/class_dashboard.dart' show doneOnHome;
 import '../data/quiz_data.dart';
+import 'class_dashboard/parts.dart' show ProgressPill;
 import '../theme.dart';
 import '../widgets/search_field.dart';
 import '../widgets/class_dot.dart';
@@ -72,8 +74,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                         child: SearchField(hint: 'Search', label: 'Search quizzes', autofocus: true, onChanged: (v) => setState(() => _query = v)),
                       ),
                     if (card != null) _InProgressCard(card.quiz, card.cls),
-                    if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, marked: false),
-                    if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, marked: true),
+                    if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, quizzes, marked: false),
+                    if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, quizzes, marked: true),
                     if (q.isNotEmpty && sections.comingUp.isEmpty && sections.done.isEmpty) const EmptyNote('No quiz matches.'),
                   ]),
                 ),
@@ -82,15 +84,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     );
   }
 
-  List<Widget> _section(BuildContext context, String heading, List<QuizSummary> rows, DateTime t, {required bool marked}) => [
+  List<Widget> _section(BuildContext context, String heading, List<QuizSummary> rows, DateTime t, List<QuizSummary> all, {required bool marked}) => [
         Padding(
           padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
           child: Text(heading, style: sheetText(14, weight: FontWeight.w700, color: context.palette.muted)),
         ),
-        RuledList(rows: [for (final q in rows) _row(context, q, t, marked)]),
+        RuledList(rows: [for (final q in rows) _row(context, q, t, all, marked)]),
       ];
 
-  Widget _row(BuildContext context, QuizSummary q, DateTime t, bool marked) {
+  Widget _row(BuildContext context, QuizSummary q, DateTime t, List<QuizSummary> all, bool marked) {
     final p = context.palette;
     return RuledRow(
       leading: _dateTile(context, q.day, t, marked),
@@ -104,7 +106,9 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               ? ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
               : q.quiz.keyJson == null
                   ? StatusPill('No key', icon: BoardIcons.key, color: p.red)
-                  : StatusPill('Done', icon: BoardIcons.circleCheck),
+                  : doneOnHome(q, all)
+                      ? StatusPill('Done', icon: BoardIcons.circleCheck)
+                      : ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0),
         if (!marked) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
       gap: 14,

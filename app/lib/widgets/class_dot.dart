@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
+import '../theme.dart';
 
 const classPalette = {
   'Moss': '#3E8E5E',
   'Sky': '#3A7BD5',
-  'Clay': '#6E5BD0',
-  'Amber': '#2A9FC0',
+  'Violet': '#6E5BD0',
+  'Cyan': '#2A9FC0',
   'Plum': '#8E57B5',
   'Teal': '#1F8F8F',
-  'Rose': '#7B5A43',
+  'Brown': '#7B5A43',
   'Olive': '#7A8B2E',
   'Navy': '#2E4A7A',
   'Slate': '#6B7480',
@@ -33,11 +34,16 @@ class ClassDot extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: classColor(c), shape: BoxShape.circle),
-      );
+  Widget build(BuildContext context) {
+    final color = classColor(c);
+    // a dark dot on the dark page (Navy, Brown) gets a 1 px ring, so it doesn't vanish
+    final ring = Theme.of(context).brightness == Brightness.dark && color.computeLuminance() < .13;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: ring ? Border.all(color: context.palette.outline) : null),
+    );
+  }
 }
 
 /// A class name without its leading "Grade 8 ", for rows where the dot and a short name are enough.

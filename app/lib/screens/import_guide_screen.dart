@@ -73,9 +73,9 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(20, 2, 20, 16), children: [
-              Semantics(header: true, child: Text('Import your class list', style: sheetText(28, weight: FontWeight.w800, color: p.ink))),
+              Semantics(header: true, child: Text('Import your class list', style: pageTitle(p.ink).copyWith(fontSize: 28))),
               const SizedBox(height: 8),
-              Text('Use the Excel file you already have. Each student needs an ID and a name.', style: sheetText(16)),
+              Text('Use the Excel file you already have. Each student needs an ID and a name.', style: sheetText(16).copyWith(height: 1.4)),
               if (_problem != null) ...[
                 const SizedBox(height: 12),
                 Semantics(liveRegion: true, child: Text(_problem!, style: sheetText(15, weight: FontWeight.w700, color: p.red))),
@@ -86,12 +86,19 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
                 'Keep a column for the student ID, using numbers only. School-wide IDs or numbers that restart in each class both work.',
                 'Keep one column for the full name, or one each for last and first name.',
               ].indexed)
-                Padding(padding: const EdgeInsets.only(bottom: 9), child: Text('${i + 1}. $step', style: sheetText(16))),
+                Padding(padding: const EdgeInsets.only(bottom: 9),
+                  // the number hangs left of the text, which starts at 40
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: 16, child: Text('${i + 1}.', textAlign: TextAlign.end, style: sheetText(16).copyWith(height: 1.4))),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(step, style: sheetText(16).copyWith(height: 1.4))),
+                  ]),
+                ),
               const SizedBox(height: 7),
               Text('For example', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
               const SizedBox(height: 8),
               ExcludeSemantics(
-                child: Table(border: TableBorder.all(color: p.outline), children: [
+                child: Table(border: TableBorder.all(color: p.outline), columnWidths: const {0: IntrinsicColumnWidth()}, children: [
                   row(['ID No.', 'Surname', 'Given name'], head: true),
                   row(['260107', 'Cruz', 'Ben']),
                   row(['260112', 'Dela Cruz', 'Juan']),
@@ -99,16 +106,23 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
               ),
               const SizedBox(height: 10),
               Text("Your columns can have any order or heading. You'll check them on the next screen before anything is saved.",
-                  style: sheetText(14, color: p.muted)),
+                  style: sheetText(14, color: p.muted).copyWith(height: 1.4)),
             ]),
           ),
           Container(
             decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              FilledButton(onPressed: _busy ? null : _choose, style: FilledButton.styleFrom(minimumSize: const Size(48, 54)), child: const Text('Choose Excel file')),
-              TextButton(onPressed: _template, child: const Text('Get a blank template')),
-              Text('CSV works too. For an old .xls file, save it as .xlsx first.', textAlign: TextAlign.center, style: sheetText(13, color: p.muted)),
+              FilledButton(onPressed: _busy ? null : _choose, style: FilledButton.styleFrom(minimumSize: const Size(48, 54), textStyle: sheetText(17, weight: FontWeight.w800)), child: const Text('Choose Excel file')),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TextButton(
+                  style: TextButton.styleFrom(textStyle: sheetText(15, weight: FontWeight.w700).copyWith(decoration: TextDecoration.underline)),
+                  onPressed: _template,
+                  child: const Text('Get a blank template'),
+                ),
+              ),
+              Text('CSV works too. For an old .xls file, save it as .xlsx first.', textAlign: TextAlign.center, style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
             ]),
           ),
         ]),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import 'import_guide_screen.dart';
+import '../data/class_dashboard.dart' show byLastName;
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/search_field.dart';
@@ -19,9 +20,12 @@ import '../widgets/board_icons.dart';
 
 /// A new class's name, colour and students; with [editing], that class's name and colour.
 class NewClassScreen extends ConsumerStatefulWidget {
-  const NewClassScreen({super.key, this.editing, this.classCount = 0});
+  const NewClassScreen({super.key, this.editing, this.classCount = 0, this.addStudent = false});
 
   final ClassList? editing;
+
+  /// Open with Add student showing: where a new class goes after Type names.
+  final bool addStudent;
 
   /// How many classes there are: each new one starts on the next colour, so they differ unless the teacher chooses.
   final int classCount;
@@ -37,6 +41,17 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   late var _hue = HSVColor.fromColor(hexColor(_start)).hue;
   var _busy = false; // a second tap must not make a second class
   var _query = '';
+  final _hexFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.addStudent && widget.editing != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showPaperSheet(context, (_) => AddStudentSheet(classListId: widget.editing!.id));
+      });
+    }
+  }
 
   String get _start {
     final c = widget.editing;
@@ -56,6 +71,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   void dispose() {
     _name.dispose();
     _hex.dispose();
+    _hexFocus.dispose();
     super.dispose();
   }
 
@@ -103,9 +119,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
 
   void _openClass(int id) => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ClassListScreen(classListId: id)));
 
+  // The class is made, then its Edit class opens with Add student showing: the dashboard has no way to add students.
   Future<void> _typeNames() => _write((db, name, color) async {
-        final id = await db.addClassList(name, color: color);
-        if (mounted) _openClass(id);
+        final list = await db.getClassList(await db.addClassList(name, color: color));
+        if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list, addStudent: true)));
       });
 
   Future<void> _importExcel() => _write((db, name, color) async {
@@ -120,60 +137,90 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         if (mounted) _openClass(id);
       });
 
+  /// A field's label: 14/700 muted, with an optional icon.
+  Widget _label(String text, {BoardIcon? icon, double bottom = 6}) {
+    final muted = context.palette.muted;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: Row(spacing: 6, children: [
+        if (icon != null) icon(size: 16, color: muted),
+        Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: muted))),
+      ]),
+    );
+  }
+
   /// Editing: the class's students, each with Edit and Remove. These write at once; Save changes is for the name and colour.
   Widget _students(ClassList list) => Live(
         load: (db) => classReports(db, list.id),
         builder: (context, List<StudentReport> reports) {
           final p = context.palette;
-          final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+          final shown = [for (final r in byLastName(reports)) if (matchesStudent(r.student, _query)) r];
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 0),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-              FieldLabel('Students · ${reports.length}'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _label('Students · ${reports.length} · by last name', bottom: 0),
               SearchField(key: const ValueKey('student-search'), hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
               RuledList(rows: [
                 for (final r in shown)
-                  RuledRow(
-                    title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                    subtitle: Text(r.student.studentId, style: sheetText(13, color: p.muted, tabular: true)),
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                        tooltip: 'Edit ${r.student.name}',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
+                  // The row is 58 high as drawn: 9 + a 40 button + 9; the buttons are 48, for the tap, with 5 above and below.
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(r.student.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                          Text(r.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
+                        ]),
                       ),
-                      IconButton(
-                        tooltip: 'Remove ${r.student.name}',
-                        icon: BoardIcons.close(size: 18, color: p.muted),
-                        onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
+                      // 4 out, so the icons sit where a 40 button would put them
+                      Transform.translate(
+                        offset: const Offset(4, 0),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(
+                            tooltip: 'Edit ${r.student.name}',
+                            icon: BoardIcons.pencil(size: 18),
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove ${r.student.name}',
+                            icon: BoardIcons.close(size: 18, color: p.muted),
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
+                          ),
+                        ]),
                       ),
                     ]),
                   ),
               ]),
-              if (shown.isEmpty) const EmptyNote('No student matches.'),
+              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('No student matches.', style: sheetText(15, color: p.muted))),
+              const SizedBox(height: 6),
               Row(spacing: 10, children: [
-                _studentButton(
-                  Icons.add,
-                  'Add student',
-                  () => showDialog<void>(
-                    context: context,
-                    builder: (_) => AddStudentDialog(classListId: list.id, taken: {for (final r in reports) studentIdKey(r.student.studentId)}),
-                  ),
-                ),
-                _studentButton(Icons.upload_outlined, 'Import Excel',
-                    () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student])),
+                _studentButton(BoardIcons.plus, 'Add student', () => showPaperSheet(context, (_) => AddStudentSheet(classListId: list.id)), height: 48),
+                _studentButton(BoardIcons.export, 'Import Excel',
+                    () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student]), height: 48),
               ]),
-              Text('Removing a student keeps their past scores in reports.', style: sheetText(13, color: p.muted)),
-              DangerButton('Delete this class', onPressed: () => showDeleteClassSheet(context, list.id)),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Removing a student keeps their past scores in reports.', style: sheetText(12, color: p.muted).copyWith(height: 1.4)),
+              ),
+              Padding(padding: const EdgeInsets.only(top: 26), child: DangerButton('Delete this class', icon: BoardIcons.trash, onPressed: () => showDeleteClassSheet(context, list.id))),
             ]),
           );
         },
       );
 
-  Widget _section(String label, Widget child, {double top = 22}) => Padding(
+  Widget _section(String label, Widget child, {double top = 22, BoardIcon? icon, double bottom = 8}) => Padding(
         padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [FieldLabel(label), child]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_label(label, icon: icon, bottom: bottom), child]),
       );
+
+  /// Paper or ink, whichever stands out more on the swatch: a paper tick on Cyan would be 2.97:1.
+  static Color _tick(Color swatch) {
+    const paper = Color(0xFFFBFBF8), ink = Color(0xFF1B1E21);
+    final l = swatch.computeLuminance();
+    return (paper.computeLuminance() + .05) / (l + .05) >= 3 ? paper : ink; // the board's paper tick, unless it would fall under 3:1
+  }
 
   Widget _swatches(Palette p) {
     Widget swatch(MapEntry<String, String> e) {
@@ -189,7 +236,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: () => _pick(e.value),
             child: Padding(
-              padding: const EdgeInsets.all(6), // with the 40 circle, the 52 tap target
+              padding: const EdgeInsets.all(7), // with the 40 circle, the 54 pitch the board draws
               child: Center(
                 child: Container(
                   width: 40,
@@ -201,7 +248,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                         ? [BoxShadow(color: p.ink, spreadRadius: 5), BoxShadow(color: p.paper, spreadRadius: 3)]
                         : null,
                   ),
-                  child: chosen ? const Icon(Icons.check_rounded, size: 20, color: Colors.white) : null,
+                  child: chosen ? BoardIcons.check(size: 20, color: _tick(hexColor(e.value)), stroke: 2.6) : null,
                 ),
               ),
             ),
@@ -218,31 +265,47 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   }
 
   Widget _custom(Palette p) => Container(
-        margin: const EdgeInsets.only(top: 12),
+        margin: const EdgeInsets.only(top: 18),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
           Row(spacing: 8, children: [
             Expanded(child: Text('Custom', style: sheetText(15, weight: FontWeight.w700))),
             ClassDot(ClassList(id: 0, name: '', color: _shown), size: 18),
+            // drawn 92 by 36; the field itself is 48 high so the tap target is
             SizedBox(
-              width: 112,
-              child: Semantics(
-                label: 'Hex colour',
-                child: TextField(
-                  key: const ValueKey('class-hex'),
-                  controller: _hex,
-                  style: sheetText(15),
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[#0-9a-fA-F]')), LengthLimitingTextInputFormatter(7)],
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: p.outline)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: p.ink, width: 2)),
+              width: 92,
+              height: 48,
+              child: ListenableBuilder(
+                listenable: _hexFocus,
+                builder: (context, _) => Stack(alignment: Alignment.center, children: [
+                  Container(
+                    height: 36,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _hexFocus.hasFocus ? p.ink : p.muted, width: _hexFocus.hasFocus ? 2 : 1),
+                    ),
                   ),
-                  onChanged: _typedHex,
-                ),
+                  Semantics(
+                    label: 'Hex colour',
+                    child: TextField(
+                      key: const ValueKey('class-hex'),
+                      controller: _hex,
+                      focusNode: _hexFocus,
+                      style: sheetText(15),
+                      textCapitalization: TextCapitalization.characters,
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[#0-9a-fA-F]')), LengthLimitingTextInputFormatter(7)],
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                      ),
+                      onChanged: _typedHex,
+                    ),
+                  ),
+                ]),
               ),
             ),
           ]),
@@ -253,7 +316,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                 height: 14,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(7),
-                  gradient: LinearGradient(colors: [for (var h = 0.0; h <= 360; h += 60) HSVColor.fromAHSV(1, h, .78, .78).toColor()]),
+                  gradient: const LinearGradient(colors: _hueStops),
                 ),
               ),
               SliderTheme(
@@ -262,9 +325,8 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                   padding: EdgeInsets.zero,
                   activeTrackColor: Colors.transparent,
                   inactiveTrackColor: Colors.transparent,
-                  thumbColor: p.ink,
                   overlayColor: p.ink.withValues(alpha: .1),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 13),
+                  thumbShape: _RingThumb(fill: p.paper, ring: p.ink),
                   trackShape: const RectangularSliderTrackShape(),
                 ),
                 child: Semantics(
@@ -277,14 +339,15 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         ]),
       );
 
-  Widget _studentButton(IconData icon, String label, VoidCallback? onPressed) => Expanded(
+  Widget _studentButton(BoardIcon icon, String label, VoidCallback? onPressed, {double height = 52}) => Expanded(
         child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 52),
+            textStyle: sheetText(15, weight: FontWeight.w700),
+            minimumSize: Size(48, height),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          icon: Icon(icon, size: 18),
+          icon: icon(size: 18),
           label: Text(label, textAlign: TextAlign.center),
           onPressed: onPressed,
         ),
@@ -313,16 +376,12 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
               controller: _name,
               textCapitalization: TextCapitalization.sentences,
               style: sheetText(17),
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink, width: 2)),
-              ),
+              decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 15)),
               onChanged: (_) => setState(() {}),
             ),
           ),
         ),
-        _section('Colour', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_swatches(p), _custom(p)])),
+        _section('Colour', icon: BoardIcons.palette, bottom: 12, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_swatches(p), _custom(p)])),
         _section(
           'Preview',
           Container(
@@ -340,11 +399,43 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           _section(
             'Students',
             Row(spacing: 10, children: [
-              _studentButton(Icons.upload_outlined, 'Import Excel', _ready ? _importExcel : null),
-              _studentButton(Icons.edit_outlined, 'Type names', _ready ? _typeNames : null),
+              _studentButton(BoardIcons.export, 'Import Excel', _ready ? _importExcel : null),
+              _studentButton(BoardIcons.pencil, 'Type names', _ready ? _typeNames : null),
             ]),
           ),
       ],
     );
   }
 }
+
+/// The hue slider's thumb: 26 across, paper inside a 3 ink ring.
+class _RingThumb extends SliderComponentShape {
+  const _RingThumb({required this.fill, required this.ring});
+  final Color fill, ring;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size.square(26);
+
+  @override
+  void paint(PaintingContext context, Offset center,
+      {required Animation<double> activationAnimation,
+      required Animation<double> enableAnimation,
+      required bool isDiscrete,
+      required TextPainter labelPainter,
+      required RenderBox parentBox,
+      required SliderThemeData sliderTheme,
+      required TextDirection textDirection,
+      required double value,
+      required double textScaleFactor,
+      required Size sizeWithOverflow}) {
+    context.canvas
+      ..drawCircle(center, 13, Paint()..color = ring)
+      ..drawCircle(center, 10, Paint()..color = fill);
+  }
+}
+
+/// The hue slider's track, as the board draws it.
+const _hueStops = [
+  Color(0xFFD23C3C), Color(0xFFD2A03C), Color(0xFF7AB43C), Color(0xFF3CB48C),
+  Color(0xFF3C8CD2), Color(0xFF7A3CD2), Color(0xFFD23C96), Color(0xFFD23C3C),
+];

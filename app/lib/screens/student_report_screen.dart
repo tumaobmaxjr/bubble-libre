@@ -9,6 +9,7 @@ import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../sheet/report_card_pdf.dart';
 import '../theme.dart';
+import '../widgets/board_icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
@@ -59,7 +60,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Report card', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
+                    const Eyebrow('Student summary', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       child: Text(r.student.name, style: pageTitle(p.ink)),
@@ -69,7 +70,10 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                       child: Text('ID ${r.student.studentId} · ${r.className}', style: sheetText(15, color: p.muted)),
                     ),
                     _strip(context, r),
-                    const SizedBox(height: 22),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
+                      child: Text('Quizzes', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                    ),
                     RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
                     if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
@@ -116,7 +120,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
   /// Average, quizzes taken and the latest quiz's pass mark.
   Widget _strip(BuildContext context, StudentReport r) {
     final p = context.palette;
-    final big = sheetText(28, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.5);
+    final big = sheetText(28, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.56);
     final average = r.average, latest = r.latest;
     final none = Text('—', semanticsLabel: 'None yet', style: big);
     Widget cell(String label, Widget value, EdgeInsets padding) => Expanded(
@@ -125,7 +129,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               padding: padding,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                 Text(label, style: sheetText(12, color: p.muted)),
-                value,
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: value),
               ]),
             ),
           ),
@@ -160,24 +164,37 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     };
     final percent = q.percent, sheetId = q.sheetId;
     final below = q.result == ReportResult.below;
+    final scored = q.result == ReportResult.passed || below;
     final label = r.resultLabel(q);
-    return RuledRow(
-      title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-      subtitle: Text(d == null ? detail : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
-      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+    final tint = below ? p.red : p.ink;
+    final big = largeText(context);
+    final result = Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
         Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 2, children: [
           percent == null
               ? Text('—', semanticsLabel: 'No score', style: sheetText(20, weight: FontWeight.w800, color: p.muted))
-              : Text('${shownPercent(percent, q.quiz.passPercent)}%', style: sheetText(20, weight: FontWeight.w800, color: below ? p.red : p.ink)),
+              : Text.rich(
+                  TextSpan(style: sheetText(20, weight: FontWeight.w800, color: tint), children: [
+                    TextSpan(text: fmtNum(q.right!)),
+                    TextSpan(text: '/${fmtNum(q.total!)}', style: sheetText(14, color: p.muted)),
+                  ]),
+                  semanticsLabel: '${fmtNum(q.right!)} of ${fmtNum(q.total!)}',
+                ),
           q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
-              : Text(label,
-                  style: below || q.result == ReportResult.missed
+              : Text(scored && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
+                  style: q.result == ReportResult.missed
                       ? sheetText(12, weight: FontWeight.w800, color: p.red)
-                      : sheetText(12, weight: FontWeight.w700, color: p.muted)),
+                      : sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
         ]),
-        if (sheetId != null) Icon(Icons.chevron_right, size: 17, color: p.muted),
-      ]),
+        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+      ]);
+    return RuledRow(
+      vertical: 13,
+      subtitleGap: 2,
+      title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+      // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
+      subtitle: big ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [Text(d == null ? detail : '${months[d.month - 1]} ${d.day}', style: sheetText(13, color: p.muted)), result]) : scored && d == null ? null : Text(d == null ? detail : scored ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
+      trailing: big ? null : result,
       onTap: sheetId == null
           ? null
           : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.quiz.id, sheetId: sheetId))),

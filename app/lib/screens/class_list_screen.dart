@@ -11,19 +11,21 @@ import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../theme.dart';
-import '../widgets/search_field.dart';
-import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
-import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
-import '../widgets/ruled.dart';
-import '../widgets/swipe_actions.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
+import 'class_dashboard/load.dart';
+import 'class_dashboard/parts.dart';
+import 'class_dashboard/quizzes_hard_tabs.dart';
+import 'class_dashboard/students_tab.dart';
+import 'class_dashboard/summary_card.dart';
+import 'item_analysis_screen.dart';
+import 'new_quiz_screen.dart';
+import 'quiz_screen.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
 import '../widgets/board_icons.dart';
-import '../widgets/status_pill.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/quiz_form.dart' show FieldWithLabel;
 
@@ -120,7 +122,7 @@ Future<void> showImportResult(BuildContext context, {int added = 0, List<String>
       ),
     );
 
-/// One class: finding a student, each one's average and what is left to check, and the way to their report.
+/// One class: its latest quiz at a glance, then the Students, Quizzes and Hard questions tabs.
 class ClassListScreen extends ConsumerStatefulWidget {
   const ClassListScreen({super.key, required this.classListId});
 
@@ -132,124 +134,74 @@ class ClassListScreen extends ConsumerStatefulWidget {
 
 class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   int get classListId => widget.classListId;
-  var _query = '';
+  var _tab = 0;
+  final _search = TextEditingController(); // the field is rebuilt with its tab: the text and the filter live here
+  bool? _scores; // "Show scores" lasts this visit only; null follows the Setting
+  var _toCheckOnly = false, _missingOnly = false;
 
-  Future<void> _import(List<Student> existing) => importIntoClass(context, ref.read(dbProvider), classListId, existing);
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _push(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+  void _openQuiz(QuizEntry e, {required bool results}) =>
+      _push(results ? ResultsScreen(quizId: e.quiz.id, classListId: classListId) : QuizScreen(quizId: e.quiz.id));
 
   @override
   Widget build(BuildContext context) {
-    final showScores = ref.watch(showScoresProvider);
+    final setting = ref.watch(showScoresProvider);
     return Live(
-      load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId), (await db.quizzesOfClass(classListId)).length),
-      builder: (context, (ClassList, List<StudentReport>, int) data) {
-        final (list, reports, quizCount) = data;
+      load: (db) => loadDashboard(db, classListId),
+      builder: (context, DashboardData data) {
         final p = context.palette;
-        final latest = reports.firstOrNull?.latest;
-        final students = [for (final r in reports) r.student];
-        final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+        final scores = _scores ?? setting;
+        final list = data.list, reports = data.reports, latest = data.latest;
         return Scaffold(
           appBar: AppBar(actions: [
-            // The canvas has only Edit class; the way to the latest quiz's results is kept as an icon.
-            if (latest != null)
-              IconButton(
-                tooltip: 'Results: ${latest.name}',
-                icon: const Icon(Icons.bar_chart),
-                onPressed: () => Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: latest.id, classListId: classListId))),
-              ),
             IconButton(
               tooltip: 'Edit class',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list))),
+              icon: BoardIcons.pencil(),
+              onPressed: () => _push(NewClassScreen(editing: list)),
             ),
             const SizedBox(width: 12),
           ]),
           bottomNavigationBar: const AppBottomBar(selected: 1),
           body: SafeArea(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
-                      child: Row(spacing: 8, children: [
-                        ClassDot(list),
-                        Text('CLASS',
-                            semanticsLabel: 'Class',
-                            style: sheetText(13, weight: FontWeight.w700, color: p.muted).copyWith(letterSpacing: 0.78)),
-                      ]),
+            // The whole page scrolls; only the tabs and the table's header stay.
+            child: CustomScrollView(slivers: [
+              SliverToBoxAdapter(child: _header(context, data)),
+              if (reports.isEmpty)
+                SliverToBoxAdapter(child: _noStudents(context, list))
+              else ...[
+                if (latest != null) SliverToBoxAdapter(child: ClassSummaryCard(data, latest, onOpen: () => _openQuiz(latest, results: false))),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: PinnedBar(
+                    extent: 14 + DashTabs.height(context),
+                    child: Container(
+                      color: p.paper,
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+                      child: DashTabs(labels: const ['Students', 'Quizzes', 'Hard questions'], current: _tab, onPick: (i) => setState(() => _tab = i)),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
-                      child: Text(list.name, style: pageTitle(p.ink)),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
-                      child: Wrap(spacing: 14, children: [
-                        IconCount(BoardIcons.people, '${reports.length}', label: plural(reports.length, 'student')),
-                        IconCount(BoardIcons.doc, plural(quizCount, 'quiz', 'quizzes'), label: plural(quizCount, 'quiz', 'quizzes')),
-                      ]),
-                    ),
-                    if (reports.isEmpty)
-                      const EmptyNote('No students yet')
-                    else ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 8),
-                        child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 4),
-                        child: Row(children: [
-                          Expanded(child: Text('Student', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
-                          if (showScores) Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
-                          if (showScores && latest != null)
-                            Semantics(
-                              label: 'Averages in red are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}',
-                              excludeSemantics: true,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: Text('<${latest.passPercent}%', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
-                              ),
-                            ),
-                          const SizedBox(width: 23), // under the chevrons
-                        ]),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
-                        child: Text('Swipe a student left to remove them.', style: sheetText(13, color: p.muted)),
-                      ),
-                      if (shown.isEmpty)
-                        const EmptyNote('No student matches.')
-                      else
-                        RuledList(rows: [for (final r in shown) _row(context, r, showScores)]),
+                  ),
+                ),
+                ...switch (_tab) {
+                  0 => _students(context, data, scores),
+                  1 => [
+                      SliverList.list(children: quizzesTab(context, data,
+                          onNew: () => _push(NewQuizScreen(initialClassId: classListId)),
+                          // a quiz still being scanned opens the quiz; a Done one opens this class's results
+                          onOpen: (e) => _openQuiz(e, results: e.summary.done(newerQuizExists: e.newerExists)))),
                     ],
-                  ]),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                          onPressed: () => _import(students),
-                          icon: const Icon(Icons.file_upload_outlined),
-                          label: const Text('Import Excel')),
-                    ),
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.add),
-                        onPressed: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
-                        ),
-                        label: const Text('Add student'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  _ => [
+                      SliverList.list(children: hardTab(context, data,
+                          onOpen: (e) => _push(ItemAnalysisScreen(quizId: e.quiz.id, classListId: classListId)))),
+                    ],
+                },
+              ],
             ]),
           ),
         );
@@ -257,35 +209,72 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     );
   }
 
-  Widget _row(BuildContext context, StudentReport r, bool showScores) {
+  Widget _header(BuildContext context, DashboardData data) {
     final p = context.palette;
-    final average = showScores ? r.average : null;
-    final mark = r.latest?.passPercent ?? 0;
-    final below = average != null && average < mark;
-    final toCheck = r.rows.where((q) => q.result == ReportResult.toCheck).length;
-    return SwipeActions(
-      key: ValueKey(r.student.id),
-      subject: r.student.name,
-      actions: [('Remove', p.red, BoardIcons.close, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
-      child: RuledRow(
-        title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-        subtitle: Text(r.student.studentId, style: sheetText(13, color: p.muted, tabular: true)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-          if (toCheck > 0)
-            Semantics(
-              label: '${plural(toCheck, 'sheet')} to check',
-              excludeSemantics: true,
-              child: ToCheckPill(toCheck),
-            ),
-          if (average != null)
-            Text('${shownPercent(average, mark)}%',
-                semanticsLabel: '${shownPercent(average, mark)}%${below ? ', below the pass mark' : ''}',
-                style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink)),
-          BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+    Widget count(BoardIcon icon, String text) => Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+          icon(size: 16, color: p.muted),
+          Flexible(child: Text(text, style: sheetText(14, color: p.muted))),
+        ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: gutter),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(spacing: 10, children: [
+          ClassDot(data.list, size: 12),
+          Expanded(child: Text(data.list.name, style: sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52, height: 1.15))),
         ]),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),
-      ),
+        Padding(
+          padding: const EdgeInsets.only(left: 22, top: 4),
+          child: Wrap(spacing: 14, runSpacing: 2, children: [
+            count(BoardIcons.people, plural(data.reports.length, 'student')),
+            count(BoardIcons.doc, plural(data.quizCount, 'quiz', 'quizzes')),
+          ]),
+        ),
+      ]),
     );
+  }
+
+  /// A class with nobody on it: students are added from Edit class.
+  Widget _noStudents(BuildContext context, ClassList list) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const EmptyNote('No students yet'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
+          child: OutlinedButton.icon(
+            icon: BoardIcons.pencil(size: 18),
+            label: const Text('Edit class'),
+            onPressed: () => _push(NewClassScreen(editing: list)),
+          ),
+        ),
+      ]);
+
+  List<Widget> _students(BuildContext context, DashboardData data, bool scores) {
+    final shown = filterStudents(data.reports, _search.text, toCheck: _toCheckOnly, missing: _missingOnly);
+    return [
+      SliverToBoxAdapter(
+        child: StudentControls(
+          reports: data.reports,
+          scores: scores,
+          search: _search,
+          onSearch: (_) => setState(() {}),
+          onScores: () => setState(() => _scores = !scores),
+          toCheckOnly: _toCheckOnly,
+          missingOnly: _missingOnly,
+          onToCheck: () => setState(() => _toCheckOnly = !_toCheckOnly),
+          onMissing: () => setState(() => _missingOnly = !_missingOnly),
+        ),
+      ),
+      SliverPersistentHeader(
+        pinned: true,
+        delegate: PinnedBar(extent: StudentColumns.extent(context), child: StudentColumns(data.quizzes)),
+      ),
+      SliverList.list(children: [
+        ...studentRows(context,
+            shown: shown,
+            quizzes: data.quizzes,
+            scores: scores,
+            onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id))),
+        StudentLegend(scores: scores),
+      ]),
+    ];
   }
 }
 
@@ -328,12 +317,12 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
       _ => 'Their $n sheets on ${joinNames(scanned)} stay, and so do their scores. They leave the class list.',
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Remove ${report.student.name}?', style: sheetTitle(p.ink)),
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 16),
-          child: Text(consequence, style: sheetText(16, color: p.ink)),
+          child: Text(consequence, style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
         ),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this student')),
         const SizedBox(height: 8),
@@ -343,67 +332,79 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
   }
 }
 
-class AddStudentDialog extends ConsumerStatefulWidget {
-  const AddStudentDialog({super.key, required this.classListId, required this.taken});
+/// Adds one student to the class, from Edit class.
+class AddStudentSheet extends ConsumerStatefulWidget {
+  const AddStudentSheet({super.key, required this.classListId});
   final int classListId;
-  final Set<String> taken; // by studentIdKey
 
   @override
-  ConsumerState<AddStudentDialog> createState() => _AddStudentDialogState();
+  ConsumerState<AddStudentSheet> createState() => _AddStudentSheetState();
 }
 
-class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
+class _AddStudentSheetState extends ConsumerState<AddStudentSheet> {
   final _id = TextEditingController(), _name = TextEditingController();
   String? _error;
   String? _noticeFor; // the ID whose notice about a removed student was shown
+  var _adding = false;
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _name.dispose();
+    super.dispose();
+  }
 
   Future<void> _add() async {
+    if (_adding) return; // set at once: a second tap in the same frame must not reach the insert
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
-    if (widget.taken.contains(studentIdKey(id))) return setState(() => _error = '$id is already on this list.');
+    _adding = true;
     final db = ref.read(dbProvider);
-    // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
-    final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
-    if (gone != null && _noticeFor != id) {
-      return setState(() {
-        _noticeFor = id;
-        _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
-      });
+    final nav = Navigator.of(context);
+    try {
+      if ({for (final s in await db.studentsIn(widget.classListId)) studentIdKey(s.studentId)}.contains(studentIdKey(id))) {
+        _adding = false;
+        return setState(() => _error = '$id is already on this list.');
+      }
+      // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
+      final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
+      if (gone != null && _noticeFor != id) {
+        _adding = false;
+        return setState(() {
+          _noticeFor = id;
+          _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
+        });
+      }
+      await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
+      nav.pop();
+    } catch (_) {
+      _adding = false;
+      if (mounted) setState(() => _error = 'Could not save. Try again.');
     }
-    await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
-    if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add student'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FieldWithLabel('Student ID', child: TextField(
-            controller: _id,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          )),
-          FieldWithLabel('Name', child: TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            
-            onSubmitted: (_) => _add(),
-          )),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_error!, style: sheetText(14, weight: FontWeight.w700)),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+    final p = context.palette;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 26 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+        Text('Add student', style: sheetTitle(p.ink)),
+        FieldWithLabel('Student ID', child: TextField(
+          controller: _id,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        )),
+        FieldWithLabel('Name', child: TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _add(),
+        )),
+        if (_error != null) Text(_error!, style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
         FilledButton(onPressed: _add, child: const Text('Add student')),
-      ],
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      ]),
     );
   }
 }

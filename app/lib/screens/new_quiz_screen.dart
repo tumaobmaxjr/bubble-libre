@@ -16,12 +16,15 @@ enum _KeyMethod { typeIn, scan, later }
 
 /// A new quiz: its questions, pass mark, classes, date and how the key will be set.
 class NewQuizScreen extends ConsumerStatefulWidget {
-  const NewQuizScreen({super.key, @visibleForTesting this.today, this.from});
+  const NewQuizScreen({super.key, @visibleForTesting this.today, this.from, this.initialClassId});
 
   final DateTime? today;
 
   /// Duplicate: start from this quiz's questions, key, pass mark and classes. Nothing exists until it is saved.
   final Quiz? from;
+
+  /// A class to start with ticked: New quiz from a class.
+  final int? initialClassId;
 
   @override
   ConsumerState<NewQuizScreen> createState() => _NewQuizScreenState();
@@ -55,6 +58,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       base: {'paper': paper, 'student_id_digits': 6},
       sections: const [{'type': 'options', 'options': 4, 'count': 20}],
       date: DateTime(d.year, d.month, d.day),
+      classIds: widget.initialClassId == null ? null : {widget.initialClassId!},
     );
   }
 
