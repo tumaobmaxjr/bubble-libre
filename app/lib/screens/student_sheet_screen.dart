@@ -188,18 +188,19 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 4, children: [
               if (photo != null) OutlinedButton.icon(style: pill(), icon: BoardIcons.image(size: 16), label: const Text('View'), onPressed: view),
-              OutlinedButton.icon(
-                style: pill(),
-                icon: BoardIcons.scan(size: 16),
-                label: const Text('Rescan'),
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  final db = ref.read(dbProvider);
-                  await nav.push(MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: s.row.classListId)));
-                  // A rescan replaces this sheet: there is nothing left to show here.
-                  if (mounted && !(await db.sheetsFor(widget.quizId)).any((x) => x.id == widget.sheetId)) nav.pop();
-                },
-              ),
+              if (ScanScreen.open == 0)
+                OutlinedButton.icon(
+                  style: pill(),
+                  icon: BoardIcons.scan(size: 16),
+                  label: const Text('Rescan'),
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    final db = ref.read(dbProvider);
+                    await nav.push(MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: s.row.classListId)));
+                    // A rescan replaces this sheet: there is nothing left to show here.
+                    if (mounted && !(await db.sheetsFor(widget.quizId)).any((x) => x.id == widget.sheetId)) nav.pop();
+                  },
+                ),
             ]),
           ]),
         ),
