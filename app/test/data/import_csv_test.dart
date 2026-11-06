@@ -176,4 +176,41 @@ void main() {
       expect(findHeadingRow([['Teacher', 'Ms Reyes'], ['Apellido', 'Nombre', 'Codigo'], ['Cruz', 'Ben', '123456']]), 1);
     });
   });
+
+  group('heading search keeps every row (final check of 17414ee)', () {
+    List<List<String>> t(List<String> lines) => [for (final l in lines) [for (final c in l.split('|')) c == '-' ? '' : c]];
+    // label, rows, heading row
+    final cases = <(String, List<List<String>>, int)>[
+      ('school name title', t(['School Name|Rizal High', 'ID|Name', '1001|Ana', '1002|Ben']), 1),
+      ('no. lrn title', t(['School Name|Rizal High', 'No.|LRN|Name', '1|123456789012|Ana', '2|123456789013|Ben']), 1),
+      ('teacher name title', t(['Teacher Name|Ms Reyes', 'ID|Name', '1001|Ana', '1002|Ben']), 1),
+      ('first quarter title', t(['First Quarter|Math', 'ID|Name', '1001|Ana', '1002|Ben']), 1),
+      ('unknown headings, No ID row', t(['Bilang|Pangalan', '1001|Ana', 'No ID|Ben', '1003|Cy']), 0),
+      ('no headings, No ID row', t(['1001|Ana', 'No ID|Ben', '1003|Cy']), -1),
+      ('first student has no ID, unknown headings', t(['Apelyido|Pangalan|Bilang', 'Reyes|Ana|-', 'Cruz|Ben|1002']), 0),
+      ('first student has no ID, no headings', t(['-|Reyes|Ana', '1002|Cruz|Ben']), -1),
+      ('student named No', t(['Apelyido|Pangalan|Bilang', 'No|Minho|-', 'Cruz|Ben|1002']), 0),
+    ];
+    for (final (label, rows, heading) in cases) {
+      test('$label: heading row', () => expect(findHeadingRow(rows), heading));
+      test('$label: students plus listed rows are all the data rows', () {
+        final g = guessColumns(rows, findHeadingRow(rows));
+        final r = parseClassList(rows, g, removedIdKeys: const {});
+        final p = r.problems;
+        final listed = p.emptyRows.length + p.badIds.length + p.noNames.length + p.duplicateRows.length + p.unreadable.length;
+        expect(r.students.length + listed, rows.length - g.startRow);
+      });
+    }
+    test('Ana and Cy are kept and Ben is listed', () {
+      final rows = cases[4].$2;
+      final r = parseClassList(rows, guessColumns(rows, findHeadingRow(rows)), removedIdKeys: const {});
+      expect(r.students.map((s) => s.name), ['Ana', 'Cy']);
+      expect(r.problems.badIds, [3]);
+    });
+    test('a first student with no ID under unknown headings is listed', () {
+      final rows = cases[6].$2;
+      final r = parseClassList(rows, guessColumns(rows, findHeadingRow(rows)), removedIdKeys: const {});
+      expect(r.problems.emptyRows, [2]);
+    });
+  });
 }
