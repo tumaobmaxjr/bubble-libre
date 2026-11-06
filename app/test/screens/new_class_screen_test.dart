@@ -4,6 +4,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
+import 'package:bubblelibre/widgets/board_icons.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
 import 'package:bubblelibre/widgets/delete_class_sheet.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,8 @@ Future<void> _open(WidgetTester tester, AppDb db, {int classCount = 0, String? c
   await settle(tester);
 }
 
+Finder swatchTicks() => find.byWidgetPredicate((w) => w is BoardIcon && w.strokeWidth == 2.6);
+
 FilledButton _create(WidgetTester tester) => tester.widget<FilledButton>(find.ancestor(of: find.text('Create class'), matching: find.byType(FilledButton)));
 
 void main() {
@@ -40,8 +43,8 @@ void main() {
 
   test('the palette is the canvas\'s ten colours', () {
     expect(classPalette, const {
-      'Moss': '#3E8E5E', 'Sky': '#3A7BD5', 'Clay': '#6E5BD0', 'Amber': '#2A9FC0', 'Plum': '#8E57B5',
-      'Teal': '#1F8F8F', 'Rose': '#7B5A43', 'Olive': '#7A8B2E', 'Navy': '#2E4A7A', 'Slate': '#6B7480',
+      'Moss': '#3E8E5E', 'Sky': '#3A7BD5', 'Violet': '#6E5BD0', 'Cyan': '#2A9FC0', 'Plum': '#8E57B5',
+      'Teal': '#1F8F8F', 'Brown': '#7B5A43', 'Olive': '#7A8B2E', 'Navy': '#2E4A7A', 'Slate': '#6B7480',
     });
   });
 
@@ -127,13 +130,13 @@ void main() {
   testWidgets('a swatch sets the colour and the hex; only the chosen one is marked', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
-    await tester.tap(find.bySemanticsLabel('Rose'));
+    await tester.tap(find.bySemanticsLabel('Brown'));
     await settle(tester);
     expect(tester.widget<TextField>(_hex()).controller!.text, '#7B5A43');
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2)); // the swatch's and Create class's
+    expect(swatchTicks(), findsOneWidget);
     await tester.enterText(_hex(), '#123456');
     await settle(tester);
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget); // no swatch is that colour
+    expect(swatchTicks(), findsNothing); // no swatch is that colour
   });
 
   testWidgets('the hue slider changes the colour', (tester) async {
@@ -161,8 +164,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Type names'));
     await settle(tester);
-    expect(find.byType(ClassListScreen), findsOneWidget);
-    expect(find.text('No students yet'), findsOneWidget);
+    expect(find.text('Edit class'), findsOneWidget); // with Add student showing
+    expect(find.byType(AddStudentSheet), findsOneWidget);
     expect((await tester.runAsync(db.allClassLists))!.single.color, isNotNull);
   });
 
@@ -222,7 +225,7 @@ void main() {
       final (c, _, _) = await seedEdit(tester, db);
       await openEdit(tester, db, c);
       expect(find.text('Save changes'), findsOneWidget);
-      expect(find.text('Students · 2'), findsOneWidget); // Cy is removed
+      expect(find.textContaining('Students · 2'), findsOneWidget); // Cy is removed
       expect(find.text('Ana Reyes'), findsOneWidget);
       expect(find.text('Cy Lim'), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('student-search')), '4218');

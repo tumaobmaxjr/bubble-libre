@@ -91,8 +91,10 @@ void main() {
       clearPickedFilesProvider.overrideWithValue(() async {}),
       ...extra,
     ]);
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
   }
 
   /// A few frames, for screens with a spinner, where pumpAndSettle never returns.
@@ -398,6 +400,7 @@ void main() {
     await frames(tester);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'), warnIfMissed: false);
     await frames(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -438,6 +441,7 @@ void main() {
     ]);
     final holder = AppDb.open(backup); // another connection holding the file locked
     await tester.runAsync(() => holder.customStatement('BEGIN EXCLUSIVE'));
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Could not read that file. Nothing was changed. Try again.'));
     await tester.runAsync(holder.close);
@@ -454,6 +458,7 @@ void main() {
         clearPickedFilesProvider.overrideWithValue(() async => clears++),
         restoreDbProvider.overrideWithValue((_) async {}),
       ]);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await settle(tester);
       if (find.text('Replace').evaluate().isNotEmpty) {
@@ -486,8 +491,10 @@ void main() {
         clearPickedFilesProvider.overrideWithValue(() async => throw StateError('no plugin')),
         restoreDbProvider.overrideWithValue((_) async {}),
       ]);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Replace'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       await tester.tap(find.text('Replace'));
       await waitFor(tester, find.text('Restored from the backup'));
       await settle(tester);
@@ -499,8 +506,10 @@ void main() {
     final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
     await pumpOnFile(tester, live, backup.path);
 
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
     await tester.tap(find.text('Cancel'));
     await settle(tester);
     await tester.pageBack(); // Settings is pushed from the gear
@@ -509,8 +518,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('From the old phone'));
     await settle(tester); // the restore tidies up after the new database opens
@@ -530,8 +541,10 @@ void main() {
       await tamper(tester, liveFile, [set(live)]);
       await tamper(tester, backupFile, [set(backup)]);
       await pumpOnFile(tester, liveFile, backupFile.path);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       await tester.tap(find.text('Replace'));
       await waitFor(tester, find.text('From the old phone'));
       await settle(tester);
@@ -566,8 +579,10 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
 
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.textContaining('This backup holds 1 quiz and 0 sheets.'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       expect(Directory('${tmp.path}/restoring-backup').existsSync(), isTrue);
       await tester.tap(find.text('Replace'));
       await waitFor(tester, find.text('From the old phone'));
@@ -581,8 +596,10 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       final before = live.readAsBytesSync();
       await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       await tester.tap(find.text('Cancel'));
       await frames(tester);
       expect(Directory('${tmp.path}/restoring-backup').existsSync(), isFalse);
@@ -596,6 +613,7 @@ void main() {
       final plain = File('${tmp.path}/plain.xlsx')
         ..writeAsBytesSync(ZipEncoder().encode(Archive()..add(ArchiveFile.string('xl/workbook.xml', '<workbook/>'))));
       await pumpOnFile(tester, live, plain.path);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text("This Excel file isn't a BubbleLibre backup."));
       expect(find.text('Replace everything on this phone?'), findsNothing);
@@ -608,6 +626,7 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       final before = live.readAsBytesSync();
       await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'), freeSpace: 1000);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Not enough space on the phone to restore this file. Nothing was changed.'));
       expect(live.readAsBytesSync(), before);
@@ -620,6 +639,7 @@ void main() {
       final before = live.readAsBytesSync();
       File('${tmp.path}/restoring-backup').writeAsStringSync('in the way'); // creating the folder fails
       await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'));
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Not enough space on the phone to restore this file. Nothing was changed.'));
       expect(live.readAsBytesSync(), before);
@@ -630,8 +650,10 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       var cleared = 0;
       await pumpOnFile(tester, live, await workbook(tester, 'From the old phone'), onClear: () => cleared++);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       expect(cleared, 1);
       await tester.tap(find.text('Cancel'));
       await frames(tester);
@@ -644,6 +666,7 @@ void main() {
       final whole = File(await workbook(tester, 'From the old phone')).readAsBytesSync();
       final cut = File('${tmp.path}/cut.xlsx')..writeAsBytesSync(whole.sublist(0, whole.length ~/ 2));
       await pumpOnFile(tester, live, cut.path);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('This backup file is damaged or incomplete. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);
@@ -657,6 +680,7 @@ void main() {
       final fake = File('${tmp.path}/fake.xlsx')
         ..writeAsBytesSync(ZipEncoder().encode(Archive()..add(ArchiveFile.string(backupPart, 'not a database' * 100))));
       await pumpOnFile(tester, live, fake.path);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
       await settle(tester);
@@ -669,6 +693,7 @@ void main() {
       await tester.tap(button);
       await tester.tap(button, warnIfMissed: false);
       await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
       expect(find.text('Replace everything on this phone?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await settle(tester);
@@ -690,8 +715,10 @@ void main() {
     ]);
     await pumpOnFile(tester, live, backup.path);
 
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Before photos'));
     await settle(tester); // the restore tidies up after the new database opens
@@ -704,8 +731,10 @@ void main() {
     await tamper(tester, backup, ['PRAGMA user_version = 1']);
     await pumpOnFile(tester, live, backup.path);
 
+    await tester.ensureVisible(find.text('Restore from a file'));
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Could not restore that file. Nothing was changed.'));
     await settle(tester);
@@ -722,6 +751,7 @@ void main() {
       final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
       final before = live.readAsBytesSync();
       await pumpOnFile(tester, live, bad.path);
+      await tester.ensureVisible(find.text('Restore from a file'));
       await tester.tap(find.text('Restore from a file'));
       await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);

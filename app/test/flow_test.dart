@@ -172,13 +172,13 @@ void main() {
 
     // 8. Ben's report: his own 19 of 20 and the quiz's pass mark, never the class's 90%. Its row opens his sheet, which opens the photo.
     await tapText(tester, 'Ben Cruz');
-    expect(find.text('REPORT CARD'), findsOneWidget);
+    expect(find.text('STUDENT SUMMARY'), findsOneWidget);
     expect(find.text('ID 004218 · Period 3'), findsOneWidget);
-    expect(find.text('95%'), findsNWidgets(2)); // his average and the quiz's row
+    expect(find.text('95%'), findsOneWidget); // his average
     expect(find.text('1 of 1'), findsOneWidget);
     expect(find.text('70%'), findsOneWidget);
-    expect(find.textContaining('19 of 20 right'), findsOneWidget);
-    expect(find.text('Passed'), findsOneWidget);
+    expect(find.text('19/20', findRichText: true), findsOneWidget);
+    expect(find.text('95% · Passed'), findsOneWidget);
     expect(find.text('90%'), findsNothing);
     await tapText(tester, 'Math Quiz 3');
     await tester.tap(find.byTooltip('View the photo of this sheet'));
