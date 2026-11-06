@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
-import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,67 +46,14 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
     expect(find.text('Ana Reyes'), findsOneWidget);
-    expect(find.text('2/3'), findsOneWidget);
-    expect(find.text('Q2'), findsOneWidget);
-    expect(find.text('C'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('wrong')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('right')), findsWidgets);
-    expect(find.textContaining('Key: A'), findsOneWidget);
+    expect(find.text('SCANNED SHEET · QUIZ'), findsOneWidget);
+    expect(find.text('Right'), findsOneWidget);
+    expect(find.bySemanticsLabel('Question 2: wrong'), findsOneWidget);
+    expect(find.bySemanticsLabel('Question 1: right'), findsOneWidget);
+    expect(find.text('key A'), findsOneWidget);
     expect(find.text('Fix'), findsNothing);
     await expectGuidelines(tester);
     semantics.dispose();
-  });
-
-  testWidgets('the percent is red below this quiz\'s own pass mark', (tester) async {
-    final db = testDb(tester);
-    final (quiz, sheet) = await _seed(tester, db); // 2/3, 66.67%
-    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    Color? color() => tester.widget<Text>(find.textContaining('%')).style!.color;
-    final p = tester.element(find.byType(StudentSheetScreen)).palette;
-    expect(color(), p.red); // the default, 70
-    await tester.runAsync(() => db.setPassPercent(quiz, 60));
-    await settle(tester);
-    expect(color(), p.ink);
-    await tester.runAsync(() => db.setPassPercent(quiz, 90));
-    await settle(tester);
-    expect(color(), p.red);
-  });
-
-  group('the percent never looks like a pass when the score is below the mark', () {
-    Future<Text> shown(WidgetTester tester, int right, int total) async {
-      final db = testDb(tester);
-      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': total}], key: {
-        'questions': {for (var i = 1; i <= total; i++) 'q$i': {'answer': 'A'}}
-      });
-      final sheet = (await tester.runAsync(() async {
-        final l = await db.addClassList('P');
-        return db.addSheet(
-            quizId: quiz,
-            classListId: l,
-            studentRowId: await db.addStudent(classListId: l, studentId: '1', name: 'S'),
-            responsesJson: jsonEncode({for (var i = 1; i <= total; i++) 'q$i': i <= right ? 'A' : 'B'}),
-            flagsJson: '[]',
-            resolvedJson: '{}');
-      }))!;
-      await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-      return tester.widget<Text>(find.textContaining('%'));
-    }
-
-    testWidgets('16/23 at a 70 mark is 69%, in red', (tester) async {
-      final t = await shown(tester, 16, 23); // 69.57
-      expect(t.data, '69%');
-      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.red);
-    });
-
-    testWidgets('14/20 at a 70 mark is 70%, not red', (tester) async {
-      final t = await shown(tester, 14, 20);
-      expect(t.data, '70%');
-      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.ink);
-    });
-
-    testWidgets('a score above the mark still rounds', (tester) async {
-      expect((await shown(tester, 17, 23)).data, '74%'); // 73.9
-    });
   });
 
   for (final b in Brightness.values) {
@@ -139,7 +85,7 @@ void main() {
     expect(find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(Image)), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
-    expect(find.text('2/3'), findsOneWidget);
+    expect(find.text('Photo of the sheet'), findsOneWidget);
   });
 
   testWidgets('sheet: an old sheet without a photo shows nothing in its place', (tester) async {
@@ -150,12 +96,29 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
-  testWidgets('sheet: Fix opens the check', (tester) async {
+  testWidgets('sheet: fixing an answer waits for Save and re-score, and leaving first changes nothing', (tester) async {
     final db = testDb(tester);
     final (quiz, sheet) = await _seed(tester, db, flagged: true);
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    expect(find.text('needs review'), findsNWidgets(2)); // score status and the question pill
-    await tester.tap(find.text('Fix'));
+    expect(find.textContaining('Question 3'), findsOneWidget);
+    final save = find.widgetWithText(FilledButton, 'Save and re-score');
+    await tester.tap(find.text('A').first);
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}'); // nothing written yet
+    await tester.tap(save);
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, jsonEncode({'q3': 'A'}));
+  });
+
+  testWidgets('sheet: an unmatched sheet offers Choose student, which opens the check', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await _seed(tester, db);
+    final sheet = (await tester.runAsync(() async {
+      final l = (await db.allClassLists()).single.id;
+      return db.addSheet(quizId: quiz, classListId: l, responsesJson: jsonEncode({'q1': 'A'}), flagsJson: '[]', resolvedJson: '{}');
+    }))!;
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    await tester.tap(find.text('Choose student'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);
   });
@@ -176,7 +139,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), brightness: b);
       expect(tester.takeException(), isNull);
-      expect(find.text('Fix'), findsOneWidget);
+      expect(find.text('Save and re-score'), findsOneWidget);
     });
   }
 }

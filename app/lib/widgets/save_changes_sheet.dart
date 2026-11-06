@@ -1,0 +1,77 @@
+import 'package:flutter/material.dart';
+
+import '../data/quiz_data.dart';
+import '../theme.dart';
+import 'board_icons.dart';
+import 'page.dart';
+
+/// One change the teacher is about to save. [warn] is one that costs them something (red).
+typedef ChangeRow = ({String title, String note, bool warn, BoardIcon icon});
+
+/// "Save these changes?" for Edit quiz: a row per change, then Keep editing or Save. True to save.
+Future<bool> showSaveChangesSheet(
+  BuildContext context, {
+  required String quizName,
+  required int sheets,
+  required List<ChangeRow> rows,
+  required String action,
+}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        final p = context.palette;
+        Widget row(ChangeRow r, {required bool first}) => Container(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: p.hairline), bottom: first && rows.length == 1 || rows.last == r ? BorderSide(color: p.hairline) : BorderSide.none),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
+                  child: r.icon(size: 20, color: r.warn ? p.red : p.ink),
+                ),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+                    Text(r.title, style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
+                    Text(r.note, style: sheetText(13, color: r.warn ? p.red : p.muted).copyWith(height: 1.4)),
+                  ]),
+                ),
+              ]),
+            );
+        return SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Center(child: SheetHandle()),
+              Text('Save these changes?', style: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24)),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 14),
+                child: Text(sheets == 0 ? quizName : '$quizName · ${plural(sheets, 'sheet')} already scanned', style: sheetText(14, color: p.muted)),
+              ),
+              for (final (i, r) in rows.indexed) row(r, first: i == 0),
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Keep editing'),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(160, 52), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(action),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    ) ??
+    false;

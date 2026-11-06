@@ -7,8 +7,10 @@ import '../data/quiz_data.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
 import '../widgets/delete_quiz_sheet.dart';
+import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
+import '../widgets/save_changes_sheet.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
 
@@ -53,22 +55,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     return values;
   }
 
-  Future<bool> _ask(String title, String body, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(body),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep the questions')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
-          ],
-        ),
-      ) ??
-      false;
-
-  static String _printedNote(Quiz q) =>
-      'Sheets were printed with ${questionCount(templateOf(q))} rows. A different number means printing new sheets and scanning again.';
+  static const _printedNote = 'Changing this means printing new sheets.';
 
   /// Pops true once saved. Stays on the form if the write fails, with nothing half written.
   Future<void> _save(QuizFormValues v) async {
@@ -78,19 +65,45 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     try {
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
-      final scanned = (await db.sheetsFor(quiz.id)).isNotEmpty;
-      final locked = AppDb.isLocked(quiz, scanned: scanned);
+      final n = (await db.sheetsFor(quiz.id)).length;
+      final locked = AppDb.isLocked(quiz, scanned: n > 0);
       final newQuestions = !sameSections(v.sections, _startSections);
       final changed = newQuestions || v.digits != _startDigits;
       if (!mounted) return;
-      if (changed && locked) {
-        if (await _ask('Print new sheets?', _printedNote(quiz), 'Make a new copy')) await _saveCopy(v);
+      final copy = changed && locked;
+      final rows = <ChangeRow>[
+        if (n > 0 && !copy && v.passPercent != quiz.passPercent)
+          (
+            title: 'Pass mark ${quiz.passPercent}% → ${v.passPercent}%',
+            note: n == 1 ? 'Re-scores the sheet and refreshes its student summary.' : 'Re-scores the $n sheets and refreshes their student summaries.',
+            warn: false,
+            icon: BoardIcons.bars,
+          ),
+        if (newQuestions && (copy || quiz.keyJson != null))
+          (
+            title: 'Questions ${sectionsLine(_startSections)} → ${sectionsLine(v.sections)}',
+            note: copy ? 'Printed sheets won\'t match. This saves as a new copy.' : 'This clears the answer key, because the questions no longer match it.',
+            warn: true,
+            icon: BoardIcons.warning,
+          ),
+        if (locked && v.digits != _startDigits)
+          (
+            title: 'Student ID digits $_startDigits → ${v.digits}',
+            note: 'Printed sheets won\'t match. This saves as a new copy.',
+            warn: true,
+            icon: BoardIcons.warning,
+          ),
+      ];
+      if (rows.isNotEmpty &&
+          !await showSaveChangesSheet(context,
+              quizName: quiz.name,
+              sheets: n,
+              rows: rows,
+              action: copy ? 'Save as a new copy' : n > 0 ? 'Save and re-score' : 'Save changes')) {
         return;
       }
-      if (newQuestions &&
-          quiz.keyJson != null &&
-          !await _ask('Change the questions?', 'This clears the answer key, because the questions no longer match it.',
-              'Change and clear key')) {
+      if (copy) {
+        await _saveCopy(v);
         return;
       }
       await db.transaction(() async {
@@ -134,8 +147,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     final questions = t.questions.where((q) => !_recordOnly.contains(q.answerType));
     final set = questions.where((q) => keyAnswer(quiz.keyJson, q.id).isNotEmpty).length;
     return BoxRow(
-      title: '$set of ${questions.length} answers set',
-      subtitle: 'Change letters or scan a new key sheet',
+      title: 'Answer key',
+      subtitle: '$set of ${questions.length} set',
       action: 'Edit key',
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quiz.id))),
     );
@@ -168,9 +181,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',
-              note: 'Nothing changes until you save',
-              eyebrow: 'Edit quiz',
-              title: d.quiz.name,
+              centered: true,
+              title: 'Edit quiz',
               summary: changed && v.error != null
                   ? FormError(v.error!)
                   : n == 0
@@ -185,16 +197,16 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                 if (n > 0)
                   NoteBox(
                     n == 1
-                        ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its student summary.'
-                        : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their student summaries.',
+                        ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it.'
+                        : '$n sheets are already scanned. Changing the pass mark or the key re-scores them.',
                     size: 13,
-                    margin: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+                    margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
                   ),
                 QuizForm(
                   values: v,
                   heading: 'Edit quiz · ${d.quiz.name}',
                   editing: true,
-                  countNote: locked ? _printedNote(d.quiz) : null,
+                  countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
                   digitsLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
@@ -212,13 +224,18 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(gutter, 30, gutter, 0),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Divider(height: 1, thickness: 1, color: p.hairline),
-                    const SizedBox(height: 20),
-                    const FieldLabel('Danger zone'),
-                    DangerButton('Delete this quiz', onPressed: () => showDeleteQuizSheet(context, widget.quizId)),
-                  ]),
+                  padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.red,
+                      minimumSize: const Size.fromHeight(44),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                      textStyle: sheetText(15, weight: FontWeight.w700),
+                    ),
+                    icon: BoardIcons.trash(size: 17, color: p.red),
+                    label: const Text('Delete this quiz'),
+                    onPressed: () => showDeleteQuizSheet(context, widget.quizId),
+                  ),
                 ),
               ],
             );

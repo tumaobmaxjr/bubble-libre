@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +9,6 @@ import '../data/quiz_data.dart';
 import '../theme.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
-import '../widgets/ruled.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
 
@@ -15,9 +16,12 @@ enum _KeyMethod { typeIn, scan, later }
 
 /// A new quiz: its questions, pass mark, classes, date and how the key will be set.
 class NewQuizScreen extends ConsumerStatefulWidget {
-  const NewQuizScreen({super.key, @visibleForTesting this.today});
+  const NewQuizScreen({super.key, @visibleForTesting this.today, this.from});
 
   final DateTime? today;
+
+  /// Duplicate: start from this quiz's questions, key, pass mark and classes. Nothing exists until it is saved.
+  final Quiz? from;
 
   @override
   ConsumerState<NewQuizScreen> createState() => _NewQuizScreenState();
@@ -25,7 +29,7 @@ class NewQuizScreen extends ConsumerStatefulWidget {
 
 class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
-  var _keyMethod = _KeyMethod.typeIn;
+  late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
   var _busy = false; // a second tap must not make a second quiz
 
   @override
@@ -34,8 +38,19 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     super.dispose();
   }
 
-  QuizFormValues _start(String paper) {
+  QuizFormValues _start(String paper, List<int> classes) {
     final d = widget.today ?? DateTime.now();
+    if (widget.from case final q?) {
+      final spec = specOf(q)!;
+      return QuizFormValues(
+        name: '${q.name} (copy)',
+        base: {...spec}..remove('name')..remove('sections'),
+        sections: [for (final x in spec['sections'] as List) (x as Map).cast<String, dynamic>()],
+        passPercent: q.passPercent,
+        classIds: classes.toSet(),
+        date: DateTime(d.year, d.month, d.day),
+      );
+    }
     return QuizFormValues(
       base: {'paper': paper, 'student_id_digits': 6},
       sections: const [{'type': 'options', 'options': 4, 'count': 20}],
@@ -50,6 +65,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       final id = await createQuiz(db, v.spec, quizDate: v.date);
       await db.setPassPercent(id, v.passPercent);
       await db.setQuizClasses(id, v.classIds.toList());
+      if (widget.from?.keyJson case final key?) await db.setKey(id, jsonEncode({...jsonDecode(key) as Map<String, dynamic>, 'template_id': id}));
       return id;
     });
   }
@@ -97,19 +113,20 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           [
             for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length),
           ],
+          widget.from == null ? <int>[] : await db.classesOf(widget.from!.id),
         );
       },
-      builder: (context, (String?, List<(ClassList, int)>) data) {
-        final (savedPaper, lists) = data;
+      builder: (context, (String?, List<(ClassList, int)>, List<int>) data) {
+        final (savedPaper, lists, fromClasses) = data;
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
-        final v = _values ??= _start(savedPaper ?? region);
+        final v = _values ??= _start(savedPaper ?? region, fromClasses);
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
             final ready = v.error == null && v.trimmedName.isNotEmpty;
             return FormPage(
               closeLabel: 'Close and discard',
-              note: 'Takes about a minute',
+              centered: true,
               title: 'New quiz',
               summary: v.error != null ? FormError(v.error!) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
@@ -127,6 +144,11 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                       ClassChoice(list: c, detail: plural(size, 'student'), shownFirst: i < 3),
                   ],
                   keyMethod: _keyMethodRows(),
+                  keySummary: switch (_keyMethod) {
+                    _KeyMethod.typeIn => 'Type it in now',
+                    _KeyMethod.scan => 'Scan a key sheet',
+                    _KeyMethod.later => widget.from?.keyJson == null ? 'Set it later' : 'Copied from ${widget.from!.name}',
+                  },
                 ),
               ],
             );
@@ -148,19 +170,31 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   }
 
   Widget _keyMethodRows() {
-    RuledRow row(_KeyMethod method, String title, String subtitle) => RuledRow(
-          leading: SizedBox(width: 32, child: Radio<_KeyMethod>(value: method)),
-          title: Text(title, style: sheetText(17, weight: FontWeight.w700)),
-          subtitle: Text(subtitle),
+    final p = context.palette;
+    Widget row(_KeyMethod method, String title, String subtitle) => InkWell(
           onTap: () => setState(() => _keyMethod = method),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(spacing: 12, children: [
+              SizedBox(width: 20, height: 20, child: Radio<_KeyMethod>(value: method, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: sheetText(15, weight: FontWeight.w700)),
+                  Text(subtitle, style: sheetText(12, color: p.muted)),
+                ]),
+              ),
+            ]),
+          ),
         );
     return RadioGroup<_KeyMethod>(
       groupValue: _keyMethod,
       onChanged: (m) => setState(() => _keyMethod = m!),
-      child: RuledList(rows: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         row(_KeyMethod.typeIn, 'Type it in now', 'Tap the correct letter for each question'),
         row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet yourself and photograph it'),
-        row(_KeyMethod.later, 'Set it later', 'You can print sheets now and add the key before scanning'),
+        row(_KeyMethod.later, 'Set it later', 'Print now, add the key before scanning'),
       ]),
     );
   }

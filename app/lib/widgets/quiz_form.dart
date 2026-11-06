@@ -11,9 +11,9 @@ import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import 'board_icons.dart';
 import 'class_dot.dart';
 import 'page.dart';
-import 'ruled.dart';
 
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
@@ -223,16 +223,16 @@ class BoxRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(spacing: 12, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: sheetText(16, weight: FontWeight.w700)),
-                Text(subtitle, style: sheetText(13, color: p.muted)),
+                Text(title, style: sheetText(15, weight: FontWeight.w700)),
+                Text(subtitle, style: sheetText(12, color: p.muted).copyWith(height: 1.4)),
               ]),
             ),
-            if (action != null) Text(action!, style: sheetText(15, weight: FontWeight.w700)),
-            Icon(Icons.chevron_right, size: 20, color: p.muted),
+            if (action != null) Text(action!, style: sheetText(14, weight: FontWeight.w700)),
+            BoardIcons.chevronRight(size: 17, color: p.muted),
           ]),
         ),
       ),
@@ -269,6 +269,7 @@ class FormPage extends StatelessWidget {
     super.key,
     this.closeIcon = Icons.close,
     required this.closeLabel,
+    this.centered = false,
     this.note,
     this.eyebrow,
     required this.title,
@@ -282,6 +283,9 @@ class FormPage extends StatelessWidget {
   });
 
   final IconData closeIcon;
+
+  /// New and Edit quiz: the close button, and the title centred beside it, with no note or eyebrow.
+  final bool centered;
   final String closeLabel;
   final String? note, eyebrow, secondary;
   final String title, primary;
@@ -298,8 +302,12 @@ class FormPage extends StatelessWidget {
       body: SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            const SizedBox(width: 6),
+            SizedBox(width: centered ? 12 : 6),
             IconButton(tooltip: closeLabel, icon: Icon(closeIcon), onPressed: () => Navigator.maybePop(context)),
+            if (centered) ...[
+              Expanded(child: Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52))),
+              const SizedBox(width: 60),
+            ] else
             Expanded(
               child: note == null
                   ? const SizedBox.shrink()
@@ -308,6 +316,7 @@ class FormPage extends StatelessWidget {
           ]),
           Expanded(
             child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+              if (!centered)
               Padding(
                 padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
@@ -390,6 +399,7 @@ class QuizForm extends StatefulWidget {
     this.digitsLocked = false,
     this.answerKey,
     this.keyMethod,
+    this.keySummary = '',
   });
 
   final QuizFormValues values;
@@ -406,11 +416,14 @@ class QuizForm extends StatefulWidget {
   /// Sheets are out there: their ID columns are fixed, like the rest of the layout.
   final bool digitsLocked;
 
-  /// Edit quiz's row, above the classes.
+  /// Edit quiz's row, below the classes.
   final Widget? answerKey;
 
-  /// New quiz's rows, below the date.
+  /// New quiz's rows, in a box below the classes.
   final Widget? keyMethod;
+
+  /// What the closed Answer key box says about [keyMethod].
+  final String keySummary;
 
   @override
   State<QuizForm> createState() => _QuizFormState();
@@ -419,15 +432,33 @@ class QuizForm extends StatefulWidget {
 class _QuizFormState extends State<QuizForm> {
   static const _presets = [20, 50, 100];
   static const _customPill = -1;
+  static const _passPresets = [50, 60, 70, 80];
 
   QuizFormValues get _v => widget.values;
   late final _customCount = TextEditingController(text: _v.simple ? '${_v.count}' : '');
+  late final _passText = TextEditingController(text: '${_v.passPercent}');
+  final _countFocus = FocusNode();
   late var _custom = _v.simple && !_presets.contains(_v.count);
+
+  /// The count field is shown while typing; after that the pill holds the number.
+  var _countOpen = false;
+  late var _passCustom = !_passPresets.contains(_v.passPercent);
   var _showAllClasses = false;
+  var _classesOpen = false, _keyOpen = false, _moreOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _countFocus.addListener(() {
+      if (!_countFocus.hasFocus && _custom && _countOpen && _v.error == null && _v.count >= 1) setState(() => _countOpen = false);
+    });
+  }
 
   @override
   void dispose() {
     _customCount.dispose();
+    _passText.dispose();
+    _countFocus.dispose();
     super.dispose();
   }
 
@@ -449,6 +480,7 @@ class _QuizFormState extends State<QuizForm> {
       if (_v.simple) {
         _customCount.text = '${_v.count}';
         _custom = !_presets.contains(_v.count);
+        _countOpen = false;
       }
     });
   }
@@ -470,14 +502,14 @@ class _QuizFormState extends State<QuizForm> {
     );
   }
 
-  Widget _gap(Widget child, {double top = 22}) =>
+  Widget _gap(Widget child, {double top = 10}) =>
       Padding(padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0), child: child);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _gap(top: 20, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _gap(top: 14, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const FieldLabel('Quiz name'),
         Semantics(
           label: 'Quiz name',
@@ -495,37 +527,90 @@ class _QuizFormState extends State<QuizForm> {
       if (_v.simple) ...[
         _gap(top: 14, _count(p)),
         _gap(top: 12, _passMark(p)),
-        _gap(top: 14, _choices()),
+        _gap(top: 14, _choices(p)),
         _gap(top: 14, BoxRow(
           title: 'Mix question types',
-          subtitle: 'For example 10 True / False and 20 A to D, in separate sections',
+          subtitle: widget.editing ? 'Off · all ${_v.count} are ${sectionLabel(_v.sections.single)}' : 'For example 10 True / False and 20 A to D',
           onTap: _openSections,
         )),
       ] else ...[
-        _gap(top: 10, BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections)),
-        if (widget.countNote != null) _gap(top: 8, Text(widget.countNote!, style: sheetText(13, color: p.muted))),
+        _gap(top: 14, BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections)),
+        if (widget.countNote != null) _gap(top: 2, _printNote(p)),
         _gap(top: 12, _passMark(p)),
       ],
-      _gap(top: 10, _digits(p)),
-      if (widget.answerKey != null)
-        _gap(top: 10, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Answer key'), widget.answerKey!])),
-      _classes(p),
-      _gap(top: 10, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)])),
-      if (widget.keyMethod != null) ...[
-        _gap(const FieldLabel('Answer key')),
-        widget.keyMethod!,
-      ],
+      _gap(_digits(p)),
+      _gap(_classes(p)),
+      if (widget.answerKey != null) _gap(widget.answerKey!),
+      if (widget.keyMethod != null)
+        _gap(_collapsible(p, 'Answer key', _keyOpen ? '' : widget.keySummary, _keyOpen, () => setState(() => _keyOpen = !_keyOpen), [widget.keyMethod!])),
+      _gap(_collapsible(p, 'More options', _moreOpen ? '' : _v.date == null ? 'No date' : dayLabel(_v.date!), _moreOpen,
+          () => setState(() => _moreOpen = !_moreOpen), [
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
+        ),
+      ])),
     ]);
+  }
+
+  /// "Changing this means printing new sheets.", under the count and the choices of a printed quiz.
+  Widget _printNote(Palette p) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+          Padding(padding: const EdgeInsets.only(top: 2), child: BoardIcons.printer(size: 14, color: p.muted)),
+          Expanded(child: Text(widget.countNote!, style: sheetText(12, color: p.muted).copyWith(height: 1.4))),
+        ]),
+      );
+
+  /// A bordered box that opens to show [children] under a hairline: title, a line saying what is inside,
+  /// and a chevron.
+  Widget _collapsible(Palette p, String title, String summary, bool open, VoidCallback toggle, List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            onTap: toggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(spacing: 12, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: sheetText(15, weight: FontWeight.w700)),
+                    if (summary.isNotEmpty)
+                      Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(12, color: p.muted)),
+                  ]),
+                ),
+                (open ? BoardIcons.chevronUp : BoardIcons.chevronDown)(size: 17, color: p.muted),
+              ]),
+            ),
+          ),
+        ),
+        if (open)
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
+      ]),
+    );
   }
 
   Widget _count(Palette p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const FieldLabel('Number of questions'),
         PillChoice<int>(
-          options: [for (final n in _presets) (n, '$n'), (_customPill, 'Custom')],
+          options: [
+            for (final n in _presets) (n, '$n'),
+            (_customPill, _custom && !_countOpen && _v.count >= 1 ? '${_v.count}' : 'Custom'),
+          ],
           current: _custom ? _customPill : _v.count,
           disabled: {for (final n in _presets) if (!_v.fits(n)) n},
           onPick: (n) => setState(() {
             _custom = n == _customPill;
+            _countOpen = _custom;
             if (_custom) {
               _customCount.text = '${_v.count}';
             } else {
@@ -533,7 +618,7 @@ class _QuizFormState extends State<QuizForm> {
             }
           }),
         ),
-        if (_custom)
+        if (_custom && _countOpen)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Row(spacing: 12, children: [
@@ -544,6 +629,8 @@ class _QuizFormState extends State<QuizForm> {
                   child: TextField(
                     key: const ValueKey('custom-count'),
                     controller: _customCount,
+                    focusNode: _countFocus,
+                    autofocus: true,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
                     style: sheetText(17, weight: FontWeight.w800),
@@ -560,92 +647,107 @@ class _QuizFormState extends State<QuizForm> {
             ]),
           ),
         if (widget.countError != null) Padding(padding: const EdgeInsets.only(top: 8), child: FormError(widget.countError!)),
-        if (widget.countNote != null)
-          Padding(padding: const EdgeInsets.only(top: 8), child: Text(widget.countNote!, style: sheetText(13, color: p.muted))),
+        if (widget.countNote != null) _printNote(p),
       ]);
 
   Widget _passMark(Palette p) {
     final percent = _v.passPercent, total = totalQuestions(_v.sections);
+    final right = total < 1 ? '' : '${toPass(total, percent)} of $total right to pass';
+    // 40 high and 48 to tap: the padded tap target adds the rest.
+    ButtonStyle chip() => ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          textStyle: WidgetStatePropertyAll(sheetText(14, weight: FontWeight.w700)),
+        );
+    Widget pill(String label, bool on, VoidCallback pick, {int flex = 10, String? say}) => Expanded(
+          flex: flex,
+          child: Semantics(
+            label: say,
+            child: on
+                ? FilledButton(style: chip(), onPressed: () {}, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)))
+                : OutlinedButton(style: chip(), onPressed: pick, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label))),
+          ),
+        );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const FieldLabel('Pass mark'),
-      _stepper(
-        p,
-        value: '$percent%',
-        detail: total < 1 ? ' ' : '${toPass(total, percent)} of $total right to pass',
-        lowerLabel: 'Lower the pass mark',
-        onLower: percent <= 5 ? null : () => _v.change(() => _v.passPercent = (percent - 5).clamp(5, 100)),
-        raiseLabel: 'Raise the pass mark',
-        onRaise: percent >= 100 ? null : () => _v.change(() => _v.passPercent = (percent + 5).clamp(5, 100)),
-      ),
-      const SizedBox(height: 6),
-      Row(spacing: 8, children: [
-        for (final c in const [50, 60, 70, 75, 80])
-          Expanded(
-            child: c == percent
-                ? FilledButton(style: _chip(), onPressed: () {}, child: FittedBox(fit: BoxFit.scaleDown, child: Text('$c%')))
-                : OutlinedButton(
-                    style: _chip(),
-                    onPressed: () => _v.change(() => _v.passPercent = c),
-                    child: FittedBox(fit: BoxFit.scaleDown, child: Text('$c%')),
-                  ),
-          ),
+      Row(spacing: 6, children: [
+        for (final c in _passPresets)
+          pill('$c%', !_passCustom && c == percent, () {
+            _passCustom = false;
+            _v.change(() => _v.passPercent = c);
+          }),
+        pill('Custom', _passCustom, () {
+          _passText.text = '$percent';
+          setState(() => _passCustom = true);
+        }, flex: 13, say: 'Custom pass mark'),
       ]),
+      if (!_passCustom)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(right, style: sheetText(13, color: p.muted)))
+      else
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(spacing: 10, children: [
+            Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(border: Border.all(color: p.ink, width: 2), borderRadius: BorderRadius.circular(12)),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
+                SizedBox(
+                  width: 34,
+                  child: Semantics(
+                    label: 'Custom pass mark, percent',
+                    child: TextField(
+                      key: const ValueKey('custom-pass'),
+                      controller: _passText,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.right,
+                      style: sheetText(20, weight: FontWeight.w800),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                      decoration: const InputDecoration.collapsed(hintText: null).copyWith(border: InputBorder.none),
+                      onChanged: (text) {
+                        final n = int.tryParse(text);
+                        if (n != null && n >= 1 && n <= 100) _v.change(() => _v.passPercent = n);
+                      },
+                    ),
+                  ),
+                ),
+                Text('%', style: sheetText(18, weight: FontWeight.w800)),
+              ]),
+            ),
+            Expanded(child: Text('$right\nAny number from 1 to 100', style: sheetText(13, color: p.muted).copyWith(height: 1.35))),
+          ]),
+        ),
     ]);
   }
-
-  Widget _stepper(Palette p,
-          {required String value,
-          required String detail,
-          required String lowerLabel,
-          required VoidCallback? onLower,
-          required String raiseLabel,
-          required VoidCallback? onRaise}) =>
-      Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
-        child: Row(spacing: 8, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(value, style: sheetText(26, weight: FontWeight.w800).copyWith(height: 1.1)),
-              Text(detail, style: sheetText(13, color: p.muted)),
-            ]),
-          ),
-          StepButton(icon: Icons.remove, label: lowerLabel, onPressed: onLower),
-          StepButton(icon: Icons.add, label: raiseLabel, onPressed: onRaise),
-        ]),
-      );
 
   Widget _digits(Palette p) {
     final n = _v.digits, locked = widget.digitsLocked;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const FieldLabel('Student ID digits'),
-      _stepper(
-        p,
-        value: '$n',
-        detail: locked ? 'Locked: sheets are out there' : 'Columns on the answer sheet',
-        lowerLabel: 'Fewer ID digits',
-        onLower: locked || n <= 4 ? null : () => _v.digits = n - 1,
-        raiseLabel: 'More ID digits',
-        onRaise: locked || n >= 12 ? null : () => _v.digits = n + 1,
-      ),
-    ]);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
+      child: Row(spacing: 12, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Student ID digits', style: sheetText(15, weight: FontWeight.w700)),
+            Text(locked ? 'Locked: sheets are out there' : 'Columns on the answer sheet', style: sheetText(12, color: p.muted)),
+          ]),
+        ),
+        StepButton(icon: Icons.remove, label: 'Fewer ID digits', onPressed: locked || n <= 4 ? null : () => _v.digits = n - 1),
+        Text('$n', style: sheetText(17, weight: FontWeight.w800)),
+        StepButton(icon: Icons.add, label: 'More ID digits', onPressed: locked || n >= 12 ? null : () => _v.digits = n + 1),
+      ]),
+    );
   }
 
-  // 40 high and 48 to tap: the padded tap target adds the rest.
-  ButtonStyle _chip() => ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        tapTargetSize: MaterialTapTargetSize.padded,
-        textStyle: WidgetStatePropertyAll(sheetText(14, weight: FontWeight.w700)),
-      );
-
-  Widget _choices() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget _choices(Palette p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const FieldLabel('Choices per question'),
         PillChoice<int>(
           options: const [(_trueFalse, 'T / F'), (3, 'A to C'), (4, 'A to D'), (5, 'A to E')],
           current: _v.choices,
           onPick: (c) => _v.choices = c,
         ),
+        if (widget.countNote != null) _printNote(p),
       ]);
 
   Widget _classes(Palette p) {
@@ -655,39 +757,62 @@ class _QuizFormState extends State<QuizForm> {
     ];
     final hidden = rows.length < widget.classes.length;
     final more = hidden && !widget.editing
-        ? 'See all ${widget.classes.length} classes'
+        ? 'Show all ${widget.classes.length} classes'
         : widget.classes.isEmpty
             ? 'Add a class'
             : 'Add another class';
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _gap(const FieldLabel('Classes taking it')),
-      RuledList(rows: [
+    final chosen = [for (final c in widget.classes) if (_v.classIds.contains(c.id) || c.locked) c.name];
+    return _collapsible(
+      p,
+      'Classes',
+      _classesOpen ? '${chosen.length} selected' : (chosen.isEmpty ? 'None chosen yet' : chosen.join(', ')),
+      _classesOpen,
+      () => setState(() => _classesOpen = !_classesOpen),
+      [
         for (final c in rows)
-          RuledRow(
+          InkWell(
             key: ValueKey('class-${c.id}'),
-            leading: SizedBox(
-              width: 32,
-              child: Checkbox(
-                value: _v.classIds.contains(c.id) || c.locked,
-                onChanged: c.locked ? null : (_) => _toggle(c.id),
-              ),
-            ),
-            title: Row(spacing: 8, children: [
-              ClassDot(c.list),
-              Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700))),
-            ]),
-            subtitle: Text(c.detail),
             onTap: c.locked ? null : () => _toggle(c.id),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(spacing: 12, children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Checkbox(
+                    value: _v.classIds.contains(c.id) || c.locked,
+                    onChanged: c.locked ? null : (_) => _toggle(c.id),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                Expanded(
+                  child: Row(spacing: 8, children: [
+                    ClassDot(c.list),
+                    Expanded(child: Text(c.name, style: sheetText(15, weight: FontWeight.w700))),
+                  ]),
+                ),
+                Text(c.detail, style: sheetText(12, color: p.muted)),
+              ]),
+            ),
           ),
-        RuledRow(
-          title: Text(more, style: sheetText(15, weight: FontWeight.w700)),
-          trailing: Icon(Icons.chevron_right, size: 20, color: p.muted),
+        InkWell(
           onTap: hidden
               ? () => setState(() => _showAllClasses = true)
               : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassListsScreen())),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            child: Row(children: [
+              Expanded(child: Text(more, style: sheetText(14, weight: FontWeight.w700))),
+              (hidden && !widget.editing ? BoardIcons.chevronDown : BoardIcons.chevronRight)(size: 17, color: p.muted),
+            ]),
+          ),
         ),
-      ]),
-    ]);
+      ],
+    );
   }
 
   void _toggle(int id) => _v.change(() => _v.classIds.contains(id) ? _v.classIds.remove(id) : _v.classIds.add(id));
@@ -701,10 +826,10 @@ class _QuizFormState extends State<QuizForm> {
       child: InkWell(
         onTap: _pickDate,
         child: Container(
-          height: 52,
+          height: 46,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.centerLeft,
-          child: Text(d == null ? 'No date' : '${dayLabel(d)}, ${d.year}', style: sheetText(17)),
+          child: Text(d == null ? 'No date' : '${dayLabel(d)}, ${d.year}', style: sheetText(16)),
         ),
       ),
     );
@@ -713,7 +838,7 @@ class _QuizFormState extends State<QuizForm> {
 
 /// One pill holding a few choices, the chosen one in ink.
 class PillChoice<T> extends StatelessWidget {
-  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}, this.icons = const {}});
+  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}, this.icons = const {}, this.size = 15});
 
   final List<(T, String)> options;
 
@@ -721,6 +846,9 @@ class PillChoice<T> extends StatelessWidget {
   final Map<T, IconData> icons;
   final T current;
   final ValueChanged<T> onPick;
+
+  /// The labels' type size: 15, and 14 where "True / False" must fit.
+  final double size;
 
   /// Greyed and not tappable. One already chosen still looks chosen.
   final Set<T> disabled;
@@ -752,7 +880,7 @@ class PillChoice<T> extends StatelessWidget {
                     child: () {
                       final text = Text(label,
                           textAlign: TextAlign.center,
-                          style: sheetText(15, weight: FontWeight.w700, color: value == current ? p.paper : disabled.contains(value) ? p.faint : p.ink)
+                          style: sheetText(size, weight: FontWeight.w700, color: value == current ? p.paper : disabled.contains(value) ? p.faint : p.ink)
                               .copyWith(height: 1.1));
                       // Several words wrap under large text; one word has nowhere to wrap, so it shrinks to fit.
                       final icon = icons[value];

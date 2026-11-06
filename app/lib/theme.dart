@@ -46,6 +46,9 @@ class Palette extends ThemeExtension<Palette> {
     note: Color(0xFF2A2716),
   );
 
+  /// The delete tile's blush (QuizMenu): the board's #FBECEA on light, a dim red on dark.
+  Color get dangerSoft => paper.computeLuminance() > .5 ? const Color(0xFFFBECEA) : const Color(0xFF3A2523);
+
   /// Non-text marks that must stay visible but quiet (faint bubbles, preview text bars).
   Color get faint => Color.lerp(paper, muted, .45)!;
 
