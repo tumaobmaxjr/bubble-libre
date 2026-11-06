@@ -693,22 +693,31 @@ class _QuizFormState extends State<QuizForm> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(border: Border.all(color: p.ink, width: 2), borderRadius: BorderRadius.circular(12)),
               child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
+                // Drawn 44 high; the field itself is 48 so it can be tapped.
                 SizedBox(
-                  width: 34,
-                  child: Semantics(
-                    label: 'Custom pass mark, percent',
-                    child: TextField(
-                      key: const ValueKey('custom-pass'),
-                      controller: _passText,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.right,
-                      style: sheetText(20, weight: FontWeight.w800),
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                      decoration: const InputDecoration.collapsed(hintText: null).copyWith(border: InputBorder.none),
-                      onChanged: (text) {
-                        final n = int.tryParse(text);
-                        if (n != null && n >= 1 && n <= 100) _v.change(() => _v.passPercent = n);
-                      },
+                  width: 48,
+                  height: 40,
+                  child: OverflowBox(
+                    minHeight: 48,
+                    maxHeight: 48,
+                    child: Semantics(
+                      label: 'Custom pass mark, percent',
+                      child: TextField(
+                        key: const ValueKey('custom-pass'),
+                        controller: _passText,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.right,
+                        textAlignVertical: TextAlignVertical.center,
+                        expands: true,
+                        maxLines: null,
+                        style: sheetText(20, weight: FontWeight.w800),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                        decoration: const InputDecoration.collapsed(hintText: null).copyWith(border: InputBorder.none),
+                        onChanged: (text) {
+                          final n = int.tryParse(text);
+                          if (n != null && n >= 1 && n <= 100) _v.change(() => _v.passPercent = n);
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -770,8 +779,9 @@ class _QuizFormState extends State<QuizForm> {
       () => setState(() => _classesOpen = !_classesOpen),
       [
         for (final c in rows)
-          InkWell(
+          MergeSemantics(
             key: ValueKey('class-${c.id}'),
+            child: InkWell(
             onTap: c.locked ? null : () => _toggle(c.id),
             child: Container(
               constraints: const BoxConstraints(minHeight: 48),
@@ -797,7 +807,7 @@ class _QuizFormState extends State<QuizForm> {
                 Text(c.detail, style: sheetText(12, color: p.muted)),
               ]),
             ),
-          ),
+          )),
         InkWell(
           onTap: hidden
               ? () => setState(() => _showAllClasses = true)

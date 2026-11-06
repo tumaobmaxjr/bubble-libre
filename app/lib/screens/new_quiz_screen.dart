@@ -171,7 +171,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
 
   Widget _keyMethodRows() {
     final p = context.palette;
-    Widget row(_KeyMethod method, String title, String subtitle) => InkWell(
+    Widget row(_KeyMethod method, String title, String subtitle) => MergeSemantics(child: InkWell(
           onTap: () => setState(() => _keyMethod = method),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
@@ -187,7 +187,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               ),
             ]),
           ),
-        );
+        ));
     return RadioGroup<_KeyMethod>(
       groupValue: _keyMethod,
       onChanged: (m) => setState(() => _keyMethod = m!),

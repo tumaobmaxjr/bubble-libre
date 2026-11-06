@@ -25,6 +25,12 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await settle(tester);
 }
 
+/// The count's Custom pill; the pass mark has a Custom chip too, below it.
+Future<void> _tapCountCustom(WidgetTester tester) async {
+  await tester.tap(find.text('Custom').first);
+  await settle(tester);
+}
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -60,11 +66,13 @@ void main() {
       }),
     ]);
     await tester.enterText(_name(), 'Math Quiz 4');
-    await _tap(tester, 'Custom');
+    await _tapCountCustom(tester);
     await tester.enterText(_custom(), '35');
     await settle(tester);
     await _tap(tester, 'A to E');
+    await _tap(tester, 'Classes');
     await _tap(tester, 'Malunggay');
+    await _tap(tester, 'Answer key');
     await _tap(tester, 'Set it later');
     expect(find.text('25 of 35 right to pass'), findsOneWidget);
     expect(find.text('2 students'), findsOneWidget);
@@ -116,7 +124,7 @@ void main() {
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
       expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNull);
 
-      await _tap(tester, 'Custom');
+      await _tapCountCustom(tester);
       await tester.enterText(_custom(), '${limit + 1}');
       await settle(tester);
       expect(message, findsNWidgets(2));
@@ -196,7 +204,7 @@ void main() {
       await tester.runAsync(() => db.setPref('paper', 'a4'));
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Quiz');
-      await _tap(tester, 'Custom');
+      await _tapCountCustom(tester);
       await tester.enterText(_custom(), bad);
       await settle(tester);
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
@@ -215,7 +223,7 @@ void main() {
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
     await tester.enterText(_name(), 'Quiz');
     await _tap(tester, 'T / F');
-    await _tap(tester, 'Custom');
+    await _tapCountCustom(tester);
     expect(find.text('Type any number that fits. The answer sheet prints with exactly that many rows.'), findsOneWidget);
     await tester.enterText(_custom(), '101');
     await settle(tester);
@@ -259,6 +267,7 @@ void main() {
     await tester.enterText(_name(), 'No class');
     await settle(tester);
     expect(find.text('20 questions · no class yet · prints 1 sheet on Letter'), findsOneWidget);
+    await _tap(tester, 'Answer key');
     await _tap(tester, 'Set it later');
     await _tap(tester, 'Create and print');
     expect(find.byType(QuizScreen), findsOneWidget);
@@ -284,6 +293,7 @@ void main() {
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
+    await _tap(tester, 'Answer key');
     await _tap(tester, 'Scan a key sheet');
     await _tap(tester, 'Create and print');
     expect(tester.widget<KeyScreen>(find.byType(KeyScreen, skipOffstage: false)).start, KeyStart.scan);
@@ -297,36 +307,33 @@ void main() {
     ]);
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
+    await _tap(tester, 'Answer key');
     await _tap(tester, 'Set it later');
     await _tap(tester, 'Create and print');
     expect(find.byType(QuizScreen), findsOneWidget);
     expect(find.text('Could not print. Try again.'), findsOneWidget);
   });
 
-  testWidgets('the pass mark steps by 5 from 5 to 100, and chips set it', (tester) async {
+  testWidgets('the pass mark is set by a chip, or typed as Custom from 1 to 100', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
     expect(find.text('14 of 20 right to pass'), findsOneWidget);
-    await tester.tap(find.byTooltip('Raise the pass mark'));
-    await settle(tester);
-    expect(find.text('15 of 20 right to pass'), findsOneWidget); // 75%
+    expect(find.byTooltip('Raise the pass mark'), findsNothing); // no stepper
     await _tap(tester, '50%');
     expect(find.text('10 of 20 right to pass'), findsOneWidget);
-    for (var i = 0; i < 9; i++) {
-      await tester.tap(find.byTooltip('Lower the pass mark'));
-      await tester.pump();
+    await _tap(tester, 'Custom'); // the pass mark's: the last one
+    final field = find.byKey(const ValueKey('custom-pass'));
+    expect(find.textContaining('Any number from 1 to 100'), findsOneWidget);
+    for (final (typed, right) in const [('75', 15), ('1', 1), ('100', 20)]) {
+      await tester.enterText(field, typed);
+      await settle(tester);
+      expect(find.textContaining('$right of 20 right to pass'), findsOneWidget);
     }
+    await tester.enterText(field, '0'); // not a pass mark: the last good one stays
     await settle(tester);
-    expect(find.text('1 of 20 right to pass'), findsOneWidget); // 5%
-    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Lower the pass mark'), matching: find.byType(IconButton)).first).onPressed, isNull);
+    expect(find.textContaining('20 of 20 right to pass'), findsOneWidget);
     await _tap(tester, '80%');
-    for (var i = 0; i < 4; i++) {
-      await tester.tap(find.byTooltip('Raise the pass mark'));
-      await tester.pump();
-    }
-    await settle(tester);
-    expect(find.text('20 of 20 right to pass'), findsOneWidget); // 100%
-    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Raise the pass mark'), matching: find.byType(IconButton)).first).onPressed, isNull);
+    expect(find.text('16 of 20 right to pass'), findsOneWidget);
   });
 
   testWidgets('three classes show first, See all shows the rest', (tester) async {
@@ -337,8 +344,9 @@ void main() {
       }
     });
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+    await _tap(tester, 'Classes');
     expect(find.text('Grade D'), findsNothing);
-    await _tap(tester, 'See all 4 classes');
+    await _tap(tester, 'Show all 4 classes');
     expect(find.text('Grade D'), findsOneWidget);
     await _tap(tester, 'Add another class');
     expect(find.byType(ClassListsScreen), findsOneWidget);
@@ -358,6 +366,7 @@ void main() {
     expect(find.text('Choices per question'), findsNothing);
     expect(find.text('Edit sections'), findsOneWidget);
     expect(find.text('20 A to D + 10 A to D'), findsOneWidget);
+    await _tap(tester, 'Answer key');
     await _tap(tester, 'Set it later');
     await _tap(tester, 'Create and print');
     expect(questionCount(templateOf((await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!)), 30);
@@ -390,6 +399,7 @@ void main() {
   testWidgets('the date defaults to today and a picked date is saved', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 4, 15, 30)), height: _tall);
+    await _tap(tester, 'More options');
     expect(find.text('Wed, Nov 4, 2026'), findsOneWidget);
     await tester.enterText(_name(), 'Quiz');
     await _tap(tester, 'Wed, Nov 4, 2026');
@@ -445,7 +455,7 @@ void main() {
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Long IDs');
       await step(tester, 'More ID digits', 6);
-      await _tap(tester, 'Custom');
+      await _tapCountCustom(tester);
       await tester.enterText(_custom(), '89');
       await settle(tester);
       // The limit comes from laying out with these digits. The ID block only grows sideways, so it is still A4's 88.
@@ -473,11 +483,35 @@ void main() {
       });
       await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 11)), height: _tall, brightness: brightness);
       await tester.enterText(_name(), 'Math Quiz 4');
+      await _tap(tester, 'Classes');
       await _tap(tester, 'Grade 8 Malunggay');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
+      await _tap(tester, 'Classes'); // closed: the board's New quiz shows the chosen class
       await expectGuidelines(tester);
       await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/$golden.png'));
+    });
+
+    testWidgets('New quiz with every box open looks right: ${golden}_open', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        await db.setPref('paper', 'a4');
+        final id = await db.addClassList('Grade 8 Malunggay');
+        await db.addStudent(classListId: id, studentId: '004217', name: 'Ana Reyes');
+        await db.addClassList('Grade 8 Kamagong');
+      });
+      await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 11)), height: 2000, brightness: brightness);
+      await tester.enterText(_name(), 'Math Quiz 4');
+      await _tapCountCustom(tester);
+      await tester.enterText(_custom(), '35');
+      await _tap(tester, 'Custom'); // the pass mark's
+      await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Malunggay');
+      await _tap(tester, 'Answer key');
+      await _tap(tester, 'More options');
+      await expectGuidelines(tester);
+      await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/${golden}_open.png'));
     });
   }
 
