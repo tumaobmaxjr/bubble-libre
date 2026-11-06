@@ -17,7 +17,7 @@ void main() {
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.studentRowId, isNotNull);
   });
 
-  for (final (choice, kept) in [('Keep the first', 'A'), ('Replace', 'B')]) {
+  for (final (choice, kept) in [('Keep first', 'A'), ('Replace', 'B')]) {
     testWidgets('same student scanned twice, "$choice" keeps exactly one sheet', (tester) async {
       final db = testDb(tester);
       final (quiz, list) = await seedClassQuiz(tester, db);
@@ -32,7 +32,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Scan sheet'));
       await settle(tester);
-      expect(find.text('Replace or keep the first?'), findsOneWidget);
+      expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
       await tester.tap(find.text(choice));
       await settle(tester);
 

@@ -19,7 +19,8 @@ enum FeedbackMode {
       values.firstWhere((m) => m.beeps == beeps && m.vibrates == vibrates);
 }
 
-enum ScanSignal { saved, needsCheck }
+/// [moved]: the sheet was saved elsewhere than the selected quiz or class; its own pattern, so it can be told apart.
+enum ScanSignal { saved, needsCheck, moved }
 
 class ScanFeedback {
   ScanFeedback(this.db, {this.channel = const MethodChannel('bubblelibre/feedback')});
@@ -39,12 +40,13 @@ class ScanFeedback {
     try {
       final m = await mode();
       final check = s == ScanSignal.needsCheck;
+      final kind = switch (s) { ScanSignal.saved => 'saved', ScanSignal.needsCheck => 'check', ScanSignal.moved => 'moved' };
       final android = defaultTargetPlatform == TargetPlatform.android;
       // Separate try blocks: a failed beep must not cancel the vibration, nor the reverse.
       if (m.beeps) {
         try {
           if (android) {
-            await channel.invokeMethod('beep', check ? 'check' : 'saved');
+            await channel.invokeMethod('beep', kind);
           } else {
             await SystemSound.play(SystemSoundType.click);
           }
@@ -54,10 +56,10 @@ class ScanFeedback {
         try {
           if (android) {
             // HapticFeedback is faint on Android and silent if touch feedback is off.
-            await channel.invokeMethod('vibrate', check ? 'check' : 'saved');
+            await channel.invokeMethod('vibrate', kind);
           } else {
             await HapticFeedback.heavyImpact();
-            if (check) {
+            for (var i = 1; i < (check ? 2 : s == ScanSignal.moved ? 3 : 1); i++) {
               await Future<void>.delayed(const Duration(milliseconds: 120));
               await HapticFeedback.heavyImpact();
             }

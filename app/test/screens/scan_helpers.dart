@@ -12,25 +12,31 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+/// The quiz `outcome` reads, set by [seedClassQuiz]: the engine names the quiz a sheet is of.
+var scanQuizId = 1;
+
 /// A 20-question quiz, key all A, and a class list; returns (quiz id, class list id).
 Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
     {List<(String, String)> students = const [('004217', 'Ana Reyes'), ('004218', 'Ben Cruz')]}) async {
   final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: {
     'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}
   });
+  scanQuizId = quiz;
   final list = (await tester.runAsync(() async {
     final l = await db.addClassList('Grade 8 Rizal');
     for (final (id, name) in students) {
       await db.addStudent(classListId: l, studentId: id, name: name);
     }
+    await db.setQuizClasses(quiz, [l]); // a sheet saved in a class its quiz doesn't use makes the scanner ask
     return l;
   }))!;
   return (quiz, list);
 }
 
-ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const [], List<int>? photo}) =>
+ScanOutcome outcome(String studentId, Map<String, Object?> responses,
+        {List<Flag> flags = const [], List<int>? photo, int? quiz}) =>
     ScanOutcome(
-        templateId: 1,
+        templateId: quiz ?? scanQuizId,
         responses: {'student_id': studentId, ...responses},
         flags: flags,
         photoWebp: photo == null ? null : Uint8List.fromList(photo));

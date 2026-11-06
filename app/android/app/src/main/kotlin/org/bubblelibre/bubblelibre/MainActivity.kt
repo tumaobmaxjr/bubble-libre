@@ -36,9 +36,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/feedback")
             .setMethodCallHandler { call, result ->
                 val check = call.arguments == "check"
+                val moved = call.arguments == "moved"
                 if (call.method == "vibrate") {
                     try {
-                        vibrate(if (check) longArrayOf(0, 60, 120, 60) else longArrayOf(0, 60))
+                        vibrate(if (check) longArrayOf(0, 60, 120, 60) else if (moved) longArrayOf(0, 40, 80, 40, 80, 40) else longArrayOf(0, 60))
                         result.success(null)
                     } catch (e: RuntimeException) {
                         result.error("vibrate", e.message, null)
@@ -52,11 +53,11 @@ class MainActivity : FlutterActivity() {
                 try {
                     val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
                     tone.startTone(
-                        if (check) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP,
-                        if (check) 300 else 120,
+                        if (check) ToneGenerator.TONE_PROP_BEEP2 else if (moved) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
+                        if (check) 300 else if (moved) 200 else 120,
                     )
                     // Release once the tone has finished so no native tone generator leaks.
-                    handler.postDelayed({ tone.release() }, if (check) 500L else 300L)
+                    handler.postDelayed({ tone.release() }, if (check) 500L else if (moved) 400L else 300L)
                     result.success(null)
                 } catch (e: RuntimeException) {
                     result.error("beep", e.message, null)

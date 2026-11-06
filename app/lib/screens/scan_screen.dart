@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,31 +12,34 @@ import '../engine/engine.dart';
 import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
-import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
+import '../widgets/scan_cards.dart';
 import 'check_screen.dart';
 import 'class_lists_screen.dart';
+import 'moved_sheets_screen.dart';
 import 'results_screen.dart';
+import 'scan_flow.dart';
 
 /// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
 Future<bool?> askReplace(BuildContext context, String name) => showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('$name is already scanned'),
-        content: const Text('Replace or keep the first?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep the first')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
-        ],
-      ),
-    );
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text('$name is already scanned'),
+    content: const Text('Replace or keep the first?'),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep the first')),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
+    ],
+  ),
+);
 
-/// Exam day: pick the class, then scan the stack one sheet at a time.
+/// Exam day: pick the class, then scan the stack one sheet at a time. With no [quizId] it is the any-quiz scanner:
+/// every sheet goes to its own quiz and class, and the scanner asks when it can't tell.
 class ScanScreen extends ConsumerStatefulWidget {
-  const ScanScreen({super.key, required this.quizId, this.classListId});
+  const ScanScreen({super.key, this.quizId, this.classListId});
 
-  final int quizId;
+  final int? quizId;
   final int? classListId;
 
   @override
@@ -46,18 +48,18 @@ class ScanScreen extends ConsumerStatefulWidget {
 
 class _ScanScreenState extends ConsumerState<ScanScreen> {
   late int? _classListId = widget.classListId;
+  late final ScanFlow _flow;
   Future<CaptureSource>? _source;
   var _busy = false;
   String? _banner;
-  SheetView? _result; // the latest saved sheet, shown as a card for a moment
-  String? _problem; // what is wrong with it, null if it is clean
-  var _passPercent = 0; // of the quiz, for the card's percent
+  ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
   var _mode = FeedbackMode.both;
 
   @override
   void initState() {
     super.initState();
+    _flow = ScanFlow(ref.read(dbProvider), quizId: widget.quizId, classId: widget.classListId)..addListener(_onFlow);
     ref.read(scanFeedbackProvider).mode().then((m) {
       if (mounted) setState(() => _mode = m);
     });
@@ -66,16 +68,42 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   @override
   void dispose() {
     _cardTimer?.cancel();
+    _flow.dispose(); // a card still open saves nothing
     _source?.then((s) => s.dispose(), onError: (_) {});
     super.dispose();
   }
 
+  /// A new card: signal it, and let one that needs no answer go after its time (clean ~1.5 s, needs a check ~3 s, moved ~4 s).
+  void _onFlow() {
+    final card = _flow.card;
+    if (mounted) setState(() {});
+    if (card == null || identical(card, _shown)) return;
+    _shown = card;
+    _cardTimer?.cancel();
+    final (signal, seconds) = switch (card) {
+      Saved() => (ScanSignal.saved, 1.5),
+      MovedQuiz() || MovedClass() => (ScanSignal.moved, 4.0),
+      SavedNoKey() || CheckQuestion() => (ScanSignal.needsCheck, 3.0),
+      _ => (ScanSignal.needsCheck, 0.0), // asks and problems stay until answered or closed
+    };
+    if (seconds > 0 && !card.waits) {
+      _cardTimer = Timer(Duration(milliseconds: (seconds * 1000).round()), () => _flow.expire(card));
+    }
+    // not awaited: the "check" signal waits between vibrations and must not hold up the next scan
+    ref.read(scanFeedbackProvider).signal(signal);
+  }
+
   /// Reads the sheets the camera captures by itself, one after another.
   void _autoScan(CaptureSource source) =>
-      // while the check screen is on top, a captured sheet waits and is read when the teacher comes back
-      autoScan(source, active: () => mounted, busy: () => _busy || !(ModalRoute.of(context)?.isCurrent ?? true), scan: _scan);
+      // while a card waits or the check screen is on top, a captured sheet waits and is read when the teacher comes back
+      autoScan(
+        source,
+        active: () => mounted,
+        busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
+        scan: _scan,
+      );
 
-  /// Reads [photo] and saves the sheet; false, with the reason on the banner, if it was refused.
+  /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused.
   Future<bool> _scan(Future<Uint8List> photo) async {
     setState(() {
       _busy = true;
@@ -83,46 +111,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     });
     try {
       final db = ref.read(dbProvider);
-      final quiz = (await db.getQuiz(widget.quizId))!;
-      final outcome = await ref.read(engineProvider).scan(await photo, {quiz.id: templateOf(quiz)});
-      final id = await _save(db, outcome);
-      if (id != null && mounted) {
-        try {
-          await _showResult(db, quiz, id);
-        } catch (_) {} // the sheet is saved: a failed card must not look like a refused photo
-      }
+      final outcome = await ref.read(engineProvider).scan(await photo, await allTemplates(db));
+      await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
-      _banner = e.message;
+      _flow.failed(e); // never its own message: those are for developers
+      return e is QuizNotOnPhone; // a sheet that isn't on this phone won't read better on a retake
     } catch (_) {
-      _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
+      _banner = 'Could not read this photo. Retake it with the whole sheet in view.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
     return false;
-  }
-
-  /// Shows the card for sheet [id] (clean ~1.5 s, needs a check ~3 s) and signals; a newer result replaces it.
-  Future<void> _showResult(AppDb db, Quiz quiz, int id) async {
-    final sheet = (await sheetViews(db, quiz, classListId: _classListId)).where((v) => v.row.id == id).firstOrNull;
-    if (sheet == null || !mounted) return;
-    final flag = sheet.openFlags.firstOrNull;
-    final problem = flag != null
-        ? 'Check Q${templateOf(quiz).question(flag.questionId).label}'
-        : sheet.student == null
-            ? 'Student ID not on the list'
-            : null;
-    _cardTimer?.cancel();
-    setState(() {
-      _result = sheet;
-      _problem = problem;
-      _passPercent = quiz.passPercent;
-    });
-    _cardTimer = Timer(Duration(milliseconds: problem == null ? 1500 : 3000), () {
-      if (mounted) setState(() => _result = null);
-    });
-    // not awaited: the "check" signal waits between vibrations and must not hold up the next scan
-    ref.read(scanFeedbackProvider).signal(problem == null ? ScanSignal.saved : ScanSignal.needsCheck);
   }
 
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
@@ -130,48 +130,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
-  /// Matches the sheet to the class list by Student ID and saves it with its evidence photo.
-  /// Returns the new sheet's id, or null if the first was kept.
-  Future<int?> _save(AppDb db, ScanOutcome o) async {
-    final classId = _classListId!;
-    final sid = o.responses['student_id'];
-    final idUnclear = o.flags.any((f) => f.questionId == 'student_id');
-    final readId = idUnclear || sid is! String || sid.isEmpty ? null : sid;
-    final student = readId == null ? null : studentWithId(await db.studentsIn(classId), readId);
-    // the same sheet again: same student, or (not on the list) the same clearly read ID
-    bool same(SheetRow s) => student != null
-        ? s.studentRowId == student.id
-        : readId != null && s.studentRowId == null && jsonDecode(s.responsesJson)['student_id'] == readId;
-    final earlier = (await db.sheetsFor(widget.quizId)).where((s) => s.classListId == classId && same(s)).toList();
-    if (earlier.isNotEmpty && (!mounted || await askReplace(context, student?.name ?? 'ID $readId') != true)) return null;
-    return db.transaction(() async {
-      for (final s in earlier) {
-        await db.deleteSheet(s.id);
-      }
-      return db.addSheet(
-        quizId: widget.quizId,
-        classListId: classId,
-        studentRowId: student?.id,
-        responsesJson: jsonEncode(o.responses),
-        flagsJson: flagsToJson(o.flags, o.flagCropsPng),
-        resolvedJson: '{}',
-        nameCrop: o.nameCropPng,
-        photo: o.photoWebp,
-      );
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final classId = _classListId;
-    if (classId == null) return _pickClass();
+    if (widget.quizId != null && classId == null) return _pickClass();
     _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
+    final quizId = widget.quizId;
     return Scaffold(
       backgroundColor: cameraBlack,
       body: CameraPane(
         source: _source!,
         onShutter: _shutter,
-        busy: _busy,
+        busy: _busy || _flow.waiting,
         banner: _banner,
         leading: IconButton(
           tooltip: 'Stop scanning',
@@ -180,19 +150,78 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.maybePop(context),
         ),
-        top: Live(load: (db) => _progress(db, classId), builder: _counter),
+        top: Column(
+          spacing: 8,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (quizId == null)
+              _anyCounter(context)
+            else
+              Live(load: (db) => _progress(db, quizId, classId!), builder: _counter),
+            if (_flow.movedThisVisit.isNotEmpty) _movedButton(context),
+          ],
+        ),
         card: _card(context),
-        trailing: Live(load: (db) => _progress(db, classId), builder: _toCheckButton),
+        trailing: quizId == null ? null : Live(load: (db) => _progress(db, quizId, classId!), builder: _toCheckButton),
       ),
     );
   }
 
   /// The class, its size and its sheets.
-  Future<(ClassList, int, List<SheetView>)> _progress(AppDb db, int classId) async => (
-        await db.getClassList(classId),
-        (await db.studentsIn(classId)).length,
-        await sheetViews(db, (await db.getQuiz(widget.quizId))!, classListId: classId),
-      );
+  Future<(ClassList, int, List<SheetView>)> _progress(AppDb db, int quizId, int classId) async => (
+    await db.getClassList(classId),
+    (await db.studentsIn(classId)).length,
+    await sheetViews(db, (await db.getQuiz(quizId))!, classListId: classId),
+  );
+
+  Widget _anyCounter(BuildContext context) {
+    final text = sheetText(13, weight: FontWeight.w700, color: Colors.white);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: cameraScrim, borderRadius: BorderRadius.circular(14)),
+      child: Semantics(
+        label: 'Any quiz, any class. ${plural(_flow.savedThisVisit, 'sheet')} saved so far',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Any quiz, any class', style: text),
+            Text('${plural(_flow.savedThisVisit, 'sheet')} saved so far', style: sheetText(12, color: Colors.white70)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _movedButton(BuildContext context) {
+    final label = '${_flow.movedThisVisit.length} moved';
+    return Semantics(
+      button: true,
+      label: '$label, see the moved sheets',
+      excludeSemantics: true,
+      child: Material(
+        color: cameraScrim,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MovedSheetsScreen(flow: _flow))),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  style: sheetText(13, weight: FontWeight.w700, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _counter(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, size, sheets) = data;
@@ -267,7 +296,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => Navigator.push(
-                context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId, classListId: list.id))),
+                context, MaterialPageRoute(builder: (_) => ResultsScreen(quizId: widget.quizId!, classListId: list.id))),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 52, minWidth: 52),
               child: Padding(
@@ -287,75 +316,30 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
-  /// The latest result above the thumb; null shows the banner or the hint instead.
+  /// The latest card above the thumb; null shows the banner or the hint instead.
   Widget? _card(BuildContext context) {
-    final classId = _classListId!;
-    final s = _result;
-    if (s == null || _banner != null) return null;
-    final p = context.palette;
-    final problem = _problem;
-    final fg = problem == null ? p.ink : p.onNeedsYou;
-    final score = s.score == null ? null : '${fmtNum(s.score!)}/${fmtNum(s.grade!.maxScore)}';
-    final percent = s.percent;
-    final card = Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: problem == null ? p.paper : p.needsYou, borderRadius: BorderRadius.circular(18)),
-      child: Row(
-        spacing: 12,
-        children: [
-          problem == null
-              ? Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
-                  child: Icon(Icons.check, size: 22, color: p.paper),
-                )
-              : Icon(Icons.warning_amber_outlined, color: fg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.name, style: sheetText(17, weight: FontWeight.w800, color: fg)),
-                if (problem != null)
-                  Text(problem, style: sheetText(15, color: fg))
-                else
-                  Text('${s.studentId} · Saved',
-                      semanticsLabel: 'ID ${s.studentId}, saved. Show the next sheet', style: sheetText(12, color: p.muted)),
-                if (problem != null) Text('Tap to fix now', style: sheetText(15, weight: FontWeight.w700, color: fg)),
-              ],
-            ),
+    final card = _flow.card;
+    if (card == null || _banner != null) return null;
+    return ScanCardView(
+      card: card,
+      flow: _flow,
+      db: ref.read(dbProvider),
+      onFix: (c) {
+        _cardTimer?.cancel();
+        _flow.setAside();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CheckScreen(quizId: c.quiz.id, classListId: c.list.id, onlySheetId: c.sheet.row.id),
           ),
-          if (problem == null && score != null)
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(score, style: sheetText(22, weight: FontWeight.w800, color: fg).copyWith(height: 1.1)),
-              if (percent != null) Text('${shownPercent(percent, _passPercent)}%', style: sheetText(12, color: p.muted)),
-            ]),
-        ],
-      ),
-    );
-    return Semantics(
-      liveRegion: true,
-      child: problem == null
-          ? card
-          : InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () {
-                _cardTimer?.cancel();
-                setState(() => _result = null);
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => CheckScreen(quizId: widget.quizId, classListId: classId, onlySheetId: s.row.id)));
-              },
-              child: card,
-            ),
+        );
+      },
     );
   }
 
   Widget _pickClass() => Live(
         load: (db) async {
-          final sheets = await db.sheetsFor(widget.quizId);
+          final sheets = await db.sheetsFor(widget.quizId!);
           return [
             for (final c in await db.allClassLists())
               (c, (await db.studentsIn(c.id)).length, sheets.where((s) => s.classListId == c.id).length),
@@ -397,7 +381,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => setState(() => _classListId = c.id),
+          onTap: () => setState(() => _classListId = _flow.classId = c.id),
           child: Container(
             constraints: BoxConstraints(minHeight: height),
             padding: const EdgeInsets.all(18),

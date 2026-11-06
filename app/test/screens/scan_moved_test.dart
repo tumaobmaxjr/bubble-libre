@@ -1,0 +1,157 @@
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/feedback.dart';
+import 'package:bubblelibre/screens/moved_sheets_screen.dart';
+import 'package:bubblelibre/screens/results_screen.dart';
+import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+import 'scan_helpers.dart';
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  /// A second quiz (taken by Grade 8 Kamagong, whose Ben Cruz is 000001) next to the seeded one.
+  Future<(int, int)> seedOther(WidgetTester tester, AppDb db) async {
+    final quiz = await seedQuiz(tester, db, 'Science long test', [{...abcd, 'count': 20}], key: {
+      'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('Grade 8 Kamagong');
+      await db.addStudent(classListId: l, studentId: '000001', name: 'Cruz, Ben');
+      await db.setQuizClasses(quiz, [l]);
+      return l;
+    }))!;
+    return (quiz, list);
+  }
+
+  final answers = {for (var q = 1; q <= 20; q++) 'q$q': 'A'};
+
+  testWidgets('a sheet from another quiz: black band card, its own signal, counter unchanged, listed as moved', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (other, _) = await seedOther(tester, db);
+    final fb = FakeFeedback();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides(feedback: fb, [() => outcome('000001', answers, quiz: other)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('This sheet is from another quiz'), findsOneWidget);
+    expect(find.text('Saved to Science long test'), findsOneWidget);
+    expect(find.text('Not Math Quiz 3. Nothing was added to it.'), findsOneWidget);
+    expect(find.text('Cruz, Ben'), findsOneWidget);
+    expect(find.text('answers read'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('0 / 2'), findsOneWidget); // the counter of the quiz being scanned is not changed
+    expect(fb.signals, [ScanSignal.moved]);
+    expect(find.text('1 moved'), findsOneWidget);
+    await expectGuidelines(tester);
+
+    await tester.tap(find.text('1 moved'));
+    await settle(tester);
+    expect(find.byType(MovedSheetsScreen), findsOneWidget);
+    expect(find.text('1 sheet moved'), findsOneWidget);
+    expect(find.text('Another quiz'), findsOneWidget);
+    await tester.tap(find.text('Remove scan'));
+    await settle(tester);
+    await tester.tap(find.text('Remove'));
+    await settle(tester);
+    expect(find.text('0 sheets moved'), findsOneWidget);
+    expect((await tester.runAsync(() => db.sheetsFor(other)))!, isEmpty);
+  });
+
+  testWidgets('an ask card pauses scanning until answered; the answer saves the sheet', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (_, kamagong) = await seedOther(tester, db);
+    final fb = FakeFeedback();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides(feedback: fb, [
+          () => outcome('000001', answers),
+          () => outcome('004217', answers),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text("Cruz, Ben's class isn't on this quiz"), findsOneWidget);
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    await tester.tap(find.byTooltip('Scan sheet')); // the camera does not capture while a card waits
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), isEmpty);
+    expect(fb.signals, hasLength(1));
+    await expectGuidelines(tester);
+
+    await tester.tap(find.text('Add Grade 8 Kamagong to quiz'));
+    await settle(tester);
+    expect(find.text('This student is in another class'), findsOneWidget);
+    expect(await savedResponses(tester, db, quiz), hasLength(1));
+    expect((await tester.runAsync(() => db.classesOf(quiz)))!, containsAll([list, kamagong]));
+    expect(fb.signals, [ScanSignal.needsCheck, ScanSignal.moved]);
+  });
+
+  testWidgets('closing an ask card saves nothing and scanning goes on', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedOther(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('000001', answers), () => outcome('004217', answers)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Set this sheet aside, nothing is saved'));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), isEmpty);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+  });
+
+  testWidgets('the any-quiz scanner needs no quiz or class and names where each sheet went', (tester) async {
+    final db = testDb(tester);
+    await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)]));
+    expect(find.text('Any quiz, any class'), findsOneWidget);
+    expect(find.text('0 sheets saved so far'), findsOneWidget);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Math Quiz 3 · Grade 8 Rizal'), findsOneWidget);
+    expect(find.text('1 sheet saved so far'), findsOneWidget);
+    expect(find.text('20/20'), findsOneWidget);
+    expect(find.text('1 moved'), findsNothing); // from Home nothing was selected, so nothing is moved
+  });
+
+  testWidgets('with no classes on the phone the scanner says to add a class first and saves nothing', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.deleteClassList(list));
+    await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Add a class first'), findsOneWidget);
+    expect(await savedResponses(tester, db, quiz), isEmpty);
+  });
+
+  testWidgets('a quiz that is not on the phone has its own card, with no engine words', (tester) async {
+    final db = testDb(tester);
+    await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(),
+        overrides: scanOverrides([() => throw QuizNotOnPhone('no known template found (marker template id seen: 5)')]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text("This quiz isn't on this phone"), findsOneWidget);
+    expect(find.text('It was deleted, or made on another phone. Nothing was saved.'), findsOneWidget);
+    expect(find.textContaining('template'), findsNothing);
+    expect(find.textContaining('marker'), findsNothing);
+  });
+
+  testWidgets('Results tags a sheet that was moved here', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() async {
+      final ana = (await db.studentsIn(list)).first;
+      await db.addSheet(quizId: quiz, classListId: list, studentRowId: ana.id, responsesJson: '{"student_id":"004217"}', flagsJson: '[]', resolvedJson: '{}', movedFrom: 'quiz');
+    });
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Moved here'), findsOneWidget);
+  });
+}
