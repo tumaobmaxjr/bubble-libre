@@ -60,6 +60,7 @@ void main() {
       }),
     ]);
     await tester.enterText(_name(), 'Math Quiz 4');
+    await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), '  You have 30 minutes. ');
     await _tap(tester, 'Custom');
     await tester.enterText(_custom(), '35');
     await settle(tester);
@@ -76,6 +77,7 @@ void main() {
     final q = (await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!;
     final t = templateOf(q);
     expect(q.name, 'Math Quiz 4');
+    expect(specOf(q)!['instructions'], 'You have 30 minutes.');
     expect(questionCount(t), 35);
     expect(t.question('q1').colLabels, hasLength(5));
     expect(t.question('student_id').colLabels, hasLength(6));

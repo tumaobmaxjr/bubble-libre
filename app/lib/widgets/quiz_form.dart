@@ -99,14 +99,19 @@ class QuizFormValues extends ChangeNotifier {
     Set<int>? classIds,
     this.date,
   })  : name = TextEditingController(text: name),
+        instructions = TextEditingController(text: base['instructions'] as String? ?? ''),
         base = {...base},
         _sections = sections,
         classIds = classIds ?? {} {
     _error = sectionsError(sections, base);
     this.name.addListener(notifyListeners);
+    instructions.addListener(notifyListeners);
   }
 
   final TextEditingController name;
+
+  /// Printed on the sheet under "From your teacher"; kept in the quiz spec, left out when blank.
+  final TextEditingController instructions;
   final Map<String, dynamic> base;
   int passPercent;
   final Set<int> classIds;
@@ -158,11 +163,16 @@ class QuizFormValues extends ChangeNotifier {
 
   String get trimmedName => name.text.trim();
 
-  Map<String, dynamic> get spec => {...base, 'name': trimmedName, 'sections': _sections};
+  Map<String, dynamic> get spec {
+    final s = {...base, 'name': trimmedName, 'sections': _sections}..remove('instructions');
+    if (instructions.text.trim().isNotEmpty) s['instructions'] = instructions.text.trim();
+    return s;
+  }
 
   @override
   void dispose() {
     name.dispose();
+    instructions.dispose();
     super.dispose();
   }
 }
@@ -490,6 +500,20 @@ class _QuizFormState extends State<QuizForm> {
             // the name is printed between the markers: past this it would shrink to nothing
             inputFormatters: [LengthLimitingTextInputFormatter(120)],
           ),
+        ),
+      ])),
+      _gap(top: 14, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const FieldLabel('Instructions for students (optional)'),
+        TextField(
+          key: const ValueKey('quiz-instructions'),
+          controller: _v.instructions,
+          textCapitalization: TextCapitalization.sentences,
+          style: sheetText(17),
+          decoration: _box(context),
+          minLines: 2,
+          maxLines: 4,
+          // printed in the panel beside the Student ID, which has room for about this much
+          inputFormatters: [LengthLimitingTextInputFormatter(160)],
         ),
       ])),
       if (_v.simple) ...[
