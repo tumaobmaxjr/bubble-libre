@@ -171,7 +171,7 @@ void main() {
       await settle(tester);
       expect(find.text('18/20'), findsOneWidget);
       expect(find.text('••'), findsNothing);
-      expect(find.text('Show scores'), findsNothing);
+      expect(find.text('Hide scores'), findsOneWidget); // a toggle: tap again to hide
       await pumpScreen(tester, db, const SizedBox());
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list)); // a new visit
       expect(find.text('18/20'), findsNothing);
@@ -192,7 +192,7 @@ void main() {
       final (quiz, list) = await withTags(tester, db);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('Average'), findsOneWidget);
-      expect(find.textContaining('70s ▲ pass'), findsOneWidget);
+      expect(find.textContaining('70s \uFFFC pass'), findsOneWidget);
       expect(find.textContaining('%'), findsWidgets);
     });
 

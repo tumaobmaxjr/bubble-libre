@@ -82,7 +82,7 @@ void main() {
     expect(fb.signals, hasLength(1));
     await expectGuidelines(tester);
 
-    await tester.tap(find.text('Add Grade 8 Kamagong to quiz'));
+    await tester.tap(find.text('Add Kamagong to quiz'));
     await settle(tester);
     expect(find.text('This student is in another class'), findsOneWidget);
     expect(await savedResponses(tester, db, quiz), hasLength(1));
@@ -115,10 +115,29 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Ana Reyes'), findsOneWidget);
-    expect(find.text('Math Quiz 3 · Grade 8 Rizal'), findsOneWidget);
+    expect(find.text('Math Quiz 3'), findsOneWidget);
+    expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('1 sheet saved so far'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('1 moved'), findsNothing); // from Home nothing was selected, so nothing is moved
+    expect(find.byTooltip(RegExp('to check')), findsNothing);
+    expect(find.byTooltip(RegExp('Sound')), findsOneWidget); // the board's sound button, so Home can mute too (exam D12)
+  });
+
+  testWidgets('the any-quiz scanner counts only this visit\'s sheets to check, and the pill opens their Results (exam D5)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(),
+        overrides: scanOverrides([() => outcome('004217', answers, flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0)])])]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
+    await settle(tester);
+    expect(find.text('1 to check'), findsOneWidget);
+    await tester.tap(find.byTooltip('1 sheet to check'));
+    await settle(tester);
+    final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect((results.quizId, results.classListId), (quiz, list));
   });
 
   testWidgets('with no classes on the phone the scanner says to add a class first and saves nothing', (tester) async {
@@ -172,7 +191,7 @@ void main() {
       await settle(tester);
       expect(find.text('Which class took this quiz?'), findsOneWidget);
       expect(tester.takeException(), isNull); // no overflow
-      final last = find.text('Grade 8 Malunggay P');
+      final last = find.text('Malunggay P');
       await tester.ensureVisible(last);
       await settle(tester);
       expect(tester.getRect(last).bottom, lessThanOrEqualTo(height));
@@ -201,7 +220,7 @@ void main() {
       await seedOther(tester, db); // Kamagong is on Science only
       await scanFromHome(tester, db, () => outcome('000001', answers));
       expectNames('Math Quiz 3');
-      expect(find.text('Add Grade 8 Kamagong to quiz'), findsOneWidget);
+      expect(find.text('Add Kamagong to quiz'), findsOneWidget);
     });
 
     testWidgets('No student ID names the quiz and the class it was saved in', (tester) async {
@@ -310,6 +329,21 @@ void main() {
     expect(find.text('Ana Reyes'), findsOneWidget);
   });
 
+  testWidgets('the which-class question uses the name when every class lists the same one, else the ID (exam D6)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (_, kamagong) = await seedOther(tester, db);
+    await tester.runAsync(() async {
+      await db.addStudent(classListId: kamagong, studentId: '004217', name: 'Ana Reyes'); // the same child on two lists
+      await db.setQuizClasses(quiz, [list, kamagong]);
+    });
+    await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)])); // no class selected: rule 4
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Which class is Ana Reyes in?'), findsOneWidget);
+    expect(find.text('Kamagong'), findsOneWidget); // no "Grade 8" on the buttons
+  });
+
   testWidgets('rule 2\'s question offers All of this stack is [class], and answering it saves with no band', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -322,7 +356,7 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('Which class is ID 004217 in?'), findsOneWidget);
-    await tester.tap(find.text('All of this stack is Grade 8 Rizal'));
+    await tester.tap(find.text('All of this stack is Rizal'));
     await settle(tester);
     expect(find.textContaining('another class'), findsNothing);
     expect(find.text('Ana Reyes'), findsOneWidget);

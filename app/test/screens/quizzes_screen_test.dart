@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container, LinearProgressIndicator, TextField;
+import 'package:flutter/material.dart' show Icons, Brightness, Color, Container, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Math Quiz 3'), findsOneWidget); // in the card, not again in a list
     expect(find.text('Marked'), findsNothing);
     expect(find.text('Grade 8 Malunggay'), findsOneWidget);
-    expect(find.descendant(of: find.byTooltip('2 sheets to check'), matching: find.text('2')), findsOneWidget); // sheets, not their 4 flags
+    expect(find.descendant(of: find.byTooltip('2 sheets to check'), matching: find.text('2 to check')), findsOneWidget); // sheets, not their 4 flags
     expect(find.text('5 / 8 scanned'), findsOneWidget);
     expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 5 / 8);
     await expectGuidelines(tester);
@@ -143,7 +143,7 @@ void main() {
     expect(find.text('Fri'), findsOneWidget); // Nov 6
     expect(find.text('Oct'), findsNWidgets(2));
     expect(find.byTooltip('50 questions'), findsOneWidget);
-    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('No key'), findsNWidgets(2)); // printed or not: Science long test and Unit test
     expect(find.text('Not printed'), findsOneWidget);
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
@@ -268,5 +268,33 @@ void main() {
     await pumpScreen(tester, db, QuizzesScreen(today: today));
     expect(find.text('Done'), findsOneWidget);
     expect(find.text('No key'), findsOneWidget);
+  });
+
+  testWidgets('a marked quiz opens Results with one class and the quiz with several (exam D4)', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Solo', DateTime(2026, 10, 30), 'P', rights: [8, 8], classSize: 2);
+    final (duo, _) = await scanned(tester, db, 'Duo', DateTime(2026, 10, 29), 'Q', rights: [8, 8], classSize: 2);
+    await tester.runAsync(() async => db.setQuizClasses(duo, [...await db.classesOf(duo), await db.addClassList('R')]));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    await tester.tap(find.text('Solo'));
+    await settle(tester);
+    expect(find.byType(ResultsScreen), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget); // the quiz page is under Results, so it can still be reached
+    await tester.pageBack();
+    await settle(tester);
+    await tester.tap(find.text('Duo'));
+    await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget);
+  });
+
+  testWidgets('a quiz with no key says so whether or not it is printed', (tester) async {
+    final db = testDb(tester);
+    await seedQuiz(tester, db, 'Unprinted', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('Not printed'), findsOneWidget);
   });
 }

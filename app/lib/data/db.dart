@@ -129,6 +129,14 @@ final _combiningMarks = RegExp('[\u0300-\u036f]'); // a file may spell ñ as n +
 String foldName(String name) =>
     name.toLowerCase().replaceAll(_combiningMarks, '').replaceAllMapped(_accented, (m) => _plain[m[0]]!);
 
+/// What a list sorts on for "Last name": the part before a comma ("Cruz, Ben"), else the last word ("Ben Cruz"), folded.
+/// "Juan Dela Cruz" typed without a comma sorts under Cruz (classes D3).
+String lastNameKey(String name) {
+  final n = foldName(name).trim();
+  final comma = n.indexOf(',');
+  return comma >= 0 ? n.substring(0, comma).trim() : n.split(RegExp(r'\s+')).last;
+}
+
 /// The Student ID read on the sheet; null when it was flagged or left blank.
 String? clearlyReadId(SheetRow sheet) {
   final id = jsonDecode(sheet.responsesJson)['student_id'];

@@ -197,9 +197,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             excludeSemantics: true,
                             child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
                               icon(size: 16, color: p.muted),
-                              Text(text, style: sheetText(15, color: p.muted)),
+                              Text(text, style: sheetText(14, color: p.muted)),
                             ]),
                           ),
+                        if (classToGoOn(q) != null && sheets.isNotEmpty) StatusPill('Scanning', icon: BoardIcons.halfCircle),
                       ]),
                     ]),
                   ),
@@ -225,7 +226,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               message: 'Add a class',
                               child: TextButton.icon(
                               onPressed: () => _open(EditQuizScreen(quizId: quiz.id)),
-                              icon: const Icon(Icons.add, size: 18),
+                              icon: BoardIcons.plus(size: 18),
                               label: const Text('Add'),
                               style: TextButton.styleFrom(minimumSize: const Size(48, 48), tapTargetSize: MaterialTapTargetSize.padded),
                             ))
@@ -236,10 +237,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         final has = q.hasSheets(c);
                         return RuledRow(
                           gap: 12,
-                          title: Row(spacing: 8, children: [
-                            ClassDot(c.list),
-                            Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink))),
-                          ]),
+                          leading: ClassDot(c.list, size: 12),
+                          title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
                           subtitle: Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(spacing: 10, children: [
@@ -248,16 +247,19 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                   value: c.total == 0 ? 0 : c.scanned / c.total,
                                   minHeight: 6,
                                   borderRadius: BorderRadius.circular(3),
-                                  color: p.ink,
+                                  color: classColor(c.list),
                                   backgroundColor: p.hairline,
                                   semanticsLabel: '${c.scanned} of ${c.total} scanned${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
                                 ),
                               ),
-                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}', style: sheetText(12, color: p.muted))),
                             ]),
                           ),
                           trailing: !has
-                              ? StatusPill('Not started', icon: BoardIcons.dashedCircle, muted: true)
+                              ? Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+                                  StatusPill('Not started', icon: BoardIcons.dashedCircle, muted: true),
+                                  const SizedBox(width: 17), // lines up with the chevrons above
+                                ])
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   if (c.toCheck > 0)
                                     Semantics(
@@ -271,16 +273,16 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                     ),
                                   chevron,
                                 ]),
-                          onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : () => scan(c.id),
+                          onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : null,
                         );
                       }(),
                   ]),
                   if (hardest != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
                       child: Material(
-                        color: p.soft,
-                        borderRadius: BorderRadius.circular(14),
+                        color: Colors.transparent,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.outline)),
                         clipBehavior: Clip.antiAlias,
                         child: MergeSemantics(
                           child: InkWell(
@@ -288,11 +290,17 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               child: Row(spacing: 12, children: [
-                                BoardIcons.bars(size: 22, color: p.ink),
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
+                                  child: BoardIcons.bars(size: 20, color: p.ink),
+                                ),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: Q${hardest.label.replaceAll('.', '')}',
-                                        style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+                                        style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
                                     if (hardest.right != hardest.counted)
                                       Text('${hardest.right} of ${hardest.counted} right', style: sheetText(13, color: p.muted)),
                                   ]),
@@ -310,13 +318,23 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
-                // Scanning needs a key: until it is set, that comes first.
+                // The key comes first, but a sheet may be scanned without one ("no score yet"), so a small scan button sits beside it (exam D15).
                 child: !hasKey
-                    ? FilledButton(
-                        style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                        onPressed: () => _open(KeyScreen(quizId: quiz.id)),
-                        child: const Text('Answer key'),
-                      )
+                    ? Row(spacing: 12, children: [
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                            onPressed: () => _open(KeyScreen(quizId: quiz.id)),
+                            child: const Text('Answer key'),
+                          ),
+                        ),
+                        IconButton.filled(
+                          tooltip: scanLabel,
+                          style: IconButton.styleFrom(fixedSize: const Size(56, 56), foregroundColor: context.scanGlyph),
+                          icon: BoardIcons.scan(size: 26, stroke: 2.2),
+                          onPressed: () => scan(scanFocus?.id),
+                        ),
+                      ])
                     : scanFocus == null
                         ? FilledButton(
                             style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
@@ -330,19 +348,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                 label: 'Class to scan: ${scanFocus.name}${classes.length > 1 ? '. Change class' : ''}',
                                 excludeSemantics: true,
                                 child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
                                   onTap: classes.length > 1 ? () => _changeClass(classes, scanFocus.id) : null,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(minHeight: 56),
+                                  child: Container(
+                                    constraints: const BoxConstraints(minHeight: 64),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                                    decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(16)),
                                     child: Row(spacing: 10, children: [
-                                      ClassDot(scanFocus.list, size: 12),
+                                      ClassDot(scanFocus.list, size: 14),
                                       Expanded(
                                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                                           Text('Scanning', style: sheetText(12, color: p.muted)),
                                           Text(scanFocus.name,
-                                              maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+                                              maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(16, weight: FontWeight.w800, color: p.ink)),
                                         ]),
                                       ),
-                                      if (classes.length > 1) Icon(Icons.expand_more, size: 20, color: p.muted),
+                                      if (classes.length > 1) BoardIcons.chevronDown(size: 18, color: p.muted),
                                     ]),
                                   ),
                                 ),
@@ -384,7 +405,8 @@ class _Strip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget cell(BoardIcon icon, String value, String label, String say, {VoidCallback? onTap, bool opens = false}) => MergeSemantics(
+    // icon and chevron on the first line, then the value, then the label
+    Widget cell(BoardIcon icon, String value, String label, String say, {String? small, VoidCallback? onTap, bool opens = false}) => MergeSemantics(
           child: Semantics(
             label: say,
             excludeSemantics: true,
@@ -392,14 +414,22 @@ class _Strip extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-                  Text(label, style: sheetText(12, color: p.muted)),
-                  Row(spacing: 6, children: [
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                     icon(size: 20, color: p.ink),
-                    Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: sheetText(22, weight: FontWeight.w800, color: p.ink)))),
                     if (opens) BoardIcons.chevronRight(size: 14, color: p.muted, stroke: 2.4),
                   ]),
+                  const SizedBox(height: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
+                      TextSpan(text: value, children: [if (small != null) TextSpan(text: small, style: sheetText(14, color: p.muted))]),
+                      style: sheetText(22, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.22),
+                    ),
+                  ),
+                  Text(label, style: sheetText(12, color: p.muted)),
                 ]),
               ),
             ),
@@ -407,16 +437,19 @@ class _Strip extends StatelessWidget {
         );
     final line = VerticalDivider(width: 1, thickness: 1, color: p.hairline);
     return DecoratedBox(
-      decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
-      child: IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
           line,
-          Expanded(child: cell(BoardIcons.scan, scanned, 'Scanned', scannedSay)),
+          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: '/${scanned.split('/').last}')),
           line,
           Expanded(
               child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),
-        ]),
+          ]),
+        ),
       ),
     );
   }

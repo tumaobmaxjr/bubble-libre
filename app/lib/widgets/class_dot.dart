@@ -52,8 +52,10 @@ class ClassDots extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (final c in classes)
-            Padding(
-              padding: const EdgeInsets.only(right: 2),
+            // a 2 px ring in the page colour, each dot 2 over the one before it (8 apart)
+            Align(
+              widthFactor: 8 / 14,
+              alignment: Alignment.centerLeft,
               child: DecoratedBox(
                 decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2)),
                 child: ClassDot(c),

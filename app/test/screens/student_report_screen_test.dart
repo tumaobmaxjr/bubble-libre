@@ -262,7 +262,7 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('1 missing'));
+    await tester.tap(find.text('Missing 1'));
     await settle(tester);
     await tester.tap(find.text('Ben Cruz'));
     await settle(tester);

@@ -184,19 +184,18 @@ void main() {
       expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
 
-    testWidgets('a class with no sheets says so and its row opens Scan for it', (tester) async {
+    testWidgets('a class with no sheets says so, and its row is no link', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Malunggay': [20]});
-      final kamagong = await tester.runAsync(() async {
+      await tester.runAsync(() async {
         final c = await db.addClassList('Kamagong');
         await db.setQuizClasses(id, [...await db.classesOf(id), c]);
-        return c;
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
       expect(find.text('Not started'), findsOneWidget);
       await tester.tap(find.text('Kamagong'));
       await settle(tester);
-      expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, kamagong);
+      expect(find.byType(ScanScreen), findsNothing); // the row is no link: Scan for it is the footer's class picker
     });
 
     testWidgets('Add (a class) opens Edit quiz', (tester) async {
@@ -386,7 +385,7 @@ void main() {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]}, absent: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      await tester.tap(find.text('Scanning'));
+      await tester.tap(find.text('Scanning').last); // the footer's label: the first is the meta row's pill
       await settle(tester);
       await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('One')));
       await settle(tester);
@@ -704,7 +703,7 @@ void main() {
 
     testWidgets('Delete quiz and N sheets removes it and returns Home', (tester) async {
       final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20, 18]});
+      final id = await statsQuiz(tester, db, {'A': [20, 18], 'B': []}); // two classes: the row opens the quiz, not Results
       final other = await seedQuiz(tester, db, 'Other', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 5)), height: 1000);
       await _tap(tester, 'Stats');
@@ -722,7 +721,7 @@ void main() {
 
   testWidgets('changing the pass mark in Edit updates Results', (tester) async {
     final db = testDb(tester);
-    await statsQuiz(tester, db, {'Malunggay': [15, 14]}); // 72.5: passes at 70, below at 75
+    await statsQuiz(tester, db, {'Malunggay': [15, 14], 'Other': []}); // 72.5: passes at 70, below at 75
     await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 5)), height: 1000);
     await _tap(tester, 'Stats');
     await _tapRow(tester, 'Malunggay');
