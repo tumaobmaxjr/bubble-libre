@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
@@ -32,15 +33,26 @@ Future<int> classIdDigits(AppDb db, int classListId) async {
   return quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
 }
 
+/// The IDs of every class but [except], by class name: what an import checks its IDs against, to say which are also elsewhere.
+Future<Map<String, Set<String>>> otherClassIds(AppDb db, {int? except}) async => {
+      for (final c in await db.allClassLists())
+        if (c.id != except) c.name: {for (final s in await db.studentsIn(c.id)) studentIdKey(s.studentId)},
+    };
+
 /// Opens the Excel import for a class that exists and adds what the teacher confirms there.
 Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, List<Student> existing) async {
   final removed = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) studentIdKey(s.studentId)};
   final digits = await classIdDigits(db, classListId);
+  final others = await otherClassIds(db, except: classListId);
   if (!context.mounted) return;
-  final list = await importExcel(context, removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits);
+  final list = await importExcel(context,
+      removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits, otherClasses: others);
   if (list == null || !context.mounted) return;
   await importStudents(context, db, classListId, existing, list);
 }
+
+/// From this many students on, an import shows that it is working.
+const _bigList = 100;
 
 /// Adds the students of [list] to the class and says what it did with every row. An [existing] ID is not added twice;
 /// a removed student's ID brings them back.
@@ -48,20 +60,33 @@ Future<void> importStudents(BuildContext context, AppDb db, int classListId, Lis
   final (:students, :problems) = list;
   final have = {for (final s in existing) studentIdKey(s.studentId)};
   final digits = await classIdDigits(db, classListId);
-  var added = 0;
-  var short = false;
-  final already = <String>[];
-  await db.transaction(() async {
-    for (final s in students) {
-      if (have.contains(studentIdKey(s.studentId))) {
-        already.add(s.studentId);
-      } else {
-        await db.addStudent(classListId: classListId, studentId: s.studentId, name: s.name);
-        added++;
-        short = short || s.studentId.length < digits;
-      }
-    }
-  });
+  if (!context.mounted) return;
+  final already = [for (final s in students) if (have.contains(studentIdKey(s.studentId))) s.studentId];
+  final fresh = [for (final s in students) if (!have.contains(studentIdKey(s.studentId))) s];
+  final added = fresh.length;
+  final short = fresh.any((s) => s.studentId.length < digits);
+  // a big list takes a while: say so, instead of a frozen screen
+  final progress = added >= _bigList;
+  if (progress) {
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(spacing: 16, children: [
+            const CircularProgressIndicator(),
+            Expanded(child: Text('Adding ${plural(added, 'student')}…')),
+          ]),
+        ),
+      ),
+    ));
+  }
+  try {
+    await db.addStudents(classListId, [for (final s in fresh) (studentId: s.studentId, name: s.name)]);
+  } finally {
+    if (progress && context.mounted) Navigator.of(context).pop();
+  }
   already.addAll(problems.duplicates);
   if (!context.mounted) return;
   await showImportResult(context, added: added, already: already, problems: problems, shortIdsThan: short ? digits : null);
@@ -341,12 +366,22 @@ class AddStudentDialog extends ConsumerStatefulWidget {
 class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
   final _id = TextEditingController(), _name = TextEditingController();
   String? _error;
+  String? _noticeFor; // the ID whose notice about a removed student was shown
 
   Future<void> _add() async {
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
     if (widget.taken.contains(studentIdKey(id))) return setState(() => _error = '$id is already on this list.');
-    await ref.read(dbProvider).addStudent(classListId: widget.classListId, studentId: id, name: name);
+    final db = ref.read(dbProvider);
+    // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
+    final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
+    if (gone != null && _noticeFor != id) {
+      return setState(() {
+        _noticeFor = id;
+        _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
+      });
+    }
+    await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
     if (mounted) Navigator.pop(context);
   }
 

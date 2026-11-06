@@ -135,7 +135,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         final quiz = (await db.getQuiz(widget.quizId))!;
         return (
           templateOf(quiz),
-          await sheetViews(db, quiz, classListId: widget.classListId),
+          await sheetViews(db, quiz, classListId: widget.classListId, withCrop: true), // the name photo shows on the match page
           await db.getClassList(widget.classListId),
           await db.studentsIn(widget.classListId),
         );

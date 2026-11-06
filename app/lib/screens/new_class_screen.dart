@@ -108,7 +108,9 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
 
   Future<void> _importExcel() => _write((db, name, color) async {
         // The class is made only once the teacher has confirmed students on the check screen.
-        final list = await importExcel(context);
+        final others = await otherClassIds(db);
+        if (!mounted) return;
+        final list = await importExcel(context, otherClasses: others);
         if (list == null || !mounted) return;
         final id = await db.addClassList(name, color: color);
         if (!mounted) return;

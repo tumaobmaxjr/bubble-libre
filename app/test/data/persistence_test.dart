@@ -202,7 +202,7 @@ void main() {
 
     db = AppDb.open(file);
     addTearDown(db.close);
-    final sheets = await db.sheetsFor(7);
+    final sheets = await db.sheetsFor(7, withCrop: true);
     expect(sheets, hasLength(3));
     expect(jsonDecode(sheets[2].responsesJson)['student_id'], '004212'); // text, zeros kept
     expect(sheets[1].nameCrop, [1, 1, 2]);
@@ -393,7 +393,7 @@ void main() {
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
-    final sheet = (await db.sheetsFor(3)).single;
+    final sheet = (await db.sheetsFor(3, withCrop: true)).single;
     expect(sheet.responsesJson, '{"q1":"A"}');
     expect(sheet.nameCrop, [1, 2, 3]);
     expect(await db.sheetPhoto(sheet.id), isNull);
@@ -418,7 +418,7 @@ void main() {
       expect(scanned.keyJson, '{"questions":{}}');
       expect(await db.classesOf(3), [1, 2]); // distinct: Period 1 has two sheets
       expect(await db.classesOf(4), isEmpty);
-      final sheets = await db.sheetsFor(3);
+      final sheets = await db.sheetsFor(3, withCrop: true);
       expect(sheets, hasLength(3));
       expect(sheets.first.responsesJson, '{"q1":"A"}');
       expect(sheets.first.nameCrop, [1, 2, 3]);
@@ -499,7 +499,7 @@ void main() {
     expect(scanned.printedAt, isNotNull);
     expect(await db.classesOf(3), [1, 2]);
     expect(await db.classesOf(4), [2]);
-    final sheets = await db.sheetsFor(3);
+    final sheets = await db.sheetsFor(3, withCrop: true);
     expect(sheets, hasLength(2));
     expect(sheets.first.responsesJson, '{"q1":"A"}');
     expect(sheets.first.nameCrop, [1, 2, 3]);
@@ -732,6 +732,9 @@ void main() {
         resolvedJson: '{}',
         photo: photo == null ? null : Uint8List.fromList(photo));
 
+    Future<int> sheetWithId(int quiz, int list, String read) => db.addSheet(
+        quizId: quiz, classListId: list, responsesJson: '{"student_id":"$read"}', flagsJson: '[]', resolvedJson: '{}');
+
     test('a new quiz starts at a 70% pass mark, and it can change', () async {
       final id = await createQuiz(db, _spec);
       expect((await db.getQuiz(id))!.passPercent, 70);
@@ -847,6 +850,24 @@ void main() {
       expect(all, hasLength(1));
       expect((all.single.name, all.single.removedAt), ('Ada Reyes', null));
       expect(await db.studentsIn(a), hasLength(1));
+    });
+
+    test('addStudents: one call adds, restores and matches the class\'s unmatched sheets, once (review finding 8)', () async {
+      final id = await createQuiz(db, _spec);
+      final gone = await db.addStudent(classListId: a, studentId: '000003', name: 'Cy');
+      await db.removeStudent(gone);
+      final s1 = await sheetWithId(id, a, '000001');
+      final s3 = await sheetWithId(id, a, '000003');
+      final ids = await db.addStudents(a, [
+        (studentId: '000001', name: 'Ada'),
+        (studentId: '000002', name: 'Bea'),
+        (studentId: '000003', name: 'Cy Returned'),
+      ]);
+      expect(ids[2], gone); // the removed student comes back as the same row
+      expect(await db.studentsIn(a), hasLength(3));
+      final rows = {for (final r in await db.sheetsFor(id)) r.id: r.studentRowId};
+      expect(rows, {s1: ids[0], s3: gone});
+      expect((await db.studentsIn(a)).map((s) => s.name), containsAll(['Ada', 'Bea', 'Cy Returned']));
     });
 
     test('adding a live student\'s ID again still fails, and a removed one in another class does not come back', () async {

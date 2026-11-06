@@ -66,4 +66,114 @@ void main() {
     expect(r.problems.noNames, [1, 2, 3]);
     expect(r.problems.isEmpty, isFalse);
   });
+
+  group('the ID guess and the heading row (review findings 6 and 9)', () {
+    ColumnGuess guess(List<List<String>> rows) => guessColumns(rows, findHeadingRow(rows));
+
+    test('LRN beats a No. column that counts rows', () {
+      final rows = [
+        ['No.', 'LRN', 'Name'],
+        ['1', '123456789012', 'Cruz, Ben'],
+        ['2', '123456789013', 'Reyes, Ana'],
+        ['10', '123456789014', 'Santos, Carla'],
+      ];
+      final g = guess(rows);
+      expect((g.idCol, g.nameCol), (1, 2));
+      expect(parseClassList(rows, g, removedIdKeys: const {}).students.map((s) => s.studentId), ['123456789012', '123456789013', '123456789014']);
+    });
+
+    test('ID, with No. first, still finds the ID heading', () {
+      final g = guess([
+        ['No.', 'Student ID', 'Name'],
+        ['1', '260107', 'Cruz'],
+        ['2', '260112', 'Reyes'],
+      ]);
+      expect(g.idCol, 1);
+    });
+
+    test('No., Num or Number is used only when there is no ID or LRN, and a column that is not a count wins', () {
+      final g = guess([
+        ['No.', 'Student number', 'Name'],
+        ['1', '260107', 'Cruz'],
+        ['2', '260112', 'Reyes'],
+        ['3', '260104', 'Tan'],
+      ]);
+      expect((g.idCol, g.nameCol), (1, 2));
+    });
+
+    test('a lone running count is the ID when nothing else could be', () {
+      final g = guess([
+        ['No.', 'Name'],
+        ['1', 'Cruz'],
+        ['2', 'Reyes'],
+      ]);
+      expect((g.idCol, g.nameCol), (0, 1));
+    });
+
+    test('with no ID heading at all, the digits column that is not a count is the ID', () {
+      final g = guess([
+        ['Roll', 'Code', 'Name'],
+        ['1', '260107', 'Cruz'],
+        ['2', '260112', 'Reyes'],
+      ]);
+      expect(g.idCol, 1);
+    });
+
+    test('a title row of two words above the headings is not the heading row', () {
+      final rows = [
+        ['Teacher', 'Ms Reyes'],
+        ['Student ID', 'Name'],
+        ['123456', 'Juan'],
+      ];
+      expect(findHeadingRow(rows), 1);
+      final g = guess(rows);
+      expect((g.idCol, g.nameCol, parseClassList(rows, g, removedIdKeys: const {}).students.length), (0, 1, 1));
+    });
+
+    test('a first-row heading and a heading with only text rows below it are found as before', () {
+      expect(findHeadingRow([['Student ID', 'Name'], ['1', 'A']]), 0);
+      expect(findHeadingRow([['Student ID', 'Name'], ['Ana', 'Reyes']]), 0);
+      expect(findHeadingRow([['004217', 'Ana']]), -1);
+    });
+
+    test('duplicates come with their row numbers', () {
+      final r = parseClassList([['id', 'name'], ['1', 'A'], ['2', 'B'], ['001', 'C']], const ColumnGuess(idCol: 0, nameCol: 1, startRow: 1), removedIdKeys: const {});
+      expect(r.problems.duplicateRows, {4: '001'});
+    });
+  });
+
+  group('the heading row survives odd rows above and under it (review of fa7a0e1)', () {
+    test('a title row with a number: School ID | 300123', () {
+      final rows = [
+        ['School ID', '300123'],
+        ['No.', 'LRN', 'Name'],
+        ['1', '123456789012', 'Cruz, Ben'],
+        ['2', '123456789013', 'Reyes, Ana'],
+      ];
+      expect(findHeadingRow(rows), 1);
+      final g = guessColumns(rows, 1);
+      expect((g.idCol, g.nameCol, parseClassList(rows, g, removedIdKeys: const {}).students.length), (1, 2, 2));
+    });
+
+    test('a year above the headings', () {
+      expect(findHeadingRow([['2026'], ['ID', 'Name'], ['1', 'A'], ['2', 'B']]), 1);
+    });
+
+    test('a first student with no ID is a row left out, not the headings', () {
+      final rows = [
+        ['ID', 'Last', 'First'],
+        ['', 'Reyes', 'Ana'],
+        ['1002', 'Cruz', 'Ben'],
+        ['1003', 'Lim', 'Cy'],
+      ];
+      expect(findHeadingRow(rows), 0);
+      final r = parseClassList(rows, guessColumns(rows, 0), removedIdKeys: const {});
+      expect(r.students.map((s) => s.name), ['Cruz, Ben', 'Lim, Cy']);
+      expect(r.problems.emptyRows, [2]);
+    });
+
+    test('headings with no known word are the last row of words above the first student', () {
+      expect(findHeadingRow([['Teacher', 'Ms Reyes'], ['Apellido', 'Nombre', 'Codigo'], ['Cruz', 'Ben', '123456']]), 1);
+    });
+  });
 }

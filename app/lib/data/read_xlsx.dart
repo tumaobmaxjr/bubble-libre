@@ -27,11 +27,14 @@ const _maxXlsxBytes = 15 * 1024 * 1024;
 const _maxRows = 20000, _maxCols = 200;
 
 /// The tabs of a class list file, off the UI thread: a workbook (or an old or protected one, which says why it can't be read),
-/// else CSV text as one tab.
+/// else CSV text as one tab. A CSV has the same size and row limits as a workbook.
 Future<Map<String, List<List<String>>>> readListFile(Uint8List bytes) async {
   final zip = bytes.length > 3 && bytes[0] == 0x50 && bytes[1] == 0x4B;
   if (zip || _isOle(bytes)) return Isolate.run(() => readXlsx(bytes));
-  return {'': csvRows(decodeCsvBytes(bytes))};
+  if (bytes.length > _maxXlsxBytes) throw const ImportFileProblem('This file is too big to import.');
+  final rows = await Isolate.run(() => csvRows(decodeCsvBytes(bytes)));
+  if (rows.length > _maxRows) throw const ImportFileProblem('This file is too big to import.');
+  return {'': rows};
 }
 
 /// True for the old Excel and password-protected Excel container, which are not zip files.

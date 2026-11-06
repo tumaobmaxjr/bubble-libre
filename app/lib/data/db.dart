@@ -423,7 +423,8 @@ class AppDb extends _$AppDb {
       });
 
   /// [load] now and again after every write to the database, for screens that show live data.
-  // shortcut: reloads on every write; upgrade when classes exceed a few hundred sheets.
+  // shortcut: reloads on every write, and sheetsFor reads every sheet's answers (the name crops are left out); upgrade when a quiz reaches
+  // tens of thousands of sheets, by reloading only the quiz that changed.
   Stream<T> live<T>(Future<T> Function() load) async* {
     yield await load();
     // yield*, not await for: a cancel must stop it now, or a closed screen loads once more on the next write (and throws if its row was deleted).
@@ -456,28 +457,37 @@ class AppDb extends _$AppDb {
   /// A removed student with this ID in the class comes back instead, with the new name and their sheets.
   /// Also gives the new student the class's unmatched sheets that clearly read their ID, the newest on each quiz:
   /// a sheet scanned before they were on the list would otherwise never be theirs.
-  Future<int> addStudent({required int classListId, required String studentId, required String name}) => transaction(() async {
-        final gone = studentWithId([for (final s in await studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) s], studentId);
-        final int id;
-        if (gone != null) {
-          id = gone.id;
-          await (update(students)..where((s) => s.id.equals(id))).write(StudentsCompanion(name: Value(name), removedAt: const Value(null)));
-        } else {
-          id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
+  Future<int> addStudent({required int classListId, required String studentId, required String name}) async =>
+      (await addStudents(classListId, [(studentId: studentId, name: name)])).single;
+
+  /// [addStudent] for a whole list, in one transaction: the class's sheets are matched once at the end, not once per student.
+  Future<List<int>> addStudents(int classListId, List<({String studentId, String name})> list) => transaction(() async {
+        final removed = [for (final s in await studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) s];
+        final ids = <int>[];
+        for (final s in list) {
+          final gone = studentWithId(removed, s.studentId);
+          if (gone != null) {
+            ids.add(gone.id);
+            removed.remove(gone);
+            await (update(students)..where((r) => r.id.equals(gone.id))).write(StudentsCompanion(name: Value(s.name), removedAt: const Value(null)));
+          } else {
+            ids.add(await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: s.studentId, name: s.name)));
+          }
         }
-        await _relinkSheets(classListId, id);
-        return id;
+        await _relinkSheets(classListId, ids.toSet());
+        return ids;
       });
 
-  /// Gives student [id] the class's unmatched sheets that clearly read their ID, the newest on each quiz.
-  Future<void> _relinkSheets(int classListId, int id) async {
+  /// Gives each of the students [ids] the class's unmatched sheets that clearly read their ID, the newest on each quiz.
+  Future<void> _relinkSheets(int classListId, Set<int> ids) async {
     final classmates = await studentsIn(classListId);
     final classSheets = await sheetsOfClass(classListId);
     // a restored student already has their sheet on those quizzes: a rescan stays unmatched, for the teacher
-    final quizzesDone = {for (final s in classSheets) if (s.studentRowId == id) s.quizId};
+    final done = {for (final s in classSheets) if (ids.contains(s.studentRowId)) (s.studentRowId, s.quizId)};
     for (final s in classSheets.reversed.where((s) => s.studentRowId == null)) {
       final read = clearlyReadId(s);
-      if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
+      final who = read == null ? null : studentWithId(classmates, read);
+      if (who != null && ids.contains(who.id) && done.add((who.id, s.quizId))) await setSheetStudent(s.id, who.id);
     }
   }
 
@@ -496,7 +506,7 @@ class AppDb extends _$AppDb {
           if (s.id != id && studentIdKey(s.studentId) == studentIdKey(studentId)) throw StudentIdTaken(s.name, s.removedAt != null);
         }
         await (update(students)..where((s) => s.id.equals(id))).write(StudentsCompanion(name: Value(name), studentId: Value(studentId)));
-        await _relinkSheets(me.classListId, id);
+        await _relinkSheets(me.classListId, {id});
       });
 
   Future<int> addSheet({
@@ -532,21 +542,34 @@ class AppDb extends _$AppDb {
   Future<Uint8List?> sheetPhoto(int sheetId) async =>
       (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
 
+  /// The photo of the name the student wrote; null for a sheet with none.
+  Future<Uint8List?> nameCrop(int sheetId) async =>
+      (await (selectOnly(sheets)..addColumns([sheets.nameCrop])..where(sheets.id.equals(sheetId))).getSingleOrNull())?.read(sheets.nameCrop);
+
   /// The class's sheets on every quiz, oldest first, without their name crops: reports read them all on every reload.
-  Future<List<SheetRow>> sheetsOfClass(int classListId) {
+  Future<List<SheetRow>> sheetsOfClass(int classListId) => _sheetRows(sheets.classListId.equals(classListId));
+
+  /// Sheets matching [where], oldest first. The name crop (about 15 KB a sheet) is read only with [withCrop], for the screens
+  /// that show it: lists reload on every save and don't need it.
+  Future<List<SheetRow>> _sheetRows(Expression<bool> where, {bool withCrop = false}) {
     final q = selectOnly(sheets)
-      ..addColumns([sheets.id, sheets.quizId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson, sheets.resolvedJson, sheets.movedFrom, sheets.createdAt])
-      ..where(sheets.classListId.equals(classListId))
+      ..addColumns([
+        sheets.id, sheets.quizId, sheets.classListId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson,
+        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt,
+        if (withCrop) sheets.nameCrop,
+      ])
+      ..where(where)
       ..orderBy([OrderingTerm.asc(sheets.id)]);
     return q
         .map((r) => SheetRow(
               id: r.read(sheets.id)!,
               quizId: r.read(sheets.quizId)!,
-              classListId: classListId,
+              classListId: r.read(sheets.classListId)!,
               studentRowId: r.read(sheets.studentRowId),
               responsesJson: r.read(sheets.responsesJson)!,
               flagsJson: r.read(sheets.flagsJson)!,
               resolvedJson: r.read(sheets.resolvedJson)!,
+              nameCrop: withCrop ? r.read(sheets.nameCrop) : null,
               movedFrom: r.read(sheets.movedFrom),
               createdAt: r.read(sheets.createdAt)!,
             ))
@@ -570,6 +593,6 @@ class AppDb extends _$AppDb {
   Future<void> setResolved(int id, String resolvedJson) => (update(sheets)..where((s) => s.id.equals(id)))
       .write(SheetsCompanion(resolvedJson: Value(resolvedJson)));
 
-  Future<List<SheetRow>> sheetsFor(int quizId) =>
-      (select(sheets)..where((s) => s.quizId.equals(quizId))..orderBy([(s) => OrderingTerm.asc(s.id)])).get();
+  /// The quiz's sheets, oldest first. [withCrop] only for the check and sheet screens: see [_sheetRows].
+  Future<List<SheetRow>> sheetsFor(int quizId, {bool withCrop = false}) => _sheetRows(sheets.quizId.equals(quizId), withCrop: withCrop);
 }

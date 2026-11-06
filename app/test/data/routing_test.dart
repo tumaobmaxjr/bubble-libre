@@ -3,7 +3,7 @@ import 'package:bubblelibre/data/routing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ClassList _c(int id) => ClassList(id: id, name: 'C$id');
-Student _s(int row, int cls, String id) => Student(id: row, classListId: cls, studentId: id, name: 'S$row');
+Student _s(int row, int cls, String id, {String? name}) => Student(id: row, classListId: cls, studentId: id, name: name ?? 'S$row');
 
 SheetRoute _route({
   int sheetQuiz = 1,
@@ -41,8 +41,26 @@ void main() {
     expect((r.classListId, r.student?.id, r.moved), (10, 1, null));
   });
   test('rule2_student_on_two_lists_stays_in_selected', () {
-    final r = _saved(_route(using: [10, 20], students: {..._in10, 20: [_s(2, 20, '111')]}));
-    expect((r.classListId, r.moved), (10, null));
+    // the same person on two lists: the names match, however they are cased, accented or ordered
+    for (final other in ['s1', 'Ana Reyes', 'Reyes, Ana', 'ANA  REYES']) {
+      final mine = {10: [_s(1, 10, '111', name: 'Reyes, Ana')]};
+      final r = _saved(_route(using: [10, 20], students: {...mine, 20: [_s(2, 20, '111', name: other == 's1' ? 'Reyes, Ana' : other)]}));
+      expect((r.classListId, r.moved), (10, null), reason: other);
+    }
+    final accents = _saved(_route(using: [10, 20], students: {10: [_s(1, 10, '111', name: 'Nuñez, Ángel')], 20: [_s(2, 20, '111', name: 'Nunez, Angel')]}));
+    expect(accents.classListId, 10);
+  });
+  test('rule2_same_id_different_names_asks_which_class', () {
+    // review finding 4: roll numbers repeat across classes, so two different children must not be merged
+    final r = _route(using: [10, 20], students: {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ben')]});
+    expect((r as AskWhichClass).options.map((c) => c.id), [10, 20]);
+  });
+  test('rule2_one_other_class_with_a_different_name_is_enough_to_ask', () {
+    final r = _route(
+        using: [10, 20, 30],
+        all: [10, 20, 30],
+        students: {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ana')], 30: [_s(3, 30, '111', name: 'Ben')]});
+    expect(r, isA<AskWhichClass>());
   });
   test('rule3_only_class_with_id', () {
     final r = _saved(_route(cls: 10, using: [10, 20], students: {20: [_s(2, 20, '111')]}));
@@ -180,6 +198,41 @@ void main() {
     test('from_home_never_moved', () {
       expect(_saved(_route(sheetQuiz: 2, quiz: null, cls: null, using: [20], students: {20: [_s(2, 20, '111')]})).moved, isNull);
       expect(_saved(_route(sheetQuiz: 2, quiz: null, cls: null, using: [20], id: null)).moved, isNull);
+    });
+  });
+
+  group('review of fa7a0e1 and the owner\'s ID addition', () {
+    final two = {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ben')]};
+
+    test('rule 2 asks with the selected class offered as the whole stack', () {
+      final r = _route(using: [10, 20], students: two) as AskWhichClass;
+      expect((r.stackOf?.id, r.moved), (10, MovedFrom.klass));
+      // rule 4 does not offer it: the selected class is not one of the options
+      expect((_route(using: [10, 20, 30], cls: 10, students: {20: [_s(2, 20, '111')], 30: [_s(3, 30, '111')]}) as AskWhichClass).stackOf, isNull);
+    });
+
+    test('the selected class is never a class move, other classes are', () {
+      expect(movedIn(10, 10, MovedFrom.klass), isNull);
+      expect(movedIn(10, 10, MovedFrom.quiz), MovedFrom.quiz);
+      expect(movedIn(20, 10, MovedFrom.klass), MovedFrom.klass);
+    });
+
+    test('stackIsSelected saves in S with no question, only for rule 2', () {
+      final r = routeSheet(
+          sheetQuizId: 1, selectedQuizId: 1, selectedClassId: 10, readId: '111', quizClasses: [_c(10), _c(20)], allClasses: [_c(10), _c(20)], activeStudents: two, stackIsSelected: true);
+      expect(((r as SaveSheet).classListId, r.student?.id, r.moved), (10, 1, null));
+      // an ID that is only in the other class still goes by rule 3
+      final three = routeSheet(
+          sheetQuizId: 1, selectedQuizId: 1, selectedClassId: 10, readId: '222', quizClasses: [_c(10), _c(20)], allClasses: [_c(10), _c(20)],
+          activeStudents: {10: [_s(1, 10, '111')], 20: [_s(2, 20, '222')]}, stackIsSelected: true);
+      expect(((three as SaveSheet).classListId, three.moved), (20, MovedFrom.klass));
+    });
+
+    test('names with no letters are never the same person', () {
+      for (final n in ['-', '?', '']) {
+        final r = _route(using: [10, 20], students: {10: [_s(1, 10, '111', name: n)], 20: [_s(2, 20, '111', name: n)]});
+        expect(r, isA<AskWhichClass>(), reason: n);
+      }
     });
   });
 }

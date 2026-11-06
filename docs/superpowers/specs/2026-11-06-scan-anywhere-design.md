@@ -38,7 +38,7 @@ A new Settings switch, Privacy > "Show scores in lists", is off by default on ne
 | Place | Scores hidden (default) | Scores shown |
 |---|---|---|
 | Scanner card | Answers read, such as 20/20 | Always answers read, never a score |
-| Home, Marked rows | "Done" or "N to check" pill | Same; Home never shows a score |
+| Home, Marked rows | "Done", "No key" (a quiz with no answer key) or "N to check" pill | Same; Home never shows a score |
 | Quiz, class rows | To-check pill and chevron, or "Not started" | Same |
 | Results rows | "••" with the eye-off icon | Score |
 | Class student list | No average; a to-check flag only | Average |
@@ -52,6 +52,9 @@ Build the `ScanProblems` cards. A sheet is held in memory, unsaved, until its qu
 duplicate question is answered. Then it is saved, and only then can a matching card show.
 
 - **Can't read this sheet:** replaces the raw engine messages, with Retake. Nothing is saved.
+  It doesn't pause scanning: the camera retakes the same sheet by itself once it is steady, so a sheet that stays
+  unreadable keeps the same card. The phone signals once for each sheet: again only when the camera has seen another
+  sheet, or the teacher taps Retake. "Not on this phone" is the same.
 - **No student ID** (already saved): Leave unmatched keeps it as "Sheet not matched". Pick student matches it.
 - **Unknown ID** (already saved): Add to class adds a student with this ID to the sheet's class, after asking
   for the name. Pick student matches it.
@@ -62,7 +65,7 @@ duplicate question is answered. Then it is saved, and only then can a matching c
 another class moves the sheet to that class, after the Already scanned check there. It doesn't get the moved
 marker, because the teacher chose it.
 
-The existing "Check Q9" card stays. Problem cards pause scanning until answered, like the ask cards. The X on an
+The existing "Check Q9" card stays. The problem cards that save something (No student ID, Unknown ID, Already scanned) pause scanning until answered, like the ask cards, and while one is open the to-check pill is hidden, so the sheet it holds can't be changed from under it; if the sheet is changed or gone anyway, answering drops the card and saves nothing. Can't read and Not on this phone don't pause. The X on an
 ask card means "not saved", which is why saved sheets use the different words "Leave unmatched".
 
 ### Removing a student keeps their scores
@@ -75,7 +78,9 @@ becomes a marker on the student, kept in one upgrade transaction with the moved 
 - Their existing sheets stay linked. Results and reports keep their scores, with a "Removed" tag in Results.
 - Adding the same ID to that class again, by hand, import or Add to class, brings the same student back with
   their scores. The newly entered name replaces the old one. Import's preview marks them as returning and counts
-  them in "Add N students".
+  them in "Add N students". Adding by hand shows a one-line notice first ("004217 was Ana Reyes, who was removed.
+  Adding it brings them back with their scores, under this name.") and restores on the second tap, so a typo can't
+  quietly take someone else's scores.
 - Editing a student's ID to a removed student's ID is blocked, with a message saying whose it was.
 - The "32 / 40" scanned count leaves removed students out of both numbers. Class-wide numbers on Results still
   include their sheets, because they took the quiz.
@@ -159,7 +164,7 @@ class picked at that moment, and changing it applies to later sheets. Apply the 
 | # | Situation | Result |
 |---|---|---|
 | 1 | The ID is missing or unclear on the sheet | Never move by ID. Save unmatched in the fallback class (below), flagged as today |
-| 2 | S uses D and the ID is in S | Save in S. A student on two lists stays in S, with no question |
+| 2 | S uses D and the ID is in S | Save in S. If the ID is also in another class using D, the sheet stays in S with no question only when the names on the lists match (same words, ignoring case, accents, commas and order: "Reyes, Ana" is "Ana Reyes"). If any name differs, it is another child with the same ID: ask as in rule 4. Names with no letters or digits ("-") are never the same. This question has a third button, "All of this stack is [S]": it saves this sheet in S, and for the rest of this visit to the scanner rule 2 saves in S with no question whenever the ID is in S. It resets on leaving the scanner or changing the class. Choosing S, by either button, is never a move |
 | 3 | The ID is in exactly one class using D | Save there |
 | 4 | The ID is in two or more classes using D | Ask which class |
 | 5 | The ID is only in classes not using D | Ask: "Add [class] to quiz" or "Leave unmatched". If it is in several such classes, the first choice lists them |
@@ -230,26 +235,37 @@ template". The template is an `.xlsx` with the headings Student ID, Last name, F
   backup today. `archive` is already a dependency and `xml` is already in the lockfile, so no new package
   from outside the current tree is expected.
 - An old `.xls`, or a password-protected, damaged or too-large file, gets a clear message and imports
-  nothing. Treat the file as untrusted: the same size limits as backup extraction apply.
+  nothing. Treat the file as untrusted. Reading a class list limits the file to 15 MB and 20,000 rows, for
+  both Excel and CSV, and the file is read off the UI thread; backup extraction allows far more (2 GB), because
+  that file is the app's own and is not read into memory in one piece. A class list is a few hundred rows.
 
 **Check screen:**
 - With several Excel tabs, the teacher picks one. Hidden tabs aren't offered.
 - Title rows above the table are common, so the app finds the heading row itself.
-- The app guesses the columns from headings and contents, and the teacher can change any guess. The name
+- The app guesses the columns from headings and contents (ID or LRN first; No., Num or Number only if neither is found,
+  and then not a column that just counts rows 1, 2, 3), and the teacher can change any guess. The name
   is either one column or separate last and first columns; middle names are out of scope unless they are
   in the chosen columns.
+- The Name, Last name and First name choices are always shown, so headings the app doesn't know can be set by hand.
 - A preview shows names as the app displays them ("Dela Cruz, Juan").
 - Rows left out are listed with their row number and reason, using the existing problem rules: no ID, ID
-  not digits, no name, duplicate ID. The button says how many students will be added.
+  not digits, no name, duplicate ID (row, ID and "used more than once"). The button says how many students will be added.
 - Nothing is saved until the teacher taps the button.
 
 **IDs read from Excel:** a number cell is read as its whole-number value, never in scientific notation.
 Leading zeros lost in Excel can't be recovered, so if IDs in the column have different lengths the check
 screen warns about it.
 
+**Any numbering scheme:** IDs are digits only because the sheet has bubbles, and their length is set per quiz. The app assumes
+no numbering scheme: school-wide IDs (such as the LRN) and numbers that restart in each class both work. The guide says so, and
+the check screen notes, without blocking, when some IDs are also in another class: "N of these IDs are also in [class]. That's
+fine. When a quiz has both classes, the app asks which class if the names differ."
+
 **ID length:** ID digits belong to each quiz, not to a class. If the list's IDs are longer than the
 digits set for new quizzes, the check screen warns: "These IDs have 12 digits. Set quizzes for this class
-to 12 digits, or they won't fit the sheet."
+to 12 digits, or they won't fit the sheet." A sheet has room for at most 12 digits, so for longer IDs the warning says
+that instead ("These IDs have 13 digits. The answer sheet has room for at most 12, so they won't fit.") and does not
+suggest setting quizzes.
 
 ## 4. Backup
 
@@ -271,6 +287,13 @@ Boards: `BackupSheet`, `BackupExcel`.
   made it. To edit or print, save a copy first." This wording stays whatever the Excel check below finds.
 - Restoring a file with no stored database (for example, re-saved by Excel) must say so clearly and change
   nothing. Check the existing message covers this.
+
+## Known limits
+
+- Folded or torn sheet of the same quiz, and old consecutive quiz numbers: see ADR-0001.
+- With numbers that restart in each class, a stray sheet from a class that is not on the quiz can match the same number in
+  the selected class, and is saved there with a clean card, because the sheet does not record its class. The name compare
+  only looks at classes on the quiz. Rule 5 and its question cannot see it.
 
 ## Must be checked by hand
 
@@ -303,7 +326,7 @@ Sample IDs and names on the boards are examples only.
 - Parts 1 and 2 ship together on one branch.
 - App-only warnings, empty states and tips stay, and the boards get updated.
 
-- Rule 2: a student on two lists stays in the selected class with no question.
+- Rule 2: a student on two lists stays in the selected class with no question, but only when the names on the lists match. The same ID with another name is two children, so the scanner asks which class (rule 4's question). Decided by the coordinator after the final review: IDs are unique only within a class, and roll numbers repeat. "All of this stack is [S]" on that question (owner's addition) stops the repeats for a stack that is all one class.
 - Rule 1 and the fallback class.
 - The moved table: a not-matched sheet from another quiz counts as moved; one that only went to a fallback
   class doesn't.

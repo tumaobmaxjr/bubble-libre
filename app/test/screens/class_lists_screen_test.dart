@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/import_csv.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
@@ -572,4 +574,60 @@ void main() {
     final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
     expect(sheet.studentRowId, isNotNull);
   });
+
+  testWidgets('Add student with a removed student\'s ID says so once, then brings them back (review finding 9)', (tester) async {
+    final db = testDb(tester);
+    final (list, ana) = (await tester.runAsync(() async {
+      final l = await db.addClassList('Period 3');
+      final a = await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      await db.removeStudent(a);
+      return (l, a);
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await tester.tap(find.text('Add student'));
+    await settle(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Student ID'), '004217');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Ana R.');
+    final add = find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student'));
+    await tester.tap(add);
+    await settle(tester);
+    expect(find.textContaining('004217 was Ana Reyes, who was removed'), findsOneWidget);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!, isEmpty); // not restored yet
+    await tester.tap(add);
+    await settle(tester);
+    final back = (await tester.runAsync(() => db.studentsIn(list)))!;
+    expect((back.single.id, back.single.name), (ana, 'Ana R.'));
+  });
+
+  testWidgets('a big import shows that it is working, then the result', (tester) async {
+    final gate = Completer<void>();
+    final db = _SlowDb(gate.future);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final list = (await tester.runAsync(() => db.addClassList('Big')))!;
+    final students = [for (var i = 0; i < 150; i++) ImportedStudent('${100000 + i}', 'Student $i')];
+    await pumpScreen(tester, db, Builder(builder: (context) => Scaffold(body: TextButton(
+        onPressed: () => importStudents(context, db, list, const [], (students: students, problems: ImportProblems())), child: const Text('Go')))));
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Adding 150 students…'), findsOneWidget);
+    gate.complete();
+    await settle(tester);
+    expect(find.text('Adding 150 students…'), findsNothing);
+    expect(find.text('Imported 150 students'), findsOneWidget);
+  });
+}
+
+/// A database whose batch add waits for the test.
+class _SlowDb extends AppDb {
+  _SlowDb(this._gate) : super.memory();
+  final Future<void> _gate;
+  @override
+  Future<List<int>> addStudents(int classListId, List<({String studentId, String name})> list) async {
+    await _gate;
+    return super.addStudents(classListId, list);
+  }
 }

@@ -1,6 +1,6 @@
 // The whole v2 flow through the real screens and the real phone engine, with fakes for the printer,
 // camera (photos from engine/tools/export_flow_fixtures.py), file picker and share menu.
-// Runs as a widget test: flutter test integration_test/flow_test.dart
+// A widget test, so it runs with the rest of `flutter test` on this machine (no phone needed).
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,13 +14,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../test/screens/harness.dart';
-import '../test/screens/import_helpers.dart';
+import 'screens/harness.dart';
+import 'screens/import_helpers.dart';
 
 const key = {1: 'A', 2: 'B', 3: 'C', 4: 'D'}; // q1 A, q2 B, q3 C, q4 D, q5 A ...
 String answer(int q) => key[(q - 1) % 4 + 1]!;
 
-const _fixtures = 'integration_test/fixtures';
+const _fixtures = 'test/fixtures/flow';
 
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).first);
@@ -117,11 +117,13 @@ void main() {
     // 4. Scan 3 sheets: one with a flag, one unmatched.
     await tester.tap(find.byTooltip('Scan Period 3 sheets'));
     await settle(tester);
-    await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
+    await waitFor(tester, find.text('Unknown ID 004291'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
     expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.byTooltip('2 sheets to check'), findsNothing); // Carla's card waits for an answer first
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
     expect(find.byTooltip('2 sheets to check'), findsOneWidget);
-    expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
     // 5. To check opens Results; its strip opens Check for both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
     await tester.tap(find.byTooltip('2 sheets to check'));
@@ -143,6 +145,7 @@ void main() {
     expect(find.text('Period 3'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
     expect(find.text('3/3', findRichText: true), findsNWidgets(2)); // sheets scanned, and passed at 70%
+    await tapText(tester, 'Show scores'); // scores are hidden in lists by default
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);
     expect(find.text('19/20', skipOffstage: false), findsOneWidget);
     expect(find.text('15/20', skipOffstage: false), findsOneWidget);

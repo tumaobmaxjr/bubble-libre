@@ -137,7 +137,7 @@ class _CameraPaneState extends State<CameraPane> {
                                           decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
                                           child: Text(
                                             snap.hasError
-                                                ? 'Could not open the camera: ${snap.error}'
+                                                ? "The camera didn't open. Check that this app may use the camera in your phone's settings, then try again."
                                                 : hint.data ?? 'Hold the phone over the sheet',
                                             textAlign: TextAlign.center,
                                             style: white,
