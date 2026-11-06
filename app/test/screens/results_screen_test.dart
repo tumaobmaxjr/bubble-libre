@@ -110,6 +110,19 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a removed student leaves the scanned count but not the class numbers', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'Ana Reyes', 18, false),
+      ('2', 'Ben Cruz', 10, false),
+      ('3', 'Cy Lim', null, false),
+    ]);
+    await tester.runAsync(() async => db.removeStudent((await db.studentsIn(list)).firstWhere((s) => s.name == 'Ben Cruz').id));
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.bySemanticsLabel('1 of 2 sheets scanned'), findsOneWidget);
+    expect(find.text('70%'), findsOneWidget); // (90 + 50) / 2: Ben's sheet is still in the class average
+  });
+
   testWidgets('Not scanned lists the class\'s students without a sheet', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [

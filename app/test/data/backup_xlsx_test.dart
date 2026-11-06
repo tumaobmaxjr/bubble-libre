@@ -119,6 +119,24 @@ void main() {
       ]);
     });
 
+    test('a removed student keeps a Scores row for each quiz they have a sheet for, and is off the other tabs', () async {
+      final db = AppDb.open(source);
+      final other = await createQuiz(db, {'name': 'Math Quiz 4', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections});
+      await db.setQuizClasses(other, [(await db.allClassLists()).single.id]);
+      await db.removeStudent(ana);
+      final gone = await db.addStudent(classListId: (await db.allClassLists()).single.id, studentId: '5', name: 'Zed Gone');
+      await db.removeStudent(gone); // no sheet on either quiz
+      final file = '${tmp.path}/removed.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final scores = _rows(file, 'Scores').skip(1).map((r) => r.sublist(1, 5).join('|')).toList();
+      expect(scores, contains('Ana Reyes|004217|Math Quiz 3|2026-09-19'));
+      expect(scores.where((r) => r.startsWith('Ana Reyes')), hasLength(1)); // not the quiz she has no sheet for
+      expect(scores.where((r) => r.startsWith('Zed Gone')), isEmpty);
+      expect(_rows(file, 'Students').expand((r) => r), isNot(contains('Ana Reyes')));
+      expect(_rows(file, 'Classes')[1].sublist(0, 3), ['Grade 8 Ñiño & <Co>', '1', '2']); // Ben only
+    });
+
     test('a percent just under the pass mark is not rounded up to it, as on the report', () async {
       final db = AppDb.open(source);
       await db.setPassPercent(quiz, 71);

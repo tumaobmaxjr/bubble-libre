@@ -770,6 +770,26 @@ void main() {
       expect((await db.studentsIn(a)).map((s) => (s.name, s.studentId)), containsAll([('Ada B', '9'), ('Bea Cruz', '2')]));
     });
 
+    test('adding a removed student back does not take a rescan of a quiz they already have a sheet for', () async {
+      final id = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
+      final first = await sheet(id, a, student: ada);
+      await db.removeStudent(ada);
+      final rescan = await sheet(id, a); // the same paper, scanned again: unmatched, reads 004217
+      final other = await createQuiz(db, _spec);
+      final onOther = await sheet(other, a); // no sheet of hers on this quiz yet: it is hers
+      await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
+      final rows = {for (final r in [...await db.sheetsFor(id), ...await db.sheetsFor(other)]) r.id: r.studentRowId};
+      expect(rows, {first: ada, rescan: null, onOther: ada});
+    });
+
+    test('a removed student comes back by the ID as spreadsheets drop its zeros', () async {
+      final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
+      await db.removeStudent(ada);
+      expect(await db.addStudent(classListId: a, studentId: '4217', name: 'Ada R'), ada);
+      expect((await db.studentsIn(a, includeRemoved: true)).single.studentId, '004217');
+    });
+
     test('delete_class_removes_all', () async {
       final id = await createQuiz(db, _spec);
       final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');

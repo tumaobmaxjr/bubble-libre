@@ -196,7 +196,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Widget _counter(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, size, sheets) = data;
-    final matched = sheets.where((s) => s.student != null).length;
+    final matched = sheets.where((s) => s.onList).length;
     final text = sheetText(13, weight: FontWeight.w700, color: Colors.white);
     final (icon, tip) = switch (_mode) {
       FeedbackMode.both => (const [Icons.volume_up_outlined, Icons.vibration], 'Sound and vibration'),

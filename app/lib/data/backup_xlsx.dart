@@ -78,12 +78,14 @@ Future<Map<String, List<List<Object?>>>> _sheets(AppDb db) async {
   final students = <List<Object?>>[['Class', 'Student', 'ID']];
   final scores = <List<Object?>>[['Class', 'Student', 'ID', 'Quiz', 'Date', 'Score', 'Max', 'Percent', 'Result']];
   for (final c in await db.allClassLists()) {
-    final reports = await classReports(db, c.id, onBad: bad.add);
-    classes.add([c.name, reports.length, (await db.quizzesOfClass(c.id)).length]);
+    final reports = await classReports(db, c.id, includeRemoved: true, onBad: bad.add);
+    classes.add([c.name, reports.where((r) => r.student.removedAt == null).length, (await db.quizzesOfClass(c.id)).length]);
     for (final report in reports) {
       final s = report.student;
-      students.add([c.name, s.name, s.studentId]);
-      for (final r in report.rows) {
+      final removed = s.removedAt != null;
+      if (!removed) students.add([c.name, s.name, s.studentId]);
+      // a removed student keeps the rows of the quizzes they have a sheet for, and no others
+      for (final r in report.rows.where((r) => !removed || r.sheetId != null)) {
         final percent = r.percent;
         scores.add([
           c.name, s.name, s.studentId, r.quiz.name, _day(r.date), _shown(r.right), _shown(r.total),

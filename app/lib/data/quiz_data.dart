@@ -103,6 +103,9 @@ class SheetView {
   };
   late final Grade? grade;
 
+  /// Matched to a student still on the class list: what the scanned count counts.
+  bool get onList => student != null && student!.removedAt == null;
+
   int get toCheck => openFlags.length + (student == null ? 1 : 0);
 
   /// Null while anything is left to check or there is no key: never a score that may be wrong.
@@ -258,7 +261,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId]?.name ?? '',
-        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
+        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.onList).length,
         total: (await db.studentsIn(last.classListId)).length,
       );
     }
@@ -267,7 +270,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         if (lists[id] case final list?)
           ClassProgress(
             list: list,
-            scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
+            scanned: sheets.where((s) => s.row.classListId == id && s.onList).length,
             total: sizes[id] ?? 0,
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
           )

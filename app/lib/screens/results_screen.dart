@@ -83,7 +83,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final (quiz, list, sheets, students) = data;
         final p = context.palette;
         final st = classStats(sheets, quiz.passPercent);
-        final matched = sheets.where((s) => s.student != null).length;
+        final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
         final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
         return Scaffold(

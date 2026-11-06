@@ -421,8 +421,10 @@ class AppDb extends _$AppDb {
           id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
         }
         final classmates = await studentsIn(classListId);
-        final quizzesDone = <int>{};
-        for (final s in (await sheetsOfClass(classListId)).reversed.where((s) => s.studentRowId == null)) {
+        final classSheets = await sheetsOfClass(classListId);
+        // a restored student already has their sheet on those quizzes: a rescan stays unmatched, for the teacher
+        final quizzesDone = {for (final s in classSheets) if (s.studentRowId == id) s.quizId};
+        for (final s in classSheets.reversed.where((s) => s.studentRowId == null)) {
           final read = clearlyReadId(s);
           if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
         }
