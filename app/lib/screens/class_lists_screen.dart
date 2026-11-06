@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
-import '../data/import_csv.dart';
+import 'import_guide_screen.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
@@ -32,16 +32,14 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
 
   Future<void> _importClass() async {
     final db = ref.read(dbProvider);
-    final text = await ref.read(pickCsvProvider)();
-    if (text == null || !mounted) return;
-    // A file with no students must leave nothing behind: read it before making the class.
-    final (:students, :problems) = parseClassListCsv(text);
-    if (students.isEmpty) return showImportResult(context, problems: problems);
+    // The class is made only once the teacher has confirmed students on the check screen.
+    final list = await importExcel(context);
+    if (list == null || !mounted) return;
     final name = await askText(context, title: 'New class', label: 'Class name', action: 'Save');
     if (name == null || !mounted) return;
     final id = await db.addClassList(name);
     if (!mounted) return;
-    await importStudents(context, db, id, const [], text);
+    await importStudents(context, db, id, const [], list);
     if (mounted) _open(id);
   }
 
@@ -126,7 +124,7 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
               ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                child: OutlinedButton.icon(onPressed: _importClass, icon: const Icon(Icons.file_upload_outlined), label: const Text('Import CSV')),
+                child: OutlinedButton.icon(onPressed: _importClass, icon: const Icon(Icons.file_upload_outlined), label: const Text('Import Excel')),
               ),
             ]),
           ),

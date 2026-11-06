@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
@@ -18,6 +17,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+import 'import_helpers.dart';
 
 void main() {
   setUpAll(loadBundledFont);
@@ -102,7 +102,7 @@ void main() {
     expect(find.byTooltip('3 quizzes'), findsOneWidget);
     expect(find.byTooltip('0 students'), findsOneWidget);
     expect(find.byTooltip('1 quiz'), findsOneWidget);
-    expect(find.text('Import CSV'), findsOneWidget);
+    expect(find.text('Import Excel'), findsOneWidget);
     await expectLater(find.byType(ClassListsScreen), matchesGoldenFile('goldens/classes_screen.png'));
     await expectGuidelines(tester);
 
@@ -216,13 +216,14 @@ void main() {
     expect(find.text('1/2'), findsOneWidget);
   });
 
-  testWidgets('import a class from CSV names it, imports it and opens it', (tester) async {
+  testWidgets('import a class from a file names it, imports it and opens it', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [
-      pickCsvProvider.overrideWithValue(() async => 'id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n'),
+      pickedCsv('id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n'),
     ]);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseAndAdd(tester);
     await tester.enterText(find.byType(TextField).last, 'Period 3');
     await tester.tap(find.text('Save'));
     await settle(tester);
@@ -233,30 +234,27 @@ void main() {
     expect(find.text('Ana Reyes'), findsOneWidget);
   });
 
-  testWidgets('a CSV with no students says why and makes no class, without asking for a name', (tester) async {
+  testWidgets('a file with no students says why, makes no class, and does not ask for a name', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [
-      pickCsvProvider.overrideWithValue(() async => 'id,name\r\nabc,Ana\r\n'),
-    ]);
-    await tester.tap(find.text('Import CSV'));
+    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv('id,name\r\nabc,Ana\r\n')]);
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    expect(find.text('No students imported'), findsOneWidget);
-    expect(find.text('ID in row 2 is not all digits'), findsOneWidget);
+    await chooseFile(tester);
+    expect(find.text("Row 2 has an ID that isn't all digits."), findsOneWidget);
+    expect(find.text('No students to add'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'No students to add')).onPressed, isNull);
     expect(find.text('Class name'), findsNothing);
-    await tester.tap(find.text('OK'));
-    await settle(tester);
     expect((await tester.runAsync(() => db.allClassLists()))!, isEmpty);
-    expect(find.byType(ClassListScreen), findsNothing);
   });
 
-  testWidgets('an empty CSV does not claim every row was imported', (tester) async {
+  testWidgets('an empty file does not claim every row was imported', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickCsvProvider.overrideWithValue(() async => 'id,name\r\n')]);
-    await tester.tap(find.text('Import CSV'));
+    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv('id,name\r\n')]);
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    expect(find.text('No students imported'), findsOneWidget);
+    await chooseFile(tester);
+    expect(find.text('No students to add'), findsOneWidget);
     expect(find.text('Every row was imported.'), findsNothing);
-    expect(find.text('The file has no students in it.'), findsOneWidget);
   });
 
   testWidgets('a double tap on Delete class deletes once and closes only the sheet', (tester) async {
@@ -298,9 +296,11 @@ void main() {
 
   testWidgets('cancelling the file picker makes no class', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickCsvProvider.overrideWithValue(() async => null)]);
-    await tester.tap(find.text('Import CSV'));
+    await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv(null)]);
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseFile(tester);
+    expect(find.text('Choose Excel file'), findsOneWidget); // still on the guide
     expect(find.byType(AlertDialog), findsNothing);
     expect((await tester.runAsync(() => db.allClassLists()))!, isEmpty);
   });
@@ -468,7 +468,7 @@ void main() {
     await expectGuidelines(tester);
   });
 
-  testWidgets('Import CSV adds students and lists every row it did not import', (tester) async {
+  testWidgets('Import Excel adds students and lists every row it did not import', (tester) async {
     final db = testDb(tester);
     final list = (await tester.runAsync(() async {
       final l = await db.addClassList('Period 3');
@@ -476,11 +476,11 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
-      pickCsvProvider.overrideWithValue(
-          () async => 'id,name\r\n004217,Ana Reyes\r\n004218,"Cruz, Ben"\r\n\r\n004219,Carla\r\n004219,Carla\r\n'),
+      pickedCsv('id,name\r\n004217,Ana Reyes\r\n004218,"Cruz, Ben"\r\n\r\n004219,Carla\r\n004219,Carla\r\n'),
     ]);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseAndAdd(tester);
     expect(find.text('Imported 2 students'), findsOneWidget);
     expect(find.text('Already on the list: 004217, 004219'), findsOneWidget);
     expect(find.text('No ID in row 4'), findsOneWidget);
@@ -498,10 +498,11 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
-      pickCsvProvider.overrideWithValue(() async => '4217,Ana Reyes\r\n4218,Ben Cruz\r\n4219,Carla\r\n'),
+      pickedCsv('4217,Ana Reyes\r\n4218,Ben Cruz\r\n4219,Carla\r\n'),
     ]);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseAndAdd(tester);
     expect(find.text('Imported 2 students'), findsOneWidget);
     expect(find.text('Already on the list: 4217'), findsOneWidget);
     expect(find.text(shortIdWarning(6)), findsOneWidget);
@@ -520,10 +521,11 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
-      pickCsvProvider.overrideWithValue(() async => '4218,Ben Cruz\r\n'),
+      pickedCsv('4218,Ben Cruz\r\n'),
     ]);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseAndAdd(tester);
     expect(find.text('Imported 1 student'), findsOneWidget);
     expect(find.textContaining('leading zeros'), findsNothing);
   });
@@ -557,10 +559,11 @@ void main() {
       return (l, q);
     }))!;
     await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
-      pickCsvProvider.overrideWithValue(() async => '004217,Ana Reyes\r\n'),
+      pickedCsv('004217,Ana Reyes\r\n'),
     ]);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseAndAdd(tester);
     await tester.tap(find.text('OK'));
     await settle(tester);
     expect(find.text('100%'), findsOneWidget);

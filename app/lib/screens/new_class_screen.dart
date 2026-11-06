@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
-import '../data/import_csv.dart';
+import 'import_guide_screen.dart';
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
@@ -106,15 +106,13 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         if (mounted) _openClass(id);
       });
 
-  Future<void> _importCsv() => _write((db, name, color) async {
-        final text = await ref.read(pickCsvProvider)();
-        if (text == null || !mounted) return;
-        // A file with no students must leave nothing behind: read it before making the class.
-        final (:students, :problems) = parseClassListCsv(text);
-        if (students.isEmpty) return showImportResult(context, problems: problems);
+  Future<void> _importExcel() => _write((db, name, color) async {
+        // The class is made only once the teacher has confirmed students on the check screen.
+        final list = await importExcel(context);
+        if (list == null || !mounted) return;
         final id = await db.addClassList(name, color: color);
         if (!mounted) return;
-        await importStudents(context, db, id, const [], text);
+        await importStudents(context, db, id, const [], list);
         if (mounted) _openClass(id);
       });
 
@@ -170,11 +168,8 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                     builder: (_) => AddStudentDialog(classListId: list.id, taken: {for (final r in reports) studentIdKey(r.student.studentId)}),
                   ),
                 ),
-                _studentButton(Icons.upload_outlined, 'Import CSV', () async {
-                  final text = await ref.read(pickCsvProvider)();
-                  if (text == null || !mounted) return;
-                  await importStudents(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student], text);
-                }),
+                _studentButton(Icons.upload_outlined, 'Import Excel',
+                    () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student])),
               ]),
               Text('Removing a student keeps their past scores in reports.', style: sheetText(13, color: p.muted)),
               DangerButton('Delete this class', onPressed: () => showDeleteClassSheet(context, list.id)),
@@ -353,7 +348,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           _section(
             'Students',
             Row(spacing: 10, children: [
-              _studentButton(Icons.upload_outlined, 'Import CSV', _ready ? _importCsv : null),
+              _studentButton(Icons.upload_outlined, 'Import Excel', _ready ? _importExcel : null),
               _studentButton(Icons.edit_outlined, 'Type names', _ready ? _typeNames : null),
             ]),
           ),

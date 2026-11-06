@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
@@ -11,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+import 'import_helpers.dart';
 
 const _tall = 1100.0;
 
@@ -27,7 +27,7 @@ Future<void> _open(WidgetTester tester, AppDb db, {int classCount = 0, String? c
       child: const Text('Classes'),
     )),
     height: _tall,
-    overrides: [pickCsvProvider.overrideWithValue(() async => csv)],
+    overrides: [pickedCsv(csv)],
   );
   await tester.tap(find.text('Classes'));
   await settle(tester);
@@ -166,13 +166,15 @@ void main() {
     expect((await tester.runAsync(db.allClassLists))!.single.color, isNotNull);
   });
 
-  testWidgets('Import CSV makes the class with its students and colour', (tester) async {
+  testWidgets('Import Excel makes the class with its students and colour', (tester) async {
     final db = testDb(tester);
     await _open(tester, db, csv: 'student_id,name\n004217,Ana Reyes\n');
     await tester.enterText(_name(), 'Grade 8');
     await settle(tester);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    expect(await tester.runAsync(db.allClassLists), isEmpty); // nothing is made until the check screen's button
+    await chooseAndAdd(tester);
     expect(find.text('Imported 1 student'), findsOneWidget);
     await tester.tap(find.text('OK'));
     await settle(tester);
@@ -186,8 +188,10 @@ void main() {
     await _open(tester, db, csv: 'student_id,name\n');
     await tester.enterText(_name(), 'Grade 8');
     await settle(tester);
-    await tester.tap(find.text('Import CSV'));
+    await tester.tap(find.text('Import Excel'));
     await settle(tester);
+    await chooseFile(tester);
+    expect(find.text('No students to add'), findsOneWidget);
     expect(await tester.runAsync(db.allClassLists), isEmpty);
   });
 
