@@ -15,6 +15,8 @@ import '../widgets/brand_mark.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/ruled.dart';
+import '../widgets/paper_switch.dart';
+import '../widgets/app_bottom_bar.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -205,6 +207,7 @@ class SettingsScreen extends ConsumerWidget {
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
     return TitledPage(
       title: 'Settings',
+      bottomBar: const AppBottomBar(),
       body: Live(
         load: (db) async => (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper')),
         builder: (context, (FeedbackMode, String?) data) {
@@ -214,16 +217,16 @@ class SettingsScreen extends ConsumerWidget {
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
           void setVibrate(bool on) => setMode(FeedbackMode.of(beeps: mode.beeps, vibrates: on));
           return ListView(children: [
-            const Eyebrow('Appearance', padding: EdgeInsets.fromLTRB(18, 0, 18, 8)),
+            const Eyebrow('Appearance', padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
               child: PillChoice<ThemeMode>(
                 options: const [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark'), (ThemeMode.system, 'System')],
                 current: theme,
                 icons: const {
                   ThemeMode.light: Icons.light_mode_outlined,
                   ThemeMode.dark: Icons.dark_mode_outlined,
-                  ThemeMode.system: Icons.smartphone,
+                  ThemeMode.system: Icons.contrast,
                 },
                 onPick: ref.read(themeModeProvider.notifier).set,
               ),
@@ -233,13 +236,13 @@ class SettingsScreen extends ConsumerWidget {
               RuledRow(
                 icon: Icons.volume_up_outlined,
                 title: title('Beep', say: 'Beep, a short tone confirms a saved sheet'),
-                trailing: Switch(value: mode.beeps, onChanged: setBeep),
+                trailing: PaperSwitch(value: mode.beeps, onChanged: setBeep),
                 onTap: () => setBeep(!mode.beeps),
               ),
               RuledRow(
                 icon: Icons.vibration,
                 title: title('Vibrate', say: 'Vibrate, useful in a noisy classroom'),
-                trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
+                trailing: PaperSwitch(value: mode.vibrates, onChanged: setVibrate),
                 onTap: () => setVibrate(!mode.vibrates),
               ),
             ]),
@@ -249,7 +252,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.visibility_off_outlined,
                 title: title('Show scores in lists'),
                 subtitle: small('Off: scores show only when you open a student'),
-                trailing: Switch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
+                trailing: PaperSwitch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
                 onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
               ),
             ]),
@@ -257,7 +260,7 @@ class SettingsScreen extends ConsumerWidget {
             RuledList(rows: [
               RuledRow(
                 icon: Icons.print_outlined,
-                title: title('Paper size', say: 'Paper size, used for answer sheets and report cards'),
+                title: title('Paper size', say: 'Paper size, used for answer sheets and student summaries'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                   value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
                   Icon(Icons.chevron_right, size: 20, color: p.muted),
@@ -267,7 +270,7 @@ class SettingsScreen extends ConsumerWidget {
             ]),
             const Eyebrow('Your data'),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
               child: Row(spacing: 10, children: [
                 Icon(Icons.lock_outline, size: 20, color: p.ink),
                 Expanded(
@@ -278,7 +281,7 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+              padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
                 OutlinedButton.icon(
                     onPressed: () => _backUp(context, ref), icon: const Icon(Icons.file_upload_outlined), label: const Text('Back up to a file')),

@@ -175,7 +175,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Widget _photo(Uint8List? png, String label, {double height = 96}) => Container(
-        margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+        margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 6),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           // White on purpose: the photo is of a real paper sheet.
@@ -220,7 +220,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         children: [
           _photo(s.crops[f.questionId], 'Close-up of the marks'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
               Icon(Icons.flag_outlined, size: 20, color: context.palette.ink),
               Expanded(child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15))),
@@ -300,7 +300,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         children: [
           _photo(s.row.nameCrop, 'Photo of the name the student wrote', height: 56),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
             child: Text(
               read is String && read.isNotEmpty
                   ? 'Student ID $read is not on ${list.name}.'
@@ -309,7 +309,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
             child: TextField(
               controller: _search,
               decoration: const InputDecoration(labelText: 'Find a student', prefixIcon: Icon(Icons.search)),

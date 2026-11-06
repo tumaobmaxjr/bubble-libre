@@ -13,6 +13,7 @@ import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
+import 'package:bubblelibre/widgets/paper_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -151,7 +152,6 @@ void main() {
       expect(find.text('18/20'), findsNothing);
       expect(find.text('15/20'), findsNothing);
       expect(find.text('••'), findsNWidgets(2)); // Ana and Cy; Ben's row says Check
-      expect(find.byIcon(Icons.visibility_off_outlined), findsNWidgets(2));
       expect(find.bySemanticsLabel(RegExp('Score hidden')), findsNWidgets(2));
       expect(find.text('Check'), findsWidgets); // the strip says it too
       expect(find.text('Moved here'), findsOneWidget);
@@ -257,10 +257,10 @@ void main() {
     testWidgets('switch_defaults_off_after_upgrade', (tester) async {
       final db = testDb(tester);
       await pumpScreen(tester, db, const SettingsScreen());
-      expect(tester.widget<Switch>(find.byKey(const Key('show-scores-switch'))).value, isFalse);
+      expect(tester.widget<PaperSwitch>(find.byKey(const Key('show-scores-switch'))).value, isFalse);
       await tester.tap(find.text('Show scores in lists'));
       await settle(tester);
-      expect(tester.widget<Switch>(find.byKey(const Key('show-scores-switch'))).value, isTrue);
+      expect(tester.widget<PaperSwitch>(find.byKey(const Key('show-scores-switch'))).value, isTrue);
       expect((await tester.runAsync(() => db.getPref('show_scores_in_lists'))), 'true');
     });
   });

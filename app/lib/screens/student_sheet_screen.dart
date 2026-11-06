@@ -38,7 +38,7 @@ class StudentSheetScreen extends StatelessWidget {
           subtitle: s.studentId.isEmpty ? 'No Student ID' : s.studentId,
           body: ListView(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+              padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
               child: score == null || grade == null
                   ? const Align(alignment: Alignment.centerLeft, child: Highlight(child: Text('needs review')))
                   : Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
@@ -52,7 +52,7 @@ class StudentSheetScreen extends StatelessWidget {
             ),
             if (photo != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
                 child: Tooltip(
                   message: 'View the photo of this sheet',
                   child: InkWell(
@@ -65,7 +65,7 @@ class StudentSheetScreen extends StatelessWidget {
               ),
             if (crop != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
                 child: Semantics(
                   label: 'Handwritten name',
                   image: true,

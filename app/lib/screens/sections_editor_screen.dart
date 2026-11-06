@@ -89,7 +89,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
       onPrimary: error == null ? () => Navigator.pop(context, plain) : null,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+          padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
           child: Text('Mix question types in one quiz. Each section gets its own type and number of questions, and prints in this order.',
               style: sheetText(15, color: p.muted)),
         ),
@@ -99,7 +99,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
           return [_card(i, uid, s, first)];
         }(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+          padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
           child: CustomPaint(
             foregroundPainter: _DashedBox(p.muted),
             child: OutlinedButton(
@@ -114,7 +114,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
           ),
         ),
         Container(
-          margin: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+          margin: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
           decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -153,7 +153,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
     final section = i + 1;
     final count = s['count'] as int? ?? 0;
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
       decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

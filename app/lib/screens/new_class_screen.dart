@@ -7,6 +7,7 @@ import '../data/db.dart';
 import 'import_guide_screen.dart';
 import '../data/report.dart';
 import '../theme.dart';
+import '../widgets/search_field.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/delete_class_sheet.dart';
 import '../widgets/edit_student_sheet.dart';
@@ -14,6 +15,7 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/quiz_form.dart';
 import 'class_list_screen.dart';
+import '../widgets/board_icons.dart';
 
 /// A new class's name, colour and students; with [editing], that class's name and colour.
 class NewClassScreen extends ConsumerStatefulWidget {
@@ -125,27 +127,15 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           final p = context.palette;
           final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
           return Padding(
-            padding: const EdgeInsets.fromLTRB(18, 22, 18, 0),
+            padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
               FieldLabel('Students · ${reports.length}'),
-              TextField(
-                key: const ValueKey('student-search'),
-                onChanged: (v) => setState(() => _query = v),
-                style: sheetText(16, color: p.ink),
-                decoration: InputDecoration(
-                  hintText: 'Find a student by name or ID',
-                  prefixIcon: Icon(Icons.search, size: 20, color: p.muted),
-                  constraints: const BoxConstraints(minHeight: 48),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink)),
-                ),
-              ),
+              SearchField(key: const ValueKey('student-search'), hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
               RuledList(rows: [
                 for (final r in shown)
                   RuledRow(
                     title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                    subtitle: Text(r.student.studentId),
+                    subtitle: Text(r.student.studentId, style: sheetText(13, color: p.muted, tabular: true)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(
                         tooltip: 'Edit ${r.student.name}',
@@ -154,7 +144,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                       ),
                       IconButton(
                         tooltip: 'Remove ${r.student.name}',
-                        icon: Icon(Icons.person_remove_outlined, color: p.red),
+                        icon: BoardIcons.close(size: 18, color: p.muted),
                         onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
                       ),
                     ]),
@@ -181,7 +171,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
       );
 
   Widget _section(String label, Widget child, {double top = 22}) => Padding(
-        padding: EdgeInsets.fromLTRB(18, top, 18, 0),
+        padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [FieldLabel(label), child]),
       );
 

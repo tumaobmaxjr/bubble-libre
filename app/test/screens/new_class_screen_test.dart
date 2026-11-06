@@ -40,8 +40,8 @@ void main() {
 
   test('the palette is the canvas\'s ten colours', () {
     expect(classPalette, const {
-      'Moss': '#3E8E5E', 'Sky': '#3A7BD5', 'Clay': '#D0663B', 'Amber': '#C99A1E', 'Plum': '#8E57B5',
-      'Teal': '#1F8F8F', 'Rose': '#CC4F7A', 'Olive': '#7A8B2E', 'Navy': '#2E4A7A', 'Slate': '#6B7480',
+      'Moss': '#3E8E5E', 'Sky': '#3A7BD5', 'Clay': '#6E5BD0', 'Amber': '#2A9FC0', 'Plum': '#8E57B5',
+      'Teal': '#1F8F8F', 'Rose': '#7B5A43', 'Olive': '#7A8B2E', 'Navy': '#2E4A7A', 'Slate': '#6B7480',
     });
   });
 
@@ -129,7 +129,7 @@ void main() {
     await _open(tester, db);
     await tester.tap(find.bySemanticsLabel('Rose'));
     await settle(tester);
-    expect(tester.widget<TextField>(_hex()).controller!.text, '#CC4F7A');
+    expect(tester.widget<TextField>(_hex()).controller!.text, '#7B5A43');
     expect(find.byIcon(Icons.check_rounded), findsNWidgets(2)); // the swatch's and Create class's
     await tester.enterText(_hex(), '#123456');
     await settle(tester);
@@ -210,7 +210,7 @@ void main() {
       await pumpScreen(tester, db, NewClassScreen(editing: c), height: 1600);
     }
 
-    Finder field(String label) => find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(TextField, label));
+    Finder field(String label) => find.descendant(of: find.byType(BottomSheet), matching: labelled(label));
 
     Future<void> openSheet(WidgetTester tester, String name) async {
       await tester.tap(find.byTooltip('Edit $name'));

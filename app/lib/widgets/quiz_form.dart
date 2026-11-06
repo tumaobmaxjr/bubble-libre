@@ -194,6 +194,17 @@ class FieldLabel extends StatelessWidget {
       );
 }
 
+/// [child] (a text field) with its label above it, as the boards draw fields; a screen reader still hears the label.
+class FieldWithLabel extends StatelessWidget {
+  const FieldWithLabel(this.label, {super.key, required this.child});
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [FieldLabel(label), Semantics(label: label, child: child)]);
+}
+
 /// A tappable box with a title, a line under it, and a chevron.
 class BoxRow extends StatelessWidget {
   const BoxRow({super.key, required this.title, required this.subtitle, this.action, required this.onTap});
@@ -243,7 +254,8 @@ class StepButton extends StatelessWidget {
         icon: Icon(icon, size: 18),
         style: IconButton.styleFrom(
           foregroundColor: context.palette.ink,
-          fixedSize: const Size(48, 48),
+          fixedSize: const Size(44, 44),
+          tapTargetSize: MaterialTapTargetSize.padded, // drawn 44, tapped 48
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           side: BorderSide(color: context.palette.outline),
         ),
@@ -291,13 +303,13 @@ class FormPage extends StatelessWidget {
             Expanded(
               child: note == null
                   ? const SizedBox.shrink()
-                  : Padding(padding: const EdgeInsets.only(right: 18), child: Text(note!, textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
+                  : Padding(padding: const EdgeInsets.only(right: gutter), child: Text(note!, textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
             ),
           ]),
           Expanded(
             child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
                   if (eyebrow != null)
                     Text(eyebrow!.toUpperCase(),
@@ -306,7 +318,7 @@ class FormPage extends StatelessWidget {
                   Text(title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.6, height: 1.15)),
+                      style: pageTitle(p.ink)),
                 ]),
               ),
               ...children,
@@ -314,7 +326,7 @@ class FormPage extends StatelessWidget {
           ),
           Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+            padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
               ?summary,
               // Side by side, large text leaves the primary button too narrow for its words.
@@ -459,7 +471,7 @@ class _QuizFormState extends State<QuizForm> {
   }
 
   Widget _gap(Widget child, {double top = 22}) =>
-      Padding(padding: EdgeInsets.fromLTRB(18, top, 18, 0), child: child);
+      Padding(padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0), child: child);
 
   @override
   Widget build(BuildContext context) {
@@ -475,28 +487,30 @@ class _QuizFormState extends State<QuizForm> {
             textCapitalization: TextCapitalization.sentences,
             style: sheetText(17),
             decoration: _box(context),
+            // the name is printed between the markers: past this it would shrink to nothing
+            inputFormatters: [LengthLimitingTextInputFormatter(120)],
           ),
         ),
       ])),
       if (_v.simple) ...[
-        _gap(_count(p)),
-        _gap(_passMark(p)),
-        _gap(_choices()),
+        _gap(top: 14, _count(p)),
+        _gap(top: 12, _passMark(p)),
+        _gap(top: 14, _choices()),
         _gap(top: 14, BoxRow(
           title: 'Mix question types',
           subtitle: 'For example 10 True / False and 20 A to D, in separate sections',
           onTap: _openSections,
         )),
       ] else ...[
-        _gap(BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections)),
+        _gap(top: 10, BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections)),
         if (widget.countNote != null) _gap(top: 8, Text(widget.countNote!, style: sheetText(13, color: p.muted))),
-        _gap(_passMark(p)),
+        _gap(top: 12, _passMark(p)),
       ],
-      _gap(_digits(p)),
+      _gap(top: 10, _digits(p)),
       if (widget.answerKey != null)
-        _gap(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Answer key'), widget.answerKey!])),
+        _gap(top: 10, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Answer key'), widget.answerKey!])),
       _classes(p),
-      _gap(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)])),
+      _gap(top: 10, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)])),
       if (widget.keyMethod != null) ...[
         _gap(const FieldLabel('Answer key')),
         widget.keyMethod!,

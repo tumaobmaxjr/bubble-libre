@@ -10,7 +10,6 @@ import '../sheet/pdf.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/delete_quiz_sheet.dart';
-import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/quiz_options_sheet.dart';
@@ -21,6 +20,8 @@ import 'item_analysis_screen.dart';
 import 'key_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
+import '../widgets/board_icons.dart';
+import '../widgets/status_pill.dart';
 
 /// Prints the sheet; a failed print is said on [messenger].
 Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz) async {
@@ -67,16 +68,16 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   int? _scanClass;
 
   /// Today or the date, the number of items, and the choices.
-  static List<(IconData, String, String)> _chips(Quiz quiz, int questions) {
+  static List<(BoardIcon, String, String)> _chips(Quiz quiz, int questions) {
     final date = quiz.quizDate;
     final now = DateTime.now();
     final today = date != null && date.year == now.year && date.month == now.month && date.day == now.day;
     final sections = (specOf(quiz)?['sections'] as List?)?.map((s) => (s as Map).cast<String, dynamic>()).toList();
     final choices = sections == null ? null : sections.length == 1 ? sectionLabel(sections.single).replaceAll(' to ', '–') : sectionsLine(sections);
     return [
-      if (date != null) (Icons.calendar_today_outlined, today ? 'Today' : dayLabel(date), today ? 'Today' : dayLabel(date)),
-      (Icons.format_list_bulleted, plural(questions, 'item'), plural(questions, 'question')),
-      if (choices != null) (Icons.spellcheck, choices, 'Choices ${choices.replaceAll('–', ' to ')}'),
+      if (date != null) (BoardIcons.calendar, today ? 'Today' : dayLabel(date), today ? 'Today' : dayLabel(date)),
+      (BoardIcons.list, plural(questions, 'item'), plural(questions, 'question')),
+      if (choices != null) (BoardIcons.choices, choices, 'Choices ${choices.replaceAll('–', ' to ')}'),
     ];
   }
 
@@ -84,7 +85,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         context,
         (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+            padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
             child: Text('Scan which class?', style: sheetText(20, weight: FontWeight.w800, color: context.palette.ink)),
           ),
           RuledList(rows: [
@@ -94,7 +95,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   ClassDot(c.list),
                   Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink))),
                 ]),
-                trailing: c.id == current ? const Icon(Icons.check, size: 20) : null,
+                trailing: c.id == current ? BoardIcons.check(size: 20) : null,
                 onTap: () {
                   Navigator.pop(context);
                   setState(() => _scanClass = c.id);
@@ -146,23 +147,23 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final scanFocus = classes.where((c) => c.id == _scanClass).firstOrNull ?? focus;
 
         Widget heading(String text, double top, {Widget? trailing}) => Padding(
-              padding: EdgeInsets.fromLTRB(18, top, 6, 0),
+              padding: EdgeInsets.fromLTRB(gutter, top, 6, 0),
               child: Row(children: [
                 Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
                 ?trailing,
               ]),
             );
-        final chevron = Icon(Icons.chevron_right, size: 18, color: p.muted);
+        final chevron = BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
         final hardest = closerItems.isEmpty ? null : closerItems.reduce((a, b) => b.percent < a.percent ? b : a);
         final scanLabel = scanFocus == null ? 'Scan' : 'Scan ${scanFocus.name} sheets';
 
         return Scaffold(
           appBar: AppBar(
             actions: [
-              IconButton(tooltip: 'Print answer sheets', icon: const Icon(Icons.print_outlined), onPressed: () => _print(quiz)),
+              IconButton(tooltip: 'Print answer sheets', icon: BoardIcons.printer(), onPressed: () => _print(quiz)),
               IconButton(
                 tooltip: quizOptionsLabel,
-                icon: const Icon(Icons.more_horiz),
+                icon: BoardIcons.more(),
                 onPressed: () => showPaperSheet(
                   context,
                   (_) => QuizOptionsSheet(
@@ -177,7 +178,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 12),
             ],
           ),
           body: SafeArea(
@@ -185,17 +186,17 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Expanded(
                 child: ListView(padding: const EdgeInsets.only(bottom: 18), children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
+                    padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 0),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
                       Text(quiz.name,
-                          style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.6, height: 1.15)),
+                          style: pageTitle(p.ink)),
                       Wrap(spacing: 14, runSpacing: 4, children: [
                         for (final (icon, text, say) in _chips(quiz, q.questions))
                           Semantics(
                             label: say,
                             excludeSemantics: true,
                             child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
-                              Icon(icon, size: 15, color: p.muted),
+                              icon(size: 16, color: p.muted),
                               Text(text, style: sheetText(15, color: p.muted)),
                             ]),
                           ),
@@ -203,7 +204,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     ]),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                    padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
                       answerKey: hasKey ? 'Set' : 'Not set',
                       scanned: '$scanned/$total',
@@ -215,7 +216,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   ),
                   if (!printed && sheets.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
                       child: Text('Print one copy, then photocopy the rest.', style: sheetText(15, color: p.muted)),
                     ),
                   heading('Classes', 22,
@@ -234,6 +235,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       () {
                         final has = q.hasSheets(c);
                         return RuledRow(
+                          gap: 12,
                           title: Row(spacing: 8, children: [
                             ClassDot(c.list),
                             Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink))),
@@ -255,7 +257,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             ]),
                           ),
                           trailing: !has
-                              ? Text('Not started', style: sheetText(13, weight: FontWeight.w700, color: p.muted))
+                              ? StatusPill('Not started', icon: BoardIcons.dashedCircle, muted: true)
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   if (c.toCheck > 0)
                                     Semantics(
@@ -264,12 +266,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                       child: Tooltip(
                                         message: '${plural(c.toCheck, 'sheet')} to check',
                                         excludeFromSemantics: true,
-                                        child: Highlight(
-                                          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                                            const Icon(Icons.flag_outlined, size: 14),
-                                            Text('${c.toCheck}', style: sheetText(12, weight: FontWeight.w800)),
-                                          ]),
-                                        ),
+                                        child: ToCheckPill(c.toCheck),
                                       ),
                                     ),
                                   chevron,
@@ -280,7 +277,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   ]),
                   if (hardest != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                       child: Material(
                         color: p.soft,
                         borderRadius: BorderRadius.circular(14),
@@ -291,7 +288,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               child: Row(spacing: 12, children: [
-                                Icon(Icons.bar_chart, size: 22, color: p.ink),
+                                BoardIcons.bars(size: 22, color: p.ink),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: Q${hardest.label.replaceAll('.', '')}',
@@ -307,12 +304,12 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ),
                       ),
                     ),
-                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(18), child: SheetPreview(templateOf(quiz))),
+                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(templateOf(quiz))),
                 ]),
               ),
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
                 // Scanning needs a key: until it is set, that comes first.
                 child: !hasKey
                     ? FilledButton(
@@ -353,9 +350,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             ),
                             IconButton.filled(
                               tooltip: scanLabel,
-                              iconSize: 26,
-                              style: IconButton.styleFrom(fixedSize: const Size(56, 56)),
-                              icon: const Icon(Icons.document_scanner_outlined),
+                              iconSize: 30,
+                              style: IconButton.styleFrom(fixedSize: const Size(64, 64), foregroundColor: context.scanGlyph),
+                              icon: BoardIcons.scan(size: 30, stroke: 2.2),
                               onPressed: () => scan(scanFocus.id),
                             ),
                           ]),
@@ -387,7 +384,7 @@ class _Strip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget cell(IconData icon, String value, String label, String say, {VoidCallback? onTap, bool opens = false}) => MergeSemantics(
+    Widget cell(BoardIcon icon, String value, String label, String say, {VoidCallback? onTap, bool opens = false}) => MergeSemantics(
           child: Semantics(
             label: say,
             excludeSemantics: true,
@@ -399,9 +396,9 @@ class _Strip extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                   Text(label, style: sheetText(12, color: p.muted)),
                   Row(spacing: 6, children: [
-                    Icon(icon, size: 18, color: p.ink),
+                    icon(size: 20, color: p.ink),
                     Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: sheetText(22, weight: FontWeight.w800, color: p.ink)))),
-                    if (opens) Icon(Icons.chevron_right, size: 15, color: p.muted),
+                    if (opens) BoardIcons.chevronRight(size: 14, color: p.muted, stroke: 2.4),
                   ]),
                 ]),
               ),
@@ -413,12 +410,12 @@ class _Strip extends StatelessWidget {
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: cell(Icons.vpn_key_outlined, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
+          Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
           line,
-          Expanded(child: cell(Icons.document_scanner_outlined, scanned, 'Scanned', scannedSay)),
+          Expanded(child: cell(BoardIcons.scan, scanned, 'Scanned', scannedSay)),
           line,
           Expanded(
-              child: cell(Icons.flag_outlined, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),
+              child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),
         ]),
       ),
     );

@@ -20,6 +20,13 @@ Finder inRow(String qid, Finder f) => find.descendant(of: find.byKey(ValueKey('k
 bool saveEnabled(WidgetTester tester) =>
     tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save key')).onPressed != null;
 
+/// The torch button has one icon in both states; it is lit when its disc is the lighter grey.
+Color? torchBackground(WidgetTester tester) => tester
+    .widget<IconButton>(find.ancestor(of: find.byTooltip('Torch'), matching: find.byType(IconButton)).first)
+    .style
+    ?.backgroundColor
+    ?.resolve({});
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -446,7 +453,7 @@ void main() {
     await tester.tap(find.byTooltip('Torch'));
     await settle(tester);
     expect(camera.torch, [true]);
-    expect(find.byIcon(Icons.flashlight_on_outlined), findsOneWidget);
+    expect(torchBackground(tester), const Color(0xFF4A4E52)); // lit
     await tester.tap(find.byTooltip('Torch'));
     await settle(tester);
     expect(camera.torch, [true, false]);
@@ -464,7 +471,6 @@ void main() {
     await tester.tap(find.byTooltip('Torch'));
     await settle(tester);
     expect(camera.torch, [true]);
-    expect(find.byIcon(Icons.flashlight_off_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.flashlight_on_outlined), findsNothing);
+    expect(torchBackground(tester), const Color(0xFF23262A)); // not lit
   });
 }

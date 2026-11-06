@@ -86,8 +86,16 @@ Future<Uint8List> sheetPdf(Template t) async {
   // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
   final capPerPt = font.stringMetrics('H').height;
   for (final txt in texts) {
-    final size = textSizePt(font, txt);
-    final w = font.stringMetrics(txt.text).advanceWidth * size;
+    var size = textSizePt(font, txt);
+    var w = font.stringMetrics(txt.text).advanceWidth * size;
+    // The quiz name shares a row with the top markers: shrink it to fit between them, never wider.
+    if (txt.text == t.name && txt.align == 'center') {
+      final room = px(t.widthMm - 2 * (t.markerMarginMm + t.markerSizeMm + 2));
+      if (w > room) {
+        size *= room / w;
+        w = room;
+      }
+    }
     var x = px(txt.x);
     if (txt.align == 'right') {
       x -= w;

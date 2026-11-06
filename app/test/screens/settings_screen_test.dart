@@ -11,6 +11,7 @@ import 'package:bubblelibre/main.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/widgets/brand_mark.dart';
 import 'package:flutter/foundation.dart';
+import 'package:bubblelibre/widgets/paper_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -156,7 +157,7 @@ void main() {
     for (final said in [
       'Beep, a short tone confirms a saved sheet',
       'Vibrate, useful in a noisy classroom',
-      'Paper size, used for answer sheets and report cards',
+      'Paper size, used for answer sheets and student summaries',
       'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
       'Exports include full student names and IDs. Share them only with school staff.',
     ]) {
@@ -301,8 +302,8 @@ void main() {
     await tester.tap(find.text('Back up to a file'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
-    await tester.enterText(find.widgetWithText(TextField, 'School'), 'Rizal High');
-    await tester.enterText(find.widgetWithText(TextField, 'Teacher'), 'Ms. Cruz');
+    await tester.enterText(labelled('School'), 'Rizal High');
+    await tester.enterText(labelled('Teacher'), 'Ms. Cruz');
     await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -536,7 +537,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byTooltip('Settings'));
       await settle(tester);
-      return tester.widget<Switch>(find.byKey(const Key('show-scores-switch'))).value;
+      return tester.widget<PaperSwitch>(find.byKey(const Key('show-scores-switch'))).value;
     }
 
     testWidgets('a backup from before the switch existed leaves scores hidden, even if they were shown', (tester) async {

@@ -37,7 +37,7 @@ class MovedSheetsScreen extends StatelessWidget {
           subtitle:
               "These didn't belong to ${[?from?.name, ?fromClass?.name].join(', ')}, so they were saved where they belong.",
           body: ListView(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(gutter),
             children: [
               for (final (row, quiz, list, student) in rows)
                 Padding(

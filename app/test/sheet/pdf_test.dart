@@ -21,6 +21,15 @@ void main() {
       ..writeAsBytesSync(bytes);
   });
 
+  test('a 100-character quiz name sheet PDF is written to build/test-longname.pdf', () async {
+    final spec = jsonDecode(File('../engine/sheets/50-abcd.json').readAsStringSync()) as Map<String, dynamic>;
+    spec['name'] = 'Quarterly science quiz on cells and tissues, chapter 4 review '.padRight(100, 'x').substring(0, 100);
+    final bytes = await sheetPdf(Template.fromJson(layoutSheet(spec)));
+    File('build/test-longname.pdf')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes);
+  });
+
   test('a label never prints wider than the width the layout budgeted for it', () {
     final font = PdfTtfFont(PdfDocument(), ByteData.sublistView(File('assets/fonts/AtkinsonHyperlegibleNext.ttf').readAsBytesSync()));
     final txt = SheetText(0, 0, 'WWWWW', 3.0);

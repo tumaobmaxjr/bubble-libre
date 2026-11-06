@@ -59,13 +59,13 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Report card', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
+                    const Eyebrow('Report card', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text(r.student.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                      child: Text(r.student.name, style: pageTitle(p.ink)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       child: Text('ID ${r.student.studentId} · ${r.className}', style: sheetText(15, color: p.muted)),
                     ),
                     _strip(context, r),
@@ -80,7 +80,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               ),
               Divider(height: 1, thickness: 1, color: p.hairline),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
                   Text('Exports include full student names and IDs. Share them only with school staff.',
                       style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
@@ -109,7 +109,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
   }
 
   Widget _note(BuildContext context, String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+        padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
         child: Text(text, style: sheetText(13, color: context.palette.muted).copyWith(height: 1.45)),
       );
 
@@ -131,7 +131,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
           ),
         );
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 20, 18, 0),
+      margin: const EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

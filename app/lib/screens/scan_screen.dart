@@ -20,6 +20,7 @@ import 'class_lists_screen.dart';
 import 'moved_sheets_screen.dart';
 import 'results_screen.dart';
 import 'scan_flow.dart';
+import '../widgets/board_icons.dart';
 
 /// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
 Future<bool?> askReplace(BuildContext context, String name) => showDialog<bool>(
@@ -306,7 +307,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 child: Center(
                   widthFactor: 1,
                   child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                    Icon(Icons.flag_outlined, size: 20, color: p.onNeedsYou),
+                    BoardIcons.flag(size: 20, color: p.onNeedsYou),
                     Text('$toCheck', style: sheetText(18, weight: FontWeight.w800, color: p.onNeedsYou)),
                   ]),
                 ),
@@ -386,7 +387,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           onTap: () => setState(() => _classListId = _flow.classId = c.id),
           child: Container(
             constraints: BoxConstraints(minHeight: height),
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(gutter),
             alignment: Alignment.bottomLeft,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(c.name, style: sheetText(32, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1, letterSpacing: -0.3)),

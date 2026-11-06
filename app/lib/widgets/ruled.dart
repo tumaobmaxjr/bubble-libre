@@ -20,7 +20,7 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap})
+  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.gap = 10})
     : assert(leading == null || icon == null, 'pass either leading or icon');
 
   final Widget? leading;
@@ -30,6 +30,9 @@ class RuledRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// Space between the parts of the row: 14 on Home, 12 on Quiz and Results, 10 elsewhere.
+  final double gap;
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -38,9 +41,9 @@ class RuledRow extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 12),
           child: Row(
-            spacing: 10,
+            spacing: gap,
             children: [
               if (icon != null) Icon(icon, size: 24, color: context.palette.muted),
               ?leading,

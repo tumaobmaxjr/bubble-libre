@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../theme.dart';
+import 'board_icons.dart';
 
-/// A row that slides left to show [actions] (label, colour, what it does). A screen reader gets the
+/// A row that slides left to show [actions] (label, colour, icon, what it does). A screen reader gets the
 /// actions without the swipe.
 class SwipeActions extends StatefulWidget {
   const SwipeActions({super.key, required this.child, required this.actions, this.subject});
 
   final Widget child;
-  final List<(String, Color, VoidCallback)> actions;
+  final List<(String, Color, BoardIcon, VoidCallback)> actions;
 
   /// Whom the actions are for, said after each to a screen reader: "Rename Grade 8 Kamagong".
   final String? subject;
@@ -19,7 +20,7 @@ class SwipeActions extends StatefulWidget {
 }
 
 class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderStateMixin {
-  static const _actionWidth = 88.0;
+  static const _actionWidth = 76.0;
   late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 180));
 
   double get _width => _actionWidth * widget.actions.length;
@@ -41,7 +42,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
     return Semantics(
       container: true,
       customSemanticsActions: {
-        for (final (label, _, action) in widget.actions)
+        for (final (label, _, _, action) in widget.actions)
           CustomSemanticsAction(label: widget.subject == null ? label : '$label ${widget.subject}'): action,
       },
       child: GestureDetector(
@@ -55,7 +56,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
             if (_open.value > 0)
               Positioned.fill(
                 child: Row(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final (label, color, action) in widget.actions)
+                  for (final (label, color, icon, action) in widget.actions)
                     SizedBox(
                       width: _actionWidth,
                       child: TextButton(
@@ -64,10 +65,13 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
                           foregroundColor: p.paper,
                           shape: const RoundedRectangleBorder(),
                           padding: EdgeInsets.zero,
-                          textStyle: sheetText(15, weight: FontWeight.w700),
+                          textStyle: sheetText(12, weight: FontWeight.w700),
                         ),
                         onPressed: () => _run(action),
-                        child: Text(label),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 4, children: [
+                          icon(size: 20, color: p.paper),
+                          Text(label),
+                        ]),
                       ),
                     ),
                 ]),

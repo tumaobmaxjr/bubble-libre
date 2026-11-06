@@ -63,7 +63,13 @@ class _SheetPainter extends CustomPainter {
     // Text as grey bars: at this size letters would be unreadable noise.
     final text = Paint()..color = p.faint;
     for (final s in t.texts) {
-      final w = s.text.length * s.size * 0.55 * k, h = s.size * 0.6 * k;
+      var w = s.text.length * s.size * 0.55 * k;
+      final h = s.size * 0.6 * k;
+      // the quiz name is capped between the markers on the printed sheet; so is its bar
+      if (s.text == t.name && s.align == 'center') {
+        final room = (t.widthMm - 2 * (t.markerMarginMm + t.markerSizeMm + 2)) * k;
+        if (w > room) w = room;
+      }
       final x = switch (s.align) { 'center' => s.x * k - w / 2, 'right' => s.x * k - w, _ => s.x * k };
       canvas.drawRect(Rect.fromLTWH(x, s.y * k - h / 2, w, h), text);
     }

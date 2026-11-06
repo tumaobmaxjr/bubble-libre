@@ -5,6 +5,7 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,3 +85,6 @@ Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String
     }))!;
 
 const abcd = {'type': 'options', 'options': 4};
+
+/// The text field under the label [text]: fields carry their label above them, not inside.
+Finder labelled(String text) => find.descendant(of: find.widgetWithText(FieldWithLabel, text), matching: find.byType(TextField));

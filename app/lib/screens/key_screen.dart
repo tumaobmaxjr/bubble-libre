@@ -19,6 +19,7 @@ import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show cantReadText;
 import 'item_analysis_screen.dart';
+import '../widgets/board_icons.dart';
 
 const _recordOnly = {'matrix', 'ordinal_scale'}; // recorded, not scored (spec)
 
@@ -154,7 +155,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               children: [
                 FilledButton.icon(
                     onPressed: () => _scan(t),
-                    icon: const Icon(Icons.document_scanner_outlined),
+                    icon: BoardIcons.scan(),
                     label: const Text('Scan the answer sheet')),
                 OutlinedButton.icon(
                     onPressed: () => _typeIn(t),
@@ -179,7 +180,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
               const Eyebrow('Answer key', padding: EdgeInsets.zero),
               Text(quiz.name,
-                  style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.6, height: 1.15)),
+                  style: pageTitle(p.ink)),
               if (_toFix.isNotEmpty) Text('${_toFix.length} to fix', style: sheetText(13, color: p.muted)),
             ]),
           ),
@@ -191,7 +192,6 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             NoteBox(
               'Changing a letter re-scores the ${plural(sheets.length, 'sheet')} already scanned.'
               '${hard.isEmpty ? '' : ' Yellow rows were the hardest for ${classes == 1 ? 'this class' : 'these classes'}.'}',
-              size: 13,
               margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
           Padding(

@@ -115,7 +115,7 @@ void main() {
         )), height: height);
         await tester.tap(find.text('Open'));
         await settle(tester);
-        expect(find.text('Report cards to redo'), findsOneWidget);
+        expect(find.text('Student summaries to redo'), findsOneWidget);
         expectTextWhole(tester);
       });
     });

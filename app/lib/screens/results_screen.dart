@@ -9,12 +9,13 @@ import '../data/stats.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
-import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'check_screen.dart';
 import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
+import '../widgets/board_icons.dart';
+import '../widgets/status_pill.dart';
 
 /// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
 Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassProgress> classes) async {
@@ -92,23 +93,23 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           appBar: AppBar(actions: [
             IconButton(
               tooltip: 'Export results',
-              icon: const Icon(Icons.file_download_outlined),
+              icon: BoardIcons.export(),
               onPressed: sheets.isEmpty ? null : () => _save(quiz, list, sheets),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 12),
           ]),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Eyebrow('Results', padding: EdgeInsets.fromLTRB(18, 6, 18, 0)),
+                    const Eyebrow('Results', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text(quiz.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                      child: Text(quiz.name, style: pageTitle(p.ink)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
                           ClassDot(list),
@@ -124,11 +125,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     if (sheets.isNotEmpty) _strip(context, quiz, st, sheets.where((s) => s.toCheck > 0).length),
                     if (st.counted > 0)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                        padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                         child: ScoreBands(bands: st.resultBands, passPercent: quiz.passPercent),
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 4),
                       child: Wrap(spacing: 8, children: [
                         _chip('A–Z', _View.byName, say: 'By name'),
                         if (scores) _chip('Score', _View.byScore, say: 'By score'),
@@ -163,7 +164,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               ),
               Divider(height: 1, thickness: 1, color: p.hairline),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
                 child: Row(spacing: 8, children: [
                   Icon(Icons.shield_outlined, size: 18, color: p.muted),
                   Expanded(
@@ -202,12 +203,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final p = context.palette;
     final big = sheetText(28, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.5);
     final mps = st.mps;
-    Widget cell(String label, IconData icon, Widget value, {EdgeInsets padding = const EdgeInsets.fromLTRB(10, 12, 10, 12)}) => MergeSemantics(
+    Widget cell(String label, BoardIcon icon, Widget value, {EdgeInsets padding = const EdgeInsets.fromLTRB(10, 12, 10, 12)}) => MergeSemantics(
           child: Padding(
             padding: padding,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
               Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                Icon(icon, size: 14, color: p.muted),
+                icon(size: 14, color: p.muted),
                 Flexible(child: Text(label, style: sheetText(12, color: p.muted))),
               ]),
               value,
@@ -218,21 +219,21 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final none = Text('—', semanticsLabel: 'None yet', style: big);
     final check = cell(
       'Check',
-      Icons.flag_outlined,
+      BoardIcons.flag,
       Row(mainAxisSize: MainAxisSize.min, children: [
         Text('$toCheck', style: big),
-        if (toCheck > 0) Icon(Icons.chevron_right, size: 18, color: p.muted),
+        if (toCheck > 0) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
     );
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 20, 18, 0),
+      margin: const EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
             child: cell(
               'Average',
-              Icons.bar_chart,
+              BoardIcons.bars,
               mps == null ? none : AverageText(mps, passPercent: quiz.passPercent, size: 28),
               padding: const EdgeInsets.fromLTRB(0, 12, 10, 12),
             ),
@@ -241,7 +242,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           Expanded(
             child: cell(
               'Passed',
-              Icons.check,
+              BoardIcons.circleCheck,
               mps == null
                   ? none
                   : Text.rich(
@@ -295,34 +296,33 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           : Semantics(
               label: switch (status) { 'needs a check' => 'Needs a check', 'below pass' => 'Below pass', _ => 'Passed' },
               excludeSemantics: true,
-              child: Icon(
-                  switch (status) { 'needs a check' => Icons.flag_outlined, 'below pass' => Icons.close, _ => Icons.check },
-                  size: 20,
-                  color: below ? p.red : p.ink),
+              child: (switch (status) { 'needs a check' => BoardIcons.flag, 'below pass' => BoardIcons.close, _ => BoardIcons.check })(
+                  size: 20, color: below ? p.red : p.ink),
             ),
       title: _title(context, s.name),
-      subtitle: Text(id),
+      subtitle: Text(id, style: sheetText(13, color: p.muted, tabular: true)),
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-        if (student?.removedAt != null) Text('Removed', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
-        if (s.row.movedFrom != null) Text('Moved here', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
+        if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
+        if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
         if (s.toCheck > 0)
-          Highlight(child: Text('Check', semanticsLabel: '${s.toCheck} to check', style: sheetText(12, weight: FontWeight.w800)))
+          Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: 'Check'))
         else if (score != null && !scores)
           Semantics(
             label: 'Score hidden',
             excludeSemantics: true,
             child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-              Icon(Icons.visibility_off_outlined, size: 15, color: p.muted),
+              BoardIcons.eyeOff(size: 15, color: p.muted),
               Text('••', style: sheetText(15, weight: FontWeight.w800, color: p.muted)),
             ]),
           )
         else if (score != null)
           Text(
             '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-            style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink),
+            style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
           ),
-        Icon(Icons.chevron_right, size: 17, color: p.muted),
+        BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
+      gap: 12,
       // An unknown student has no report yet: their sheet is where it gets matched.
       onTap: student != null
           ? () => _openReport(student.id)

@@ -235,8 +235,8 @@ void main() {
 
     testWidgets('warns about re-scoring and the footer says how many', (tester) async {
       await seed(tester);
-      expect(find.text('1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'), findsOneWidget);
-      expect(find.text('Saving re-scores 1 sheet and refreshes its report card'), findsOneWidget);
+      expect(find.text('1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its student summary.'), findsOneWidget);
+      expect(find.text('Saving re-scores 1 sheet and refreshes its student summary'), findsOneWidget);
     });
 
     testWidgets('a class with sheets cannot be unticked', (tester) async {

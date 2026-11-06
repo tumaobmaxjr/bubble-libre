@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, TextField;
+import 'package:flutter/material.dart' show Brightness, Color, Container, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -145,7 +145,6 @@ void main() {
     expect(find.byTooltip('50 questions'), findsOneWidget);
     expect(find.text('No key'), findsOneWidget);
     expect(find.text('Not printed'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(4)); // each row but the card
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
@@ -218,7 +217,7 @@ void main() {
     final db = testDb(tester);
     await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}]);
     await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, gutter);
     await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     await seedQuiz(tester, db, 'Another', [{...abcd, 'count': 10}]); // Home reloads under the form
@@ -226,7 +225,7 @@ void main() {
     await tester.tap(find.byTooltip('Close and discard'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsNothing);
-    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, gutter);
   });
 
   testWidgets('the count pill on the card opens that class\'s results', (tester) async {
