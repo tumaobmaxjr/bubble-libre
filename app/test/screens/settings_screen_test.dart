@@ -216,6 +216,9 @@ void main() {
       }),
     ]);
     await tester.tap(find.text('Back up to a file'));
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
@@ -245,8 +248,10 @@ void main() {
         shareBackupProvider.overrideWithValue((path) async => shared = path),
       ]);
       await tester.tap(find.text('Back up to a file'));
-      await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await waitFor(tester, find.text('Save file'));
+      await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+      await tester.tap(find.text('Save file'));
+      await waitFor(tester, find.byType(CircularProgressIndicator));
       for (var i = 0; i < 100 && shared == null; i++) {
         await frames(tester);
       }
@@ -272,6 +277,45 @@ void main() {
     });
   });
 
+  testWidgets('back up asks for school and teacher, remembers them, and Cancel makes no file', (tester) async {
+    final db = testDb(tester);
+    final shared = <String>[];
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      tempDirProvider.overrideWithValue(() async => tmp),
+      shareBackupProvider.overrideWithValue((path) async => shared.add(path)),
+    ]);
+    await tester.tap(find.text('Back up to a file'));
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    expect(find.textContaining('Keep this file as it is. To restore your data later, use the file exactly as the app made it.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(shared, isEmpty);
+
+    await tester.tap(find.text('Back up to a file'));
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    await tester.enterText(find.widgetWithText(TextField, 'School'), 'Rizal High');
+    await tester.enterText(find.widgetWithText(TextField, 'Teacher'), 'Ms. Cruz');
+    await tester.tap(find.text('Save file'));
+    for (var i = 0; i < 250 && shared.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await settle(tester);
+    expect(await tester.runAsync(() => db.getPref('backup_school')), 'Rizal High');
+    expect(await tester.runAsync(() => db.getPref('backup_teacher')), 'Ms. Cruz');
+
+    await tester.tap(find.text('Back up to a file')); // next time they are filled in
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    expect(find.text('Rizal High'), findsOneWidget);
+    expect(find.text('Ms. Cruz'), findsOneWidget);
+    await tester.tap(find.text('Cancel')); // a sheet left open would keep the static running flag set for the next test
+    await settle(tester);
+  });
+
   testWidgets('a failed backup leaves no file behind', (tester) async {
     final db = testDb(tester);
     await pumpApp(tester, [
@@ -280,6 +324,9 @@ void main() {
       shareBackupProvider.overrideWithValue((path) async => throw StateError('no share menu')),
     ]);
     await tester.tap(find.text('Back up to a file'));
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    await tester.tap(find.text('Save file'));
     await waitFor(tester, find.text('Could not make the backup. Try again.'));
     expect(Directory('${tmp.path}/shared-backup').existsSync(), isFalse);
     await settle(tester);
@@ -299,7 +346,9 @@ void main() {
     ]);
     final button = find.text('Back up to a file');
     await tester.tap(button);
-    await tester.tap(button, warnIfMissed: false);
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    await tester.tap(find.text('Save file'));
     await waitFor(tester, find.byType(CircularProgressIndicator));
     for (var i = 0; i < 100 && shares == 0; i++) {
       await frames(tester);

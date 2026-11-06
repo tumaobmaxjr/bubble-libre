@@ -20,12 +20,17 @@ const _docRels = 'http://schemas.openxmlformats.org/officeDocument/2006/relation
 const _xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 const _readMe = [
-  'Keep this file as it is. Saving it in Excel can remove the backup inside. To edit numbers, use Save As to make a copy.',
-  'BubbleLibre backup',
+  'Keep this file as it is. To restore your data later, use the file exactly as the app made it. To edit or print, save a copy first.',
   'To bring this data back, choose Restore from a file in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
-  'A sheet not yet matched to a student is in the backup but not on the Scores sheet.',
+  'Classes, Students and Quizzes list what is on the phone. Scores has a row for each student on each quiz their class list uses, with the columns Class, Last name, First name, Student ID, Quiz, Quiz date, Score, Out of, Percent and Result.',
+  'Result is Passed, Below pass mark, Not scanned or To check, using each quiz\'s own pass mark. A sheet with anything still to check, or a quiz with no key, shows no score.',
+  'A student who was removed but has a sheet stays on Scores, with Removed after their result. A sheet not yet matched to a student has its own row, with no name.',
   'This file holds full student names and IDs. Share it only with school staff.',
+];
+
+const _months = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 /// Excel holds at most 32,767 characters in a cell.
@@ -46,19 +51,67 @@ String _cellText(String value) {
 
 final _notXml = RegExp(r'[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]', unicode: true);
 
+/// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label, 5 percent, 6 banded percent.
+const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0&quot;%&quot;"/></numFmts>'
+    '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="16"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF1B1E21"/></patternFill></fill>'
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F3F0"/></patternFill></fill></fills>'
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs>'
+    '</styleSheet>';
+
+/// A tab: the rows, the index of its heading row, if it has one (the rows above it are the title block), and
+/// the column shown with a % sign, if any.
+typedef _Tab = ({List<List<Object?>> rows, int? head, int? percent});
+
 /// A String is always written as text, so an ID keeps its zeros and a leading = never runs. Null leaves the cell empty.
-String _sheetXml(List<List<Object?>> rows) {
-  final out = StringBuffer('$_xmlHead<worksheet xmlns="$_ns"><sheetData>');
-  for (final (r, row) in rows.indexed) {
+String _sheetXml(_Tab tab) {
+  final head = tab.head;
+  final widths = <int>[];
+  for (final row in tab.rows.skip(head ?? tab.rows.length)) {
+    for (final (c, v) in row.indexed) {
+      if (widths.length <= c) widths.add(0);
+      if (v != null && '$v'.length > widths[c]) widths[c] = '$v'.length;
+    }
+  }
+  final out = StringBuffer('$_xmlHead<worksheet xmlns="$_ns">');
+  if (head != null) {
+    out.write('<sheetViews><sheetView workbookViewId="0"><pane ySplit="${head + 1}" topLeftCell="A${head + 2}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+  }
+  // shortcut: width is the longest cell, capped, not measured text; upgrade if Excel clips real names.
+  out.write('<cols>${[
+    for (final (c, w) in (head == null ? [100] : widths.map((w) => (w + 3).clamp(10, 50))).indexed)
+      '<col min="${c + 1}" max="${c + 1}" width="$w" customWidth="1"/>'
+  ].join()}</cols><sheetData>');
+  for (final (r, row) in tab.rows.indexed) {
+    // style: title, label cells of the info line, heading, then every other data row banded
+    final style = r == 0 ? 2 : r == head ? 1 : head != null && r > head && (r - head).isEven ? 3 : 0;
     out.write('<row r="${r + 1}">');
     for (final (c, value) in row.indexed) {
       final at = '${String.fromCharCode(65 + c)}${r + 1}';
+      final look = r >= 1 && r <= 3 && c == 0 ? 4 : c == tab.percent && r > (head ?? r) ? (style == 3 ? 6 : 5) : style;
+      final s = look == 0 ? '' : ' s="$look"';
       switch (value) {
         case num():
-          out.write('<c r="$at"><v>$value</v></c>');
+          out.write('<c r="$at"$s><v>$value</v></c>');
         case String():
           final text = _cellText(value);
-          out.write('<c r="$at" t="inlineStr"><is><t xml:space="preserve">$text</t></is></c>');
+          out.write('<c r="$at"$s t="inlineStr"><is><t xml:space="preserve">$text</t></is></c>');
+        case null when style != 0:
+          out.write('<c r="$at"$s/>'); // so the heading and bands run unbroken
+        case null:
       }
     }
     out.write('</row>');
@@ -70,57 +123,114 @@ String _sheetXml(List<List<Object?>> rows) {
 /// As the app shows it.
 num? _shown(double? v) => v == null ? null : num.parse(fmtNum(v));
 
-String? _day(DateTime? d) => d?.toIso8601String().substring(0, 10);
+String? _day(DateTime? d) => d == null ? null : '${_months[d.month - 1].substring(0, 3)} ${d.day}, ${d.year}';
 
-Future<Map<String, List<List<Object?>>>> _sheets(AppDb db) async {
+/// "Last, First" splits at the first comma; any other name stays whole in Last name, as a guess would get "Dela Cruz" wrong.
+(String, String?) _lastFirst(String name) {
+  final comma = name.indexOf(',');
+  return comma < 0 ? (name, null) : (name.substring(0, comma).trim(), name.substring(comma + 1).trim());
+}
+
+/// The report's results in the words the Scores tab uses; only Passed and Below pass mark have a score.
+String _result(ReportResult r) => switch (r) {
+      ReportResult.passed => 'Passed',
+      ReportResult.below => 'Below pass mark',
+      ReportResult.missed || ReportResult.notScanned => 'Not scanned',
+      ReportResult.toCheck || ReportResult.noKey || ReportResult.notMatched => 'To check',
+    };
+
+/// The title, School, Teacher and date lines every readable tab starts with, one label and value to a line so a long name has room.
+List<List<Object?>> _top(String title, String? school, String? teacher, DateTime now) => [
+      [title],
+      ['School', school],
+      ['Teacher', teacher],
+      ['Saved on', '${_months[now.month - 1]} ${now.day}, ${now.year}'],
+    ];
+
+Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) async {
+  final now = DateTime.now();
+  _Tab tab(String title, List<List<Object?>> rows, {int? percent}) =>
+      (rows: [..._top(title, school, teacher, now), ...rows], head: 4, percent: percent);
   final bad = <String>{}; // quizzes and sheets left out: they are still in the database part
   final classes = <List<Object?>>[['Class', 'Students', 'Quizzes']];
   final students = <List<Object?>>[['Class', 'Student', 'ID']];
-  final scores = <List<Object?>>[['Class', 'Student', 'ID', 'Quiz', 'Date', 'Score', 'Max', 'Percent', 'Result']];
+  final scores = <List<Object?>>[
+    ['Class', 'Last name', 'First name', 'Student ID', 'Quiz', 'Quiz date', 'Score', 'Out of', 'Percent', 'Result'],
+  ];
+  final outOf = <int, num?>{};
   for (final c in await db.allClassLists()) {
     final reports = await classReports(db, c.id, includeRemoved: true, onBad: bad.add);
-    classes.add([c.name, reports.where((r) => r.student.removedAt == null).length, (await db.quizzesOfClass(c.id)).length]);
+    final quizzes = await db.quizzesOfClass(c.id);
+    classes.add([c.name, reports.where((r) => r.student.removedAt == null).length, quizzes.length]);
+    for (final q in quizzes) {
+      final key = quizParses(q) ? keyOf(q) : null;
+      outOf[q.id] = key == null ? null : _shown(gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore);
+    }
     for (final report in reports) {
       final s = report.student;
       final removed = s.removedAt != null;
       if (!removed) students.add([c.name, s.name, s.studentId]);
+      final (last, first) = _lastFirst(s.name);
       // a removed student keeps the rows of the quizzes they have a sheet for, and no others
       for (final r in report.rows.where((r) => !removed || r.sheetId != null)) {
+        final scored = r.result == ReportResult.passed || r.result == ReportResult.below;
         final percent = r.percent;
         scores.add([
-          c.name, s.name, s.studentId, r.quiz.name, _day(r.date), _shown(r.right), _shown(r.total),
-          percent == null ? null : shownPercent(percent, r.quiz.passPercent),
-          report.resultLabel(r),
+          c.name, last, first, s.studentId, r.quiz.name, _day(r.date), scored ? _shown(r.right) : null, outOf[r.quiz.id],
+          scored && percent != null ? shownPercent(percent, r.quiz.passPercent) : null,
+          removed ? '${_result(r.result)} (Removed)' : _result(r.result),
         ]);
       }
     }
+    // a sheet no student owns yet: no score, since whose it is is still to check
+    final shown = {for (final q in quizzes) if (!bad.contains('q${q.id}')) q.id: q};
+    for (final sheet in await db.sheetsOfClass(c.id)) {
+      final q = shown[sheet.quizId];
+      if (sheet.studentRowId != null || q == null || bad.contains('s${sheet.id}')) continue;
+      String? read;
+      try {
+        read = clearlyReadId(sheet);
+      } catch (_) {
+        bad.add('s${sheet.id}');
+        continue;
+      }
+      scores.add([c.name, null, null, read, q.name, _day(quizDay(q)), null, outOf[q.id], null, 'To check']);
+    }
   }
+  // before the notice, which counts what these leave out
+  final summaries = await quizSummaries(db, onBad: bad.add);
   return {
-    'Read me': [
-      for (final line in _readMe) [line],
-      if (bad.isNotEmpty) ['${bad.length} ${bad.length == 1 ? 'row' : 'rows'} could not be shown here. They are still in the backup.'],
-    ],
-    'Classes': classes,
-    'Students': students,
-    'Quizzes': [
+    'Read me': (
+      rows: [
+        ..._top('BubbleLibre backup', school, teacher, now),
+        for (final line in _readMe) [line],
+        if (bad.isNotEmpty) ['${bad.length} ${bad.length == 1 ? 'row' : 'rows'} could not be shown here. They are still in the backup.'],
+      ],
+      head: null,
+      percent: null,
+    ),
+    'Classes': tab('Classes', classes),
+    'Students': tab('Students', students),
+    'Quizzes': tab('Quizzes', [
       ['Quiz', 'Date', 'Questions', 'Classes', 'Pass mark', 'Answer key', 'Sheets'],
-      for (final q in await quizSummaries(db, onBad: bad.add))
+      for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
           q.quiz.keyJson == null ? 'Not set' : 'Set', q.sheets.length,
         ],
-    ],
-    'Scores': scores,
+    ]),
+    'Scores': tab('Scores', scores, percent: 8),
   };
 }
 
-Map<String, String> _parts(Map<String, List<List<Object?>>> sheets) {
+Map<String, String> _parts(Map<String, _Tab> sheets) {
   final names = sheets.keys.toList();
   String path(int i) => 'worksheets/sheet${i + 1}.xml';
   return {
     '[Content_Types].xml': '$_xmlHead<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         '${[for (var i = 0; i < names.length; i++) '<Override PartName="/xl/${path(i)}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
         '<Override PartName="/$backupPart" ContentType="application/vnd.sqlite3"/>'
@@ -134,13 +244,15 @@ Map<String, String> _parts(Map<String, List<List<Object?>>> sheets) {
         '</sheets></workbook>',
     'xl/_rels/workbook.xml.rels': '$_xmlHead<Relationships xmlns="$_pkgRels">'
         '${[for (var i = 0; i < names.length; i++) '<Relationship Id="rId${i + 1}" Type="$_docRels/worksheet" Target="${path(i)}"/>'].join()}'
+        '<Relationship Id="rId${names.length + 1}" Type="$_docRels/styles" Target="styles.xml"/>'
         '</Relationships>',
+    'xl/styles.xml': _styles,
     for (final (i, name) in names.indexed) 'xl/${path(i)}': _sheetXml(sheets[name]!),
   };
 }
 
 // The XML is built from plain rows and the database goes through the zip in chunks, both off the UI thread.
-Future<void> _zip(Map<String, List<List<Object?>>> sheets, String dbPath, String path) => Isolate.run(() async {
+Future<void> _zip(Map<String, _Tab> sheets, String dbPath, String path) => Isolate.run(() async {
       final zip = ZipFileEncoder()..create(path);
       try {
         _parts(sheets).forEach((name, xml) => zip.addArchiveFile(ArchiveFile.string(name, xml)));
@@ -151,11 +263,13 @@ Future<void> _zip(Map<String, List<List<Object?>>> sheets, String dbPath, String
     });
 
 /// Writes the workbook to [path], with a whole copy of the database, photos included, inside.
-Future<void> writeBackupXlsx(AppDb db, String path) async {
+/// [school] and [teacher] go at the top of each tab; blank is left empty.
+Future<void> writeBackupXlsx(AppDb db, String path, {String? school, String? teacher}) async {
   final snapshot = File('$path.sqlite');
   try {
     await db.backupTo(snapshot.path);
-    await _zip(await _sheets(db), snapshot.path, path);
+    String? blank(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
+    await _zip(await _sheets(db, blank(school), blank(teacher)), snapshot.path, path);
   } finally {
     if (await snapshot.exists()) await snapshot.delete();
   }
