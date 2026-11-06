@@ -17,7 +17,7 @@ a{color:#1B1E21;text-decoration:none}
 
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1012; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden; color: #FBFBF8">
+<div style="width: 390px; height: 940px; box-sizing: border-box; background: #0E1012; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden; color: #FBFBF8">
   <div style="padding: 52px 20px 0">
     <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #C9CCD0">Scanner · when a sheet can't be saved</div>
     <div style="font-size: 15px; color: #C9CCD0; margin-top: 6px; line-height: 1.4">One of these cards replaces the "Saved" card. The phone buzzes twice so you look up.</div>
@@ -36,7 +36,7 @@ a{color:#1B1E21;text-decoration:none}
 
   <div style="margin: 12px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 14px 16px">
     <div style="display: flex; gap: 12px"><div style="width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; background: #FFE14D; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1E21" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 13.6c2.9.2 5 2.2 5 5.4"/></svg></div>
-      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 800">Unknown ID 2026-0199</div><div style="font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">This ID is not in Grade 8 Malunggay. It may be miscopied, or from another class.</div></div></div>
+      <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 800">Unknown ID 2026-0199</div><div style="font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">This ID isn't on any class list. It may be miscopied.</div></div></div>
     <div style="display: flex; gap: 8px; margin-top: 12px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: transparent; color: #1B1E21; border: 1px solid #C9CCD0">Add to class</button><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: #1B1E21; color: #FBFBF8; border: 0">Pick student</button></div>
   </div>
 
@@ -46,9 +46,15 @@ a{color:#1B1E21;text-decoration:none}
     <div style="display: flex; gap: 8px; margin-top: 12px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: transparent; color: #1B1E21; border: 1px solid #C9CCD0">Keep first</button><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: #1B1E21; color: #FBFBF8; border: 0">Replace</button></div>
   </div>
 
+  <a href="ScannedSheet.dc.html" style="margin: 12px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 14px 16px; display: flex; align-items: center; gap: 12px">
+    <div style="width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; background: #FFE14D; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1E21" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div>
+    <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 800">Check Q9</div><div style="font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">Tap to fix now</div></div>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+  </a>
+
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":940}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }
