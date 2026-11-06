@@ -14,20 +14,23 @@ class SaveSheet extends SheetRoute {
 
 /// Rule 4 and the fallback: which of these classes?
 class AskWhichClass extends SheetRoute {
-  AskWhichClass(this.options);
+  AskWhichClass(this.options, this.moved);
   final List<ClassList> options;
+  final MovedFrom? moved; // the same whichever option is picked
 }
 
 /// Rule 5: add one of these classes to the quiz, or leave the sheet unmatched.
 class AskAddClass extends SheetRoute {
-  AskAddClass(this.options);
+  AskAddClass(this.options, this.moved);
   final List<(ClassList, Student)> options;
+  final MovedFrom? moved; // the same whichever option is picked
 }
 
 /// The quiz has no classes: every class is an option, and the pick is added to the quiz.
 class AskClassToAdd extends SheetRoute {
-  AskClassToAdd(this.options);
+  AskClassToAdd(this.options, this.moved);
   final List<ClassList> options;
+  final MovedFrom? moved;
 }
 
 /// Only scanning from inside a quiz ([selectedQuizId] set) can move a sheet.
@@ -44,11 +47,10 @@ SheetRoute routeSheet({
   required Map<int, List<Student>> activeStudents,
 }) {
   Student? match(ClassList c) => readId == null ? null : studentWithId(activeStudents[c.id] ?? const [], readId);
-  SaveSheet save(ClassList c, Student s) {
-    final moved = _movedBy(sheetQuizId, selectedQuizId) ??
-        (selectedQuizId != null && c.id != selectedClassId ? MovedFrom.klass : null);
-    return SaveSheet(c.id, s, moved);
-  }
+  final byQuiz = _movedBy(sheetQuizId, selectedQuizId);
+  // a matched sheet saved outside the selected class moved; from Home nothing did
+  final matchedMove = byQuiz ?? (selectedQuizId != null ? MovedFrom.klass : null);
+  SaveSheet save(ClassList c, Student s) => SaveSheet(c.id, s, c.id == selectedClassId ? byQuiz : matchedMove);
 
   SheetRoute fallback() => fallbackClass(
         sheetQuizId: sheetQuizId,
@@ -59,16 +61,16 @@ SheetRoute routeSheet({
         allClasses: allClasses,
         activeStudents: activeStudents,
       ) ??
-      (quizClasses.isEmpty ? AskClassToAdd(allClasses) : AskWhichClass(quizClasses));
+      (quizClasses.isEmpty ? AskClassToAdd(allClasses, byQuiz) : AskWhichClass(quizClasses, byQuiz));
 
   if (readId == null) return fallback(); // rule 1
   final inQuiz = [for (final c in quizClasses) if (match(c) != null) c];
   final selected = inQuiz.where((c) => c.id == selectedClassId).firstOrNull;
   if (selected != null) return save(selected, match(selected)!); // rule 2
   if (inQuiz.length == 1) return save(inQuiz.single, match(inQuiz.single)!); // rule 3
-  if (inQuiz.length > 1) return AskWhichClass(inQuiz); // rule 4
+  if (inQuiz.length > 1) return AskWhichClass(inQuiz, matchedMove); // rule 4
   final elsewhere = [for (final c in allClasses) if (!quizClasses.any((q) => q.id == c.id) && match(c) != null) (c, match(c)!)];
-  if (elsewhere.isNotEmpty) return AskAddClass(elsewhere); // rule 5
+  if (elsewhere.isNotEmpty) return AskAddClass(elsewhere, matchedMove); // rule 5
   return fallback(); // rule 6
 }
 
