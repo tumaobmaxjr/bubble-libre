@@ -18,14 +18,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
-/// The whole app on a phone tall enough to show all of Settings, on the Settings tab.
+/// The whole app on a phone tall enough to show all of Settings, opened from the gear.
 Future<void> pumpApp(WidgetTester tester, List<Override> overrides) async {
-  tester.view.physicalSize = const Size(360, 1100);
+  tester.view.physicalSize = const Size(360, 1250);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(overrides: overrides, child: const BubbleLibreApp()));
   await settle(tester);
-  await tester.tap(find.text('Settings'));
+  await tester.tap(find.byTooltip('Settings'));
   await settle(tester);
 }
 
@@ -53,6 +53,11 @@ Future<void> tamper(WidgetTester tester, File file, List<String> statements) asy
 
 void main() {
   setUpAll(loadBundledFont);
+
+  testWidgets('the Privacy row says what the switch does, as on the board', (tester) async {
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1250);
+    expect(find.text('Off: scores show only when you open a student'), findsOneWidget);
+  });
 
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('settings_test'));
@@ -133,7 +138,7 @@ void main() {
 
   testWidgets('the rows use the canvas copy', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     final handle = tester.ensureSemantics();
     for (final text in [
       'APPEARANCE',
@@ -167,14 +172,14 @@ void main() {
     expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100, brightness: Brightness.dark);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen_dark.png'));
   });
 
   testWidgets('Beep and Vibrate switch separately and can both be off', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     Future<FeedbackMode?> stored() => tester.runAsync(() => ScanFeedback(db).mode());
 
     await tester.tap(find.text('Beep'));
@@ -190,7 +195,7 @@ void main() {
 
   testWidgets('Paper size starts from the region and the choice is stored', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     expect(find.text('Letter'), findsOneWidget); // the test phone is en_US
     await tester.tap(find.text('Paper size'));
     await settle(tester);
@@ -392,7 +397,6 @@ void main() {
     await frames(tester);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    await tester.tap(find.text('Quizzes'), warnIfMissed: false); // blocked by the dialog
     await tester.tap(find.text('Restore from a file'), warnIfMissed: false);
     await frames(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -498,20 +502,50 @@ void main() {
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Cancel'));
     await settle(tester);
-    await tester.tap(find.text('Quizzes'));
+    await tester.pageBack(); // Settings is pushed from the gear
     await settle(tester);
     expect(find.text('On this phone'), findsOneWidget); // nothing replaced until the teacher agrees
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('From the old phone'));
     await settle(tester); // the restore tidies up after the new database opens
+    expect(find.byType(SettingsScreen), findsNothing); // Home restarted on the restored database
     expect(find.text('On this phone'), findsNothing);
     expect(File('${live.path}.old').existsSync(), isFalse);
     expect(File('${live.path}.restoring').existsSync(), isFalse);
+  });
+
+  group('the Show scores switch comes from the restored backup', () {
+    Future<bool> switchAfterRestore(WidgetTester tester, {required String? live, required String? backup}) async {
+      String set(String? v) => v == null
+          ? "DELETE FROM prefs WHERE key = 'show_scores_in_lists'"
+          : "INSERT OR REPLACE INTO prefs (key, value) VALUES ('show_scores_in_lists', '$v')";
+      final liveFile = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final backupFile = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+      await tamper(tester, liveFile, [set(live)]);
+      await tamper(tester, backupFile, [set(backup)]);
+      await pumpOnFile(tester, liveFile, backupFile.path);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.tap(find.text('Replace'));
+      await waitFor(tester, find.text('From the old phone'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Settings'));
+      await settle(tester);
+      return tester.widget<Switch>(find.byKey(const Key('show-scores-switch'))).value;
+    }
+
+    testWidgets('a backup from before the switch existed leaves scores hidden, even if they were shown', (tester) async {
+      expect(await switchAfterRestore(tester, live: 'true', backup: null), isFalse);
+    });
+
+    testWidgets('a backup made with scores shown brings them back', (tester) async {
+      expect(await switchAfterRestore(tester, live: null, backup: 'true'), isTrue);
+    });
   });
 
   group('an Excel backup', () {
@@ -674,6 +708,9 @@ void main() {
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Could not restore that file. Nothing was changed.'));
     await settle(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget); // nothing changed, so the teacher stays where they were
+    await tester.pageBack();
+    await settle(tester);
     expect(find.text('On this phone'), findsOneWidget);
     expect(find.text('Broken'), findsNothing);
     expect(File('${live.path}.old').existsSync(), isFalse);
@@ -688,7 +725,7 @@ void main() {
       await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);
       expect(live.readAsBytesSync(), before);
-      await tester.tap(find.text('Quizzes'));
+      await tester.pageBack(); // Settings is pushed from the gear
       await settle(tester);
       expect(find.text('On this phone'), findsOneWidget);
     }

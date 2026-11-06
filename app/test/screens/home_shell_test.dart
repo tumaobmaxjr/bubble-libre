@@ -8,12 +8,11 @@ import 'harness.dart';
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('the tab bar shows Quizzes, Classes and Settings and switches between them', (tester) async {
+  testWidgets('the tab bar switches between Quizzes and Classes', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const HomeShell());
 
     expect(find.text('Classes'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Quizzes'), findsNWidgets(2)); // the tab and the screen's title
     expect(find.byTooltip('New quiz'), findsOneWidget);
 
@@ -21,11 +20,6 @@ void main() {
     await settle(tester);
     expect(find.text('Import Excel'), findsOneWidget);
     expect(find.byTooltip('New quiz'), findsNothing);
-
-    await tester.tap(find.text('Settings'));
-    await settle(tester);
-    expect(find.text('APPEARANCE'), findsOneWidget);
-    expect(find.text('Import Excel'), findsNothing);
 
     await tester.tap(find.text('Quizzes'));
     await settle(tester);

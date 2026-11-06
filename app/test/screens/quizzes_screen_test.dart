@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, Text, TextField;
+import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -106,7 +106,7 @@ void main() {
     expect(find.text('Nothing scanned'), findsOneWidget);
   });
 
-  testWidgets('Marked shows each quiz\'s average, red below its own pass mark', (tester) async {
+  testWidgets('Marked says Done, never a score, and newest first', (tester) async {
     final db = testDb(tester);
     final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'Grade 8 Malunggay', rights: [8, 8, 7], classSize: 3);
     final (high, _) = await scanned(tester, db, 'High', DateTime(2026, 10, 30), 'P', rights: [8, 8, 7], classSize: 3);
@@ -116,22 +116,11 @@ void main() {
     });
     await pumpScreen(tester, db, QuizzesScreen(today: today));
 
-    final p = Palette.light;
-    expect(tester.widget<Text>(find.text('76%')).style!.color, p.red); // floored: never rounds up to a mark
-    expect(tester.widget<Text>(find.text('77%')).style!.color, p.ink);
+    expect(find.text('Done'), findsNWidgets(2));
+    expect(find.textContaining('%'), findsNothing);
     expect(tester.getTopLeft(find.text('High')).dy, lessThan(tester.getTopLeft(find.text('Low')).dy)); // newest first
     expect(find.text('Malunggay'), findsOneWidget); // the class name without its grade
     expect(find.byTooltip('3 sheets'), findsNWidgets(2));
-  });
-
-  testWidgets('below the mark is said to a screen reader too, not only in red', (tester) async {
-    final handle = tester.ensureSemantics();
-    final db = testDb(tester);
-    final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'P', rights: [5], classSize: 1);
-    await tester.runAsync(() => db.setPassPercent(low, 80));
-    await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(find.bySemanticsLabel(RegExp('Average 50 percent, below the pass mark')), findsOneWidget);
-    handle.dispose();
   });
 
   testWidgets('home: the card, Coming up and Marked, with dates and secondary lines', (tester) async {
@@ -156,7 +145,7 @@ void main() {
     expect(find.byTooltip('50 questions'), findsOneWidget);
     expect(find.text('No key'), findsOneWidget);
     expect(find.text('Not printed'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(4)); // each row but the card
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
@@ -176,7 +165,7 @@ void main() {
     expect(find.byType(QuizScreen), findsOneWidget);
   });
 
-  testWidgets('a quiz scanned today is under Marked with its average; a past one not scanned is under Coming up', (tester) async {
+  testWidgets('a quiz scanned today is under Marked; a past one not scanned is under Coming up', (tester) async {
     final db = testDb(tester);
     await scanned(tester, db, 'Scanned today', today, 'P', rights: [8], classSize: 1);
     final past = await seedQuiz(tester, db, 'Past, not scanned', [{...abcd, 'count': 10}]);
@@ -187,7 +176,8 @@ void main() {
     expect(y('Coming up'), lessThan(y('Past, not scanned')));
     expect(y('Past, not scanned'), lessThan(y('Marked')));
     expect(y('Marked'), lessThan(y('Scanned today')));
-    expect(find.text('80%'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
     expect(find.byTooltip('10 questions'), findsOneWidget);
   });
 
