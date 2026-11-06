@@ -38,7 +38,20 @@ Future<bool> showSaveChangesSheet(
                 ),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-                    Text(r.title, style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
+                    // The font has no arrow: it is drawn, so a phone never shows an empty box.
+                    Text.rich(
+                      TextSpan(children: [
+                        for (final (i, part) in r.title.split(' → ').indexed) ...[
+                          if (i > 0)
+                            WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: BoardIcons.arrowRight(size: 16, color: p.ink))),
+                          TextSpan(text: part),
+                        ]
+                      ]),
+                      semanticsLabel: r.title.replaceAll('→', 'to'),
+                      style: sheetText(16, weight: FontWeight.w700, color: p.ink),
+                    ),
                     Text(r.note, style: sheetText(13, color: r.warn ? p.red : p.muted).copyWith(height: 1.4)),
                   ]),
                 ),

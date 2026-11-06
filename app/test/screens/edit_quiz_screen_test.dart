@@ -236,7 +236,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await settle(tester);
       await _tap(tester, 'Save changes');
-      expect(find.text('Pass mark 60% → 75%'), findsOneWidget); // a pass mark change re-scores, so the sheet says so
+      expect(changeTitle('Pass mark 60% → 75%'), findsOneWidget); // a pass mark change re-scores, so the sheet says so
       await _tap(tester, 'Save and re-score');
 
       expect(find.text('Save as a new copy'), findsNothing);
@@ -285,7 +285,7 @@ void main() {
     expect(tester.widget<Checkbox>(box).onChanged, isNotNull);
     await _tap(tester, 'A');
     await _tap(tester, 'Save changes');
-    expect(find.text('Classes: A → none'), findsOneWidget); // a class change is listed in the sheet
+    expect(changeTitle('Classes: A → none'), findsOneWidget); // a class change is listed in the sheet
     await _tap(tester, 'Save changes');
     expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
   });
@@ -405,7 +405,7 @@ void main() {
       await _tap(tester, 'Add another class');
       await _tap(tester, 'Grade 8 Narra');
       await _tap(tester, 'Save changes');
-      expect(find.text('Classes: Grade 8 Malunggay → Grade 8 Malunggay, Grade 8 Narra'), findsOneWidget);
+      expect(changeTitle('Classes: Grade 8 Malunggay → Grade 8 Malunggay, Grade 8 Narra'), findsOneWidget);
       expect(find.text('Scanning for a new class can start right away.'), findsOneWidget);
       await _tap(tester, 'Save and re-score');
       expect(await tester.runAsync(() => db.classesOf(id)), [a, b]);
@@ -421,8 +421,8 @@ void main() {
       await _tap(tester, 'A to E');
       await _tap(tester, '80%');
       await _tap(tester, 'Save changes');
-      expect(find.text('Choices A to D → A to E'), findsOneWidget);
-      expect(find.text('Pass mark 70% → 80%'), findsOneWidget);
+      expect(changeTitle('Choices A to D → A to E'), findsOneWidget);
+      expect(changeTitle('Pass mark 70% → 80%'), findsOneWidget);
       expect(find.text('Applies to the new copy; the original keeps 70%.'), findsOneWidget);
     });
   });

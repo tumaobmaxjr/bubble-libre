@@ -88,3 +88,7 @@ const abcd = {'type': 'options', 'options': 4};
 
 /// The text field under the label [text]: fields carry their label above them, not inside.
 Finder labelled(String text) => find.descendant(of: find.widgetWithText(FieldWithLabel, text), matching: find.byType(TextField));
+
+/// A Save sheet title: its arrow is drawn as an icon, so it reads as a placeholder in the text.
+Finder changeTitle(String text) => find.byWidgetPredicate(
+    (w) => w is RichText && w.text.toPlainText() == text.replaceAll(' → ', '\uFFFC'));
