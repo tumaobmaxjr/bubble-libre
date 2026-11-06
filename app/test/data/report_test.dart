@@ -188,11 +188,14 @@ void main() {
       expect(r.taken, 1);
     });
 
-    test('a removed student added back gets their sheets back', () async {
+    test('a removed student keeps their scores, and added back is the same student', () async {
       final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
       await sheetFor(db, q1, cls, ana, 16);
-      await db.deleteStudent(ana);
+      await db.removeStudent(ana);
+      expect((await studentReport(db, ana)).rows.single.percent, 80);
+      expect((await classReports(db, cls)).map((r) => r.student.id), isNot(contains(ana)));
       final back = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+      expect(back, ana);
       expect((await studentReport(db, back)).rows.single.percent, 80);
     });
 

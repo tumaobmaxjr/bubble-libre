@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
-import 'package:drift/drift.dart' show MigrationStrategy, OpeningDetails, QueryExecutor, QueryExecutorUser;
+import 'package:drift/drift.dart' show MigrationStrategy, OpeningDetails, QueryExecutor, QueryExecutorUser, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -142,6 +142,13 @@ const _v4 = '''
   PRAGMA user_version = 4;
 ''';
 
+/// What version 5 left: the v4 file plus the class colour.
+final _v5 = _v4.replaceFirst('PRAGMA user_version = 4;', '''
+  ALTER TABLE class_lists ADD COLUMN color TEXT NULL;
+  INSERT INTO students (class_list_id, student_id, name) VALUES (2, '000018', 'Ben');
+  PRAGMA user_version = 5;
+''');
+
 /// A database file as version [version] of the app left it, from [sql].
 Future<File> _oldFile(int version, String sql) async {
   final dir = Directory.systemTemp.createTempSync('bl_v$version');
@@ -277,7 +284,7 @@ void main() {
 
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
@@ -298,7 +305,7 @@ void main() {
 
   group('a v3 database', () {
     Future<void> expectUpgraded(AppDb db) async {
-      expect(db.schemaVersion, 5);
+      expect(db.schemaVersion, 6);
       final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
       expect(scanned.passPercent, 75); // the old constant, so old quizzes keep their grades
       expect(never.passPercent, 75);
@@ -355,11 +362,28 @@ void main() {
     });
   });
 
-  test('v4 upgrades to v5 with all data, colour null', () async {
+  test('v5 upgrades to v6 with all data: no student removed, no sheet moved', () async {
+    final file = await _oldFile(5, _v5);
+    final db = AppDb.open(file);
+    addTearDown(db.close);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
+    expect(await db.allClassLists(), hasLength(2));
+    final students = await db.allStudents(includeRemoved: true);
+    expect(students.map((s) => s.name), ['Ada', 'Ben']);
+    expect(students.map((s) => s.removedAt), [null, null]);
+    final sheets = await db.sheetsFor(3);
+    expect(sheets.map((s) => s.studentRowId), [1, null]);
+    expect(sheets.map((s) => s.movedFrom), [null, null]);
+    expect((await db.sheetsOfClass(1)).single.movedFrom, isNull);
+    expect(sheets.first.responsesJson, '{"q1":"A"}');
+    expect(await db.sheetPhoto(sheets.first.id), [9]);
+  });
+
+  test('v4 upgrades through v5 and v6 with all data, colour null', () async {
     final file = await _oldFile(4, _v4);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 5);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
     final classes = await db.allClassLists();
     expect(classes.map((c) => c.name), ['Period 1', 'Period 2']);
     expect(classes.map((c) => c.color), [null, null]);
@@ -407,7 +431,7 @@ void main() {
 
   group('an upgrade is all or nothing', () {
     Future<void> expectAllThere(AppDb db, int classesOf3, {bool oldPassMarks = true}) async {
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 5);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
       expect((await db.allClassLists()).map((c) => c.color).toSet(), {null});
       if (oldPassMarks) {
         for (final q in await db.allQuizzes()) {
@@ -525,6 +549,21 @@ void main() {
 
     test('a v5 file whose classes have no colour column is refused', () async {
       expect(await phone.backupContents(await file(['ALTER TABLE class_lists DROP COLUMN color'])), isNull);
+    });
+
+    test('a v6 file without the removed-student column is refused', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE students DROP COLUMN removed_at'])), isNull);
+    });
+
+    test('a v6 file without the moved-sheet column is refused', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE sheets DROP COLUMN moved_from'])), isNull);
+    });
+
+    test('a v5 file is not asked for what v6 added', () async {
+      expect(
+          await phone.backupContents(
+              await file(['ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5'])),
+          isNotNull);
     });
 
     test('a v4 file is not asked for what v5 added', () async {
@@ -672,22 +711,97 @@ void main() {
       expect((await db.allStudents()).map((s) => s.id), [bea]);
     });
 
-    test('deleteStudent keeps their sheet, which goes back to unmatched', () async {
+    test('removed_student_keeps_sheets', () async {
       final id = await createQuiz(db, _spec);
       final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
       final other = await db.addStudent(classListId: a, studentId: '2', name: 'Bea');
       final kept = await sheet(id, a, student: ada, photo: [1]);
       final untouched = await sheet(id, a, student: other);
-      await db.deleteStudent(ada);
+      final before = (await sheetViews(db, (await db.getQuiz(id))!)).first.toCheck;
+      await db.removeStudent(ada);
+      expect((await db.studentsIn(a)).map((s) => s.id), [other]);
+      expect((await db.studentsIn(a, includeRemoved: true)).map((s) => s.id), [ada, other]);
       expect((await db.allStudents()).map((s) => s.id), [other]);
+      expect((await db.allStudents(includeRemoved: true)).map((s) => s.id), [ada, other]);
       final rows = await db.sheetsFor(id);
       expect(rows.map((r) => r.id), [kept, untouched]);
-      expect(rows.map((r) => r.studentRowId), [null, other]);
+      expect(rows.map((r) => r.studentRowId), [ada, other]);
       expect(await db.sheetPhoto(kept), [1]);
       final view = (await sheetViews(db, (await db.getQuiz(id))!)).first;
-      expect(view.name, 'Unknown student');
-      expect(view.studentId, '004217'); // what the engine read is still there
-      expect(view.toCheck, 1);
+      expect(view.student?.name, 'Ada');
+      expect(view.toCheck, before);
+      expect((await db.customSelect('SELECT removed_at FROM students WHERE id = ?', variables: [Variable(ada)]).getSingle()).data.values.single, isNotNull);
+    });
+
+    test('adding_same_id_restores', () async {
+      final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');
+      await db.removeStudent(ada);
+      final back = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada Reyes');
+      expect(back, ada);
+      final all = await db.studentsIn(a, includeRemoved: true);
+      expect(all, hasLength(1));
+      expect((all.single.name, all.single.removedAt), ('Ada Reyes', null));
+      expect(await db.studentsIn(a), hasLength(1));
+    });
+
+    test('adding a live student\'s ID again still fails, and a removed one in another class does not come back', () async {
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      await expectLater(db.addStudent(classListId: a, studentId: '1', name: 'Again'), throwsA(anything));
+      await db.removeStudent(ada);
+      final other = await db.addStudent(classListId: b, studentId: '1', name: 'Ada B');
+      expect(other, isNot(ada));
+      expect(await db.studentsIn(a), isEmpty);
+    });
+
+    test('update_to_taken_id_throws', () async {
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      final bea = await db.addStudent(classListId: a, studentId: '2', name: 'Bea');
+      final cy = await db.addStudent(classListId: a, studentId: '3', name: 'Cy');
+      await db.removeStudent(cy);
+      await expectLater(
+          db.updateStudent(ada, name: 'Ada', studentId: '2'),
+          throwsA(isA<StudentIdTaken>().having((e) => e.name, 'name', 'Bea').having((e) => e.removed, 'removed', false)));
+      await expectLater(
+          db.updateStudent(ada, name: 'Ada', studentId: '003'), // leading zeros do not make a different student
+          throwsA(isA<StudentIdTaken>().having((e) => e.name, 'name', 'Cy').having((e) => e.removed, 'removed', true)));
+      expect((await db.studentsIn(a)).firstWhere((s) => s.id == ada).studentId, '1');
+      await db.updateStudent(bea, name: 'Bea Cruz', studentId: '2'); // its own ID is not taken
+      await db.updateStudent(ada, name: 'Ada B', studentId: '9');
+      expect((await db.studentsIn(a)).map((s) => (s.name, s.studentId)), containsAll([('Ada B', '9'), ('Bea Cruz', '2')]));
+    });
+
+    test('delete_class_removes_all', () async {
+      final id = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      await db.addStudent(classListId: a, studentId: '2', name: 'Bea');
+      await sheet(id, a, student: ada, photo: [1]);
+      await db.removeStudent(ada);
+      await db.deleteClassList(a);
+      expect(await db.allStudents(includeRemoved: true), isEmpty);
+      expect(await db.sheetsFor(id), isEmpty);
+    });
+
+    test('setSheetClass moves the sheet, puts the class on the quiz, and links the student or none', () async {
+      final id = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      final bea = await db.addStudent(classListId: b, studentId: '2', name: 'Bea');
+      final s1 = await sheet(id, a, student: ada);
+      final s2 = await sheet(id, a, student: ada);
+      await db.setSheetClass(s1, b, studentRowId: bea);
+      await db.setSheetClass(s2, b);
+      final rows = {for (final r in await db.sheetsFor(id)) r.id: r};
+      expect((rows[s1]!.classListId, rows[s1]!.studentRowId), (b, bea));
+      expect((rows[s2]!.classListId, rows[s2]!.studentRowId), (b, null));
+      expect(await db.classesOf(id), [a, b]);
+    });
+
+    test('addSheet records where a moved sheet came from, and sheetsOfClass shows it', () async {
+      final id = await createQuiz(db, _spec);
+      final moved = await db.addSheet(
+          quizId: id, classListId: a, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', movedFrom: 'class');
+      final plain = await sheet(id, a);
+      expect({for (final r in await db.sheetsFor(id)) r.id: r.movedFrom}, {moved: 'class', plain: null});
+      expect({for (final r in await db.sheetsOfClass(a)) r.id: r.movedFrom}, {moved: 'class', plain: null});
     });
 
     test('duplicateQuiz copies key, pass mark and classes, not sheets', () async {

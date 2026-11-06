@@ -173,7 +173,7 @@ SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? k
 /// [students] by row id, when the caller has them already. With [onBad], a sheet that can't be read is left out.
 Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
     {int? classListId, Map<int, Student>? students, void Function(String)? onBad}) async {
-  final byId = students ?? {for (final s in await db.allStudents()) s.id: s};
+  final byId = students ?? {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
   final key = keyOf(quiz);
   return [
     for (final r in await db.sheetsFor(quiz.id))
@@ -240,9 +240,9 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c};
-  final students = {for (final s in await db.allStudents()) s.id: s};
+  final students = {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
   final sizes = <int, int>{};
-  for (final s in students.values) {
+  for (final s in students.values.where((s) => s.removedAt == null)) {
     sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
   }
   final out = <QuizSummary>[];

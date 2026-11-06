@@ -279,7 +279,7 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(dbProvider).deleteStudent(widget.report.student.id);
+      await ref.read(dbProvider).removeStudent(widget.report.student.id);
       nav.popUntil((route) => route is PageRoute); // only the sheet: the class stays open
     } catch (_) {
       _removing = false;

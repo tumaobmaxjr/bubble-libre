@@ -103,7 +103,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void
   }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
   quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
-  final students = await db.studentsIn(classListId);
+  final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
   final keys = {for (final q in quizzes) q.id: keyOf(q)};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
@@ -114,7 +114,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
-      if (only == null || s.id == only) StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
+      if (only == null ? s.removedAt == null : s.id == only) StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
   ];
 }
 
