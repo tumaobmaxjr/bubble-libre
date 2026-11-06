@@ -198,8 +198,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
             child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text('Tap the correct letter', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-              if (questions.length > 10)
-                Text('Scroll for Q${_number(questions[10])}–${_number(questions.last)}', style: sheetText(12, color: p.muted)),
+              Text('All ${questions.length} questions', style: sheetText(12, color: p.muted)),
             ]),
           ),
         ];
@@ -207,7 +206,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           appBar: AppBar(actions: [
             if (finished.isNotEmpty)
               OutlinedButton(
-                style: OutlinedButton.styleFrom(textStyle: sheetText(15, weight: FontWeight.w700)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 44), tapTargetSize: MaterialTapTargetSize.padded, textStyle: sheetText(15, weight: FontWeight.w700)),
                 onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -231,7 +230,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               ),
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
                 child: Row(spacing: 10, children: [
                   Expanded(
                     child: OutlinedButton(

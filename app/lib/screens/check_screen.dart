@@ -23,22 +23,27 @@ typedef _Item = (SheetView, Flag?);
 String _join(List<String> xs) =>
     xs.length < 2 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} and ${xs.last}';
 
-/// The engine's reason in plain words, e.g. "C looks erased. Which did Ben mean?"
-String flagSentence(Flag f, Question q, String? studentName) {
-  final who = studentName?.split(' ').first ?? 'the student';
+/// The marks the engine flagged, as the question's own labels.
+List<String> flagMarks(Flag f, Question q) {
   // A number's bubbles are digits (rows) in columns: the mark is the digit, not the column.
   final digits = q.readRule == 'digit_columns';
-  final marks = [
+  return [
     for (final (r, c) in f.cells)
       if (digits ? r < q.rowLabels.length : c < q.colLabels.length) digits ? q.rowLabels[r] : q.colLabels[c]
   ];
+}
+
+/// The engine's reason in plain words, e.g. "C looks erased."
+String flagWhat(Flag f, Question q) {
+  final digits = q.readRule == 'digit_columns';
+  final marks = flagMarks(f, q);
   final suggested = switch (f.suggestion) {
     List l => l.map((s) => '$s').toSet(),
     String s when digits => s.split('').toSet(),
     final s => {'$s'},
   };
   final erased = marks.where((m) => !suggested.contains(m)).toList();
-  final what = switch (f.reason) {
+  return switch (f.reason) {
     'erased' when erased.isNotEmpty => '${_join(erased)} ${erased.length == 1 ? 'looks' : 'look'} erased.',
     'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
     'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
@@ -47,8 +52,11 @@ String flagSentence(Flag f, Question q, String? studentName) {
     'low_contrast' => 'Glare makes this hard to read.',
     _ => 'This mark is unclear.',
   };
-  return '$what Which did $who mean?';
 }
+
+/// [flagWhat] and the question, e.g. "C looks erased. Which did Ben mean?"
+String flagSentence(Flag f, Question q, String? studentName) =>
+    '${flagWhat(f, q)} Which did ${studentName?.split(' ').first ?? 'the student'} mean?';
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {

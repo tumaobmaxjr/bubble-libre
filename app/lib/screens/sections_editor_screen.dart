@@ -153,7 +153,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
     final section = i + 1;
     final count = s['count'] as int? ?? 0;
     return Container(
-      margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+      margin: EdgeInsets.fromLTRB(gutter, i == 0 ? 18 : 12, gutter, 0),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
       decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -187,6 +187,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
               (5, 'A to E'),
             ],
             current: _choice(s),
+            size: 14,
             onPick: (c) => _setChoice(i, c),
           )
         else ...[

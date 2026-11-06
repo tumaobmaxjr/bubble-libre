@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data/quiz_data.dart';
 import '../screens/results_screen.dart';
 import '../theme.dart';
+import 'class_dot.dart';
 import 'page.dart';
 
 /// Asks before deleting the quiz; deleting returns Home. [context] stays open under the sheet for Export.
@@ -76,7 +77,7 @@ class DeleteQuizSheet extends ConsumerWidget {
             Divider(height: 1, thickness: 1, color: p.hairline),
             count('Scanned sheets', '$n'),
             count('Student summaries to redo', '$n'),
-            count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => c.name).join(', ')),
+            count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => shortClassName(c.name)).join(', ')),
             if (notScanned.isNotEmpty)
               NoteBox(
                 '${joinNames(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
@@ -85,7 +86,7 @@ class DeleteQuizSheet extends ConsumerWidget {
             if (n > 0) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 14),
-                child: Text('Export the results first if you might need the scores later.', style: sheetText(14, color: p.muted)),
+                child: Text('Export the results first if you might need the scores later.', style: sheetText(14, color: p.muted).copyWith(height: 1.45)),
               ),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52)),
