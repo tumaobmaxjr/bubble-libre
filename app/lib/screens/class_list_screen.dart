@@ -208,7 +208,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                         icon: const Icon(Icons.add),
                         onPressed: () => showDialog<void>(
                           context: context,
-                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
+                          builder: (_) => AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
                         ),
                         label: const Text('Add student'),
                       ),
@@ -232,7 +232,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     return SwipeActions(
       key: ValueKey(r.student.id),
       subject: r.student.name,
-      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => _RemoveStudentSheet(r)))],
+      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
       child: RuledRow(
         title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
         subtitle: Text(r.student.studentId),
@@ -260,17 +260,17 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   }
 }
 
-/// Removing a student keeps their sheets, which go back to Unknown student until matched.
-class _RemoveStudentSheet extends ConsumerStatefulWidget {
-  const _RemoveStudentSheet(this.report);
+/// Removing a student keeps their sheets and scores.
+class RemoveStudentSheet extends ConsumerStatefulWidget {
+  const RemoveStudentSheet(this.report, {super.key});
 
   final StudentReport report;
 
   @override
-  ConsumerState<_RemoveStudentSheet> createState() => _RemoveStudentSheetState();
+  ConsumerState<RemoveStudentSheet> createState() => _RemoveStudentSheetState();
 }
 
-class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
+class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
   var _removing = false;
 
   Future<void> _remove() async {
@@ -295,8 +295,8 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
     final n = scanned.length;
     final consequence = switch (n) {
       0 => 'They have no scanned sheets.',
-      1 => 'Their sheet on ${scanned.single} stays and goes back to Unknown student. It loses its score until matched to a student again.',
-      _ => 'Their $n sheets on ${joinNames(scanned)} stay and go back to Unknown student. They lose their score until matched to a student again.',
+      1 => 'Their sheet on ${scanned.single} stays, and so does its score. They leave the class list.',
+      _ => 'Their $n sheets on ${joinNames(scanned)} stay, and so do their scores. They leave the class list.',
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
@@ -314,16 +314,16 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
   }
 }
 
-class _AddStudentDialog extends ConsumerStatefulWidget {
-  const _AddStudentDialog({required this.classListId, required this.taken});
+class AddStudentDialog extends ConsumerStatefulWidget {
+  const AddStudentDialog({super.key, required this.classListId, required this.taken});
   final int classListId;
   final Set<String> taken; // by studentIdKey
 
   @override
-  ConsumerState<_AddStudentDialog> createState() => _AddStudentDialogState();
+  ConsumerState<AddStudentDialog> createState() => _AddStudentDialogState();
 }
 
-class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
+class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
   final _id = TextEditingController(), _name = TextEditingController();
   String? _error;
 

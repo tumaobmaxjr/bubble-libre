@@ -420,16 +420,21 @@ class AppDb extends _$AppDb {
         } else {
           id = await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: studentId, name: name));
         }
-        final classmates = await studentsIn(classListId);
-        final classSheets = await sheetsOfClass(classListId);
-        // a restored student already has their sheet on those quizzes: a rescan stays unmatched, for the teacher
-        final quizzesDone = {for (final s in classSheets) if (s.studentRowId == id) s.quizId};
-        for (final s in classSheets.reversed.where((s) => s.studentRowId == null)) {
-          final read = clearlyReadId(s);
-          if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
-        }
+        await _relinkSheets(classListId, id);
         return id;
       });
+
+  /// Gives student [id] the class's unmatched sheets that clearly read their ID, the newest on each quiz.
+  Future<void> _relinkSheets(int classListId, int id) async {
+    final classmates = await studentsIn(classListId);
+    final classSheets = await sheetsOfClass(classListId);
+    // a restored student already has their sheet on those quizzes: a rescan stays unmatched, for the teacher
+    final quizzesDone = {for (final s in classSheets) if (s.studentRowId == id) s.quizId};
+    for (final s in classSheets.reversed.where((s) => s.studentRowId == null)) {
+      final read = clearlyReadId(s);
+      if (read != null && studentWithId(classmates, read)?.id == id && quizzesDone.add(s.quizId)) await setSheetStudent(s.id, id);
+    }
+  }
 
   /// By name, as [foldName] sorts it: SQL's own order would put "Ángel" after "Zoe" and "ana".
   Future<List<Student>> studentsIn(int classListId, {bool includeRemoved = false}) async =>
@@ -446,6 +451,7 @@ class AppDb extends _$AppDb {
           if (s.id != id && studentIdKey(s.studentId) == studentIdKey(studentId)) throw StudentIdTaken(s.name, s.removedAt != null);
         }
         await (update(students)..where((s) => s.id.equals(id))).write(StudentsCompanion(name: Value(name), studentId: Value(studentId)));
+        await _relinkSheets(me.classListId, id);
       });
 
   Future<int> addSheet({

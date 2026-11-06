@@ -114,7 +114,9 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
-      if (only == null ? includeRemoved || s.removedAt == null : s.id == only) StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
+      if (only == null ? includeRemoved || s.removedAt == null : s.id == only)
+        // A removed student was not on the list for later quizzes: only the ones they took.
+        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest)
   ];
 }
 

@@ -100,6 +100,20 @@ void main() {
     }
   });
 
+  testWidgets('removed_student_report_has_no_missed_rows', (tester) async {
+    final db = testDb(tester);
+    final (_, ana, _, _) = await seedAna(tester, db);
+    final ben = (await tester.runAsync(() async => (await db.studentsIn((await db.allClassLists()).single.id)).firstWhere((s) => s.name == 'Ben Cruz').id))!;
+    await tester.runAsync(() async {
+      await db.removeStudent(ana);
+      await db.removeStudent(ben);
+    });
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
+    expect(find.text('Missed'), findsNothing); // Quiz 2 was not theirs to take
+    expect(find.text('Passed'), findsNWidgets(2)); // Quizzes 1 and 3
+    expect(find.textContaining('Math Quiz 2'), findsNothing);
+  });
+
   testWidgets('another class scanned the quiz and this one has not: Not scanned yet, not Missed', (tester) async {
     final db = testDb(tester);
     final (cls, ana, _, _) = await seedAna(tester, db);
