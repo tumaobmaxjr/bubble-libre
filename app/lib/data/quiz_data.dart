@@ -194,11 +194,11 @@ SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? k
 
 /// [students] by row id, when the caller has them already. With [onBad], a sheet that can't be read is left out.
 Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
-    {int? classListId, Map<int, Student>? students, void Function(String)? onBad}) async {
+    {int? classListId, Map<int, Student>? students, void Function(String)? onBad, bool withCrop = false}) async {
   final byId = students ?? {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
   final key = keyOf(quiz);
   return [
-    for (final r in await db.sheetsFor(quiz.id))
+    for (final r in await db.sheetsFor(quiz.id, withCrop: withCrop))
       if (classListId == null || r.classListId == classListId)
         ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
   ];

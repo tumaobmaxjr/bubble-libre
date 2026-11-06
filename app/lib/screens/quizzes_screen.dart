@@ -118,7 +118,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         if (marked)
           q.toCheck > 0
               ? Highlight(child: Text('${q.toCheck} to check', style: sheetText(12, weight: FontWeight.w800)))
-              : Text('Done', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+              : Text(q.quiz.keyJson == null ? 'No key' : 'Done', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
         Icon(Icons.chevron_right, size: 18, color: p.muted),
       ]),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: q.quiz.id))),

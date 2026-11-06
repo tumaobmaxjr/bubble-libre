@@ -345,4 +345,21 @@ void main() {
     expect(r.students, isEmpty);
     expect(r.problems.isEmpty, isTrue);
   });
+
+  group('a CSV has the same limits as a workbook, and is read off the UI thread (review finding 8)', () {
+    test('too many bytes is refused with the plain message', () async {
+      final big = Uint8List(16 * 1024 * 1024)..fillRange(0, 16 * 1024 * 1024, 0x61);
+      await expectLater(readListFile(big), throwsA(isA<ImportFileProblem>().having((e) => e.message, 'message', contains('too big'))));
+    });
+
+    test('too many rows is refused', () async {
+      final bytes = Uint8List.fromList(utf8.encode('id,name\n${List.generate(20001, (i) => '${i + 1},N').join('\n')}\n'));
+      await expectLater(readListFile(bytes), throwsA(isA<ImportFileProblem>()));
+    });
+
+    test('a normal CSV still reads', () async {
+      final tabs = await readListFile(Uint8List.fromList(utf8.encode('id,name\n004217,Ana\n')));
+      expect(tabs.values.single, [['id', 'name'], ['004217', 'Ana']]);
+    });
+  });
 }

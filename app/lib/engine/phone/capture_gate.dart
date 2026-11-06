@@ -46,13 +46,19 @@ class CaptureGate {
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
 
+  /// The sheet left the frame (no marker for [leftFrames] frames) since the last [reset]: what the gate sees now is another sheet.
+  bool sheetLeft = false;
+
   /// True when this frame completes [steadyFrames] steady, sharp frames with all four markers.
   /// After firing, the gate re-arms only once the sheet has left ([leftFrames]). With [fire] false
   /// (no one would take the photo) the gate tracks the sheet but stays armed, so it fires on the
   /// first steady frame fed with [fire] true.
   bool feed(FrameInfo f, {bool fire = true}) {
     _gone = f.markers.isEmpty ? _gone + 1 : 0;
-    if (_gone >= leftFrames) _armed = true;
+    if (_gone >= leftFrames) {
+      _armed = true;
+      sheetLeft = true;
+    }
     final fired = _feed(f, fire);
     if (!_armed) hint = _taken;
     return fired;
@@ -84,6 +90,7 @@ class CaptureGate {
     _armed = armed;
     _steady.clear();
     _gone = 0;
+    sheetLeft = false;
     hint = armed ? null : _taken; // a re-armed gate must not keep saying "Got it"
   }
 

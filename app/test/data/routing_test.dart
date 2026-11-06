@@ -3,7 +3,7 @@ import 'package:bubblelibre/data/routing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ClassList _c(int id) => ClassList(id: id, name: 'C$id');
-Student _s(int row, int cls, String id) => Student(id: row, classListId: cls, studentId: id, name: 'S$row');
+Student _s(int row, int cls, String id, {String? name}) => Student(id: row, classListId: cls, studentId: id, name: name ?? 'S$row');
 
 SheetRoute _route({
   int sheetQuiz = 1,
@@ -41,8 +41,26 @@ void main() {
     expect((r.classListId, r.student?.id, r.moved), (10, 1, null));
   });
   test('rule2_student_on_two_lists_stays_in_selected', () {
-    final r = _saved(_route(using: [10, 20], students: {..._in10, 20: [_s(2, 20, '111')]}));
-    expect((r.classListId, r.moved), (10, null));
+    // the same person on two lists: the names match, however they are cased, accented or ordered
+    for (final other in ['s1', 'Ana Reyes', 'Reyes, Ana', 'ANA  REYES']) {
+      final mine = {10: [_s(1, 10, '111', name: 'Reyes, Ana')]};
+      final r = _saved(_route(using: [10, 20], students: {...mine, 20: [_s(2, 20, '111', name: other == 's1' ? 'Reyes, Ana' : other)]}));
+      expect((r.classListId, r.moved), (10, null), reason: other);
+    }
+    final accents = _saved(_route(using: [10, 20], students: {10: [_s(1, 10, '111', name: 'Nuñez, Ángel')], 20: [_s(2, 20, '111', name: 'Nunez, Angel')]}));
+    expect(accents.classListId, 10);
+  });
+  test('rule2_same_id_different_names_asks_which_class', () {
+    // review finding 4: roll numbers repeat across classes, so two different children must not be merged
+    final r = _route(using: [10, 20], students: {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ben')]});
+    expect((r as AskWhichClass).options.map((c) => c.id), [10, 20]);
+  });
+  test('rule2_one_other_class_with_a_different_name_is_enough_to_ask', () {
+    final r = _route(
+        using: [10, 20, 30],
+        all: [10, 20, 30],
+        students: {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ana')], 30: [_s(3, 30, '111', name: 'Ben')]});
+    expect(r, isA<AskWhichClass>());
   });
   test('rule3_only_class_with_id', () {
     final r = _saved(_route(cls: 10, using: [10, 20], students: {20: [_s(2, 20, '111')]}));

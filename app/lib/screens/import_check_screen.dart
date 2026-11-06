@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
+import '../sheet/layout.dart' show maxIdDigits;
 import '../theme.dart';
 
 /// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
@@ -24,6 +25,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
   late List<List<String>> _rows;
   late int _heading;
   late int? _id, _name, _last, _first;
+  late ParsedList _parsed; // parsed when a column or the tab changes, not on every rebuild
 
   @override
   void initState() {
@@ -40,7 +42,11 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
     _name = g.nameCol;
     _last = g.lastCol;
     _first = g.firstCol;
+    _parse();
   }
+
+  void _parse() => _parsed = parseClassList(_rows, ColumnGuess(idCol: _id, nameCol: _name, lastCol: _last, firstCol: _first, startRow: _heading + 1),
+      removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys);
 
   int get _width => _rows.fold(0, (m, r) => max(m, r.length));
 
@@ -73,7 +79,10 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                   const DropdownMenuItem(value: -1, child: Text('None')),
                   for (var c = 0; c < _width; c++) DropdownMenuItem(value: c, child: Text(_label(c), overflow: TextOverflow.ellipsis)),
                 ],
-                onChanged: (v) => setState(() => set(v == null || v < 0 ? null : v)),
+                onChanged: (v) => setState(() {
+                  set(v == null || v < 0 ? null : v);
+                  _parse();
+                }),
               ),
             ),
           ),
@@ -85,18 +94,19 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final cols = ColumnGuess(idCol: _id, nameCol: _name, lastCol: _last, firstCol: _first, startRow: _heading + 1);
-    final (:students, :problems) = parseClassList(_rows, cols, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys);
+    final (:students, :problems) = _parsed;
     final out = [
       for (final r in problems.emptyRows) 'Row $r has no ID.',
       for (final r in problems.badIds) "Row $r has an ID that isn't all digits.",
       for (final r in problems.noNames) 'Row $r has no name.',
       for (final e in problems.unreadable.entries) 'Row ${e.key}: ${e.value}.',
-      for (final id in problems.duplicates) 'ID $id is used more than once. Only its first row is added.',
+      for (final e in problems.duplicateRows.entries) 'Row ${e.key}: ID ${e.value} is used more than once. Only its first row is added.',
     ];
     final added = students.where((s) => !s.existing).length; // new and returning; those already on the class stay as they are
     final warnings = [
-      if (problems.longestId > widget.idDigits)
+      if (problems.longestId > maxIdDigits)
+        "These IDs have ${problems.longestId} digits. The answer sheet has room for at most $maxIdDigits, so they won't fit.",
+      if (problems.longestId > widget.idDigits && problems.longestId <= maxIdDigits)
         "These IDs have ${problems.longestId} digits. Set quizzes for this class to ${problems.longestId} digits, or they won't fit the sheet.",
       if (problems.mixedIdLengths)
         'Some IDs are shorter than others. Excel may have dropped their leading zeros. They still match their sheets.',
@@ -110,7 +120,6 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
             for (final l in lines) Text(l, style: sheetText(13, color: p.onNeedsYou)),
           ]),
         );
-    final byName = _last == null && _first == null && _name != null;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -148,12 +157,19 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                     ),
                   ]),
                 _select('Student ID', _id, (v) => _id = v),
-                if (byName)
-                  _select('Name', _name, (v) => _name = v)
-                else ...[
-                  _select('Last name', _last, (v) => _last = v),
-                  _select('First name', _first, (v) => _first = v),
-                ],
+                // all three always: a heading the guess doesn't know (Apellido, Nombre) is set by hand. Last and First win over Name.
+                _select('Name', _name, (v) {
+                  _name = v;
+                  if (v != null) _last = _first = null;
+                }),
+                _select('Last name', _last, (v) {
+                  _last = v;
+                  if (v != null) _name = null;
+                }),
+                _select('First name', _first, (v) {
+                  _first = v;
+                  if (v != null) _name = null;
+                }),
               ]),
               Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text('How it will look', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
               Container(

@@ -24,16 +24,15 @@ class StudentSheetScreen extends StatelessWidget {
       load: (db) async {
         final quiz = (await db.getQuiz(quizId))!;
         final sheets = await sheetViews(db, quiz);
-        return (quiz, sheets.where((s) => s.row.id == sheetId).firstOrNull, await db.sheetPhoto(sheetId));
+        return (quiz, sheets.where((s) => s.row.id == sheetId).firstOrNull, await db.sheetPhoto(sheetId), await db.nameCrop(sheetId));
       },
-      builder: (context, (Quiz, SheetView?, Uint8List?) data) {
-        final (quiz, s, photo) = data;
+      builder: (context, (Quiz, SheetView?, Uint8List?, Uint8List?) data) {
+        final (quiz, s, photo, crop) = data;
         // Deleted or replaced by a re-scan.
         if (s == null) return const TitledPage(title: 'Sheet', body: EmptyNote('This sheet is gone.'));
         final p = context.palette;
         final grade = s.grade, score = s.score, percent = s.percent;
         final byId = {for (final q in grade?.questions ?? <QuestionScore>[]) q.questionId: q};
-        final crop = s.row.nameCrop;
         return TitledPage(
           title: s.name,
           subtitle: s.studentId.isEmpty ? 'No Student ID' : s.studentId,

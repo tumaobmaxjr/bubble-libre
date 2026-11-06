@@ -329,6 +329,17 @@ void main() {
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), brightness: Brightness.dark);
     await expectGuidelines(tester);
   });
+  testWidgets('a CSV that cannot be saved says so without the raw error (review finding 10)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false)]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: [
+      shareCsvProvider.overrideWithValue((csv, name) async => throw Exception('disk full')),
+    ]);
+    await tester.tap(find.byTooltip('Export results'));
+    await settle(tester);
+    expect(find.text('Could not save the CSV. Try again.'), findsOneWidget);
+    expect(find.textContaining('disk full'), findsNothing);
+  });
 }
 
 Future<int> seedQuizRaw(AppDb db) => createQuiz(db, {'name': 'Other', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 5}]});

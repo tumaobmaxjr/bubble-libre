@@ -25,6 +25,7 @@ class ImportedStudent {
 /// from 1, as a spreadsheet shows them.
 class ImportProblems {
   final duplicates = <String>[]; // IDs seen before; the first row with the ID is kept
+  final duplicateRows = <int, String>{}; // the same, by row number: row to its ID
   final emptyRows = <int>[]; // rows with no ID
   final badIds = <int>[]; // rows whose ID is not all digits
   final noNames = <int>[]; // rows with an ID but no name
@@ -76,37 +77,54 @@ String _at(List<String> row, int? col) => col == null || col >= row.length ? '' 
 /// The row of column headings above the students, or -1 when the list has none. Title rows above it are skipped.
 int findHeadingRow(List<List<String>> rows) {
   bool hasIdBelow(int i) => rows.skip(i + 1).any((r) => r.any((c) => _digits.hasMatch(c.trim())));
+  // the first student row: an ID with digits in it. The headings are the last row of words above it, so a title such as
+  // "Teacher | Ms Reyes" above them is skipped.
+  final firstStudent = rows.indexWhere((r) => r.any((c) => _digits.hasMatch(c.trim())));
+  int? found;
   for (var i = 0; i < rows.length && i < 30; i++) {
     final cells = rows[i].where((c) => c.trim().isNotEmpty);
     // headings name the columns; a student's row has an ID with digits in it
-    if (cells.length >= 2 && !cells.any((c) => c.contains(RegExp(r'\d'))) && (i == 0 || hasIdBelow(i))) return i;
+    if (cells.length >= 2 && !cells.any((c) => c.contains(RegExp(r'\d'))) && (i == 0 || hasIdBelow(i))) {
+      if (firstStudent >= 0 && i > firstStudent) break;
+      found = i;
+      if (firstStudent < 0) break;
+    }
   }
-  return -1;
+  return found ?? -1;
 }
 
 /// Guesses the columns from the headings, then from what the cells hold.
 ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
   final start = headingRow + 1;
   final heads = headingRow < 0 ? const <String>[] : rows[headingRow];
-  int? find(bool Function(Set<String> words) test, {int? not}) {
-    for (final (i, h) in heads.indexed) {
-      if (i != not && test(h.toLowerCase().split(RegExp(r'[^a-z]+')).toSet())) return i;
-    }
-    return null;
+  List<int> findAll(bool Function(Set<String> words) test, {int? not}) =>
+      [for (final (i, h) in heads.indexed) if (i != not && test(h.toLowerCase().split(RegExp(r'[^a-z]+')).toSet())) i];
+  int? find(bool Function(Set<String> words) test, {int? not}) => findAll(test, not: not).firstOrNull;
+
+  final shown = rows.skip(start).where((r) => !isHiddenRow(r)).take(50).toList();
+  final width = shown.fold(heads.length, (m, r) => r.length > m ? r.length : m);
+  List<String> cellsOf(int c) => [for (final r in shown) _at(r, c)].where((c) => c.isNotEmpty).toList();
+  bool all(int c, bool Function(String) test) {
+    final cells = cellsOf(c);
+    return cells.isNotEmpty && cells.every(test);
   }
 
-  var id = find((w) => w.any({'id', 'lrn', 'no', 'num', 'number'}.contains));
+  // a row-number column counts 1, 2, 3 (or from 0): the ID is not it unless nothing else could be
+  bool counts(int c) {
+    final n = [for (final s in cellsOf(c)) int.tryParse(s)];
+    return n.length >= 2 && !n.contains(null) && n.first! <= 1 && [for (final (i, v) in n.indexed) v == n.first! + i].every((b) => b);
+  }
+
+  // headed ID or LRN first; No., Num or Number only if neither is found, and then not a running count
+  final numbered = findAll((w) => w.any({'no', 'num', 'number'}.contains));
+  final id = find((w) => w.any({'id', 'lrn'}.contains)) ??
+      numbered.where((c) => !counts(c)).firstOrNull ??
+      [for (var c = 0; c < width; c++) if (all(c, _digits.hasMatch) && !counts(c)) c].firstOrNull ??
+      numbered.firstOrNull;
   final last = find((w) => w.any({'last', 'surname', 'family'}.contains));
   final first = find((w) => w.any({'first', 'given', 'forename'}.contains));
   var name = last != null || first != null ? null : find((w) => w.any({'name', 'student', 'learner', 'pupil'}.contains) && !w.contains('id'), not: id);
   // by contents: an ID column is digits in every shown cell, a name column has letters
-  final width = rows.skip(start).where((r) => !isHiddenRow(r)).take(50).fold(heads.length, (m, r) => r.length > m ? r.length : m);
-  bool all(int c, bool Function(String) test) {
-    final cells = [for (final r in rows.skip(start).where((r) => !isHiddenRow(r)).take(50)) _at(r, c)].where((c) => c.isNotEmpty);
-    return cells.isNotEmpty && cells.every(test);
-  }
-
-  id ??= [for (var c = 0; c < width; c++) if (all(c, _digits.hasMatch)) c].firstOrNull;
   if (name == null && last == null && first == null) {
     name = [for (var c = 0; c < width; c++) if (c != id && all(c, (s) => s.contains(RegExp(r'[^\d\s]')))) c].firstOrNull;
   }
@@ -135,6 +153,7 @@ ParsedList parseClassList(List<List<String>> rows, ColumnGuess cols, {required S
       problems.noNames.add(i + 1);
     } else if (!seen.add(studentIdKey(id))) {
       problems.duplicates.add(id);
+      problems.duplicateRows[i + 1] = id;
     } else {
       students.add(ImportedStudent(id, name, returning: removedIdKeys.contains(studentIdKey(id)), existing: existingIdKeys.contains(studentIdKey(id))));
     }

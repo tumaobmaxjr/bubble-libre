@@ -63,8 +63,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     try {
       await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz)), '$name.csv');
       messenger.showSnackBar(const SnackBar(content: Text('Saved as CSV')));
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not save the CSV: $e')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not save the CSV. Try again.')));
     }
   }
 

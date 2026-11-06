@@ -100,11 +100,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source,
         active: () => mounted,
         busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
-        scan: _scan,
+        scan: (photo) => _scan(photo, auto: true),
       );
 
-  /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused.
-  Future<bool> _scan(Future<Uint8List> photo) async {
+  /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused. An [auto] photo that is
+  /// refused again, with the sheet never having left, is the gate retaking the same sheet: no second signal.
+  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false}) async {
     setState(() {
       _busy = true;
       _banner = null;
@@ -115,7 +116,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
-      _flow.failed(e); // never its own message: those are for developers
+      _flow.failed(e, sameSheet: auto && !((await _source)?.sheetLeft ?? true)); // never its own message: those are for developers
       return e is QuizNotOnPhone; // a sheet that isn't on this phone won't read better on a retake
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.';
@@ -280,7 +281,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget _toCheckButton(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, _, sheets) = data;
     final toCheck = sheets.where((s) => s.toCheck > 0).length;
-    if (toCheck == 0) return const SizedBox.shrink();
+    // while a card waits the teacher answers it first: the check screen would change the sheet the card holds
+    if (toCheck == 0 || _flow.waiting) return const SizedBox.shrink();
     final p = context.palette;
     final label = '${plural(toCheck, 'sheet')} to check';
     return Semantics(

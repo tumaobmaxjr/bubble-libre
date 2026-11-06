@@ -93,6 +93,60 @@ void main() {
     expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
   });
 
+  testWidgets('the to check button is hidden while a card waits for an answer (review finding 2)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {'q1': 'A'}, flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0)])]),
+          () => outcome('999999', {'q1': 'A'}),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.byTooltip('1 sheet to check'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Unknown ID 999999'), findsOneWidget);
+    expect(find.byTooltip(RegExp('to check')), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
+    expect(find.byTooltip('2 sheets to check'), findsOneWidget); // the unmatched sheet needs a check too
+  });
+
+  testWidgets('Can\'t read signals once for a sheet the gate keeps retaking, and again for a new sheet or a tap on Retake', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    final camera = _ManualCamera();
+    ScanOutcome refuse() => throw ScanFailure('Only 3 markers found; retake it, please');
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(fb),
+      engineProvider.overrideWithValue(StubEngine([for (var i = 0; i < 4; i++) refuse])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    Future<void> photo() async {
+      camera.photos.removeAt(0).complete(Uint8List.fromList([1]));
+      await settle(tester);
+    }
+
+    await settle(tester);
+    await photo();
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    await photo(); // the gate retakes the same sheet: still one card
+    expect(camera.retakes.last, isTrue);
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    camera.sheetLeft = true; // a different sheet came into view
+    await photo();
+    expect(fb.signals, [ScanSignal.needsCheck, ScanSignal.needsCheck]);
+    camera.sheetLeft = false;
+    await tester.tap(find.text('Retake'));
+    await settle(tester);
+    await photo();
+    expect(fb.signals.length, 3);
+    expect(find.text("Can't read this sheet"), findsOneWidget);
+  });
+
   testWidgets('a removed student is left out of both numbers of the counter', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db, students: [('000001', 'Ana Reyes'), ('000002', 'Ben Cruz'), ('000003', 'Cy Lim')]);
@@ -458,5 +512,16 @@ class _GatedCamera extends FakeCaptureSource {
     if (!_first) return Completer<Uint8List>().future; // later captures wait for the next sheet
     _first = false;
     return next.future;
+  }
+}
+
+/// An auto-capturing camera whose photos arrive when the test completes them, with [sheetLeft] set by the test.
+class _ManualCamera extends FakeCaptureSource {
+  _ManualCamera() : super(Uint8List(0));
+  final photos = <Completer<Uint8List>>[];
+  @override
+  Future<Uint8List> capture({bool retake = false}) {
+    retakes.add(retake);
+    return (photos..add(Completer<Uint8List>())).last.future;
   }
 }

@@ -23,6 +23,9 @@ abstract class CaptureSource {
   /// The last photo was refused: the gate takes the same sheet again once it is steady.
   void rearm();
 
+  /// The sheet left the frame since the gate was last re-armed: a refusal now is of another sheet.
+  bool get sheetLeft;
+
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
@@ -94,6 +97,9 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   void rearm() => _gated.rearm();
+
+  @override
+  bool get sheetLeft => _gated._gate.sheetLeft;
 
   @override
   Stream<String?> get hints => _gated.hints;
@@ -261,6 +267,10 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   void rearm() => rearms++;
+
+  /// Set by a test to say the gate saw another sheet.
+  @override
+  var sheetLeft = false;
 
   /// Every [setTorch] call; [setTorch] fails when there is no [hasTorch].
   final torch = <bool>[];

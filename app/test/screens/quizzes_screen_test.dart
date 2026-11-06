@@ -260,4 +260,14 @@ void main() {
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsOneWidget);
   });
+
+  testWidgets('a marked quiz with no answer key says No key, not Done (review finding 9)', (tester) async {
+    final db = testDb(tester);
+    final (keyless, _) = await scanned(tester, db, 'Keyless', DateTime(2026, 10, 30), 'P', rights: [8, 8], classSize: 2);
+    await scanned(tester, db, 'Keyed', DateTime(2026, 10, 29), 'Q', rights: [8, 8], classSize: 2);
+    await tester.runAsync(() => db.customStatement('UPDATE quizzes SET key_json = NULL WHERE id = ?', [keyless]));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('No key'), findsOneWidget);
+  });
 }

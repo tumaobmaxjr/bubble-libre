@@ -44,6 +44,8 @@ class ScanCardView extends StatelessWidget {
           leading: _tick(p),
           title: 'Saved to ${c.quiz.name}, no score yet',
           line: 'That quiz has no answer key. Scores appear once you add it.',
+          place: _home(c),
+          extra: flow.quizId == null ? [Text(c.sheet.name, style: sheetText(15, weight: FontWeight.w700, color: p.ink))] : const [],
           actions: [_Button('Scan next sheet', flow.setAside)],
         ),
         CheckQuestion c => _Shell(
@@ -100,7 +102,7 @@ class ScanCardView extends StatelessWidget {
           attention: true,
           title: 'Unknown ID ${c.sheet.studentId}',
           line: "This ID isn't on any class list. It may be miscopied.",
-          place: _home(c),
+          place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
           close: 'Close',
           actions: [
             _Button('Add to class', () => _add(context, c)),
@@ -121,7 +123,8 @@ class ScanCardView extends StatelessWidget {
           line:
               'Their sheet was saved at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt))}. '
               'Keep that one, or replace it with this scan?',
-          place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : null,
+          // the teacher is always told where a sheet is going when that is not the quiz and class being scanned
+          place: flow.quizId == null || c.quiz.id != flow.quizId || c.list.id != flow.classId ? '${c.quiz.name} · ${c.list.name}' : null,
           close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : 'Keep first and set this sheet aside',
           actions: [
             _Button('Keep first', () => _answer(context, ScanAnswer.keepFirst)),

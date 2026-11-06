@@ -186,8 +186,11 @@ class ScanFlow extends ChangeNotifier {
     }
   }
 
-  void failed(ScanFailure e) {
+  /// A photo was refused. [sameSheet]: the gate is retaking the sheet it already refused, so the card stays as it is and
+  /// the teacher isn't signalled again; a different sheet or a tap on Retake (which closes the card) gives a new card.
+  void failed(ScanFailure e, {bool sameSheet = false}) {
     if (waiting || _disposed) return;
+    if (sameSheet && _card is CantRead && e is! QuizNotOnPhone) return;
     _show(e is QuizNotOnPhone ? NotOnPhone() : CantRead());
   }
 
@@ -238,6 +241,9 @@ class ScanFlow extends ChangeNotifier {
             await _commit(held, choice, student, held.moved);
           }
         case NoStudentId(:final sheet) || UnknownId(:final sheet):
+          // the teacher may have matched or removed this sheet on the check screen since the card came up
+          final now = (await _db.sheetsFor(sheet.row.quizId)).where((s) => s.id == sheet.row.id).firstOrNull;
+          if (now == null || now.studentRowId != null) return _show(null);
           if (choice is Student) {
             await _assign(sheet, choice);
           } else if (choice is NewStudent && card is UnknownId) {

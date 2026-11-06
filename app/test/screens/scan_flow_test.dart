@@ -497,4 +497,52 @@ void main() {
     expect((flow.card as LeftUnmatched).list.id, malunggay);
     expect((await sheetsOf(mathQuiz)).single.studentRowId, isNull);
   });
+
+  group('a waiting card whose sheet changed meanwhile (review finding 2)', () {
+    test('matched on the check screen: Add to class leaves the sheet with its student and drops the card', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '999999'));
+      expect(flow.card, isA<UnknownId>());
+      final saved = (await sheetsOf(mathQuiz)).single;
+      await db.setSheetStudent(saved.id, ben.id); // the teacher matched it on the check screen
+      await flow.answer(const NewStudent('Typed Name'));
+      expect((await sheetsOf(mathQuiz)).single.studentRowId, ben.id);
+      expect((await db.studentsIn(malunggay)).map((s) => s.name), isNot(contains('Typed Name')));
+      expect(flow.card, isNull);
+    });
+
+    test('removed on the check screen: Pick student saves nothing and says nothing was saved', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '999999'));
+      await db.deleteSheet((await sheetsOf(mathQuiz)).single.id);
+      await flow.answer(ben);
+      expect(await sheetsOf(mathQuiz), isEmpty);
+      expect(flow.card, isNull);
+    });
+
+    test('the same for No student ID', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '', idFlag: true));
+      expect(flow.card, isA<NoStudentId>());
+      await db.deleteSheet((await sheetsOf(mathQuiz)).single.id);
+      await flow.answer(ben);
+      expect(await sheetsOf(mathQuiz), isEmpty);
+      expect(flow.card, isNull);
+    });
+  });
+
+  test('cant_read_once_per_sheet: the same sheet refused again keeps its card; a new sheet or Retake gives a new one', () {
+    final flow = inMath();
+    flow.failed(ScanFailure('x'));
+    final first = flow.card;
+    flow.failed(ScanFailure('x'), sameSheet: true);
+    expect(flow.card, same(first));
+    flow.failed(ScanFailure('x')); // the gate saw a different sheet
+    expect(flow.card, isNot(same(first)));
+    final second = flow.card;
+    flow.setAside(); // Retake
+    flow.failed(ScanFailure('x'), sameSheet: true);
+    expect(flow.card, isA<CantRead>());
+    expect(flow.card, isNot(same(second)));
+  });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/feedback.dart';
@@ -262,5 +263,50 @@ void main() {
       expect(find.text('Which class took this quiz?'), findsOneWidget);
       expectNames('Math Quiz 3');
     });
+  });
+
+  testWidgets('Already scanned from another quiz names where the sheet is going, and the same quiz and class does not', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (other, kamagong) = await seedOther(tester, db);
+    await tester.runAsync(() async {
+      final ben = (await db.studentsIn(kamagong)).single;
+      await db.addSheet(
+          quizId: other, classListId: kamagong, studentRowId: ben.id, responsesJson: '{"student_id":"000001"}', flagsJson: '[]', resolvedJson: '{}');
+      final ana = (await db.studentsIn(list)).firstWhere((s) => s.studentId == '004217');
+      await db.addSheet(
+          quizId: quiz, classListId: list, studentRowId: ana.id, responsesJson: '{"student_id":"004217"}', flagsJson: '[]', resolvedJson: '{}');
+    });
+    final script = [() => outcome('000001', answers, quiz: other), () => outcome('004217', answers)];
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides(script));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Already scanned: Cruz, Ben'), findsOneWidget);
+    expect(find.text('Science long test · Grade 8 Kamagong'), findsOneWidget); // Replace would delete there
+    await tester.tap(find.text('Keep first'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
+    expect(find.textContaining(' · Grade 8 Rizal'), findsNothing); // the quiz and class being scanned
+  });
+
+  testWidgets('Unknown ID inside a quiz names the class it was saved in; the no-key card from Home names quiz, class and student', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('999999', answers)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Saved in Grade 8 Rizal'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox()); // a fresh scanner
+    final noKey = await seedQuiz(tester, db, 'Unkeyed quiz', [{...abcd, 'count': 20}]);
+    await tester.runAsync(() => db.setQuizClasses(noKey, [list]));
+    await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers, quiz: noKey)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Saved to Unkeyed quiz, no score yet'), findsOneWidget);
+    expect(find.text('Unkeyed quiz · Grade 8 Rizal'), findsOneWidget);
+    expect(find.text('Ana Reyes'), findsOneWidget);
   });
 }

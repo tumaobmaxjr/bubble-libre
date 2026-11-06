@@ -12,6 +12,9 @@ import 'text_widths.dart';
 const papers = {'a4': (210.0, 297.0), 'letter': (215.9, 279.4)};
 const bubbleD = 4.5, pitchX = 6.5, pitchY = 6.0;
 const markerSize = 12.0, markerMargin = 8.0;
+
+/// The most Student ID digits a sheet has room for.
+const maxIdDigits = 12;
 const idX = 30.0, idY = 56.0;
 const yTop = idY + 9 * pitchY + 14; // 124: top of the question area
 const left = 20.0, rightMargin = 20.0, bottomMargin = 24.0;
@@ -161,8 +164,8 @@ Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
   if (size == null) throw LayoutError('paper must be one of ${papers.keys.toList()..sort()}, not $paper');
   final (width, height) = size;
   final digits = _get(spec, 'student_id_digits', 6);
-  if (!(digits is int && digits >= 4 && digits <= 12)) {
-    throw LayoutError('student_id_digits must be 4..12, not $digits');
+  if (!(digits is int && digits >= 4 && digits <= maxIdDigits)) {
+    throw LayoutError('student_id_digits must be 4..$maxIdDigits, not $digits');
   }
 
   final blocks = <Map<String, dynamic>>[

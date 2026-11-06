@@ -43,7 +43,7 @@ void main() {
         ['4217', 'Ana Reyes'],
       ],
     });
-    await tester.tap(find.byType(DropdownButton<int>).at(1));
+    await tester.tap(find.byType(DropdownButton<int>).at(2)); // Last name
     await settle(tester);
     await tester.tap(find.text('None').last);
     await settle(tester);
@@ -218,5 +218,60 @@ void main() {
       expect(name, endsWith('.xlsx'));
       expect(readXlsx(Uint8List.fromList(bytes!)).values.single.single, ['Student ID', 'Last name', 'First name']);
     });
+  });
+
+  testWidgets('Name, Last name and First name are always there, so unknown headings can be set by hand (review finding 9)', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Apellido', 'Nombre'],
+        ['123456', 'Dela Cruz', 'Juan'],
+        ['123457', 'Reyes', 'Ana'],
+      ],
+    });
+    expect(find.byType(DropdownButton<int>), findsNWidgets(4));
+    expect(find.text('Dela Cruz'), findsOneWidget); // the guess is Apellido as the name
+    await tester.tap(find.byType(DropdownButton<int>).at(2)); // Last name
+    await settle(tester);
+    await tester.tap(find.text('Apellido').last);
+    await settle(tester);
+    await tester.tap(find.byType(DropdownButton<int>).at(3)); // First name
+    await settle(tester);
+    await tester.tap(find.text('Nombre').last);
+    await settle(tester);
+    expect(find.text('Dela Cruz, Juan'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
+  });
+
+  testWidgets('a duplicate is listed with its row number and the reason', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Name'],
+        ['123456', 'Ana'],
+        ['123457', 'Ben'],
+        ['0123456', 'Ana Again'],
+      ],
+    });
+    expect(find.text('Row 4: ID 0123456 is used more than once. Only its first row is added.'), findsOneWidget);
+  });
+
+  testWidgets('IDs over 12 digits: the sheet cannot fit them, and Set quizzes is not suggested', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Name'],
+        ['1234567890123', 'Ana'],
+      ],
+    });
+    expect(find.text("These IDs have 13 digits. The answer sheet has room for at most 12, so they won't fit."), findsOneWidget);
+    expect(find.textContaining('Set quizzes'), findsNothing);
+  });
+
+  testWidgets('IDs of 7 to 12 digits still say to set quizzes to that length', (tester) async {
+    await _pumpCheck(tester, testDb(tester), {
+      'S': [
+        ['ID', 'Name'],
+        ['12345678', 'Ana'],
+      ],
+    });
+    expect(find.textContaining('Set quizzes for this class to 8 digits'), findsOneWidget);
   });
 }

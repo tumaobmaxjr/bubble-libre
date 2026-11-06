@@ -1,5 +1,6 @@
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
@@ -77,6 +78,18 @@ void main() {
     await tester.tap(find.byTooltip('Print answer sheets'));
     await settle(tester);
     expect(find.text('Could not print. Try again.'), findsOneWidget);
+    expect(find.textContaining('internal detail'), findsNothing);
+  });
+
+  testWidgets('a camera that will not open says what to do, never the exception text', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([])),
+      captureProvider.overrideWithValue(() async => throw StateError('internal detail')),
+    ]);
+    await settle(tester);
+    expect(find.textContaining("The camera didn't open"), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);
   });
 }

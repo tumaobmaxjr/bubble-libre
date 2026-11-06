@@ -37,6 +37,11 @@ class AskClassToAdd extends SheetRoute {
 MovedFrom? _movedBy(int sheetQuizId, int? selectedQuizId) =>
     selectedQuizId != null && selectedQuizId != sheetQuizId ? MovedFrom.quiz : null;
 
+/// The same words in any order and case, without accents or commas: "Reyes, Ana" is "Ana Reyes".
+String _nameWords(String name) => (foldName(name).split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))..removeWhere((w) => w.isEmpty)..sort()).join(' ');
+
+bool _sameName(String a, String b) => _nameWords(a) == _nameWords(b);
+
 SheetRoute routeSheet({
   required int sheetQuizId,
   int? selectedQuizId,
@@ -66,7 +71,12 @@ SheetRoute routeSheet({
   if (readId == null) return fallback(); // rule 1
   final inQuiz = [for (final c in quizClasses) if (match(c) != null) c];
   final selected = inQuiz.where((c) => c.id == selectedClassId).firstOrNull;
-  if (selected != null) return save(selected, match(selected)!); // rule 2
+  if (selected != null) {
+    // rule 2: the same person on two lists stays in S; the same ID with another name is another child, so ask (rule 4)
+    final mine = match(selected)!.name;
+    if (inQuiz.every((c) => _sameName(mine, match(c)!.name))) return save(selected, match(selected)!);
+    return AskWhichClass(inQuiz, matchedMove);
+  }
   if (inQuiz.length == 1) return save(inQuiz.single, match(inQuiz.single)!); // rule 3
   if (inQuiz.length > 1) return AskWhichClass(inQuiz, matchedMove); // rule 4
   final elsewhere = [for (final c in allClasses) if (!quizClasses.any((q) => q.id == c.id) && match(c) != null) (c, match(c)!)];
