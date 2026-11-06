@@ -429,9 +429,8 @@ void main() {
       final quiz = (await tester.runAsync(() => db.getQuiz(q1)))!;
       final sheets = (await tester.runAsync(() => sheetViews(db, quiz, classListId: rizal)))!;
       expect(sheets, hasLength(2));
-      final was = sheets.firstWhere((s) => s.student == null);
-      expect(was.name, 'Unknown student');
-      expect(was.score, isNull);
+      final was = sheets.firstWhere((s) => s.student?.name == 'Ana Reyes'); // still hers, and still scored
+      expect(was.score, isNotNull);
           });
 
     testWidgets('removing a student with no sheets just says so', (tester) async {

@@ -599,6 +599,8 @@ void main() {
       'DROP TABLE quiz_classes',
       'ALTER TABLE quizzes DROP COLUMN pass_percent',
       'ALTER TABLE class_lists DROP COLUMN color',
+      'ALTER TABLE students DROP COLUMN removed_at',
+      'ALTER TABLE sheets DROP COLUMN moved_from',
       'DROP TABLE sheet_photos',
       'PRAGMA user_version = 2',
     ]);

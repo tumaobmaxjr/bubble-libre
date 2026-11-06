@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,6 +96,58 @@ void main() {
       expect((await phone.read(dbProvider).allQuizzes()).single.name, 'From the old phone');
       expect(old.existsSync(), isFalse);
       expect(incoming.existsSync(), isFalse);
+    });
+
+    group('an old backup', () {
+      /// A v5 file, as the last version wrote it: a student, her sheet, and none of the v6 columns.
+      Future<File> v5File(String path) async {
+        final db = AppDb.open(File(path));
+        final cls = await db.addClassList('A');
+        final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+        await createQuiz(db, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+        await db.addSheet(quizId: 1, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        for (final s in ['ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5']) {
+          await db.customStatement(s);
+        }
+        await db.close();
+        return File(path);
+      }
+
+      Future<void> expectKept(ProviderContainer phone) async {
+        final db = phone.read(dbProvider);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
+        expect((await db.allQuizzes()).single.name, 'Old');
+        final students = await db.allStudents(includeRemoved: true);
+        expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);
+        final sheet = (await db.sheetsFor(1)).single;
+        expect((sheet.studentRowId, sheet.movedFrom), (students.single.id, null));
+      }
+
+      test('restoring_old_backup_upgrades: .sqlite', () async {
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)((await v5File('${tmp.path}/v5.sqlite')).path);
+        await expectKept(phone);
+      });
+
+      test('restoring_old_backup_upgrades: .xlsx', () async {
+        final v5 = await v5File('${tmp.path}/v5.sqlite');
+        // A workbook as the last version wrote it: the same package with the v5 database inside.
+        final current = AppDb.open(File('${tmp.path}/blank.sqlite'));
+        await writeBackupXlsx(current, '${tmp.path}/blank.xlsx');
+        await current.close();
+        final archive = Archive();
+        for (final f in ZipDecoder().decodeBytes(File('${tmp.path}/blank.xlsx').readAsBytesSync())) {
+          archive.add(ArchiveFile.bytes(f.name, f.name == backupPart ? v5.readAsBytesSync() : f.readBytes()!));
+        }
+        File('${tmp.path}/v5.xlsx').writeAsBytesSync(ZipEncoder().encode(archive));
+
+        final extracted = '${tmp.path}/extracted.sqlite';
+        expect(await extractBackupDb('${tmp.path}/v5.xlsx', extracted), isTrue);
+        final phone = phoneWith();
+        expect(await phone.read(dbProvider).backupContents(extracted), (quizzes: 1, sheets: 1));
+        await phone.read(restoreDbProvider)(extracted);
+        await expectKept(phone);
+      });
     });
 
     group('template ids do not rewind: sheets printed since the backup are still out there', () {
