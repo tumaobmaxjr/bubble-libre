@@ -322,6 +322,7 @@ void main() {
     testWidgets('the header, the pass mark legend, averages red below it, and to-check', (tester) async {
       final handle = tester.ensureSemantics();
       final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
       final (rizal, _, _, _) = await seedClasses(tester, db);
       await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
       expect(find.text('CLASS'), findsOneWidget);
@@ -550,6 +551,7 @@ void main() {
 
   testWidgets('a student added by CSV gets the sheet already scanned with their ID', (tester) async {
     final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
     final (list, quiz) = (await tester.runAsync(() async {
       final l = await db.addClassList('Period 3');
       final q = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 10}]});

@@ -12,7 +12,6 @@ import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/sheet/layout.dart';
-import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
@@ -132,7 +131,7 @@ void main() {
       expect(find.text('Set'), findsOneWidget);
       expect(find.text('3/7'), findsOneWidget);
       expect(find.bySemanticsLabel('3 of 7 sheets scanned, 4 still to scan'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+      expect(find.text('3'), findsNWidgets(2)); // the strip and the class that has them
       expect(find.bySemanticsLabel('3 sheets to check'), findsOneWidget); // a bare number keeps its full label
       handle.dispose();
     });
@@ -172,26 +171,17 @@ void main() {
   });
 
   group('classes taking it', () {
-    testWidgets('a scanned class shows scanned of size, to check and average, and opens Results', (tester) async {
+    testWidgets('a scanned class shows scanned of size and to check, and opens Results', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Grade 8 Malunggay': [20, 15]}, flagged: 1, absent: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       expect(find.text('Classes'), findsOneWidget);
       expect(find.text('2/4'), findsNWidgets(2)); // the strip and the class
-      expect(find.text('88%'), findsOneWidget); // (100 + 75) / 2, the sheet to check not counted
+      expect(find.textContaining('%'), findsNothing); // the class row says status, not an average
+      expect(find.byTooltip('1 sheet to check'), findsOneWidget);
       await tester.tap(find.text('Grade 8 Malunggay').first); // the card below names it too
       await settle(tester);
       expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
-    });
-
-    testWidgets('an average below the mark is red and never rounds up to it', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [14, 13]}); // 67.5 at a 70 mark, but 68 would read as passing at 68
-      await tester.runAsync(() => db.setPassPercent(id, 68));
-      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      final text = tester.widget<Text>(find.text('67%'));
-      expect(text.style!.color, Palette.light.red);
-      expect(find.bySemanticsLabel(RegExp('Average 67 percent, below the pass mark')), findsOneWidget);
     });
 
     testWidgets('a class with no sheets says so and its row opens Scan for it', (tester) async {
@@ -203,7 +193,7 @@ void main() {
         return c;
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Not started'), findsOneWidget);
       await tester.tap(find.text('Kamagong'));
       await settle(tester);
       expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, kamagong);
@@ -730,13 +720,11 @@ void main() {
     });
   });
 
-  testWidgets('changing the pass mark in Edit updates the class row, Results and Home together', (tester) async {
+  testWidgets('changing the pass mark in Edit updates Results', (tester) async {
     final db = testDb(tester);
     await statsQuiz(tester, db, {'Malunggay': [15, 14]}); // 72.5: passes at 70, below at 75
     await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 5)), height: 1000);
-    expect(find.text('73%'), findsOneWidget);
     await _tap(tester, 'Stats');
-    expect(find.text('73%'), findsOneWidget);
     await _tapRow(tester, 'Malunggay');
     expect(find.text('2/2', findRichText: true), findsNWidgets(2));
     await tester.pageBack();
@@ -747,23 +735,21 @@ void main() {
     await _tap(tester, '75%');
     await _tap(tester, 'Save changes');
 
-    expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // the class row
     await _tapRow(tester, 'Malunggay');
     expect(find.text('1/2', findRichText: true), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
-    expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // Home
   });
 
-  testWidgets('a new key re-scores the class row', (tester) async {
+  testWidgets('a new key re-scores the class on Results', (tester) async {
     final db = testDb(tester);
     final id = await statsQuiz(tester, db, {'A': [20]});
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-    expect(find.text('100%'), findsOneWidget);
     await tester.runAsync(() => db.setKey(id, jsonEncode({'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': q <= 10 ? 'A' : 'B'}}})));
     await settle(tester);
+    await _tapRow(tester, 'A');
     expect(find.text('50%'), findsOneWidget);
   });
 

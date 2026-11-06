@@ -52,6 +52,24 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
 final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
 
+/// Pref `show_scores_in_lists`: off until the teacher turns it on, so an upgrade hides scores too.
+class ShowScoresNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(dbProvider).getPref('show_scores_in_lists').then((v) {
+      if (ref.mounted) state = v == 'true';
+    }).catchError((Object _) {}); // unreadable: stay hidden
+    return false;
+  }
+
+  Future<void> set(bool on) async {
+    state = on;
+    await ref.read(dbProvider).setPref('show_scores_in_lists', '$on');
+  }
+}
+
+final showScoresProvider = NotifierProvider<ShowScoresNotifier, bool>(ShowScoresNotifier.new);
+
 final scanFeedbackProvider = Provider<ScanFeedback>((ref) => ScanFeedback(ref.watch(dbProvider)));
 
 final engineProvider = Provider<Engine>((ref) => PhoneEngine());

@@ -3,15 +3,16 @@ import 'package:flutter/material.dart';
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
-import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/highlight.dart';
 import 'new_quiz_screen.dart';
 import 'quiz_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
+import 'settings_screen.dart';
 
 /// Home: the quiz being scanned on a card, then every other quiz by date, Coming up then Marked.
 class QuizzesScreen extends StatefulWidget {
@@ -41,6 +42,12 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         return TitledPage(
           title: 'Quizzes',
           actions: [
+            IconButton(
+              tooltip: 'Settings',
+              iconSize: 26,
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+            ),
             IconButton(
               tooltip: 'Search quizzes',
               iconSize: 26,
@@ -102,14 +109,18 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
 
   Widget _row(BuildContext context, QuizSummary q, DateTime t, bool marked) {
     final p = context.palette;
-    final average = marked ? q.average : null;
     return RuledRow(
       leading: _dateTile(context, q.day, t, marked),
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       subtitle: _line(context, q, marked),
-      trailing: average == null
-          ? Icon(Icons.chevron_right, size: 18, color: p.muted)
-          : AverageText(average, passPercent: q.quiz.passPercent),
+      // Home never shows a score: a marked quiz says Done or what is left to check.
+      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        if (marked)
+          q.toCheck > 0
+              ? Highlight(child: Text('${q.toCheck} to check', style: sheetText(12, weight: FontWeight.w800)))
+              : Text('Done', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+        Icon(Icons.chevron_right, size: 18, color: p.muted),
+      ]),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: q.quiz.id))),
     );
   }

@@ -8,9 +8,9 @@ import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
-import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/delete_quiz_sheet.dart';
+import '../widgets/highlight.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/quiz_options_sheet.dart';
@@ -233,7 +233,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     for (final c in classes)
                       () {
                         final has = q.hasSheets(c);
-                        final mps = classStats(ofClass(c.id), quiz.passPercent).mps;
                         return RuledRow(
                           title: Row(spacing: 8, children: [
                             ClassDot(c.list),
@@ -256,9 +255,23 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             ]),
                           ),
                           trailing: !has
-                              ? Text('—', style: sheetText(13, weight: FontWeight.w700, color: p.muted))
+                              ? Text('Not started', style: sheetText(13, weight: FontWeight.w700, color: p.muted))
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-                                  if (mps != null) AverageText(mps, passPercent: quiz.passPercent),
+                                  if (c.toCheck > 0)
+                                    Semantics(
+                                      label: '${plural(c.toCheck, 'sheet')} to check',
+                                      excludeSemantics: true,
+                                      child: Tooltip(
+                                        message: '${plural(c.toCheck, 'sheet')} to check',
+                                        excludeFromSemantics: true,
+                                        child: Highlight(
+                                          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                                            const Icon(Icons.flag_outlined, size: 14),
+                                            Text('${c.toCheck}', style: sheetText(12, weight: FontWeight.w800)),
+                                          ]),
+                                        ),
+                                      ),
+                                    ),
                                   chevron,
                                 ]),
                           onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : () => scan(c.id),

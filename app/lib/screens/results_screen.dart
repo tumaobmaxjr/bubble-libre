@@ -55,6 +55,7 @@ class ResultsScreen extends ConsumerStatefulWidget {
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   var _view = _View.byName;
+  var _reveal = false; // "Show scores" lasts this visit only
 
   Future<void> _save(Quiz quiz, ClassList list, List<SheetView> sheets) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -82,6 +83,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       builder: (context, (Quiz, ClassList, List<SheetView>, List<Student>) data) {
         final (quiz, list, sheets, students) = data;
         final p = context.palette;
+        final scores = ref.watch(showScoresProvider) || _reveal;
         final st = classStats(sheets, quiz.passPercent);
         final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
@@ -129,14 +131,22 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
                       child: Wrap(spacing: 8, children: [
                         _chip('A–Z', _View.byName, say: 'By name'),
-                        _chip('Score', _View.byScore, say: 'By score'),
+                        if (scores) _chip('Score', _View.byScore, say: 'By score'),
                         _chip('${missing.length} missing', _View.notScanned, say: 'Not scanned ${missing.length}'),
+                        if (!scores)
+                          OutlinedButton.icon(
+                            style: const ButtonStyle(
+                                minimumSize: WidgetStatePropertyAll(Size(0, 40)), tapTargetSize: MaterialTapTargetSize.padded),
+                            icon: const Icon(Icons.visibility_outlined, size: 18),
+                            label: const Text('Show scores'),
+                            onPressed: () => setState(() => _reveal = true),
+                          ),
                       ]),
                     ),
                     RuledList(
                       rows: switch (_view) {
-                        _View.byName => [for (final s in byName(sheets)) _row(context, s, quiz.passPercent)],
-                        _View.byScore => [for (final s in byScore(sheets)) _row(context, s, quiz.passPercent)],
+                        _View.byName => [for (final s in byName(sheets)) _row(context, s, quiz.passPercent, scores)],
+                        _View.byScore => [for (final s in byScore(sheets)) _row(context, s, quiz.passPercent, scores)],
                         _View.notScanned => [
                             for (final s in missing)
                               RuledRow(
@@ -272,12 +282,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   Widget _title(BuildContext context, String name) =>
       Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));
 
-  Widget _row(BuildContext context, SheetView s, int passPercent) {
+  Widget _row(BuildContext context, SheetView s, int passPercent, bool scores) {
     final p = context.palette;
     final score = s.score, percent = s.percent, student = s.student;
-    final below = percent != null && percent < passPercent;
-    // No key yet: no score, and nothing for the teacher to check on this sheet.
-    final status = s.toCheck > 0 ? 'needs a check' : percent == null ? null : below ? 'below pass' : 'passed';
+    final below = scores && percent != null && percent < passPercent;
+    // No key yet: no score, and nothing for the teacher to check on this sheet. Hidden scores hide pass and fail too.
+    final status = s.toCheck > 0 ? 'needs a check' : !scores || percent == null ? null : below ? 'below pass' : 'passed';
     final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
     return RuledRow(
       leading: status == null
@@ -297,6 +307,15 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         if (s.row.movedFrom != null) Text('Moved here', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
         if (s.toCheck > 0)
           Highlight(child: Text('Check', semanticsLabel: '${s.toCheck} to check', style: sheetText(12, weight: FontWeight.w800)))
+        else if (score != null && !scores)
+          Semantics(
+            label: 'Score hidden',
+            excludeSemantics: true,
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+              Icon(Icons.visibility_off_outlined, size: 15, color: p.muted),
+              Text('••', style: sheetText(15, weight: FontWeight.w800, color: p.muted)),
+            ]),
+          )
         else if (score != null)
           Text(
             '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',

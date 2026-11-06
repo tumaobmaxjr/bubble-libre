@@ -109,6 +109,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showScores = ref.watch(showScoresProvider);
     return Live(
       load: (db) async => (await db.getClassList(classListId), await classReports(db, classListId), (await db.quizzesOfClass(classListId)).length),
       builder: (context, (ClassList, List<StudentReport>, int) data) {
@@ -181,8 +182,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                         padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
                         child: Row(children: [
                           Expanded(child: Text('Student', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
-                          Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
-                          if (latest != null)
+                          if (showScores) Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+                          if (showScores && latest != null)
                             Semantics(
                               label: 'Averages in red are below the pass mark (${latest.passPercent}%) of the latest quiz, ${latest.name}',
                               excludeSemantics: true,
@@ -201,7 +202,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                       if (shown.isEmpty)
                         const EmptyNote('No student matches.')
                       else
-                        RuledList(rows: [for (final r in shown) _row(context, r)]),
+                        RuledList(rows: [for (final r in shown) _row(context, r, showScores)]),
                     ],
                   ]),
                 ),
@@ -237,9 +238,9 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     );
   }
 
-  Widget _row(BuildContext context, StudentReport r) {
+  Widget _row(BuildContext context, StudentReport r, bool showScores) {
     final p = context.palette;
-    final average = r.average;
+    final average = showScores ? r.average : null;
     final mark = r.latest?.passPercent ?? 0;
     final below = average != null && average < mark;
     final toCheck = r.rows.where((q) => q.result == ReportResult.toCheck).length;

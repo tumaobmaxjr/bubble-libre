@@ -59,6 +59,7 @@ void main() {
 
   testWidgets('results: strip, distribution, rows, Export at the top and the privacy line', (tester) async {
     final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
     final (quiz, list) = await seed(tester, db, [
       ('004217', 'Ana Reyes', 46, false),
       ('004218', 'Ben Cruz', 40, true),
@@ -164,6 +165,7 @@ void main() {
 
   testWidgets('By score sorts high to low with needs-a-check last', (tester) async {
     final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
     final (quiz, list) = await seed(tester, db, [
       ('1', 'Ana Reyes', 12, false),
       ('2', 'Ben Cruz', 19, true),
@@ -215,6 +217,7 @@ void main() {
     testWidgets('a 65 mark: the same sheet is below pass there and passed at 50', (tester) async {
       final handle = tester.ensureSemantics();
       final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
       final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 12, false)], pass: 65);
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.textContaining('50s–60s ▲ pass'), findsOneWidget); // the mark is moved to the band holding 65
@@ -304,6 +307,7 @@ void main() {
 
   testWidgets('results: below the quiz\'s pass mark is red, at it is not', (tester) async {
     final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
     final (quiz, list) = await seed(tester, db, [('1', 'S1', 6, false), ('2', 'S2', 7, false)], count: 10);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(tester.widget<Text>(find.text('6/10')).style!.color, Palette.light.red);

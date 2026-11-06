@@ -18,14 +18,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
-/// The whole app on a phone tall enough to show all of Settings, on the Settings tab.
+/// The whole app on a phone tall enough to show all of Settings, opened from the gear.
 Future<void> pumpApp(WidgetTester tester, List<Override> overrides) async {
-  tester.view.physicalSize = const Size(360, 1100);
+  tester.view.physicalSize = const Size(360, 1250);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(overrides: overrides, child: const BubbleLibreApp()));
   await settle(tester);
-  await tester.tap(find.text('Settings'));
+  await tester.tap(find.byTooltip('Settings'));
   await settle(tester);
 }
 
@@ -133,7 +133,7 @@ void main() {
 
   testWidgets('the rows use the canvas copy', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     final handle = tester.ensureSemantics();
     for (final text in [
       'APPEARANCE',
@@ -167,14 +167,14 @@ void main() {
     expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100, brightness: Brightness.dark);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen_dark.png'));
   });
 
   testWidgets('Beep and Vibrate switch separately and can both be off', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     Future<FeedbackMode?> stored() => tester.runAsync(() => ScanFeedback(db).mode());
 
     await tester.tap(find.text('Beep'));
@@ -190,7 +190,7 @@ void main() {
 
   testWidgets('Paper size starts from the region and the choice is stored', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1100);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
     expect(find.text('Letter'), findsOneWidget); // the test phone is en_US
     await tester.tap(find.text('Paper size'));
     await settle(tester);
@@ -392,7 +392,6 @@ void main() {
     await frames(tester);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    await tester.tap(find.text('Quizzes'), warnIfMissed: false); // blocked by the dialog
     await tester.tap(find.text('Restore from a file'), warnIfMissed: false);
     await frames(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -498,11 +497,11 @@ void main() {
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Cancel'));
     await settle(tester);
-    await tester.tap(find.text('Quizzes'));
+    await tester.pageBack(); // Settings is pushed from the gear
     await settle(tester);
     expect(find.text('On this phone'), findsOneWidget); // nothing replaced until the teacher agrees
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
@@ -688,7 +687,7 @@ void main() {
       await waitFor(tester, find.text('That file is not a BubbleLibre backup. Nothing was changed.'));
       expect(find.text('Replace everything on this phone?'), findsNothing);
       expect(live.readAsBytesSync(), before);
-      await tester.tap(find.text('Quizzes'));
+      await tester.pageBack(); // Settings is pushed from the gear
       await settle(tester);
       expect(find.text('On this phone'), findsOneWidget);
     }

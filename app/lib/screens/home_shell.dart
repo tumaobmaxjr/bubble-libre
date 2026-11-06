@@ -1,42 +1,66 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app_state.dart';
 import '../theme.dart';
 import 'class_lists_screen.dart';
 import 'quizzes_screen.dart';
-import 'settings_screen.dart';
+import 'scan_screen.dart';
 
-/// The app's bottom tabs: Quizzes, Classes, Settings. Pushed screens cover the bar.
-class HomeShell extends StatefulWidget {
+/// The bottom bar: Quizzes, Scan (opens the any-quiz scanner) and Classes. Pushed screens cover the bar.
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends ConsumerState<HomeShell> {
   var _tab = 0;
 
   static const _tabs = [
     ('Quizzes', Icons.article_outlined),
     ('Classes', Icons.groups_outlined),
-    ('Settings', Icons.settings_outlined),
   ];
+
+  Future<void> _scan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if ((await ref.read(dbProvider).allQuizzes()).isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('Make a quiz first, then scan its sheets.')));
+      return;
+    }
+    navigator.push(MaterialPageRoute(builder: (_) => const ScanScreen()));
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = max(20.0, MediaQuery.paddingOf(context).bottom);
     return Scaffold(
-      body: IndexedStack(index: _tab, children: const [QuizzesScreen(), ClassListsScreen(), SettingsScreen()]),
+      body: IndexedStack(index: _tab, children: const [QuizzesScreen(), ClassListsScreen()]),
       bottomNavigationBar: Container(
         key: const Key('tab-bar'),
         height: 64 + bottom,
         padding: EdgeInsets.only(bottom: bottom),
         decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
         child: Row(children: [
-          for (final (i, (label, icon)) in _tabs.indexed)
+          for (final (i, (label, icon)) in _tabs.indexed) ...[
+            if (i == 1)
+              Expanded(
+                child: Center(
+                  child: IconButton.filled(
+                    key: const Key('scan-button'),
+                    tooltip: 'Scan',
+                    iconSize: 28,
+                    style: IconButton.styleFrom(fixedSize: const Size(56, 56), backgroundColor: p.ink, foregroundColor: p.paper),
+                    icon: const Icon(Icons.document_scanner_outlined),
+                    onPressed: _scan,
+                  ),
+                ),
+              ),
             Expanded(
               child: MergeSemantics(
                 child: InkWell(
@@ -54,6 +78,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
+          ],
         ]),
       ),
     );

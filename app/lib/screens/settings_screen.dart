@@ -171,6 +171,7 @@ class SettingsScreen extends ConsumerWidget {
           } catch (_) {
             say('Could not restore that file. Nothing was changed.');
           }
+          navigator.popUntil((r) => r.isFirst); // Settings is pushed: Home restarts on the database, so go back to it
         } finally {
           try {
             await clearPicked();
@@ -198,6 +199,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final theme = ref.watch(themeModeProvider);
+    final showScores = ref.watch(showScoresProvider);
     Text title(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(17, color: p.ink));
     Text small(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(12, color: p.muted));
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
@@ -239,6 +241,15 @@ class SettingsScreen extends ConsumerWidget {
                 title: title('Vibrate', say: 'Vibrate, useful in a noisy classroom'),
                 trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
                 onTap: () => setVibrate(!mode.vibrates),
+              ),
+            ]),
+            const Eyebrow('Privacy'),
+            RuledList(rows: [
+              RuledRow(
+                icon: Icons.visibility_off_outlined,
+                title: title('Show scores in lists', say: 'Show scores in lists, off hides scores on Results and class lists'),
+                trailing: Switch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
+                onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
               ),
             ]),
             const Eyebrow('Printing'),
