@@ -51,25 +51,30 @@ String _cellText(String value) {
 
 final _notXml = RegExp(r'[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]', unicode: true);
 
-/// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label.
+/// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label, 5 percent, 6 banded percent.
 const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
-    '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0&quot;%&quot;"/></numFmts>'
+    '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
     '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
-    '<font><b/><sz val="16"/><name val="Calibri"/></font></fonts>'
+    '<font><b/><sz val="16"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
     '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1B1E21"/></patternFill></fill>'
     '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F3F0"/></patternFill></fill></fills>'
     '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs>'
     '</styleSheet>';
 
-/// A tab: the rows, and the index of its heading row, if it has one (the rows above it are the title block).
-typedef _Tab = ({List<List<Object?>> rows, int? head});
+/// A tab: the rows, the index of its heading row, if it has one (the rows above it are the title block), and
+/// the column shown with a % sign, if any.
+typedef _Tab = ({List<List<Object?>> rows, int? head, int? percent});
 
 /// A String is always written as text, so an ID keeps its zeros and a leading = never runs. Null leaves the cell empty.
 String _sheetXml(_Tab tab) {
@@ -96,7 +101,7 @@ String _sheetXml(_Tab tab) {
     out.write('<row r="${r + 1}">');
     for (final (c, value) in row.indexed) {
       final at = '${String.fromCharCode(65 + c)}${r + 1}';
-      final look = r == 1 && c.isEven ? 4 : style;
+      final look = r >= 1 && r <= 3 && c == 0 ? 4 : c == tab.percent && r > (head ?? r) ? (style == 3 ? 6 : 5) : style;
       final s = look == 0 ? '' : ' s="$look"';
       switch (value) {
         case num():
@@ -118,7 +123,7 @@ String _sheetXml(_Tab tab) {
 /// As the app shows it.
 num? _shown(double? v) => v == null ? null : num.parse(fmtNum(v));
 
-String? _day(DateTime? d) => d?.toIso8601String().substring(0, 10);
+String? _day(DateTime? d) => d == null ? null : '${_months[d.month - 1].substring(0, 3)} ${d.day}, ${d.year}';
 
 /// "Last, First" splits at the first comma; any other name stays whole in Last name, as a guess would get "Dela Cruz" wrong.
 (String, String?) _lastFirst(String name) {
@@ -134,16 +139,18 @@ String _result(ReportResult r) => switch (r) {
       ReportResult.toCheck || ReportResult.noKey || ReportResult.notMatched => 'To check',
     };
 
-/// The title, School, Teacher and date lines every readable tab starts with, and a blank row.
+/// The title, School, Teacher and date lines every readable tab starts with, one label and value to a line so a long name has room.
 List<List<Object?>> _top(String title, String? school, String? teacher, DateTime now) => [
       [title],
-      ['School', school, 'Teacher', teacher, 'Saved on', '${_months[now.month - 1]} ${now.day}, ${now.year}'],
-      [],
+      ['School', school],
+      ['Teacher', teacher],
+      ['Saved on', '${_months[now.month - 1]} ${now.day}, ${now.year}'],
     ];
 
 Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) async {
   final now = DateTime.now();
-  _Tab tab(String title, List<List<Object?>> rows) => (rows: [..._top(title, school, teacher, now), ...rows], head: 3);
+  _Tab tab(String title, List<List<Object?>> rows, {int? percent}) =>
+      (rows: [..._top(title, school, teacher, now), ...rows], head: 4, percent: percent);
   final bad = <String>{}; // quizzes and sheets left out: they are still in the database part
   final classes = <List<Object?>>[['Class', 'Students', 'Quizzes']];
   final students = <List<Object?>>[['Class', 'Student', 'ID']];
@@ -190,6 +197,8 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
       scores.add([c.name, null, null, read, q.name, _day(quizDay(q)), null, outOf[q.id], null, 'To check']);
     }
   }
+  // before the notice, which counts what these leave out
+  final summaries = await quizSummaries(db, onBad: bad.add);
   return {
     'Read me': (
       rows: [
@@ -198,18 +207,19 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
         if (bad.isNotEmpty) ['${bad.length} ${bad.length == 1 ? 'row' : 'rows'} could not be shown here. They are still in the backup.'],
       ],
       head: null,
+      percent: null,
     ),
     'Classes': tab('Classes', classes),
     'Students': tab('Students', students),
     'Quizzes': tab('Quizzes', [
       ['Quiz', 'Date', 'Questions', 'Classes', 'Pass mark', 'Answer key', 'Sheets'],
-      for (final q in await quizSummaries(db, onBad: bad.add))
+      for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
           q.quiz.keyJson == null ? 'Not set' : 'Set', q.sheets.length,
         ],
     ]),
-    'Scores': tab('Scores', scores),
+    'Scores': tab('Scores', scores, percent: 8),
   };
 }
 
