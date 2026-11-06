@@ -59,6 +59,15 @@ class BoardIcons {
   static final passMark = BoardIcon._(const [], filled: ['M12 5l8 14H4z']);
   static final speaker = BoardIcon._(['M4 9v6h4l5 4V5L8 9H4z', 'M16.5 8.5a5 5 0 0 1 0 7']);
   static final printer = BoardIcon._(['M7 8V3h10v5', _rect(4, 8, 16, 7, 1.5), 'M7 15h10v6H7z']);
+  static final sun = BoardIcon._([_circle(12, 12, 4), 'M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4']);
+  static final moon = BoardIcon._(['M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z']);
+  static final vibrate = BoardIcon._([_rect(8, 4, 8, 16, 2), 'M4 9v6M20 9v6']);
+  static final paper = BoardIcon._(['M6 3h12v18H6z', 'M9 7h6M9 11h6M9 15h3']);
+  static final restore = BoardIcon._(['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4h4']);
+  static final arrowLeft = BoardIcon._(['M20 12H6M10 8l-4 4 4 4']);
+  static final palette = BoardIcon._([
+    'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-1 1.1-1.9-.6-1-.2-2.3 1.1-2.3H17a4 4 0 0 0 4-4C21 7 17 3 12 3z',
+  ], filled: [_circle(7.5, 11, 1.2), _circle(10.5, 7.5, 1.2), _circle(15, 7.5, 1.2)]);
   static final lock = BoardIcon._([_rect(5, 11, 14, 10, 2), 'M8 11V8a4 4 0 0 1 8 0v3']);
 }
 

@@ -2,10 +2,13 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -71,6 +74,39 @@ void main() {
           await settle(tester);
           expectTextWhole(tester);
         }
+      });
+
+      testWidgets('Edit class, with students', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        final list = (await tester.runAsync(() => db.getClassList(c)))!;
+        await _open(tester, db, height, NewClassScreen(editing: list));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Settings, with Appearance on one line', (tester) async {
+        final db = testDb(tester);
+        await pumpScreen(tester, db, const SettingsScreen(), height: height);
+        expect(tester.takeException(), isNull);
+        expect(find.text('System'), findsOneWidget);
+        final system = tester.renderObject<RenderParagraph>(find.text('System'));
+        expect(system.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(system.size.width + 0.5));
+      });
+
+      testWidgets('Student report', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        final student = (await tester.runAsync(() => db.studentsIn(c)))!.first.id;
+        await _open(tester, db, height, StudentReportScreen(studentRowId: student));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Import check', (tester) async {
+        final db = testDb(tester);
+        await _open(tester, db, height, ImportCheckScreen(fileName: 'Malunggay list.xlsx', tabs: const {
+          'Section': [['ID No.', 'Surname', 'Given name'], ['260107', 'Cruz', 'Ben'], ['260112', 'Dela Cruz', 'Juan']],
+        }, existingIdKeys: {studentIdKey('260107')}));
+        expectTextWhole(tester);
       });
 
       testWidgets('New class', (tester) async {

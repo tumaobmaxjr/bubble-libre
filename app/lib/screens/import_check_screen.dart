@@ -7,6 +7,7 @@ import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../sheet/layout.dart' show maxIdDigits;
 import '../theme.dart';
+import '../widgets/page.dart' show largeText;
 
 /// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
 class ImportCheckScreen extends StatefulWidget {
@@ -63,10 +64,9 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
 
   Widget _select(String label, int? value, void Function(int?) set) {
     final p = context.palette;
-    return Row(spacing: 10, children: [
-      SizedBox(width: 96, child: Text(label, style: sheetText(15, weight: FontWeight.w700))),
-      Expanded(
-        child: Semantics(
+    return _labelled(
+      label,
+        Semantics(
           label: label,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
@@ -89,8 +89,15 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
             ),
           ),
         ),
-      ),
-    ]);
+    );
+  }
+
+  /// A label beside its select; at large text, above it, where a 96 wide column would break the words.
+  Widget _labelled(String label, Widget select) {
+    final text = Text(label, style: sheetText(15, weight: FontWeight.w700));
+    return largeText(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [text, select])
+        : Row(spacing: 10, children: [SizedBox(width: 96, child: text), Expanded(child: select)]);
   }
 
   @override
@@ -117,13 +124,14 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
       if (problems.mixedIdLengths)
         'Some IDs are shorter than others. Excel may have dropped their leading zeros. They still match their sheets.',
     ];
+    const inset = EdgeInsets.symmetric(horizontal: gutter);
     Widget note(String title, List<String> lines) => Container(
-          margin: const EdgeInsets.only(top: 12),
+          margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
             if (title.isNotEmpty) Text(title, style: sheetText(14, weight: FontWeight.w800, color: p.onNeedsYou)),
-            for (final l in lines) Text(l, style: sheetText(13, color: p.onNeedsYou)),
+            for (final l in lines) Text(l, style: sheetText(13, color: p.onNeedsYou).copyWith(height: 1.4)),
           ]),
         );
     return Scaffold(
@@ -131,19 +139,19 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
       body: SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 2, 20, 16), children: [
-              Semantics(header: true, child: Text('Check your list', style: sheetText(28, weight: FontWeight.w800, color: p.ink))),
+            // the preview's rules run the full width; everything else keeps the gutter
+            child: ListView(padding: const EdgeInsets.fromLTRB(0, 2, 0, 16), children: [
+              Padding(padding: inset, child: Semantics(header: true, child: Text('Check your list', style: pageTitle(p.ink).copyWith(fontSize: 28)))),
               Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('${widget.fileName} has ${plural(_rows.length, 'row')} and ${plural(_width, 'column')}', style: sheetText(14, color: p.muted)),
+                padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                child: Text('${widget.fileName} has ${plural(_rows.length - _heading - 1, 'row')} and ${plural(_width, 'column')}', style: sheetText(14, color: p.muted)),
               ),
-              Padding(padding: const EdgeInsets.only(top: 16, bottom: 8), child: Text('Which column is which?', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
-              Column(spacing: 8, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 8), child: Text('Which column is which?', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
+              Padding(padding: inset, child: Column(spacing: 8, children: [
                 if (widget.tabs.length > 1)
-                  Row(spacing: 10, children: [
-                    SizedBox(width: 96, child: Text('Excel tab', style: sheetText(15, weight: FontWeight.w700))),
-                    Expanded(
-                      child: Semantics(
+                  _labelled(
+                    'Excel tab',
+                      Semantics(
                         label: 'Excel tab',
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 48),
@@ -160,8 +168,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                           ),
                         ),
                       ),
-                    ),
-                  ]),
+                  ),
                 _select('Student ID', _id, (v) => _id = v),
                 // all three always: a heading the guess doesn't know (Apellido, Nombre) is set by hand. Last and First win over Name.
                 _select('Name', _name, (v) {
@@ -176,18 +183,19 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                   _first = v;
                   if (v != null) _name = null;
                 }),
-              ]),
-              Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text('How it will look', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
+              ])),
+              Padding(padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6), child: Text('How it will look', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 child: Column(children: [
                   for (final s in students.take(3))
                     Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 9),
                       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
+                        Expanded(flex: 2, child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
                         Flexible(
+                            flex: 3,
                             child: Text(s.existing ? 'Already on the class · ${s.studentId}' : s.returning ? 'Returning · ${s.studentId}' : s.studentId,
                                 textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
                       ]),
@@ -195,7 +203,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                 ]),
               ),
               if (students.length > 3)
-                Padding(padding: const EdgeInsets.only(top: 6), child: Text('and ${students.length - 3} more', style: sheetText(13, color: p.muted))),
+                Padding(padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0), child: Text('and ${students.length - 3} more', style: sheetText(13, color: p.muted))),
               if (out.isNotEmpty) note('${plural(out.length, 'row')} will be left out', out),
               if (warnings.isNotEmpty) note('', warnings),
             ]),
@@ -205,7 +213,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
             child: FilledButton(
               onPressed: added == 0 ? null : () => Navigator.pop<ParsedList>(context, (students: students, problems: problems)),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 54), textStyle: sheetText(17, weight: FontWeight.w800)),
               child: Text(added == 0 ? 'No students to add' : 'Add ${plural(added, 'student')}'),
             ),
           ),

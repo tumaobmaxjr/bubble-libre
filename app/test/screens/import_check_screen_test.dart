@@ -26,7 +26,7 @@ Future<void> _pumpCheck(WidgetTester tester, AppDb db, Map<String, List<List<Str
 void main() {
   testWidgets('check screen shows the guess, how names will look, and what is left out', (tester) async {
     await _pumpCheck(tester, testDb(tester), {'Section': _rows});
-    expect(find.text('Malunggay list.xlsx has 5 rows and 3 columns'), findsOneWidget);
+    expect(find.text('Malunggay list.xlsx has 4 rows and 3 columns'), findsOneWidget);
     expect(find.text('Cruz, Ben'), findsOneWidget);
     expect(find.text('Dela Cruz, Juan'), findsOneWidget);
     expect(find.text('1 row will be left out'), findsOneWidget);

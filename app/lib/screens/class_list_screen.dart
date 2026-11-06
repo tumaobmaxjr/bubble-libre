@@ -317,12 +317,12 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
       _ => 'Their $n sheets on ${joinNames(scanned)} stay, and so do their scores. They leave the class list.',
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Remove ${report.student.name}?', style: sheetTitle(p.ink)),
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 16),
-          child: Text(consequence, style: sheetText(16, color: p.ink)),
+          child: Text(consequence, style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
         ),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this student')),
         const SizedBox(height: 8),
@@ -332,67 +332,79 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
   }
 }
 
-class AddStudentDialog extends ConsumerStatefulWidget {
-  const AddStudentDialog({super.key, required this.classListId, required this.taken});
+/// Adds one student to the class, from Edit class.
+class AddStudentSheet extends ConsumerStatefulWidget {
+  const AddStudentSheet({super.key, required this.classListId});
   final int classListId;
-  final Set<String> taken; // by studentIdKey
 
   @override
-  ConsumerState<AddStudentDialog> createState() => _AddStudentDialogState();
+  ConsumerState<AddStudentSheet> createState() => _AddStudentSheetState();
 }
 
-class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
+class _AddStudentSheetState extends ConsumerState<AddStudentSheet> {
   final _id = TextEditingController(), _name = TextEditingController();
   String? _error;
   String? _noticeFor; // the ID whose notice about a removed student was shown
+  var _adding = false;
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _name.dispose();
+    super.dispose();
+  }
 
   Future<void> _add() async {
+    if (_adding) return; // set at once: a second tap in the same frame must not reach the insert
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
-    if (widget.taken.contains(studentIdKey(id))) return setState(() => _error = '$id is already on this list.');
+    _adding = true;
     final db = ref.read(dbProvider);
-    // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
-    final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
-    if (gone != null && _noticeFor != id) {
-      return setState(() {
-        _noticeFor = id;
-        _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
-      });
+    final nav = Navigator.of(context);
+    try {
+      if ({for (final s in await db.studentsIn(widget.classListId)) studentIdKey(s.studentId)}.contains(studentIdKey(id))) {
+        _adding = false;
+        return setState(() => _error = '$id is already on this list.');
+      }
+      // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
+      final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
+      if (gone != null && _noticeFor != id) {
+        _adding = false;
+        return setState(() {
+          _noticeFor = id;
+          _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
+        });
+      }
+      await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
+      nav.pop();
+    } catch (_) {
+      _adding = false;
+      if (mounted) setState(() => _error = 'Could not save. Try again.');
     }
-    await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
-    if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add student'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FieldWithLabel('Student ID', child: TextField(
-            controller: _id,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          )),
-          FieldWithLabel('Name', child: TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            
-            onSubmitted: (_) => _add(),
-          )),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_error!, style: sheetText(14, weight: FontWeight.w700)),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+    final p = context.palette;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 26 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+        Text('Add student', style: sheetTitle(p.ink)),
+        FieldWithLabel('Student ID', child: TextField(
+          controller: _id,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        )),
+        FieldWithLabel('Name', child: TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _add(),
+        )),
+        if (_error != null) Text(_error!, style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
         FilledButton(onPressed: _add, child: const Text('Add student')),
-      ],
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      ]),
     );
   }
 }

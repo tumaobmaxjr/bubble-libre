@@ -76,7 +76,7 @@ void main() {
     expect(find.text('1 class'), findsOneWidget);
     expect(find.text('0 students'), findsOneWidget); // in the title
     await swipe(tester, 'Grade 8 Rizal');
-    await tester.tap(find.text('Rename'));
+    await tester.tap(find.text('Edit'));
     await settle(tester);
     expect(find.text('Edit class'), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('class-name'))).controller!.text, 'Grade 8 Rizal');
@@ -124,7 +124,7 @@ void main() {
     await swipe(tester, 'Grade 8 Rizal');
     expect(find.text('Delete'), findsOneWidget);
     await expectGuidelines(tester);
-    await tester.tapAt(tester.getCenter(find.text('Rename')) - const Offset(88, 0)); // the part of the row still showing
+    await tester.tapAt(tester.getCenter(find.text('Edit')) - const Offset(88, 0)); // the part of the row still showing
     await settle(tester);
     expect(find.byType(ClassListScreen), findsNothing);
     expect(find.text('Delete'), findsNothing);
@@ -133,7 +133,7 @@ void main() {
     expect(find.byType(ClassListScreen), findsOneWidget);
   });
 
-  testWidgets('a screen reader gets Rename and Delete without swiping', (tester) async {
+  testWidgets('a screen reader gets Edit and Delete without swiping', (tester) async {
     final handle = tester.ensureSemantics();
     final db = testDb(tester);
     await seedClasses(tester, db);
@@ -141,7 +141,7 @@ void main() {
     final data = tester.getSemantics(find.ancestor(of: find.text('Grade 8 Rizal'), matching: find.byType(SwipeActions))).getSemanticsData();
     expect(data.customSemanticsActionIds, hasLength(2));
     expect([for (final id in data.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label],
-        unorderedEquals(['Rename Grade 8 Rizal', 'Delete Grade 8 Rizal']));
+        unorderedEquals(['Edit Grade 8 Rizal', 'Delete Grade 8 Rizal']));
     handle.dispose();
   });
 
@@ -373,7 +373,7 @@ void main() {
       await settle(tester);
       await tester.enterText(labelled('Student ID'), '004217');
       await tester.enterText(labelled('Name'), 'Ana Reyes');
-      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student')));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add student'));
       await settle(tester);
     }
     expect(find.text('004217 is already on this list.'), findsOneWidget);
@@ -381,7 +381,7 @@ void main() {
     await settle(tester);
     expect(find.text('Ana Reyes'), findsOneWidget);
     expect(find.text('004217'), findsOneWidget);
-    expect(find.text('Students · 1'), findsOneWidget);
+    expect(find.textContaining('Students · 1'), findsOneWidget);
     await expectGuidelines(tester);
   });
 
@@ -404,7 +404,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await settle(tester);
     expect(find.text('Cruz, Ben'), findsOneWidget);
-    expect(find.text('Students · 3'), findsOneWidget);
+    expect(find.textContaining('Students · 3'), findsOneWidget);
   });
 
   testWidgets('Import: 4217 is already on the list as 004217, and an ID shorter than the sheet warns once', (tester) async {
@@ -459,7 +459,7 @@ void main() {
     await settle(tester);
     await tester.enterText(labelled('Student ID'), '4217');
     await tester.enterText(labelled('Name'), 'Someone');
-    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student')));
+    await tester.tap(find.widgetWithText(FilledButton, 'Add student'));
     await settle(tester);
     expect(find.text('4217 is already on this list.'), findsOneWidget);
     expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
@@ -501,7 +501,7 @@ void main() {
     await settle(tester);
     await tester.enterText(labelled('Student ID'), '004217');
     await tester.enterText(labelled('Name'), 'Ana R.');
-    final add = find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student'));
+    final add = find.widgetWithText(FilledButton, 'Add student');
     await tester.tap(add);
     await settle(tester);
     expect(find.textContaining('004217 was Ana Reyes, who was removed'), findsOneWidget);
