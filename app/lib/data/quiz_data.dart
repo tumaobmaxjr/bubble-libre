@@ -46,8 +46,8 @@ Future<Map<int, Template>> allTemplates(AppDb db) async {
   for (final q in await db.allQuizzes()) {
     try {
       all[q.id] = fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q);
-    } on TemplateError {
-      // one unreadable quiz row must not stop the others being scanned
+    } catch (_) {
+      // one unreadable quiz row (TemplateError, or not even JSON) must not stop the others being scanned
     }
   }
   _parsedTemplates..clear()..addAll(fresh);

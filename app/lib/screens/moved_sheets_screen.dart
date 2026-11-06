@@ -58,11 +58,10 @@ class MovedSheetsScreen extends StatelessWidget {
                           style: sheetText(17, weight: FontWeight.w800, color: p.ink),
                         ),
                         Text(
-                          row.movedFrom == 'quiz' ? 'Saved to ${quiz.name}' : 'Saved to ${list?.name ?? ''}',
+                          'Saved to ${quiz.name}',
                           style: sheetText(15, color: p.ink),
                         ),
-                        if (row.movedFrom == 'quiz' && list != null)
-                          Text(list.name, style: sheetText(12, color: p.muted)),
+                        if (list != null) Text(list.name, style: sheetText(12, color: p.muted)),
                         Row(
                           spacing: 8,
                           children: [

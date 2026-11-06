@@ -121,7 +121,8 @@ void main() {
     await flow.answer(which.options.firstWhere((c) => c.id == malunggay));
     final saved = (await sheetsOf(mathQuiz)).single;
     expect((saved.classListId, saved.studentRowId, saved.movedFrom), (malunggay, null, null));
-    expect(flow.card, isA<UnknownId>());
+    expect(flow.card, isA<LeftUnmatched>()); // the teacher chose this: no further question
+    expect(flow.waiting, isFalse);
   });
 
   test('which_class_answer_keeps_the_moved_marker', () async {
@@ -131,6 +132,7 @@ void main() {
     await flow.handle(sheet(mathQuiz, '333333'));
     final which = flow.card as WhichClass;
     expect(which.options.map((c) => c.id), unorderedEquals([kamagong, narra]));
+    expect(which.readId, '333333'); // the ID really is on these lists
     await flow.answer(which.options.firstWhere((c) => c.id == narra));
     final saved = (await sheetsOf(mathQuiz)).single;
     expect((saved.classListId, saved.studentRowId, saved.movedFrom), (narra, twin.id, 'class'));
@@ -360,5 +362,139 @@ void main() {
     await home.handle(sheet(noKey, '111111'));
     expect(home.card, isA<SavedNoKey>());
     expect(flow.savedThisVisit, 2);
+  });
+
+  group('a class picked in the scanner that is not on the quiz yet', () {
+    setUp(() => db.setQuizClasses(mathQuiz, []));
+
+    test('its own sheets are saved there, not marked as moved, and link it', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      final saved = (await sheetsOf(mathQuiz)).single;
+      expect((saved.classListId, saved.studentRowId, saved.movedFrom), (malunggay, ana.id, null));
+      expect(flow.card, isA<Saved>());
+      expect(flow.movedThisVisit, isEmpty);
+      expect(await db.classesOf(mathQuiz), [malunggay]);
+    });
+
+    test('a no-ID or unknown-ID sheet is saved in the picked class, with no question about classes', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, null));
+      expect(flow.card, isA<NoStudentId>());
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, '999999'));
+      expect(flow.card, isA<UnknownId>());
+      expect((await sheetsOf(mathQuiz)).map((s) => s.classListId), [malunggay, malunggay]);
+    });
+
+    test('a sheet of another quiz whose class is the picked one still asks to add it', () async {
+      final flow = inMath();
+      await flow.handle(sheet(scienceQuiz, '111111')); // Ana is in the picked class, which Science does not use
+      expect(flow.card, isA<AddClass>());
+    });
+  });
+
+  test('which_class_for_an_unmatched_sheet_does_not_say_the_id_is_on_lists', () async {
+    await db.setQuizClasses(mathQuiz, [malunggay, kamagong]);
+    final flow = ScanFlow(db);
+    await flow.handle(sheet(mathQuiz, '999999')); // on no list
+    expect((flow.card as WhichClass).readId, isNull);
+  });
+
+  group('the same sheet with no clear ID read twice', () {
+    test('no ID: the second read asks and saves nothing', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, null));
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, null));
+      expect(flow.card, isA<AlreadyScanned>());
+      expect(await sheetsOf(mathQuiz), hasLength(1));
+    });
+
+    test('flagged ID from another quiz: one row, one moved sheet, and a question', () async {
+      final flow = inMath();
+      await flow.handle(sheet(scienceQuiz, '333333', idFlag: true));
+      await flow.handle(sheet(scienceQuiz, '333333', idFlag: true));
+      expect(flow.card, isA<AlreadyScanned>());
+      expect(await sheetsOf(scienceQuiz), hasLength(1));
+      expect(flow.movedThisVisit, hasLength(1));
+    });
+
+    test('a different sheet with no ID is not held back', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, null));
+      flow.setAside();
+      await flow.handle(ScanOutcome(
+          templateId: mathQuiz, responses: {'student_id': null, 'q1': 'B', 'q2': 'A', 'q3': 'A'}, flags: const []));
+      expect(await sheetsOf(mathQuiz), hasLength(2));
+    });
+  });
+
+  group('failures', () {
+    Future<void> failInserts() => db.customStatement(
+        "CREATE TRIGGER no_sheets BEFORE INSERT ON sheets BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    Future<void> allowInserts() => db.customStatement('DROP TRIGGER no_sheets');
+
+    test('a card that fails after the save still says the sheet was saved, and keeps it listed', () async {
+      await db.setKey(scienceQuiz, 'not json');
+      final flow = inMath();
+      await flow.handle(sheet(scienceQuiz, '333333'));
+      final saved = (await sheetsOf(scienceQuiz)).single;
+      expect(flow.card, isA<Trouble>());
+      expect((flow.card as Trouble).saved, isTrue);
+      expect(flow.movedThisVisit, [saved.id]);
+      expect(flow.waiting, isFalse);
+    });
+
+    test('a sheet that cannot be saved says so, nothing is saved, and the next read works', () async {
+      final flow = inMath();
+      await failInserts();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect(flow.card, isA<Trouble>());
+      expect((flow.card as Trouble).saved, isFalse);
+      await allowInserts();
+      expect(await sheetsOf(mathQuiz), isEmpty);
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect(flow.card, isA<Saved>());
+    });
+
+    test('a Replace that fails keeps the card and the held sheet, and works when tried again', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      final first = (await sheetsOf(mathQuiz)).single.id;
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect(flow.card, isA<AlreadyScanned>());
+      await failInserts();
+      await expectLater(flow.answer(ScanAnswer.replace), throwsA(anything));
+      expect(flow.card, isA<AlreadyScanned>());
+      expect((await sheetsOf(mathQuiz)).map((s) => s.id), [first]);
+      await allowInserts();
+      await flow.answer(ScanAnswer.replace);
+      final now = (await sheetsOf(mathQuiz)).single;
+      expect(now.id, isNot(first));
+    });
+  });
+
+  test('sheets_saved_so_far_counts_sheets_kept', () async {
+    final flow = ScanFlow(db);
+    await flow.handle(sheet(mathQuiz, '111111'));
+    await flow.handle(sheet(mathQuiz, '111111'));
+    await flow.answer(ScanAnswer.replace);
+    expect(flow.savedThisVisit, 1);
+    await flow.handle(sheet(mathQuiz, null));
+    flow.setAside();
+    expect(flow.savedThisVisit, 2);
+  });
+
+  test('after_leave_unmatched_the_class_is_named_and_add_to_class_is_not_offered', () async {
+    await db.setQuizClasses(mathQuiz, []);
+    final flow = ScanFlow(db);
+    await flow.handle(sheet(mathQuiz, '111111')); // Ana's class does not use the quiz
+    await flow.answer(ScanAnswer.leaveUnmatched);
+    expect(flow.card, isA<ClassToAdd>());
+    await flow.answer(await db.getClassList(malunggay)); // her own class: the sheet still stays unmatched
+    expect(flow.card, isA<LeftUnmatched>());
+    expect((flow.card as LeftUnmatched).list.id, malunggay);
+    expect((await sheetsOf(mathQuiz)).single.studentRowId, isNull);
   });
 }

@@ -51,13 +51,14 @@ class ScanCardView extends StatelessWidget {
           attention: true,
           title: c.sheet.name,
           line: 'Check Q${c.label}',
+          place: _home(c),
           hint: 'Tap to fix now',
           onTap: () => onFix(c),
         ),
         MovedQuiz c => _Shell(
           onClose: flow.setAside,
           band: 'This sheet is from another quiz',
-          title: 'Saved to ${c.quiz.name}',
+          title: 'Saved to ${c.quiz.name}${_noScore(c)}',
           line: c.from == null ? null : 'Not ${c.from!.name}. Nothing was added to it.',
           extra: [
             Text(
@@ -71,7 +72,7 @@ class ScanCardView extends StatelessWidget {
         MovedClass c => _Shell(
           onClose: flow.setAside,
           band: 'This student is in another class',
-          title: 'Saved to ${c.list.name}',
+          title: 'Saved to ${c.list.name}${_noScore(c)}',
           line: c.from == null ? null : 'Same quiz, not ${c.from!.name}.',
           extra: [
             Text(
@@ -86,10 +87,11 @@ class ScanCardView extends StatelessWidget {
           onClose: flow.setAside,
           attention: true,
           title: 'No student ID',
-          line: 'The ID bubbles are empty. Pick the student, or leave it unmatched for now.',
+          line: 'The ID bubbles are empty or unclear. Pick the student, or leave it unmatched for now.',
+          place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
           close: 'Close',
           actions: [
-            _Button('Leave unmatched', () => flow.answer(ScanAnswer.leaveUnmatched)),
+            _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched)),
             _Button('Pick student', () => _pick(context, c), filled: true),
           ],
         ),
@@ -98,11 +100,19 @@ class ScanCardView extends StatelessWidget {
           attention: true,
           title: 'Unknown ID ${c.sheet.studentId}',
           line: 'This ID is not in ${c.list.name}. It may be miscopied, or from another class.',
+          place: flow.quizId == null ? c.quiz.name : null,
           close: 'Close',
           actions: [
             _Button('Add to class', () => _add(context, c)),
             _Button('Pick student', () => _pick(context, c), filled: true),
           ],
+        ),
+        LeftUnmatched c => _Shell(
+          onClose: flow.setAside,
+          title: 'Sheet not matched',
+          line: 'Saved to ${c.list.name}, with no student.',
+          place: _home(c),
+          actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         AlreadyScanned c => _Shell(
           onClose: flow.setAside,
@@ -111,10 +121,11 @@ class ScanCardView extends StatelessWidget {
           line:
               'Their sheet was saved at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt))}. '
               'Keep that one, or replace it with this scan?',
-          close: 'Keep first and set this sheet aside',
+          place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : null,
+          close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : 'Keep first and set this sheet aside',
           actions: [
-            _Button('Keep first', () => flow.answer(ScanAnswer.keepFirst)),
-            _Button('Replace', () => flow.answer(ScanAnswer.replace), filled: true),
+            _Button('Keep first', () => _answer(context, ScanAnswer.keepFirst)),
+            _Button('Replace', () => _answer(context, ScanAnswer.replace), filled: true),
           ],
         ),
         WhichClass c => _Shell(
@@ -122,10 +133,10 @@ class ScanCardView extends StatelessWidget {
           attention: true,
           title: c.readId == null ? 'Which class is this sheet for?' : 'Which class is ID ${c.readId} in?',
           line: c.readId == null
-              ? 'The quiz is used by more than one class.'
-              : 'This ID is on more than one class list for this quiz.',
+              ? '${c.quiz.name} is used by more than one class.'
+              : 'This ID is on more than one class list for ${c.quiz.name}.',
           close: 'Set this sheet aside, nothing is saved',
-          actions: [for (final k in c.options) _Button(k.name, () => flow.answer(k))],
+          actions: [for (final k in c.options) _Button(k.name, () => _answer(context, k))],
         ),
         AddClass c => _Shell(
           onClose: flow.setAside,
@@ -134,12 +145,12 @@ class ScanCardView extends StatelessWidget {
               ? "${c.options.single.$2.name}'s class isn't on this quiz"
               : "This student's class isn't on this quiz",
           line: c.options.length == 1
-              ? '${c.options.single.$1.name} doesn\'t use this quiz.'
-              : 'They are in ${joinNames([for (final (k, _) in c.options) k.name])}, which don\'t use this quiz.',
+              ? "${c.options.single.$1.name} doesn't use ${c.quiz.name}."
+              : "They are in ${joinNames([for (final (k, _) in c.options) k.name])}, which don't use ${c.quiz.name}.",
           close: 'Set this sheet aside, nothing is saved',
           actions: [
-            _Button('Leave unmatched', () => flow.answer(ScanAnswer.leaveUnmatched)),
-            for (final (k, _) in c.options) _Button('Add ${k.name} to quiz', () => flow.answer(k), filled: true),
+            _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched)),
+            for (final (k, _) in c.options) _Button('Add ${k.name} to quiz', () => _answer(context, k), filled: true),
           ],
         ),
         ClassToAdd c =>
@@ -155,10 +166,19 @@ class ScanCardView extends StatelessWidget {
                   onClose: flow.setAside,
                   attention: true,
                   title: 'Which class took this quiz?',
-                  line: 'Pick one. It is added to the quiz, and this sheet is saved there.',
+                  line: 'Pick one. It is added to ${c.quiz.name}, and this sheet is saved there.',
                   close: 'Set this sheet aside, nothing is saved',
-                  actions: [for (final k in c.options) _Button(k.name, () => flow.answer(k))],
+                  actions: [for (final k in c.options) _Button(k.name, () => _answer(context, k))],
                 ),
+        Trouble c => _Shell(
+          onClose: flow.setAside,
+          attention: true,
+          title: c.saved ? 'Sheet saved' : "Couldn't save this sheet",
+          line: c.saved
+              ? 'It was saved, but this card could not be shown. Find it in Results.'
+              : 'Nothing was saved. Scan it again.',
+          actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
+        ),
         CantRead() => _Shell(
           onClose: flow.setAside,
           attention: true,
@@ -176,6 +196,11 @@ class ScanCardView extends StatelessWidget {
       },
     );
   }
+
+  /// "Quiz · class", for the cards of the any-quiz scanner: from Home nothing was selected, so each card says where.
+  String? _home(SheetCard c) => flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : null;
+
+  String _noScore(SheetCard c) => c.quiz.keyJson == null ? ', no score yet' : '';
 
   Widget _tick(Palette p) => Container(
     width: 40,
@@ -288,6 +313,7 @@ class _Shell extends StatelessWidget {
     required this.title,
     this.line,
     this.hint,
+    this.place,
     this.extra = const [],
     this.trailing,
     this.actions = const [],
@@ -298,7 +324,7 @@ class _Shell extends StatelessWidget {
   });
 
   final Widget? leading, trailing;
-  final String? band, line, hint, close;
+  final String? band, line, hint, place, close;
   final String title;
   final List<Widget> extra, actions;
   final bool attention;
@@ -329,6 +355,7 @@ class _Shell extends StatelessWidget {
                       style: sheetText(17, weight: FontWeight.w800, color: fg),
                     ),
                     if (line != null) Text(line!, style: sheetText(15, color: attention ? fg : p.muted)),
+                    if (place != null) Text(place!, style: sheetText(12, color: attention ? fg : p.muted)),
                     if (hint != null)
                       Text(
                         hint!,
@@ -349,7 +376,12 @@ class _Shell extends StatelessWidget {
                 ),
             ],
           ),
-          if (actions.isNotEmpty) Wrap(spacing: 8, runSpacing: 8, children: actions),
+          // many classes scroll within the free height, so every option can be reached
+          if (actions.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+              child: SingleChildScrollView(child: Wrap(spacing: 8, runSpacing: 8, children: actions)),
+            ),
         ],
       ),
     );

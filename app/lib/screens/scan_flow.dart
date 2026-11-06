@@ -72,34 +72,53 @@ class UnknownId extends SheetCard {
 
 /// Not saved yet (or, after Pick student, not moved yet): a sheet for this student is already there.
 class AlreadyScanned extends ScanCard {
-  AlreadyScanned(this.name, this.savedAt);
+  AlreadyScanned(this.name, this.savedAt, this.quiz, this.list, {required this.sheetSaved});
   final String name;
   final DateTime savedAt;
+  final Quiz quiz;
+  final ClassList list;
+
+  /// The new sheet is already saved (after Pick student): closing the card leaves it as it is.
+  final bool sheetSaved;
   @override
   bool get waits => true;
 }
 
 class WhichClass extends ScanCard {
-  WhichClass(this.options, this.readId);
+  WhichClass(this.options, this.readId, this.quiz);
   final List<ClassList> options;
+  final Quiz quiz;
   final String? readId; // the ID on more than one of them; null when asking where to save an unmatched sheet
   @override
   bool get waits => true;
 }
 
 class AddClass extends ScanCard {
-  AddClass(this.options);
+  AddClass(this.options, this.quiz);
   final List<(ClassList, Student)> options;
+  final Quiz quiz;
   @override
   bool get waits => true;
 }
 
 /// The quiz has no class: [options] are all of them, and none at all when the phone has no classes.
 class ClassToAdd extends ScanCard {
-  ClassToAdd(this.options);
+  ClassToAdd(this.options, this.quiz);
   final List<ClassList> options;
+  final Quiz quiz;
   @override
   bool get waits => true;
+}
+
+/// The teacher chose Leave unmatched: saved with no student, nothing more to answer.
+class LeftUnmatched extends SheetCard {
+  LeftUnmatched(super.sheet, super.quiz, super.list);
+}
+
+/// Something went wrong that the teacher can do nothing about but be told: [saved] says if the sheet was kept.
+class Trouble extends ScanCard {
+  Trouble({required this.saved});
+  final bool saved;
 }
 
 class CantRead extends ScanCard {}
@@ -126,10 +145,10 @@ class ScanFlow extends ChangeNotifier {
   final _moved = <int>[];
   List<int> get movedThisVisit => List.unmodifiable(_moved);
 
-  var _saved = 0;
+  final _savedIds = <int>{};
 
-  /// Sheets saved this visit, moved or not.
-  int get savedThisVisit => _saved;
+  /// Sheets saved this visit and still there, moved or not.
+  int get savedThisVisit => _savedIds.length;
 
   _Held? _held;
   var _working = false, _disposed = false;
@@ -152,12 +171,16 @@ class ScanFlow extends ChangeNotifier {
     if (_working || waiting || _disposed) return;
     _working = true;
     try {
-      if (await _db.getQuiz(outcome.templateId) == null) return _show(NotOnPhone());
+      final quiz = await _db.getQuiz(outcome.templateId);
+      if (quiz == null) return _show(NotOnPhone());
       final sid = outcome.responses['student_id'];
       final unclear = outcome.flags.any((f) => f.questionId == 'student_id');
       // a flagged or missing ID never routes: the sheet stays where it was scanned
       final readId = unclear || sid is! String || sid.isEmpty ? null : sid;
-      await _follow(_Held(outcome, readId), await _route(outcome.templateId, readId));
+      await _follow(_Held(outcome, readId, quiz), await _route(outcome.templateId, readId));
+    } catch (_) {
+      // whatever failed before the save: nothing is kept, and the teacher is told to scan it again
+      _show(Trouble(saved: false));
     } finally {
       _working = false;
     }
@@ -179,6 +202,7 @@ class ScanFlow extends ChangeNotifier {
   Future<void> removeMoved(int sheetId) async {
     await _db.deleteSheet(sheetId);
     _moved.remove(sheetId);
+    _savedIds.remove(sheetId);
     if (!_disposed) notifyListeners();
   }
 
@@ -191,9 +215,13 @@ class ScanFlow extends ChangeNotifier {
       final held = _held;
       switch (card) {
         case AlreadyScanned():
-          final next = choice == ScanAnswer.replace ? _replace : _keep;
-          _show(null);
-          await next?.call();
+          // the card goes only once the answer worked: a failed save keeps the card and the held sheet
+          if (choice == ScanAnswer.replace) {
+            await _replace?.call();
+          } else {
+            await _keep?.call();
+            _show(null);
+          }
         case WhichClass() when choice is ClassList && held != null:
           await _commit(held, choice, await _matchIn(choice, held.readId), held.moved);
         case ClassToAdd() when choice is ClassList && held != null:
@@ -202,6 +230,7 @@ class ScanFlow extends ChangeNotifier {
         case AddClass(:final options) when held != null:
           if (choice == ScanAnswer.leaveUnmatched) {
             held.readId = null; // from here on the sheet is not looked up by its ID
+            held.left = true;
             await _follow(held, await _route(held.outcome.templateId, null));
           } else if (choice is ClassList) {
             final student = options.where((o) => o.$1.id == choice.id).firstOrNull?.$2;
@@ -232,6 +261,8 @@ class ScanFlow extends ChangeNotifier {
   Future<SheetRoute> _route(int sheetQuizId, String? readId) async {
     final all = await _db.allClassLists();
     final inQuiz = await _db.classesOf(sheetQuizId);
+    // the class picked for this quiz is its own, even before its first sheet links it (addSheet does)
+    if (sheetQuizId == quizId && classId != null && !inQuiz.contains(classId)) inQuiz.add(classId!);
     return routeSheet(
       sheetQuizId: sheetQuizId,
       selectedQuizId: quizId,
@@ -252,11 +283,16 @@ class ScanFlow extends ChangeNotifier {
       case SaveSheet():
         await _commit(held, await _db.getClassList(route.classListId), route.student, route.moved);
       case AskWhichClass():
-        _ask(held, route.moved, WhichClass(route.options, held.readId));
+        // the ID is only claimed to be on these lists when it is (rule 4), not for an unmatched sheet
+        var onLists = false;
+        for (final c in route.options) {
+          if (await _matchIn(c, held.readId) != null) onLists = true;
+        }
+        _ask(held, route.moved, WhichClass(route.options, onLists ? held.readId : null, held.quiz));
       case AskAddClass():
-        _ask(held, route.moved, AddClass(route.options));
+        _ask(held, route.moved, AddClass(route.options, held.quiz));
       case AskClassToAdd():
-        _ask(held, route.moved, ClassToAdd(route.options));
+        _ask(held, route.moved, ClassToAdd(route.options, held.quiz));
     }
   }
 
@@ -275,19 +311,28 @@ class ScanFlow extends ChangeNotifier {
   /// Saves the held sheet in [list], after the question about a sheet for the same student being there.
   Future<void> _commit(_Held held, ClassList list, Student? student, MovedFrom? moved) async {
     final quizId = held.outcome.templateId;
+    final answers = jsonEncode(held.outcome.responses);
     final earlier = [
       for (final s in await _db.sheetsFor(quizId))
         if (s.classListId == list.id &&
             (student != null
                 ? s.studentRowId == student.id
-                : held.sentId != null &&
-                      s.studentRowId == null &&
-                      jsonDecode(s.responsesJson)['student_id'] == held.sentId))
+                // no student: the same clearly read ID, or with no clear ID the very same answers (the same paper again)
+                : s.studentRowId == null &&
+                      (held.sentId != null
+                          ? jsonDecode(s.responsesJson)['student_id'] == held.sentId
+                          : s.responsesJson == answers)))
           s,
     ];
     Future<void> save() => _insert(held, list, student, moved, replacing: earlier);
     if (earlier.isEmpty) return save();
-    _show(AlreadyScanned(student?.name ?? 'ID ${held.sentId}', earlier.last.createdAt));
+    _show(AlreadyScanned(
+      student?.name ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
+      earlier.last.createdAt,
+      held.quiz,
+      list,
+      sheetSaved: false,
+    ));
     _keep = null;
     _replace = save;
   }
@@ -320,9 +365,11 @@ class ScanFlow extends ChangeNotifier {
         },
       );
     });
-    _saved++;
+    _savedIds.removeAll([for (final s in replacing) s.id]);
+    _savedIds.add(id);
     _moved.removeWhere((m) => replacing.any((s) => s.id == m));
-    await _finish(id, o.templateId, list.id, moved: moved, noId: held.sentId == null);
+    if (moved != null) _moved.add(id); // before the card, so a card that fails can't leave a moved sheet unlisted
+    await _finish(id, o.templateId, list.id, moved: moved, noId: held.sentId == null, left: held.left);
   }
 
   /// Gives the saved [sheet] to [student], moving it to their class, after the duplicate question there.
@@ -345,14 +392,22 @@ class ScanFlow extends ChangeNotifier {
         }
       });
       _moved.removeWhere((m) => earlier.any((s) => s.id == m));
+      _savedIds.removeAll([for (final s in earlier) s.id]);
       await _finish(row.id, row.quizId, student.classListId, moved: null, noId: false);
     }
 
     if (earlier.isEmpty) return link();
-    _show(AlreadyScanned(student.name, earlier.last.createdAt));
+    _show(AlreadyScanned(
+      student.name,
+      earlier.last.createdAt,
+      (await _db.getQuiz(row.quizId))!,
+      await _db.getClassList(student.classListId),
+      sheetSaved: true,
+    ));
     _keep = () async {
       await _db.deleteSheet(row.id);
       _moved.remove(row.id);
+      _savedIds.remove(row.id);
       if (!_disposed) notifyListeners();
     };
     _replace = link;
@@ -364,6 +419,23 @@ class ScanFlow extends ChangeNotifier {
     int classListId, {
     required MovedFrom? moved,
     required bool noId,
+    bool left = false,
+  }) async {
+    try {
+      await _showFor(sheetId, sheetQuizId, classListId, moved: moved, noId: noId, left: left);
+    } catch (_) {
+      // the sheet is saved: a card that can't be built must not look like a refused photo
+      _show(Trouble(saved: true));
+    }
+  }
+
+  Future<void> _showFor(
+    int sheetId,
+    int sheetQuizId,
+    int classListId, {
+    required MovedFrom? moved,
+    required bool noId,
+    required bool left,
   }) async {
     final quiz = (await _db.getQuiz(sheetQuizId))!;
     final list = await _db.getClassList(classListId);
@@ -371,9 +443,9 @@ class ScanFlow extends ChangeNotifier {
     final flag = view.openFlags.firstOrNull;
     final from = quizId == null ? null : await _db.getQuiz(quizId!);
     final fromClass = classId == null ? null : await _db.getClassList(classId!);
-    if (moved != null) _moved.add(sheetId);
     _show(switch (moved) {
       MovedFrom.quiz => MovedQuiz(view, quiz, list, from, unmatched: view.student == null),
+      _ when view.student == null && left => LeftUnmatched(view, quiz, list),
       _ when view.student == null => noId ? NoStudentId(view, quiz, list) : UnknownId(view, quiz, list),
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
@@ -386,8 +458,10 @@ class ScanFlow extends ChangeNotifier {
 /// A sheet read but not saved yet. [readId] is what routing looks up (null after Leave unmatched); [sentId] is
 /// the ID clearly read on the sheet, which stays for the duplicate check and for choosing the card.
 class _Held {
-  _Held(this.outcome, this.readId) : sentId = readId;
+  _Held(this.outcome, this.readId, this.quiz) : sentId = readId;
   final ScanOutcome outcome;
+  final Quiz quiz;
+  var left = false; // the teacher chose Leave unmatched
   final String? sentId;
   String? readId;
   MovedFrom? moved;

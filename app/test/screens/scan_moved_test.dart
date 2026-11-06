@@ -154,4 +154,111 @@ void main() {
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(find.text('Moved here'), findsOneWidget);
   });
+
+  for (final height in [640.0, 844.0]) {
+    testWidgets('ask cards with 16 classes scroll, and the last class can be picked ($height high)', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      await tester.runAsync(() async {
+        await db.setQuizClasses(quiz, []);
+        for (var i = 0; i < 16; i++) {
+          await db.addClassList('Grade 8 Malunggay ${String.fromCharCode(65 + i)}');
+        }
+        await db.deleteClassList(list);
+      });
+      await pumpScreen(tester, db, const ScanScreen(), height: height, overrides: scanOverrides([() => outcome('999999', answers)]));
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      expect(find.text('Which class took this quiz?'), findsOneWidget);
+      expect(tester.takeException(), isNull); // no overflow
+      final last = find.text('Grade 8 Malunggay P');
+      await tester.ensureVisible(last);
+      await settle(tester);
+      expect(tester.getRect(last).bottom, lessThanOrEqualTo(height));
+      await tester.tap(last);
+      await settle(tester);
+      expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.classListId, isNotNull);
+    });
+  }
+
+  group('from Home every card names the quiz and class', () {
+    /// Scans one sheet from Home on a phone with Math Quiz 3 / Grade 8 Rizal and Science long test / Kamagong.
+    Future<void> scanFromHome(WidgetTester tester, AppDb db, ScanOutcome Function() sheet) async {
+      await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([sheet, sheet]));
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+    }
+
+    void expectNames(String text) {
+      expect(find.textContaining(text), findsWidgets, reason: text);
+      expect(find.textContaining(RegExp('marker|template|engine')), findsNothing);
+    }
+
+    testWidgets('Add class names the quiz it would link the class to', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await seedOther(tester, db); // Kamagong is on Science only
+      await scanFromHome(tester, db, () => outcome('000001', answers));
+      expectNames('Math Quiz 3');
+      expect(find.text('Add Grade 8 Kamagong to quiz'), findsOneWidget);
+    });
+
+    testWidgets('No student ID names the quiz and the class it was saved in', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await scanFromHome(tester, db, () => outcome('', answers, flags: [Flag(questionId: 'student_id', reason: 'blank', cells: const [])]));
+      expect(find.text('No student ID'), findsOneWidget);
+      expectNames('Math Quiz 3');
+      expectNames('Grade 8 Rizal');
+    });
+
+    testWidgets('Unknown ID names the quiz and the class', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await scanFromHome(tester, db, () => outcome('999999', answers));
+      expectNames('Math Quiz 3');
+      expectNames('Grade 8 Rizal');
+    });
+
+    testWidgets('Already scanned names the quiz and the class', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await scanFromHome(tester, db, () => outcome('004217', answers));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
+      expectNames('Math Quiz 3');
+      expectNames('Grade 8 Rizal');
+    });
+
+    testWidgets('Which class names the quiz', (tester) async {
+      final db = testDb(tester);
+      final (quiz, _) = await seedClassQuiz(tester, db);
+      final (_, kamagong) = await seedOther(tester, db);
+      await tester.runAsync(() async => db.setQuizClasses(quiz, [...await db.classesOf(quiz), kamagong]));
+      await scanFromHome(tester, db, () => outcome('999999', answers));
+      expect(find.text('Which class is this sheet for?'), findsOneWidget); // the ID is on no list
+      expectNames('Math Quiz 3');
+    });
+
+    testWidgets('Check card names the quiz and the class', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await scanFromHome(
+          tester, db, () => outcome('004217', answers, flags: [Flag(questionId: 'q7', reason: 'erased', cells: const [(0, 0)])]));
+      expect(find.text('Check Q7'), findsOneWidget);
+      expectNames('Math Quiz 3');
+      expectNames('Grade 8 Rizal');
+    });
+
+    testWidgets('Class to add names the quiz', (tester) async {
+      final db = testDb(tester);
+      final (quiz, _) = await seedClassQuiz(tester, db);
+      await tester.runAsync(() => db.setQuizClasses(quiz, []));
+      await scanFromHome(tester, db, () => outcome('999999', answers));
+      expect(find.text('Which class took this quiz?'), findsOneWidget);
+      expectNames('Math Quiz 3');
+    });
+  });
 }
