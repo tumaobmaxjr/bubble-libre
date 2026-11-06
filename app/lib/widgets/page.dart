@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../theme.dart';
+import 'board_icons.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 
 /// System text big enough that two things side by side no longer fit on a small phone.
@@ -118,7 +119,7 @@ class _LiveState<T> extends ConsumerState<Live<T>> {
 }
 
 /// A bottom sheet that scrolls when its content does not fit: large text on a small phone.
-Future<void> showPaperSheet(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<void>(
+Future<T?> showPaperSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -159,9 +160,12 @@ class NoteBox extends StatelessWidget {
 
 /// A red-outlined pill for what cannot be undone.
 class DangerButton extends StatelessWidget {
-  const DangerButton(this.label, {super.key, required this.onPressed});
+  const DangerButton(this.label, {super.key, required this.onPressed, this.icon});
   final String label;
   final VoidCallback onPressed;
+
+  /// Before the words, such as the trash on Delete this class.
+  final BoardIcon? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +173,9 @@ class DangerButton extends StatelessWidget {
     return OutlinedButton(
       style: OutlinedButton.styleFrom(foregroundColor: red, side: BorderSide(color: red), minimumSize: const Size(48, 52)),
       onPressed: onPressed,
-      child: Text(label),
+      child: icon == null
+          ? Text(label)
+          : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [icon!(size: 18, color: red), Flexible(child: Text(label))]),
     );
   }
 }

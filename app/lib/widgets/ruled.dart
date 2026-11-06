@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'board_icons.dart';
 
 /// Rows with a 1 px hairline above, between and below them.
 /// Not scrollable: put it in a scroll view when long.
@@ -20,7 +21,7 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.gap = 10, this.vertical = 12})
+  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.gap = 10, this.vertical = 12, this.subtitleGap = 0})
     : assert(leading == null || icon == null, 'pass either leading or icon');
 
   final Widget? leading;
@@ -35,6 +36,9 @@ class RuledRow extends StatelessWidget {
 
   /// Space above and below the row's text: 11 on Results.
   final double vertical;
+
+  /// Space between the title and the subtitle: 2 or 3 on the boards.
+  final double subtitleGap;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +59,7 @@ class RuledRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     DefaultTextStyle(style: text.bodyLarge!, child: title),
-                    if (subtitle != null) DefaultTextStyle(style: text.bodySmall!, child: subtitle!),
+                    if (subtitle != null) Padding(padding: EdgeInsets.only(top: subtitleGap), child: DefaultTextStyle(style: text.bodySmall!, child: subtitle!)),
                   ],
                 ),
               ),
@@ -64,6 +68,24 @@ class RuledRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A row's icon in its soft 36 square, as Settings draws it.
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, {super.key});
+  final BoardIcon icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
+      child: ExcludeSemantics(child: icon(size: 20, color: p.ink)),
     );
   }
 }
