@@ -545,4 +545,77 @@ void main() {
     expect(flow.card, isA<CantRead>());
     expect(flow.card, isNot(same(second)));
   });
+
+  group('rule 2 asks when two classes share an ID with different names (review of fa7a0e1, owner\'s ID addition)', () {
+    late Student zed;
+    late ClassList mal;
+    setUp(() async {
+      zed = await student(kamagong, '111111', 'Diaz, Zed'); // Ana Reyes\'s number in another class
+      await db.setQuizClasses(mathQuiz, [malunggay, kamagong]);
+      mal = await db.getClassList(malunggay);
+    });
+
+    test('picking the class being scanned is not a move, and picking the other one is', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect((flow.card as WhichClass).stackOf?.id, malunggay);
+      await flow.answer(mal);
+      expect(flow.card, isA<Saved>());
+      expect(flow.movedThisVisit, isEmpty);
+      expect((await sheetsOf(mathQuiz)).single.movedFrom, isNull);
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, '111111', ));
+      await flow.answer(await db.getClassList(kamagong)); // Zed\'s paper: this one did move
+      expect(flow.card, isA<MovedClass>());
+      expect(flow.movedThisVisit, hasLength(1));
+    });
+
+    test('stack_choice_skips_question', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      await flow.answer(AllOfStack(mal));
+      expect(flow.card, isA<Saved>());
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect(flow.card, isA<AlreadyScanned>()); // saved in S with no question: Ana already has her sheet
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, '222222'));
+      expect(flow.card, isA<Saved>()); // other rules did not change
+      expect(await sheetsOf(mathQuiz), hasLength(2));
+    });
+
+    test('stack_choice_resets_on_leaving', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      await flow.answer(AllOfStack(mal));
+      flow.dispose();
+      final next = inMath(); // a new visit to the scanner
+      await next.handle(sheet(mathQuiz, '111111'));
+      expect(next.card, isA<WhichClass>());
+    });
+
+    test('stack_choice_resets_on_class_change', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      await flow.answer(AllOfStack(mal));
+      flow.setAside();
+      flow.classId = kamagong;
+      flow.classId = malunggay; // changed away and back: the choice was about the class before
+      await flow.handle(sheet(mathQuiz, '111111'));
+      expect(flow.card, isA<WhichClass>());
+    });
+
+    test('stack_choice_never_marks_moved', () async {
+      final flow = inMath();
+      await flow.handle(sheet(mathQuiz, '111111'));
+      await flow.answer(AllOfStack(mal));
+      flow.setAside();
+      await flow.handle(sheet(mathQuiz, '222222'));
+      expect(flow.movedThisVisit, isEmpty);
+      for (final s in await sheetsOf(mathQuiz)) {
+        expect(s.movedFrom, isNull);
+      }
+      expect(zed.studentId, '111111');
+    });
+  });
 }

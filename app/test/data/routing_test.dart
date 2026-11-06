@@ -200,4 +200,39 @@ void main() {
       expect(_saved(_route(sheetQuiz: 2, quiz: null, cls: null, using: [20], id: null)).moved, isNull);
     });
   });
+
+  group('review of fa7a0e1 and the owner\'s ID addition', () {
+    final two = {10: [_s(1, 10, '111', name: 'Ana')], 20: [_s(2, 20, '111', name: 'Ben')]};
+
+    test('rule 2 asks with the selected class offered as the whole stack', () {
+      final r = _route(using: [10, 20], students: two) as AskWhichClass;
+      expect((r.stackOf?.id, r.moved), (10, MovedFrom.klass));
+      // rule 4 does not offer it: the selected class is not one of the options
+      expect((_route(using: [10, 20, 30], cls: 10, students: {20: [_s(2, 20, '111')], 30: [_s(3, 30, '111')]}) as AskWhichClass).stackOf, isNull);
+    });
+
+    test('the selected class is never a class move, other classes are', () {
+      expect(movedIn(10, 10, MovedFrom.klass), isNull);
+      expect(movedIn(10, 10, MovedFrom.quiz), MovedFrom.quiz);
+      expect(movedIn(20, 10, MovedFrom.klass), MovedFrom.klass);
+    });
+
+    test('stackIsSelected saves in S with no question, only for rule 2', () {
+      final r = routeSheet(
+          sheetQuizId: 1, selectedQuizId: 1, selectedClassId: 10, readId: '111', quizClasses: [_c(10), _c(20)], allClasses: [_c(10), _c(20)], activeStudents: two, stackIsSelected: true);
+      expect(((r as SaveSheet).classListId, r.student?.id, r.moved), (10, 1, null));
+      // an ID that is only in the other class still goes by rule 3
+      final three = routeSheet(
+          sheetQuizId: 1, selectedQuizId: 1, selectedClassId: 10, readId: '222', quizClasses: [_c(10), _c(20)], allClasses: [_c(10), _c(20)],
+          activeStudents: {10: [_s(1, 10, '111')], 20: [_s(2, 20, '222')]}, stackIsSelected: true);
+      expect(((three as SaveSheet).classListId, three.moved), (20, MovedFrom.klass));
+    });
+
+    test('names with no letters are never the same person', () {
+      for (final n in ['-', '?', '']) {
+        final r = _route(using: [10, 20], students: {10: [_s(1, 10, '111', name: n)], 20: [_s(2, 20, '111', name: n)]});
+        expect(r, isA<AskWhichClass>(), reason: n);
+      }
+    });
+  });
 }

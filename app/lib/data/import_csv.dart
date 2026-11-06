@@ -76,22 +76,31 @@ String _at(List<String> row, int? col) => col == null || col >= row.length ? '' 
 
 /// The row of column headings above the students, or -1 when the list has none. Title rows above it are skipped.
 int findHeadingRow(List<List<String>> rows) {
-  bool hasIdBelow(int i) => rows.skip(i + 1).any((r) => r.any((c) => _digits.hasMatch(c.trim())));
-  // the first student row: an ID with digits in it. The headings are the last row of words above it, so a title such as
-  // "Teacher | Ms Reyes" above them is skipped.
-  final firstStudent = rows.indexWhere((r) => r.any((c) => _digits.hasMatch(c.trim())));
-  int? found;
-  for (var i = 0; i < rows.length && i < 30; i++) {
-    final cells = rows[i].where((c) => c.trim().isNotEmpty);
-    // headings name the columns; a student's row has an ID with digits in it
-    if (cells.length >= 2 && !cells.any((c) => c.contains(RegExp(r'\d'))) && (i == 0 || hasIdBelow(i))) {
-      if (firstStudent >= 0 && i > firstStudent) break;
-      found = i;
-      if (firstStudent < 0) break;
-    }
-  }
-  return found ?? -1;
+  bool isDigits(String c) => _digits.hasMatch(c.trim());
+  bool hasIdBelow(int i) => rows.skip(i + 1).any((r) => r.any(isDigits));
+  // a heading row has words, no digit anywhere, and (unless it is the first row) a student row below it
+  final candidates = [
+    for (var i = 0; i < rows.length && i < 30; i++)
+      if (_wordsOnly(rows[i]) && (i == 0 || hasIdBelow(i))) i,
+  ];
+  // the row that names the columns: a title such as "School ID | 300123" has a digit, "Teacher | Ms Reyes" has no heading word
+  final named = candidates.where((i) => rows[i].any((c) => _headingWords.any(_wordsOf(c).contains))).firstOrNull;
+  if (named != null) return named;
+  // else the last row of words above the first student (an ID in digits next to a name in letters)
+  final student = rows.indexWhere((r) => r.any(isDigits) && r.any((c) => c.contains(RegExp(r'[^\d\s]'))));
+  final before = candidates.where((i) => student < 0 || i < student);
+  return student < 0 ? candidates.firstOrNull ?? -1 : before.lastOrNull ?? -1;
 }
+
+bool _wordsOnly(List<String> row) {
+  final cells = row.where((c) => c.trim().isNotEmpty);
+  return cells.length >= 2 && !cells.any((c) => c.contains(RegExp(r'\d')));
+}
+
+Set<String> _wordsOf(String heading) => heading.toLowerCase().split(RegExp(r'[^a-z]+')).toSet();
+
+/// Words that name a column in a class list heading.
+const _headingWords = ['id', 'lrn', 'no', 'num', 'number', 'name', 'last', 'first', 'surname', 'given', 'family', 'forename', 'student', 'learner', 'pupil'];
 
 /// Guesses the columns from the headings, then from what the cells hold.
 ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {

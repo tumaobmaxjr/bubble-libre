@@ -136,10 +136,10 @@ void main() {
     await photo(); // the gate retakes the same sheet: still one card
     expect(camera.retakes.last, isTrue);
     expect(fb.signals, [ScanSignal.needsCheck]);
-    camera.sheetLeft = true; // a different sheet came into view
+    camera.sameSheet = false; // a different sheet came into view
     await photo();
     expect(fb.signals, [ScanSignal.needsCheck, ScanSignal.needsCheck]);
-    camera.sheetLeft = false;
+    camera.sameSheet = true;
     await tester.tap(find.text('Retake'));
     await settle(tester);
     await photo();
@@ -515,7 +515,7 @@ class _GatedCamera extends FakeCaptureSource {
   }
 }
 
-/// An auto-capturing camera whose photos arrive when the test completes them, with [sheetLeft] set by the test.
+/// An auto-capturing camera whose photos arrive when the test completes them, with [sameSheet] set by the test.
 class _ManualCamera extends FakeCaptureSource {
   _ManualCamera() : super(Uint8List(0));
   final photos = <Completer<Uint8List>>[];

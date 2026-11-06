@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
+import '../data/db.dart' show studentIdKey;
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../sheet/layout.dart' show maxIdDigits;
@@ -9,12 +10,13 @@ import '../theme.dart';
 
 /// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
 class ImportCheckScreen extends StatefulWidget {
-  const ImportCheckScreen({super.key, required this.fileName, required this.tabs, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6});
+  const ImportCheckScreen({super.key, required this.fileName, required this.tabs, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6, this.otherClasses = const {}});
 
   final String fileName;
   final Map<String, List<List<String>>> tabs; // visible tab name to rows
   final Set<String> removedIdKeys, existingIdKeys; // removed students come back; existing ones are on the class already
   final int idDigits; // the ID length quizzes of this class use
+  final Map<String, Set<String>> otherClasses; // every other class's name to its IDs, by studentIdKey
 
   @override
   State<ImportCheckScreen> createState() => _ImportCheckScreenState();
@@ -108,6 +110,10 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
         "These IDs have ${problems.longestId} digits. The answer sheet has room for at most $maxIdDigits, so they won't fit.",
       if (problems.longestId > widget.idDigits && problems.longestId <= maxIdDigits)
         "These IDs have ${problems.longestId} digits. Set quizzes for this class to ${problems.longestId} digits, or they won't fit the sheet.",
+      // numbers that restart in each class are fine; the scanner asks when the names differ
+      for (final e in widget.otherClasses.entries)
+        if (students.where((s) => e.value.contains(studentIdKey(s.studentId))).length case final n when n > 0)
+          "$n of these IDs ${n == 1 ? 'is' : 'are'} also in ${e.key}. That's fine. When a quiz has both classes, the app asks which class if the names differ.",
       if (problems.mixedIdLengths)
         'Some IDs are shorter than others. Excel may have dropped their leading zeros. They still match their sheets.',
     ];

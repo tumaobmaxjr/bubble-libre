@@ -164,7 +164,7 @@ class picked at that moment, and changing it applies to later sheets. Apply the 
 | # | Situation | Result |
 |---|---|---|
 | 1 | The ID is missing or unclear on the sheet | Never move by ID. Save unmatched in the fallback class (below), flagged as today |
-| 2 | S uses D and the ID is in S | Save in S. If the ID is also in another class using D, the sheet stays in S with no question only when the names on the lists match (same words, ignoring case, accents, commas and order: "Reyes, Ana" is "Ana Reyes"). If any name differs, it is another child with the same ID: ask as in rule 4 |
+| 2 | S uses D and the ID is in S | Save in S. If the ID is also in another class using D, the sheet stays in S with no question only when the names on the lists match (same words, ignoring case, accents, commas and order: "Reyes, Ana" is "Ana Reyes"). If any name differs, it is another child with the same ID: ask as in rule 4. Names with no letters or digits ("-") are never the same. This question has a third button, "All of this stack is [S]": it saves this sheet in S, and for the rest of this visit to the scanner rule 2 saves in S with no question whenever the ID is in S. It resets on leaving the scanner or changing the class. Choosing S, by either button, is never a move |
 | 3 | The ID is in exactly one class using D | Save there |
 | 4 | The ID is in two or more classes using D | Ask which class |
 | 5 | The ID is only in classes not using D | Ask: "Add [class] to quiz" or "Leave unmatched". If it is in several such classes, the first choice lists them |
@@ -256,6 +256,11 @@ template". The template is an `.xlsx` with the headings Student ID, Last name, F
 Leading zeros lost in Excel can't be recovered, so if IDs in the column have different lengths the check
 screen warns about it.
 
+**Any numbering scheme:** IDs are digits only because the sheet has bubbles, and their length is set per quiz. The app assumes
+no numbering scheme: school-wide IDs (such as the LRN) and numbers that restart in each class both work. The guide says so, and
+the check screen notes, without blocking, when some IDs are also in another class: "N of these IDs are also in [class]. That's
+fine. When a quiz has both classes, the app asks which class if the names differ."
+
 **ID length:** ID digits belong to each quiz, not to a class. If the list's IDs are longer than the
 digits set for new quizzes, the check screen warns: "These IDs have 12 digits. Set quizzes for this class
 to 12 digits, or they won't fit the sheet." A sheet has room for at most 12 digits, so for longer IDs the warning says
@@ -282,6 +287,13 @@ Boards: `BackupSheet`, `BackupExcel`.
   made it. To edit or print, save a copy first." This wording stays whatever the Excel check below finds.
 - Restoring a file with no stored database (for example, re-saved by Excel) must say so clearly and change
   nothing. Check the existing message covers this.
+
+## Known limits
+
+- Folded or torn sheet of the same quiz, and old consecutive quiz numbers: see ADR-0001.
+- With numbers that restart in each class, a stray sheet from a class that is not on the quiz can match the same number in
+  the selected class, and is saved there with a clean card, because the sheet does not record its class. The name compare
+  only looks at classes on the quiz. Rule 5 and its question cannot see it.
 
 ## Must be checked by hand
 
@@ -314,7 +326,7 @@ Sample IDs and names on the boards are examples only.
 - Parts 1 and 2 ship together on one branch.
 - App-only warnings, empty states and tips stay, and the boards get updated.
 
-- Rule 2: a student on two lists stays in the selected class with no question, but only when the names on the lists match. The same ID with another name is two children, so the scanner asks which class (rule 4's question). Decided by the coordinator after the final review: IDs are unique only within a class, and roll numbers repeat.
+- Rule 2: a student on two lists stays in the selected class with no question, but only when the names on the lists match. The same ID with another name is two children, so the scanner asks which class (rule 4's question). Decided by the coordinator after the final review: IDs are unique only within a class, and roll numbers repeat. "All of this stack is [S]" on that question (owner's addition) stops the repeats for a stack that is all one class.
 - Rule 1 and the fallback class.
 - The moved table: a not-matched sheet from another quiz counts as moved; one that only went to a fallback
   class doesn't.

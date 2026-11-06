@@ -33,12 +33,20 @@ Future<int> classIdDigits(AppDb db, int classListId) async {
   return quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
 }
 
+/// The IDs of every class but [except], by class name: what an import checks its IDs against, to say which are also elsewhere.
+Future<Map<String, Set<String>>> otherClassIds(AppDb db, {int? except}) async => {
+      for (final c in await db.allClassLists())
+        if (c.id != except) c.name: {for (final s in await db.studentsIn(c.id)) studentIdKey(s.studentId)},
+    };
+
 /// Opens the Excel import for a class that exists and adds what the teacher confirms there.
 Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, List<Student> existing) async {
   final removed = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) studentIdKey(s.studentId)};
   final digits = await classIdDigits(db, classListId);
+  final others = await otherClassIds(db, except: classListId);
   if (!context.mounted) return;
-  final list = await importExcel(context, removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits);
+  final list = await importExcel(context,
+      removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits, otherClasses: others);
   if (list == null || !context.mounted) return;
   await importStudents(context, db, classListId, existing, list);
 }

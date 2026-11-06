@@ -5,6 +5,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/read_xlsx.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/import_check_screen.dart';
+import 'package:bubblelibre/screens/import_guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -273,5 +274,49 @@ void main() {
       ],
     });
     expect(find.textContaining('Set quizzes for this class to 8 digits'), findsOneWidget);
+  });
+
+  testWidgets('IDs that are also in another class are said so, and do not block the import', (tester) async {
+    await pumpScreen(
+        tester,
+        testDb(tester),
+        ImportCheckScreen(
+          fileName: 'list.xlsx',
+          tabs: {
+            'S': [
+              ['ID', 'Name'],
+              ['000012', 'Ana'],
+              ['000013', 'Ben'],
+              ['000014', 'Cy'],
+            ],
+          },
+          otherClasses: {
+            'Grade 8 Narra': {studentIdKey('12'), studentIdKey('13')},
+            'Grade 8 Lim': {studentIdKey('99')},
+          },
+        ),
+        height: 900);
+    expect(find.text("2 of these IDs are also in Grade 8 Narra. That's fine. When a quiz has both classes, the app asks which class if the names differ."), findsOneWidget);
+    expect(find.textContaining('Grade 8 Lim'), findsNothing); // no overlap with that class
+    expect(find.text('Add 3 students'), findsOneWidget);
+  });
+
+  testWidgets('no notice when no ID is in another class', (tester) async {
+    await pumpScreen(
+        tester,
+        testDb(tester),
+        ImportCheckScreen(fileName: 'list.xlsx', tabs: const {
+          'S': [
+            ['ID', 'Name'],
+            ['000012', 'Ana'],
+          ],
+        }, otherClasses: {'Grade 8 Narra': {studentIdKey('99')}}),
+        height: 900);
+    expect(find.textContaining('also in'), findsNothing);
+  });
+
+  testWidgets('the guide says school-wide IDs and numbers that restart in each class both work', (tester) async {
+    await pumpScreen(tester, testDb(tester), const ImportGuideScreen());
+    expect(find.textContaining('School-wide IDs or numbers that restart in each class both work.'), findsOneWidget);
   });
 }

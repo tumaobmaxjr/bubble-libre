@@ -141,4 +141,39 @@ void main() {
       expect(r.problems.duplicateRows, {4: '001'});
     });
   });
+
+  group('the heading row survives odd rows above and under it (review of fa7a0e1)', () {
+    test('a title row with a number: School ID | 300123', () {
+      final rows = [
+        ['School ID', '300123'],
+        ['No.', 'LRN', 'Name'],
+        ['1', '123456789012', 'Cruz, Ben'],
+        ['2', '123456789013', 'Reyes, Ana'],
+      ];
+      expect(findHeadingRow(rows), 1);
+      final g = guessColumns(rows, 1);
+      expect((g.idCol, g.nameCol, parseClassList(rows, g, removedIdKeys: const {}).students.length), (1, 2, 2));
+    });
+
+    test('a year above the headings', () {
+      expect(findHeadingRow([['2026'], ['ID', 'Name'], ['1', 'A'], ['2', 'B']]), 1);
+    });
+
+    test('a first student with no ID is a row left out, not the headings', () {
+      final rows = [
+        ['ID', 'Last', 'First'],
+        ['', 'Reyes', 'Ana'],
+        ['1002', 'Cruz', 'Ben'],
+        ['1003', 'Lim', 'Cy'],
+      ];
+      expect(findHeadingRow(rows), 0);
+      final r = parseClassList(rows, guessColumns(rows, 0), removedIdKeys: const {});
+      expect(r.students.map((s) => s.name), ['Cruz, Ben', 'Lim, Cy']);
+      expect(r.problems.emptyRows, [2]);
+    });
+
+    test('headings with no known word are the last row of words above the first student', () {
+      expect(findHeadingRow([['Teacher', 'Ms Reyes'], ['Apellido', 'Nombre', 'Codigo'], ['Cruz', 'Ben', '123456']]), 1);
+    });
+  });
 }

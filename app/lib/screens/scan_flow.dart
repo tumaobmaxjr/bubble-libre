@@ -11,6 +11,13 @@ import '../engine/engine.dart';
 /// the class to add to the quiz), a [Student] (Pick student) or a [NewStudent] (Add to class).
 enum ScanAnswer { leaveUnmatched, keepFirst, replace }
 
+/// The teacher says the whole stack is [list], the class being scanned: for the rest of this visit the same ID in two
+/// classes no longer asks.
+class AllOfStack {
+  const AllOfStack(this.list);
+  final ClassList list;
+}
+
 class NewStudent {
   const NewStudent(this.name);
   final String name;
@@ -85,8 +92,11 @@ class AlreadyScanned extends ScanCard {
 }
 
 class WhichClass extends ScanCard {
-  WhichClass(this.options, this.readId, this.quiz);
+  WhichClass(this.options, this.readId, this.quiz, {this.stackOf});
   final List<ClassList> options;
+
+  /// The class being scanned when this is rule 2's question: the card then offers "All of this stack is [stackOf]".
+  final ClassList? stackOf;
   final Quiz quiz;
   final String? readId; // the ID on more than one of them; null when asking where to save an unmatched sheet
   @override
@@ -128,13 +138,18 @@ class NotOnPhone extends ScanCard {}
 /// One scanning visit: turns what the engine read into one card at a time. A sheet is saved only once its quiz and
 /// class are known and any duplicate question is answered; until then it is held in memory.
 class ScanFlow extends ChangeNotifier {
-  ScanFlow(this._db, {this.quizId, this.classId});
+  ScanFlow(this._db, {this.quizId, int? classId}) : _classId = classId; // ignore: prefer_initializing_formals
 
   final AppDb _db;
 
   /// The quiz and class being scanned; null from Home. [classId] may change: later sheets follow it.
   final int? quizId;
-  int? classId;
+  int? _classId, _stackClassId;
+  int? get classId => _classId;
+  set classId(int? id) {
+    if (id != _classId) _stackClassId = null; // "all of this stack" was about the class before
+    _classId = id;
+  }
 
   ScanCard? _card;
   ScanCard? get card => _card;
@@ -225,11 +240,14 @@ class ScanFlow extends ChangeNotifier {
             await _keep?.call();
             _show(null);
           }
+        case WhichClass() when choice is AllOfStack && held != null:
+          _stackClassId = choice.list.id;
+          await _commit(held, choice.list, await _matchIn(choice.list, held.readId), movedIn(choice.list.id, classId, held.moved));
         case WhichClass() when choice is ClassList && held != null:
-          await _commit(held, choice, await _matchIn(choice, held.readId), held.moved);
+          await _commit(held, choice, await _matchIn(choice, held.readId), movedIn(choice.id, classId, held.moved));
         case ClassToAdd() when choice is ClassList && held != null:
           await _linkClass(held.outcome.templateId, choice.id);
-          await _commit(held, choice, await _matchIn(choice, held.readId), held.moved);
+          await _commit(held, choice, await _matchIn(choice, held.readId), movedIn(choice.id, classId, held.moved));
         case AddClass(:final options) when held != null:
           if (choice == ScanAnswer.leaveUnmatched) {
             held.readId = null; // from here on the sheet is not looked up by its ID
@@ -238,7 +256,7 @@ class ScanFlow extends ChangeNotifier {
           } else if (choice is ClassList) {
             final student = options.where((o) => o.$1.id == choice.id).firstOrNull?.$2;
             await _linkClass(held.outcome.templateId, choice.id);
-            await _commit(held, choice, student, held.moved);
+            await _commit(held, choice, student, movedIn(choice.id, classId, held.moved));
           }
         case NoStudentId(:final sheet) || UnknownId(:final sheet):
           // the teacher may have matched or removed this sheet on the check screen since the card came up
@@ -273,6 +291,7 @@ class ScanFlow extends ChangeNotifier {
       sheetQuizId: sheetQuizId,
       selectedQuizId: quizId,
       selectedClassId: classId,
+      stackIsSelected: _stackClassId != null && _stackClassId == classId,
       readId: readId,
       quizClasses: [
         for (final c in all)
@@ -294,7 +313,7 @@ class ScanFlow extends ChangeNotifier {
         for (final c in route.options) {
           if (await _matchIn(c, held.readId) != null) onLists = true;
         }
-        _ask(held, route.moved, WhichClass(route.options, onLists ? held.readId : null, held.quiz));
+        _ask(held, route.moved, WhichClass(route.options, onLists ? held.readId : null, held.quiz, stackOf: route.stackOf));
       case AskAddClass():
         _ask(held, route.moved, AddClass(route.options, held.quiz));
       case AskClassToAdd():

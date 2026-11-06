@@ -46,8 +46,11 @@ class CaptureGate {
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
 
-  /// The sheet left the frame (no marker for [leftFrames] frames) since the last [reset]: what the gate sees now is another sheet.
-  bool sheetLeft = false;
+  /// True when the last fire was the same sheet as the fire before: it stayed in view and hardly moved. A different sheet
+  /// swapped in, however fast, is false, and so is the first fire, so a signal errs toward repeating.
+  bool sameSheet = false;
+  FrameInfo? _fired;
+  var _left = true; // the sheet has left the frame since the last fire
 
   /// True when this frame completes [steadyFrames] steady, sharp frames with all four markers.
   /// After firing, the gate re-arms only once the sheet has left ([leftFrames]). With [fire] false
@@ -57,7 +60,7 @@ class CaptureGate {
     _gone = f.markers.isEmpty ? _gone + 1 : 0;
     if (_gone >= leftFrames) {
       _armed = true;
-      sheetLeft = true;
+      _left = true;
     }
     final fired = _feed(f, fire);
     if (!_armed) hint = _taken;
@@ -81,6 +84,9 @@ class CaptureGate {
     if (_steady.length > steadyFrames) _steady.removeAt(0);
     if (!_armed || !fire || _steady.length < steadyFrames) return false;
     _armed = false;
+    sameSheet = !_left && _fired != null && !_moved(_fired!, f);
+    _fired = f;
+    _left = false;
     return true;
   }
 
@@ -90,7 +96,6 @@ class CaptureGate {
     _armed = armed;
     _steady.clear();
     _gone = 0;
-    sheetLeft = false;
     hint = armed ? null : _taken; // a re-armed gate must not keep saying "Got it"
   }
 

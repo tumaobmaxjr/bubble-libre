@@ -116,7 +116,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
-      _flow.failed(e, sameSheet: auto && !((await _source)?.sheetLeft ?? true)); // never its own message: those are for developers
+      _flow.failed(e, sameSheet: auto && ((await _source)?.sameSheet ?? false)); // never its own message: those are for developers
       return e is QuizNotOnPhone; // a sheet that isn't on this phone won't read better on a retake
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.';

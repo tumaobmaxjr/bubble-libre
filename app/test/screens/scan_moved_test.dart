@@ -309,4 +309,23 @@ void main() {
     expect(find.text('Unkeyed quiz · Grade 8 Rizal'), findsOneWidget);
     expect(find.text('Ana Reyes'), findsOneWidget);
   });
+
+  testWidgets('rule 2\'s question offers All of this stack is [class], and answering it saves with no band', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (_, kamagong) = await seedOther(tester, db);
+    await tester.runAsync(() async {
+      await db.addStudent(classListId: kamagong, studentId: '004217', name: 'Diaz, Zed'); // Ana\'s number, another child
+      await db.setQuizClasses(quiz, [list, kamagong]);
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', answers)]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Which class is ID 004217 in?'), findsOneWidget);
+    await tester.tap(find.text('All of this stack is Grade 8 Rizal'));
+    await settle(tester);
+    expect(find.textContaining('another class'), findsNothing);
+    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.textContaining('moved'), findsNothing);
+  });
 }

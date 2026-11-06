@@ -139,7 +139,10 @@ class ScanCardView extends StatelessWidget {
               ? '${c.quiz.name} is used by more than one class.'
               : 'This ID is on more than one class list for ${c.quiz.name}.',
           close: 'Set this sheet aside, nothing is saved',
-          actions: [for (final k in c.options) _Button(k.name, () => _answer(context, k))],
+          actions: [
+            for (final k in c.options) _Button(k.name, () => _answer(context, k)),
+            if (c.stackOf case final s?) _Button('All of this stack is ${s.name}', () => _answer(context, AllOfStack(s)), filled: true),
+          ],
         ),
         AddClass c => _Shell(
           onClose: flow.setAside,

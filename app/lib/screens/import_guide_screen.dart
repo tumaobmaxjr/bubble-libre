@@ -9,16 +9,21 @@ import 'import_check_screen.dart';
 
 /// Opens the import guide. Returns the students the teacher confirmed on the check screen, else null; nothing is saved here.
 /// [removedIdKeys] are the class's removed students, who come back; [existingIdKeys] those already on it; [idDigits] is the ID length quizzes of the class use.
-Future<ParsedList?> importExcel(BuildContext context, {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6}) => Navigator.push<ParsedList>(
-    context,
-    MaterialPageRoute(builder: (_) => ImportGuideScreen(removedIdKeys: removedIdKeys, existingIdKeys: existingIdKeys, idDigits: idDigits)));
+/// [otherClasses] maps the name of every other class to its IDs (by `studentIdKey`), so the check can say which IDs are also there.
+Future<ParsedList?> importExcel(BuildContext context,
+        {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6, Map<String, Set<String>> otherClasses = const {}}) =>
+    Navigator.push<ParsedList>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ImportGuideScreen(removedIdKeys: removedIdKeys, existingIdKeys: existingIdKeys, idDigits: idDigits, otherClasses: otherClasses)));
 
 /// What a class list needs, before the teacher chooses a file.
 class ImportGuideScreen extends ConsumerStatefulWidget {
-  const ImportGuideScreen({super.key, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6});
+  const ImportGuideScreen({super.key, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6, this.otherClasses = const {}});
 
   final Set<String> removedIdKeys, existingIdKeys;
   final int idDigits;
+  final Map<String, Set<String>> otherClasses;
 
   @override
   ConsumerState<ImportGuideScreen> createState() => _ImportGuideScreenState();
@@ -46,7 +51,7 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
       final result = await Navigator.push<ParsedList>(
           context,
           MaterialPageRoute(
-              builder: (_) => ImportCheckScreen(fileName: picked.name, tabs: tabs, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys, idDigits: widget.idDigits)));
+              builder: (_) => ImportCheckScreen(fileName: picked.name, tabs: tabs, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys, idDigits: widget.idDigits, otherClasses: widget.otherClasses)));
       if (result != null && mounted) Navigator.pop(context, result);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -78,7 +83,7 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
               const SizedBox(height: 16),
               for (final (i, step) in [
                 'Put each student on one row.',
-                'Keep a column for the student ID, using numbers only. The IDs must fit the ID bubbles on your sheet.',
+                'Keep a column for the student ID, using numbers only. School-wide IDs or numbers that restart in each class both work.',
                 'Keep one column for the full name, or one each for last and first name.',
               ].indexed)
                 Padding(padding: const EdgeInsets.only(bottom: 9), child: Text('${i + 1}. $step', style: sheetText(16))),
