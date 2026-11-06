@@ -93,6 +93,19 @@ void main() {
     expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
   });
 
+  testWidgets('a removed student is left out of both numbers of the counter', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db, students: [('000001', 'Ana Reyes'), ('000002', 'Ben Cruz'), ('000003', 'Cy Lim')]);
+    await tester.runAsync(() async {
+      for (final s in (await db.studentsIn(list)).take(2)) {
+        await db.addSheet(quizId: quiz, classListId: list, studentRowId: s.id, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      }
+      await db.removeStudent((await db.studentsIn(list)).first.id);
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([]));
+    expect(find.text('1 / 2'), findsOneWidget);
+  });
+
   testWidgets('an unmatched sheet is not counted as scanned, and a class with no students does not divide by 0', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db, students: []);

@@ -91,7 +91,7 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
 }
 
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
-Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void Function(String)? onBad}) async {
+Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool includeRemoved = false, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
   final quizzes = await db.quizzesOfClass(classListId);
   if (onBad != null) {
@@ -103,7 +103,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void
   }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
   quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
-  final students = await db.studentsIn(classListId);
+  final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
   final keys = {for (final q in quizzes) q.id: keyOf(q)};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
@@ -114,7 +114,9 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, void
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
-      if (only == null || s.id == only) StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)], latest)
+      if (only == null ? includeRemoved || s.removedAt == null : s.id == only)
+        // A removed student was not on the list for later quizzes: only the ones they took.
+        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest)
   ];
 }
 
@@ -124,8 +126,8 @@ Future<StudentReport> studentReport(AppDb db, int studentRowId) async {
 }
 
 /// Every student of the class by name, read in one go for the Students list.
-Future<List<StudentReport>> classReports(AppDb db, int classListId, {void Function(String)? onBad}) =>
-    _reports(db, classListId, onBad: onBad);
+Future<List<StudentReport>> classReports(AppDb db, int classListId, {bool includeRemoved = false, void Function(String)? onBad}) =>
+    _reports(db, classListId, includeRemoved: includeRemoved, onBad: onBad);
 
 /// By name, ignoring case and accents, or ID, as text: "0042" finds 004217.
 bool matchesStudent(Student s, String query) {

@@ -14,7 +14,6 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data/db.dart';
-import 'data/import_csv.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
@@ -63,12 +62,21 @@ final captureProvider = Provider<Future<CaptureSource> Function()>((ref) => Came
 final printPdfProvider = Provider<Future<bool> Function(Uint8List pdf, String name)>(
     (ref) => (pdf, name) => Printing.layoutPdf(onLayout: (_) async => pdf, name: name));
 
-/// The text of a CSV file the teacher picks, or null if they cancel.
-final pickCsvProvider = Provider<Future<String?> Function()>((ref) => () async {
-      final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt']);
+/// A class list file the teacher picked, as it is on the phone.
+typedef PickedFile = ({String name, Uint8List bytes});
+
+/// The Excel or CSV file the teacher picks for a class list, or null if they cancel.
+final pickListProvider = Provider<Future<PickedFile?> Function()>((ref) => () async {
+      final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'xls', 'csv', 'txt']);
       if (files.isEmpty) return null;
-      return decodeCsvBytes(await files.first.xFile.readAsBytes());
+      return (name: files.first.name, bytes: await files.first.xFile.readAsBytes());
     });
+
+/// Writes the blank class list template to one file and opens the share menu (ADR-0006).
+final shareTemplateProvider = Provider<Future<void> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
+    shareExportFile(xlsx, fileName,
+        dir: await getTemporaryDirectory(),
+        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path)]))));
 
 /// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the
 /// teacher sends it (ADR-0006).

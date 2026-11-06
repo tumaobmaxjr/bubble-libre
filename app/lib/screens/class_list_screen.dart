@@ -17,6 +17,7 @@ import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/swipe_actions.dart';
+import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
@@ -25,12 +26,28 @@ import 'student_report_screen.dart';
 String shortIdWarning(int digits) => 'Some IDs have fewer than $digits digits, the length on the answer sheet. '
     'Excel may have dropped their leading zeros. They still match their sheets.';
 
-/// Adds the students in [text] to the class and says what it did with every row. An [existing] ID is not added twice.
-Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, String text) async {
-  final (:students, :problems) = parseClassListCsv(text);
-  final have = {for (final s in existing) studentIdKey(s.studentId)};
+/// The ID length the class's quizzes use, 6 when it has none.
+Future<int> classIdDigits(AppDb db, int classListId) async {
   final quizzes = await db.quizzesOfClass(classListId);
-  final digits = quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
+  return quizzes.isEmpty ? 6 : quizzes.map(studentIdDigits).reduce(max);
+}
+
+/// Opens the Excel import for a class that exists and adds what the teacher confirms there.
+Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, List<Student> existing) async {
+  final removed = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) studentIdKey(s.studentId)};
+  final digits = await classIdDigits(db, classListId);
+  if (!context.mounted) return;
+  final list = await importExcel(context, removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits);
+  if (list == null || !context.mounted) return;
+  await importStudents(context, db, classListId, existing, list);
+}
+
+/// Adds the students of [list] to the class and says what it did with every row. An [existing] ID is not added twice;
+/// a removed student's ID brings them back.
+Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, ParsedList list) async {
+  final (:students, :problems) = list;
+  final have = {for (final s in existing) studentIdKey(s.studentId)};
+  final digits = await classIdDigits(db, classListId);
   var added = 0;
   var short = false;
   final already = <String>[];
@@ -66,6 +83,7 @@ Future<void> showImportResult(BuildContext context, {int added = 0, List<String>
             for (final row in problems.emptyRows) Text('No ID in row $row'),
             for (final row in problems.badIds) Text('ID in row $row is not all digits'),
             for (final row in problems.noNames) Text('No name in row $row'),
+            for (final e in problems.unreadable.entries) Text('Row ${e.key}: ${e.value}'),
             if (already.isEmpty && problems.isEmpty) Text(added == 0 ? 'The file has no students in it.' : 'Every row was imported.'),
           ],
         ),
@@ -87,11 +105,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   int get classListId => widget.classListId;
   var _query = '';
 
-  Future<void> _import(List<Student> existing) async {
-    final text = await ref.read(pickCsvProvider)();
-    if (text == null || !mounted) return;
-    await importStudents(context, ref.read(dbProvider), classListId, existing, text);
-  }
+  Future<void> _import(List<Student> existing) => importIntoClass(context, ref.read(dbProvider), classListId, existing);
 
   @override
   Widget build(BuildContext context) {
@@ -201,14 +215,14 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                       child: OutlinedButton.icon(
                           onPressed: () => _import(students),
                           icon: const Icon(Icons.file_upload_outlined),
-                          label: const Text('Import CSV')),
+                          label: const Text('Import Excel')),
                     ),
                     Expanded(
                       child: FilledButton.icon(
                         icon: const Icon(Icons.add),
                         onPressed: () => showDialog<void>(
                           context: context,
-                          builder: (_) => _AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
+                          builder: (_) => AddStudentDialog(classListId: classListId, taken: {for (final s in students) studentIdKey(s.studentId)}),
                         ),
                         label: const Text('Add student'),
                       ),
@@ -232,7 +246,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     return SwipeActions(
       key: ValueKey(r.student.id),
       subject: r.student.name,
-      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => _RemoveStudentSheet(r)))],
+      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
       child: RuledRow(
         title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
         subtitle: Text(r.student.studentId),
@@ -260,17 +274,17 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   }
 }
 
-/// Removing a student keeps their sheets, which go back to Unknown student until matched.
-class _RemoveStudentSheet extends ConsumerStatefulWidget {
-  const _RemoveStudentSheet(this.report);
+/// Removing a student keeps their sheets and scores.
+class RemoveStudentSheet extends ConsumerStatefulWidget {
+  const RemoveStudentSheet(this.report, {super.key});
 
   final StudentReport report;
 
   @override
-  ConsumerState<_RemoveStudentSheet> createState() => _RemoveStudentSheetState();
+  ConsumerState<RemoveStudentSheet> createState() => _RemoveStudentSheetState();
 }
 
-class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
+class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
   var _removing = false;
 
   Future<void> _remove() async {
@@ -279,7 +293,7 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(dbProvider).deleteStudent(widget.report.student.id);
+      await ref.read(dbProvider).removeStudent(widget.report.student.id);
       nav.popUntil((route) => route is PageRoute); // only the sheet: the class stays open
     } catch (_) {
       _removing = false;
@@ -295,8 +309,8 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
     final n = scanned.length;
     final consequence = switch (n) {
       0 => 'They have no scanned sheets.',
-      1 => 'Their sheet on ${scanned.single} stays and goes back to Unknown student. It loses its score until matched to a student again.',
-      _ => 'Their $n sheets on ${joinNames(scanned)} stay and go back to Unknown student. They lose their score until matched to a student again.',
+      1 => 'Their sheet on ${scanned.single} stays, and so does its score. They leave the class list.',
+      _ => 'Their $n sheets on ${joinNames(scanned)} stay, and so do their scores. They leave the class list.',
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
@@ -314,16 +328,16 @@ class _RemoveStudentSheetState extends ConsumerState<_RemoveStudentSheet> {
   }
 }
 
-class _AddStudentDialog extends ConsumerStatefulWidget {
-  const _AddStudentDialog({required this.classListId, required this.taken});
+class AddStudentDialog extends ConsumerStatefulWidget {
+  const AddStudentDialog({super.key, required this.classListId, required this.taken});
   final int classListId;
   final Set<String> taken; // by studentIdKey
 
   @override
-  ConsumerState<_AddStudentDialog> createState() => _AddStudentDialogState();
+  ConsumerState<AddStudentDialog> createState() => _AddStudentDialogState();
 }
 
-class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
+class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
   final _id = TextEditingController(), _name = TextEditingController();
   String? _error;
 

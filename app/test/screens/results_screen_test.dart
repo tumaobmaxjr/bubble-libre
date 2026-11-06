@@ -8,6 +8,7 @@ import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
+import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -108,6 +109,28 @@ void main() {
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
     expect(find.text('Saved as CSV'), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('scanned_count_leaves_removed_out', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [
+      ('1', 'Ana Reyes', 18, false),
+      ('2', 'Ben Cruz', 10, false),
+      ('3', 'Cy Lim', null, false),
+    ]);
+    await tester.runAsync(() async => db.removeStudent((await db.studentsIn(list)).firstWhere((s) => s.name == 'Ben Cruz').id));
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.bySemanticsLabel('1 of 2 sheets scanned'), findsOneWidget);
+    expect(find.text('70%'), findsOneWidget); // (90 + 50) / 2: Ben's sheet is still in the class average
+  });
+
+  testWidgets('removed_tag_in_results', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false), ('2', 'Ben Cruz', 10, false)]);
+    await tester.runAsync(() async => db.removeStudent((await db.studentsIn(list)).firstWhere((s) => s.name == 'Ben Cruz').id));
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Removed'), findsOneWidget);
+    expect(find.descendant(of: find.widgetWithText(RuledRow, 'Ben Cruz'), matching: find.text('Removed')), findsOneWidget);
   });
 
   testWidgets('Not scanned lists the class\'s students without a sheet', (tester) async {

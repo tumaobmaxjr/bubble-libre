@@ -83,7 +83,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final (quiz, list, sheets, students) = data;
         final p = context.palette;
         final st = classStats(sheets, quiz.passPercent);
-        final matched = sheets.where((s) => s.student != null).length;
+        final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
         final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
         return Scaffold(
@@ -293,6 +293,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       title: _title(context, s.name),
       subtitle: Text(id),
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+        if (student?.removedAt != null) Text('Removed', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
         if (s.toCheck > 0)
           Highlight(child: Text('Check', semanticsLabel: '${s.toCheck} to check', style: sheetText(12, weight: FontWeight.w800)))
         else if (score != null)

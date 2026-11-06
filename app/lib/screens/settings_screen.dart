@@ -10,6 +10,7 @@ import '../data/backup_xlsx.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
 import '../theme.dart';
+import '../widgets/backup_sheet.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
@@ -55,16 +56,23 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _backUp(BuildContext context, WidgetRef ref) => _once(() async {
         final messenger = ScaffoldMessenger.of(context);
         final navigator = Navigator.of(context, rootNavigator: true);
+        final db = ref.read(dbProvider);
+        final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
+        if (!context.mounted) return;
+        final asked = await showBackupSheet(context, school: school, teacher: teacher);
+        if (asked == null) return;
         Directory? dir;
         var keep = false;
         try {
+          await db.setPref('backup_school', asked.school);
+          await db.setPref('backup_teacher', asked.teacher);
           await _withProgress(navigator, 'Making the backup…', () async {
             dir = Directory('${(await ref.read(tempDirProvider)()).path}/shared-backup');
             // Earlier backups are deleted first, so at most one copy is ever left on the phone.
             if (await dir!.exists()) await dir!.delete(recursive: true);
             await dir!.create(recursive: true);
             final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
-            await writeBackupXlsx(ref.read(dbProvider), path);
+            await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
             await ref.read(shareBackupProvider)(path);
             // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
             // one and may still be reading it, so it stays until the next launch clears it.

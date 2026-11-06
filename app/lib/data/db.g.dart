@@ -809,8 +809,25 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _removedAtMeta = const VerificationMeta(
+    'removedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, classListId, studentId, name];
+  late final GeneratedColumn<DateTime> removedAt = GeneratedColumn<DateTime>(
+    'removed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    classListId,
+    studentId,
+    name,
+    removedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -853,6 +870,12 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
     } else if (isInserting) {
       context.missing(_nameMeta);
     }
+    if (data.containsKey('removed_at')) {
+      context.handle(
+        _removedAtMeta,
+        removedAt.isAcceptableOrUnknown(data['removed_at']!, _removedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -882,6 +905,10 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       )!,
+      removedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}removed_at'],
+      ),
     );
   }
 
@@ -896,11 +923,13 @@ class Student extends DataClass implements Insertable<Student> {
   final int classListId;
   final String studentId;
   final String name;
+  final DateTime? removedAt;
   const Student({
     required this.id,
     required this.classListId,
     required this.studentId,
     required this.name,
+    this.removedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -909,6 +938,9 @@ class Student extends DataClass implements Insertable<Student> {
     map['class_list_id'] = Variable<int>(classListId);
     map['student_id'] = Variable<String>(studentId);
     map['name'] = Variable<String>(name);
+    if (!nullToAbsent || removedAt != null) {
+      map['removed_at'] = Variable<DateTime>(removedAt);
+    }
     return map;
   }
 
@@ -918,6 +950,9 @@ class Student extends DataClass implements Insertable<Student> {
       classListId: Value(classListId),
       studentId: Value(studentId),
       name: Value(name),
+      removedAt: removedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(removedAt),
     );
   }
 
@@ -931,6 +966,7 @@ class Student extends DataClass implements Insertable<Student> {
       classListId: serializer.fromJson<int>(json['classListId']),
       studentId: serializer.fromJson<String>(json['studentId']),
       name: serializer.fromJson<String>(json['name']),
+      removedAt: serializer.fromJson<DateTime?>(json['removedAt']),
     );
   }
   @override
@@ -941,6 +977,7 @@ class Student extends DataClass implements Insertable<Student> {
       'classListId': serializer.toJson<int>(classListId),
       'studentId': serializer.toJson<String>(studentId),
       'name': serializer.toJson<String>(name),
+      'removedAt': serializer.toJson<DateTime?>(removedAt),
     };
   }
 
@@ -949,11 +986,13 @@ class Student extends DataClass implements Insertable<Student> {
     int? classListId,
     String? studentId,
     String? name,
+    Value<DateTime?> removedAt = const Value.absent(),
   }) => Student(
     id: id ?? this.id,
     classListId: classListId ?? this.classListId,
     studentId: studentId ?? this.studentId,
     name: name ?? this.name,
+    removedAt: removedAt.present ? removedAt.value : this.removedAt,
   );
   Student copyWithCompanion(StudentsCompanion data) {
     return Student(
@@ -963,6 +1002,7 @@ class Student extends DataClass implements Insertable<Student> {
           : this.classListId,
       studentId: data.studentId.present ? data.studentId.value : this.studentId,
       name: data.name.present ? data.name.value : this.name,
+      removedAt: data.removedAt.present ? data.removedAt.value : this.removedAt,
     );
   }
 
@@ -972,13 +1012,14 @@ class Student extends DataClass implements Insertable<Student> {
           ..write('id: $id, ')
           ..write('classListId: $classListId, ')
           ..write('studentId: $studentId, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('removedAt: $removedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, classListId, studentId, name);
+  int get hashCode => Object.hash(id, classListId, studentId, name, removedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -986,7 +1027,8 @@ class Student extends DataClass implements Insertable<Student> {
           other.id == this.id &&
           other.classListId == this.classListId &&
           other.studentId == this.studentId &&
-          other.name == this.name);
+          other.name == this.name &&
+          other.removedAt == this.removedAt);
 }
 
 class StudentsCompanion extends UpdateCompanion<Student> {
@@ -994,17 +1036,20 @@ class StudentsCompanion extends UpdateCompanion<Student> {
   final Value<int> classListId;
   final Value<String> studentId;
   final Value<String> name;
+  final Value<DateTime?> removedAt;
   const StudentsCompanion({
     this.id = const Value.absent(),
     this.classListId = const Value.absent(),
     this.studentId = const Value.absent(),
     this.name = const Value.absent(),
+    this.removedAt = const Value.absent(),
   });
   StudentsCompanion.insert({
     this.id = const Value.absent(),
     required int classListId,
     required String studentId,
     required String name,
+    this.removedAt = const Value.absent(),
   }) : classListId = Value(classListId),
        studentId = Value(studentId),
        name = Value(name);
@@ -1013,12 +1058,14 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     Expression<int>? classListId,
     Expression<String>? studentId,
     Expression<String>? name,
+    Expression<DateTime>? removedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (classListId != null) 'class_list_id': classListId,
       if (studentId != null) 'student_id': studentId,
       if (name != null) 'name': name,
+      if (removedAt != null) 'removed_at': removedAt,
     });
   }
 
@@ -1027,12 +1074,14 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     Value<int>? classListId,
     Value<String>? studentId,
     Value<String>? name,
+    Value<DateTime?>? removedAt,
   }) {
     return StudentsCompanion(
       id: id ?? this.id,
       classListId: classListId ?? this.classListId,
       studentId: studentId ?? this.studentId,
       name: name ?? this.name,
+      removedAt: removedAt ?? this.removedAt,
     );
   }
 
@@ -1051,6 +1100,9 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
+    if (removedAt.present) {
+      map['removed_at'] = Variable<DateTime>(removedAt.value);
+    }
     return map;
   }
 
@@ -1060,7 +1112,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
           ..write('id: $id, ')
           ..write('classListId: $classListId, ')
           ..write('studentId: $studentId, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('removedAt: $removedAt')
           ..write(')'))
         .toString();
   }
@@ -1157,6 +1210,17 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _movedFromMeta = const VerificationMeta(
+    'movedFrom',
+  );
+  @override
+  late final GeneratedColumn<String> movedFrom = GeneratedColumn<String>(
+    'moved_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _nameCropMeta = const VerificationMeta(
     'nameCrop',
   );
@@ -1189,6 +1253,7 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
     responsesJson,
     flagsJson,
     resolvedJson,
+    movedFrom,
     nameCrop,
     createdAt,
   ];
@@ -1265,6 +1330,12 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
     } else if (isInserting) {
       context.missing(_resolvedJsonMeta);
     }
+    if (data.containsKey('moved_from')) {
+      context.handle(
+        _movedFromMeta,
+        movedFrom.isAcceptableOrUnknown(data['moved_from']!, _movedFromMeta),
+      );
+    }
     if (data.containsKey('name_crop')) {
       context.handle(
         _nameCropMeta,
@@ -1314,6 +1385,10 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
         DriftSqlType.string,
         data['${effectivePrefix}resolved_json'],
       )!,
+      movedFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}moved_from'],
+      ),
       nameCrop: attachedDatabase.typeMapping.read(
         DriftSqlType.blob,
         data['${effectivePrefix}name_crop'],
@@ -1339,6 +1414,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
   final String responsesJson;
   final String flagsJson;
   final String resolvedJson;
+  final String? movedFrom;
   final Uint8List? nameCrop;
   final DateTime createdAt;
   const SheetRow({
@@ -1349,6 +1425,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     required this.responsesJson,
     required this.flagsJson,
     required this.resolvedJson,
+    this.movedFrom,
     this.nameCrop,
     required this.createdAt,
   });
@@ -1364,6 +1441,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     map['responses_json'] = Variable<String>(responsesJson);
     map['flags_json'] = Variable<String>(flagsJson);
     map['resolved_json'] = Variable<String>(resolvedJson);
+    if (!nullToAbsent || movedFrom != null) {
+      map['moved_from'] = Variable<String>(movedFrom);
+    }
     if (!nullToAbsent || nameCrop != null) {
       map['name_crop'] = Variable<Uint8List>(nameCrop);
     }
@@ -1382,6 +1462,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       responsesJson: Value(responsesJson),
       flagsJson: Value(flagsJson),
       resolvedJson: Value(resolvedJson),
+      movedFrom: movedFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(movedFrom),
       nameCrop: nameCrop == null && nullToAbsent
           ? const Value.absent()
           : Value(nameCrop),
@@ -1402,6 +1485,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       responsesJson: serializer.fromJson<String>(json['responsesJson']),
       flagsJson: serializer.fromJson<String>(json['flagsJson']),
       resolvedJson: serializer.fromJson<String>(json['resolvedJson']),
+      movedFrom: serializer.fromJson<String?>(json['movedFrom']),
       nameCrop: serializer.fromJson<Uint8List?>(json['nameCrop']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1417,6 +1501,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       'responsesJson': serializer.toJson<String>(responsesJson),
       'flagsJson': serializer.toJson<String>(flagsJson),
       'resolvedJson': serializer.toJson<String>(resolvedJson),
+      'movedFrom': serializer.toJson<String?>(movedFrom),
       'nameCrop': serializer.toJson<Uint8List?>(nameCrop),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1430,6 +1515,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     String? responsesJson,
     String? flagsJson,
     String? resolvedJson,
+    Value<String?> movedFrom = const Value.absent(),
     Value<Uint8List?> nameCrop = const Value.absent(),
     DateTime? createdAt,
   }) => SheetRow(
@@ -1440,6 +1526,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     responsesJson: responsesJson ?? this.responsesJson,
     flagsJson: flagsJson ?? this.flagsJson,
     resolvedJson: resolvedJson ?? this.resolvedJson,
+    movedFrom: movedFrom.present ? movedFrom.value : this.movedFrom,
     nameCrop: nameCrop.present ? nameCrop.value : this.nameCrop,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1460,6 +1547,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       resolvedJson: data.resolvedJson.present
           ? data.resolvedJson.value
           : this.resolvedJson,
+      movedFrom: data.movedFrom.present ? data.movedFrom.value : this.movedFrom,
       nameCrop: data.nameCrop.present ? data.nameCrop.value : this.nameCrop,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -1475,6 +1563,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
           ..write('responsesJson: $responsesJson, ')
           ..write('flagsJson: $flagsJson, ')
           ..write('resolvedJson: $resolvedJson, ')
+          ..write('movedFrom: $movedFrom, ')
           ..write('nameCrop: $nameCrop, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1490,6 +1579,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     responsesJson,
     flagsJson,
     resolvedJson,
+    movedFrom,
     $driftBlobEquality.hash(nameCrop),
     createdAt,
   );
@@ -1504,6 +1594,7 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
           other.responsesJson == this.responsesJson &&
           other.flagsJson == this.flagsJson &&
           other.resolvedJson == this.resolvedJson &&
+          other.movedFrom == this.movedFrom &&
           $driftBlobEquality.equals(other.nameCrop, this.nameCrop) &&
           other.createdAt == this.createdAt);
 }
@@ -1516,6 +1607,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
   final Value<String> responsesJson;
   final Value<String> flagsJson;
   final Value<String> resolvedJson;
+  final Value<String?> movedFrom;
   final Value<Uint8List?> nameCrop;
   final Value<DateTime> createdAt;
   const SheetsCompanion({
@@ -1526,6 +1618,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     this.responsesJson = const Value.absent(),
     this.flagsJson = const Value.absent(),
     this.resolvedJson = const Value.absent(),
+    this.movedFrom = const Value.absent(),
     this.nameCrop = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -1537,6 +1630,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     required String responsesJson,
     required String flagsJson,
     required String resolvedJson,
+    this.movedFrom = const Value.absent(),
     this.nameCrop = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : quizId = Value(quizId),
@@ -1552,6 +1646,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     Expression<String>? responsesJson,
     Expression<String>? flagsJson,
     Expression<String>? resolvedJson,
+    Expression<String>? movedFrom,
     Expression<Uint8List>? nameCrop,
     Expression<DateTime>? createdAt,
   }) {
@@ -1563,6 +1658,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
       if (responsesJson != null) 'responses_json': responsesJson,
       if (flagsJson != null) 'flags_json': flagsJson,
       if (resolvedJson != null) 'resolved_json': resolvedJson,
+      if (movedFrom != null) 'moved_from': movedFrom,
       if (nameCrop != null) 'name_crop': nameCrop,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -1576,6 +1672,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     Value<String>? responsesJson,
     Value<String>? flagsJson,
     Value<String>? resolvedJson,
+    Value<String?>? movedFrom,
     Value<Uint8List?>? nameCrop,
     Value<DateTime>? createdAt,
   }) {
@@ -1587,6 +1684,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
       responsesJson: responsesJson ?? this.responsesJson,
       flagsJson: flagsJson ?? this.flagsJson,
       resolvedJson: resolvedJson ?? this.resolvedJson,
+      movedFrom: movedFrom ?? this.movedFrom,
       nameCrop: nameCrop ?? this.nameCrop,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1616,6 +1714,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     if (resolvedJson.present) {
       map['resolved_json'] = Variable<String>(resolvedJson.value);
     }
+    if (movedFrom.present) {
+      map['moved_from'] = Variable<String>(movedFrom.value);
+    }
     if (nameCrop.present) {
       map['name_crop'] = Variable<Uint8List>(nameCrop.value);
     }
@@ -1635,6 +1736,7 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
           ..write('responsesJson: $responsesJson, ')
           ..write('flagsJson: $flagsJson, ')
           ..write('resolvedJson: $resolvedJson, ')
+          ..write('movedFrom: $movedFrom, ')
           ..write('nameCrop: $nameCrop, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -3210,12 +3312,14 @@ typedef $$StudentsTableCreateCompanionBuilder = StudentsCompanion Function({
   required int classListId,
   required String studentId,
   required String name,
+  Value<DateTime?> removedAt,
 });
 typedef $$StudentsTableUpdateCompanionBuilder = StudentsCompanion Function({
   Value<int> id,
   Value<int> classListId,
   Value<String> studentId,
   Value<String> name,
+  Value<DateTime?> removedAt,
 });
 
 final class $$StudentsTableReferences
@@ -3279,6 +3383,11 @@ class $$StudentsTableFilterComposer extends Composer<_$AppDb, $StudentsTable> {
 
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get removedAt => $composableBuilder(
+    column: $table.removedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3355,6 +3464,11 @@ class $$StudentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get removedAt => $composableBuilder(
+    column: $table.removedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ClassListsTableOrderingComposer get classListId {
     final $$ClassListsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3396,6 +3510,9 @@ class $$StudentsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get removedAt =>
+      $composableBuilder(column: $table.removedAt, builder: (column) => column);
 
   $$ClassListsTableAnnotationComposer get classListId {
     final $$ClassListsTableAnnotationComposer composer = $composerBuilder(
@@ -3478,11 +3595,13 @@ class $$StudentsTableTableManager
                 Value<int> classListId = const Value.absent(),
                 Value<String> studentId = const Value.absent(),
                 Value<String> name = const Value.absent(),
+                Value<DateTime?> removedAt = const Value.absent(),
               }) => StudentsCompanion(
                 id: id,
                 classListId: classListId,
                 studentId: studentId,
                 name: name,
+                removedAt: removedAt,
               ),
           createCompanionCallback:
               ({
@@ -3490,11 +3609,13 @@ class $$StudentsTableTableManager
                 required int classListId,
                 required String studentId,
                 required String name,
+                Value<DateTime?> removedAt = const Value.absent(),
               }) => StudentsCompanion.insert(
                 id: id,
                 classListId: classListId,
                 studentId: studentId,
                 name: name,
+                removedAt: removedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3586,6 +3707,7 @@ typedef $$SheetsTableCreateCompanionBuilder = SheetsCompanion Function({
   required String responsesJson,
   required String flagsJson,
   required String resolvedJson,
+  Value<String?> movedFrom,
   Value<Uint8List?> nameCrop,
   Value<DateTime> createdAt,
 });
@@ -3597,6 +3719,7 @@ typedef $$SheetsTableUpdateCompanionBuilder = SheetsCompanion Function({
   Value<String> responsesJson,
   Value<String> flagsJson,
   Value<String> resolvedJson,
+  Value<String?> movedFrom,
   Value<Uint8List?> nameCrop,
   Value<DateTime> createdAt,
 });
@@ -3700,6 +3823,11 @@ class $$SheetsTableFilterComposer extends Composer<_$AppDb, $SheetsTable> {
 
   ColumnFilters<String> get resolvedJson => $composableBuilder(
     column: $table.resolvedJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get movedFrom => $composableBuilder(
+    column: $table.movedFrom,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3836,6 +3964,11 @@ class $$SheetsTableOrderingComposer extends Composer<_$AppDb, $SheetsTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get movedFrom => $composableBuilder(
+    column: $table.movedFrom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<Uint8List> get nameCrop => $composableBuilder(
     column: $table.nameCrop,
     builder: (column) => ColumnOrderings(column),
@@ -3939,6 +4072,9 @@ class $$SheetsTableAnnotationComposer extends Composer<_$AppDb, $SheetsTable> {
     column: $table.resolvedJson,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get movedFrom =>
+      $composableBuilder(column: $table.movedFrom, builder: (column) => column);
 
   GeneratedColumn<Uint8List> get nameCrop =>
       $composableBuilder(column: $table.nameCrop, builder: (column) => column);
@@ -4081,6 +4217,7 @@ class $$SheetsTableTableManager
                 Value<String> responsesJson = const Value.absent(),
                 Value<String> flagsJson = const Value.absent(),
                 Value<String> resolvedJson = const Value.absent(),
+                Value<String?> movedFrom = const Value.absent(),
                 Value<Uint8List?> nameCrop = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SheetsCompanion(
@@ -4091,6 +4228,7 @@ class $$SheetsTableTableManager
                 responsesJson: responsesJson,
                 flagsJson: flagsJson,
                 resolvedJson: resolvedJson,
+                movedFrom: movedFrom,
                 nameCrop: nameCrop,
                 createdAt: createdAt,
               ),
@@ -4103,6 +4241,7 @@ class $$SheetsTableTableManager
                 required String responsesJson,
                 required String flagsJson,
                 required String resolvedJson,
+                Value<String?> movedFrom = const Value.absent(),
                 Value<Uint8List?> nameCrop = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SheetsCompanion.insert(
@@ -4113,6 +4252,7 @@ class $$SheetsTableTableManager
                 responsesJson: responsesJson,
                 flagsJson: flagsJson,
                 resolvedJson: resolvedJson,
+                movedFrom: movedFrom,
                 nameCrop: nameCrop,
                 createdAt: createdAt,
               ),
