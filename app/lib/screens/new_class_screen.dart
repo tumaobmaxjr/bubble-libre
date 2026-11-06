@@ -308,7 +308,8 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
     final p = context.palette;
     final editing = widget.editing != null;
     return FormPage(
-      closeLabel: 'Close without saving',
+      closeLabel: editing ? 'Close' : 'Close without saving',
+      note: editing ? 'Name and colour change when you save' : null, // student edits are saved at once
       title: editing ? 'Edit class' : 'New class',
       summary: _typed == null ? const FormError('Type a colour like #1F8F8F.') : null,
       primary: editing ? 'Save changes' : 'Create class',

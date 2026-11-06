@@ -770,6 +770,18 @@ void main() {
       expect((await db.studentsIn(a)).map((s) => (s.name, s.studentId)), containsAll([('Ada B', '9'), ('Bea Cruz', '2')]));
     });
 
+    test('editing an ID to the one an unmatched sheet reads takes it, but not on a quiz they already have', () async {
+      final q1 = await createQuiz(db, _spec);
+      final q2 = await createQuiz(db, _spec);
+      final ada = await db.addStudent(classListId: a, studentId: '1', name: 'Ada');
+      final mine = await sheet(q2, a, student: ada);
+      final loose1 = await sheet(q1, a); // reads 004217
+      final loose2 = await sheet(q2, a); // a rescan of a quiz Ada has
+      await db.updateStudent(ada, name: 'Ada', studentId: '004217');
+      final rows = {for (final r in [...await db.sheetsFor(q1), ...await db.sheetsFor(q2)]) r.id: r.studentRowId};
+      expect(rows, {loose1: ada, mine: ada, loose2: null});
+    });
+
     test('adding a removed student back does not take a rescan of a quiz they already have a sheet for', () async {
       final id = await createQuiz(db, _spec);
       final ada = await db.addStudent(classListId: a, studentId: '004217', name: 'Ada');

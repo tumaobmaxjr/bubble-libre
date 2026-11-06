@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
@@ -225,6 +226,8 @@ void main() {
       expect(find.text('Ben Cruz'), findsOneWidget);
       expect(find.text('Ana Reyes'), findsNothing);
       await expectGuidelines(tester);
+      await openSheet(tester, 'Ben Cruz');
+      await expectGuidelines(tester); // the edit sheet too
     });
 
     testWidgets('edit_student_changes_name_and_id', (tester) async {
@@ -239,6 +242,35 @@ void main() {
       final s = (await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana);
       expect((s.name, s.studentId), ('Ana Reyes-Lim', '004299'));
       expect(find.text('Ana Reyes-Lim'), findsOneWidget);
+    });
+
+    testWidgets('edit_id_keeps_sheet_and_close_discards_name_and_colour', (tester) async {
+      final db = testDb(tester);
+      final (c, ana, _) = await seedEdit(tester, db);
+      final sheet = (await tester.runAsync(() async {
+        final q = await createQuiz(db, {'name': 'Quiz', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 5}]});
+        await db.setQuizClasses(q, [c.id]);
+        return db.addSheet(quizId: q, classListId: c.id, studentRowId: ana, responsesJson: '{"student_id":"004217"}', flagsJson: '[]', resolvedJson: '{}');
+      }))!;
+      await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: c))),
+        child: const Text('Open'),
+      )), height: 1600);
+      await tester.tap(find.text('Open'));
+      await settle(tester);
+      expect(find.text('Name and colour change when you save'), findsOneWidget);
+      await tester.enterText(_name(), 'Renamed');
+      await tester.tap(find.bySemanticsLabel('Plum'));
+      await openSheet(tester, 'Ana Reyes');
+      await tester.enterText(field('Student ID'), '004299');
+      await tester.tap(find.text('Save').last);
+      await settle(tester);
+      await tester.tap(find.byTooltip('Close'));
+      await settle(tester);
+      final kept = (await tester.runAsync(() async => (await db.getClassList(c.id), (await db.sheetsOfClass(c.id)).single)))!;
+      expect((kept.$1.name, kept.$1.color), (c.name, c.color)); // closed without Save
+      expect((kept.$2.id, kept.$2.studentRowId), (sheet, ana)); // the sheet followed the student
+      expect((await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana).studentId, '004299'); // saved at once
     });
 
     testWidgets('edit_id_digits_only', (tester) async {
