@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/read_xlsx.dart';
-import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/import_guide_screen.dart';
 import 'package:flutter/material.dart';
@@ -90,7 +89,7 @@ void main() {
       await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,name\r\n4217,Someone Else\r\n4218,Ben\r\n')]);
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,name\r\n4217,Someone Else\r\n4218,Ben\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
     await chooseFile(tester);
@@ -131,7 +130,7 @@ void main() {
       await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,name\r\n004218,Ben Cruz\r\n')]);
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,name\r\n004218,Ben Cruz\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
     await chooseFile(tester);
@@ -158,7 +157,7 @@ void main() {
       await db.removeStudent(s);
       return (l, s);
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,last,first\r\n4217,Reyes,Ana Maria\r\n')]);
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,last,first\r\n4217,Reyes,Ana Maria\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
     await chooseFile(tester);
@@ -176,7 +175,7 @@ void main() {
     Future<void> openGuide(WidgetTester tester, PickedFile? file) async {
       final db = testDb(tester);
       final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
-      await pumpScreen(tester, db, ClassListScreen(classListId: list),
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600,
           overrides: [pickListProvider.overrideWithValue(() async => file)]);
       await tester.tap(find.text('Import Excel'));
       await settle(tester);
@@ -206,7 +205,7 @@ void main() {
       String? name;
       List<int>? bytes;
       final db = testDb(tester);
-      await pumpScreen(tester, db, ClassListScreen(classListId: (await tester.runAsync(() => db.addClassList('P')))!), overrides: [
+      await pumpScreen(tester, db, await editingClass(tester, db, (await tester.runAsync(() => db.addClassList('P')))!), height: 1600, overrides: [
         shareTemplateProvider.overrideWithValue((b, n) async {
           bytes = b;
           name = n;

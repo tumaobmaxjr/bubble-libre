@@ -4,15 +4,14 @@ import 'dart:convert';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/import_csv.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
-import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
 import 'package:bubblelibre/widgets/delete_class_sheet.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
-import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/swipe_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -281,17 +280,18 @@ void main() {
   testWidgets('a double tap on Remove student closes only the sheet: the class stays open', (tester) async {
     final db = testDb(tester);
     final (rizal, _, _, _) = await seedClasses(tester, db);
-    await pumpScreen(tester, db, const ClassListsScreen());
+    await pumpScreen(tester, db, const ClassListsScreen(), height: 1600);
     await tester.tap(find.text('Grade 8 Rizal'));
     await settle(tester);
-    await swipe(tester, 'Ben Cruz');
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.byTooltip('Edit class'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Remove Ben Cruz'));
     await settle(tester);
     final button = find.text('Remove student');
     await tester.tap(button);
     await tester.tap(button, warnIfMissed: false);
     await settle(tester);
-    expect(find.byType(ClassListScreen), findsOneWidget);
+    expect(find.byType(NewClassScreen), findsOneWidget);
     expect(find.text('Remove student'), findsNothing);
     expect((await tester.runAsync(() => db.studentsIn(rizal)))!.map((s) => s.name), ['Ana Reyes']);
   });
@@ -314,106 +314,22 @@ void main() {
     await expectGuidelines(tester);
     await swipe(tester, 'Grade 8 Rizal');
     await expectGuidelines(tester);
-    await pumpScreen(tester, db, ClassListScreen(classListId: rizal), brightness: Brightness.dark);
-    await expectGuidelines(tester);
-    await swipe(tester, 'Ana Reyes');
-    await expectGuidelines(tester);
+    await pumpScreen(tester, db, ClassListScreen(classListId: rizal), brightness: Brightness.dark, height: 844);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline)); // contrast: see class_dashboard_test.dart
+    for (final tab in ['Quizzes', 'Hard questions']) {
+      await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text(tab)));
+      await settle(tester);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline)); // contrast: see class_dashboard_test.dart
+    }
   });
 
   group('students', () {
-    testWidgets('the header, the pass mark legend, averages red below it, and to-check', (tester) async {
-      final handle = tester.ensureSemantics();
-      final db = testDb(tester);
-      await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
-      final (rizal, _, _, _) = await seedClasses(tester, db);
-      await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
-      expect(find.text('CLASS'), findsOneWidget);
-      expect(find.text('Grade 8 Rizal'), findsOneWidget);
-      expect(find.byTooltip('2 students'), findsOneWidget);
-      expect(find.text('3 quizzes'), findsOneWidget);
-      // Quiz 3 is later but nobody has a sheet on it, so Quiz 2's mark is the one.
-      expect(find.byTooltip('Results: Quiz 2'), findsOneWidget);
-      expect(find.text('<70%'), findsOneWidget);
-      expect(find.bySemanticsLabel('Averages in red are below the pass mark (70%) of the latest quiz, Quiz 2'), findsOneWidget);
-      expect(find.text('Averages in', findRichText: true, skipOffstage: false), findsNothing); // the sentence is gone
-      expect(find.text('004217'), findsOneWidget);
-      expect(find.text('90%'), findsOneWidget); // Quiz 2's sheet still to check
-      expect(find.bySemanticsLabel(RegExp('1 sheet to check')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('50%, below the pass mark')), findsOneWidget);
-      expect(find.textContaining('below pass mark', findRichText: true), findsNothing);
-      expect(tester.widget<Text>(find.text('50%')).style!.color, Palette.light.red);
-      expect(tester.widget<Text>(find.text('90%')).style!.color, isNot(Palette.light.red));
-      handle.dispose();
-      await expectLater(find.byType(ClassListScreen), matchesGoldenFile('goldens/students_screen.png'));
-      await expectGuidelines(tester);
-    });
-
-    testWidgets('the results icon opens the latest quiz\'s Results; a name opens the report', (tester) async {
-      final db = testDb(tester);
-      final (rizal, _, _, _) = await seedClasses(tester, db);
-      await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
-      await tester.tap(find.text('Ana Reyes'));
-      await settle(tester);
-      expect(find.byType(StudentReportScreen), findsOneWidget);
-      await tester.pageBack();
-      await settle(tester);
-      await tester.tap(find.byTooltip('Results: Quiz 2'));
-      await settle(tester);
-      expect(find.byType(ResultsScreen), findsOneWidget);
-    });
-
-    testWidgets('Edit class opens the class to rename or recolour', (tester) async {
-      final db = testDb(tester);
-      final (rizal, _, _, _) = await seedClasses(tester, db);
-      await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
-      await tester.tap(find.byTooltip('Edit class'));
-      await settle(tester);
-      expect(tester.widget<NewClassScreen>(find.byType(NewClassScreen)).editing?.id, rizal);
-    });
-
-    testWidgets('a class on no quiz has no pill and no pass mark line', (tester) async {
-      final db = testDb(tester);
-      final list = (await tester.runAsync(() async {
-        final l = await db.addClassList('New');
-        await db.addStudent(classListId: l, studentId: '1', name: 'Ana Reyes');
-        return l;
-      }))!;
-      await pumpScreen(tester, db, ClassListScreen(classListId: list));
-      expect(find.text('<', findRichText: true, skipOffstage: false), findsNothing);
-      expect(find.textContaining('%'), findsNothing);
-      expect(find.byTooltip(RegExp('^Results')), findsNothing);
-      expect(find.text('1'), findsNWidgets(2)); // the ID, and the count of students
-    });
-
-    testWidgets('search finds 004217 by "0042", and by name', (tester) async {
-      final db = testDb(tester);
-      final list = (await tester.runAsync(() async {
-        final l = await db.addClassList('P');
-        await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
-        await db.addStudent(classListId: l, studentId: '104217', name: 'Ben Cruz');
-        return l;
-      }))!;
-      await pumpScreen(tester, db, ClassListScreen(classListId: list));
-      await tester.enterText(find.byType(TextField), '0042');
-      await settle(tester);
-      expect(find.text('Ana Reyes'), findsOneWidget);
-      expect(find.text('004217'), findsOneWidget);
-      expect(find.text('Ben Cruz'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'ben');
-      await settle(tester);
-      expect(find.text('Ben Cruz'), findsOneWidget);
-      expect(find.text('Ana Reyes'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'zzz');
-      await settle(tester);
-      expect(find.text('No student matches.'), findsOneWidget);
-    });
-
+    // (the dashboard's own tests are in class_dashboard_test.dart)
     testWidgets('remove_warning_says_scores_kept', (tester) async {
       final db = testDb(tester);
       final (rizal, _, q1, _) = await seedClasses(tester, db);
-      await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
-      await swipe(tester, 'Ana Reyes');
-      await tester.tap(find.text('Remove'));
+      await pumpScreen(tester, db, await editingClass(tester, db, rizal), height: 1600);
+      await tester.tap(find.byTooltip('Remove Ana Reyes'));
       await settle(tester);
       expect(find.text('Remove Ana Reyes?'), findsOneWidget);
       expect(find.text('Their 2 sheets on Quiz 1 and Quiz 2 stay, and so do their scores. They leave the class list.'), findsOneWidget);
@@ -422,8 +338,7 @@ void main() {
       await settle(tester);
       expect((await tester.runAsync(() => db.studentsIn(rizal)))!, hasLength(2));
 
-      await swipe(tester, 'Ana Reyes');
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.byTooltip('Remove Ana Reyes'));
       await settle(tester);
       await tester.tap(find.text('Remove student'));
       await settle(tester);
@@ -442,9 +357,8 @@ void main() {
         await db.addStudent(classListId: l, studentId: '1', name: 'Ana Reyes');
         return l;
       }))!;
-      await pumpScreen(tester, db, ClassListScreen(classListId: list));
-      await swipe(tester, 'Ana Reyes');
-      await tester.tap(find.text('Remove'));
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600);
+      await tester.tap(find.byTooltip('Remove Ana Reyes'));
       await settle(tester);
       expect(find.text('They have no scanned sheets.'), findsOneWidget);
     });
@@ -453,7 +367,7 @@ void main() {
   testWidgets('add a student; the same ID twice is refused', (tester) async {
     final db = testDb(tester);
     final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600);
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('Add student'));
       await settle(tester);
@@ -467,7 +381,7 @@ void main() {
     await settle(tester);
     expect(find.text('Ana Reyes'), findsOneWidget);
     expect(find.text('004217'), findsOneWidget);
-    expect(find.byTooltip('1 student'), findsOneWidget);
+    expect(find.text('Students · 1'), findsOneWidget);
     await expectGuidelines(tester);
   });
 
@@ -478,7 +392,7 @@ void main() {
       await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [
       pickedCsv('id,name\r\n004217,Ana Reyes\r\n004218,"Cruz, Ben"\r\n\r\n004219,Carla\r\n004219,Carla\r\n'),
     ]);
     await tester.tap(find.text('Import Excel'));
@@ -490,7 +404,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await settle(tester);
     expect(find.text('Cruz, Ben'), findsOneWidget);
-    expect(find.byTooltip('3 students'), findsOneWidget);
+    expect(find.text('Students · 3'), findsOneWidget);
   });
 
   testWidgets('Import: 4217 is already on the list as 004217, and an ID shorter than the sheet warns once', (tester) async {
@@ -500,7 +414,7 @@ void main() {
       await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [
       pickedCsv('4217,Ana Reyes\r\n4218,Ben Cruz\r\n4219,Carla\r\n'),
     ]);
     await tester.tap(find.text('Import Excel'));
@@ -523,7 +437,7 @@ void main() {
       await db.setQuizClasses(q, [l]);
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [
       pickedCsv('4218,Ben Cruz\r\n'),
     ]);
     await tester.tap(find.text('Import Excel'));
@@ -540,7 +454,7 @@ void main() {
       await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
       return l;
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600);
     await tester.tap(find.text('Add student'));
     await settle(tester);
     await tester.enterText(labelled('Student ID'), '4217');
@@ -562,7 +476,7 @@ void main() {
           responsesJson: jsonEncode({'student_id': '004217', for (var i = 1; i <= 10; i++) 'q$i': 'A'}));
       return (l, q);
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [
       pickedCsv('004217,Ana Reyes\r\n'),
     ]);
     await tester.tap(find.text('Import Excel'));
@@ -570,7 +484,6 @@ void main() {
     await chooseAndAdd(tester);
     await tester.tap(find.text('OK'));
     await settle(tester);
-    expect(find.text('100%'), findsOneWidget);
     final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
     expect(sheet.studentRowId, isNotNull);
   });
@@ -583,7 +496,7 @@ void main() {
       await db.removeStudent(a);
       return (l, a);
     }))!;
-    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600);
     await tester.tap(find.text('Add student'));
     await settle(tester);
     await tester.enterText(labelled('Student ID'), '004217');

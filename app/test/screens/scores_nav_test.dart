@@ -14,6 +14,7 @@ import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:bubblelibre/widgets/paper_switch.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -234,24 +235,31 @@ void main() {
   });
 
   group('Classes and Settings', () {
-    testWidgets('class_list_no_average_when_off', (tester) async {
+    testWidgets('class_list_no_scores_when_off', (tester) async {
       final db = testDb(tester);
       final (_, list) = await marked(tester, db);
       final handle = tester.ensureSemantics();
       await pumpScreen(tester, db, ClassListScreen(classListId: list), height: 844);
-      expect(find.textContaining('%'), findsNothing);
-      expect(find.text('Average'), findsNothing);
-      expect(find.bySemanticsLabel(RegExp('1 sheet to check')), findsOneWidget);
+      expect(find.text('Ben Cruz'), findsOneWidget);
+      expect(find.text('Show scores'), findsOneWidget);
+      expect(find.text('18'), findsNothing); // Ana's score
+      expect(find.text('10'), findsNothing);
+      expect(find.byType(ToCheckTile), findsOneWidget); // Ben's sheet is still marked
+      expect(find.bySemanticsLabel(RegExp('Q1 .*, to check')), findsOneWidget);
       handle.dispose();
     });
 
-    testWidgets('class_list_average_when_on', (tester) async {
+    testWidgets('class_list_scores_when_on, and the button lasts one visit', (tester) async {
       final db = testDb(tester);
       final (_, list) = await marked(tester, db);
       await scoresOn(tester, db);
       await pumpScreen(tester, db, ClassListScreen(classListId: list), height: 844);
-      expect(find.text('90%'), findsOneWidget);
-      expect(find.text('Average'), findsOneWidget);
+      expect(find.text('18'), findsOneWidget);
+      expect(find.text('Hide scores'), findsOneWidget);
+      await tester.tap(find.text('Hide scores'));
+      await settle(tester);
+      expect(find.text('18'), findsNothing);
+      expect(find.text('Show scores'), findsOneWidget);
     });
 
     testWidgets('switch_defaults_off_after_upgrade', (tester) async {

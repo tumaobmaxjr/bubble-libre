@@ -1,4 +1,6 @@
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
+import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'class_dashboard_test.dart' show seedDashboard;
 import 'harness.dart';
 
 /// No overflow, no word broken across lines, no line clipped. Ellipsized text (a set maxLines) is meant to be cut.
@@ -50,6 +53,18 @@ void main() {
         expectTextWhole(tester);
         if (height > 640) {
           await tester.tap(find.text('Custom'));
+          await settle(tester);
+          expectTextWhole(tester);
+        }
+      });
+
+      testWidgets('Class dashboard, on each tab', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        await pumpScreen(tester, db, ClassListScreen(classListId: c), height: height);
+        expectTextWhole(tester);
+        for (final tab in ['Quizzes', 'Hard questions']) {
+          await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text(tab)));
           await settle(tester);
           expectTextWhole(tester);
         }

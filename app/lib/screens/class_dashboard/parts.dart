@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+
+import '../../data/class_dashboard.dart';
+import '../../data/db.dart';
+import '../../theme.dart';
+import '../../widgets/board_icons.dart';
+import '../../widgets/status_pill.dart';
+
+/// What the dashboard needs of one quiz of the class.
+typedef QuizEntry = ({int number, Quiz quiz, ClassQuizSummary summary, bool newerExists});
+
+/// "Done", for a finished quiz.
+class DonePill extends StatelessWidget {
+  const DonePill({super.key});
+
+  @override
+  Widget build(BuildContext context) => StatusPill('Done', icon: BoardIcons.circleCheck);
+}
+
+/// "32/40": scanned of the class. Half a disc, since it is not done.
+class ProgressPill extends StatelessWidget {
+  const ProgressPill(this.scanned, this.total, {super.key});
+
+  final int scanned, total;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Scanning, $scanned of $total',
+        excludeSemantics: true,
+        child: StatusPill('$scanned/$total', icon: BoardIcons.halfCircle),
+      );
+}
+
+/// The pills of a quiz: Done or scanned of the class, and the sheets to check.
+class QuizPills extends StatelessWidget {
+  const QuizPills(this.e, {super.key, this.progress = true});
+
+  final QuizEntry e;
+
+  /// Show the scanned count when the quiz is neither Done nor has sheets to check.
+  final bool progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = e.summary;
+    return Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+      if (s.done(newerQuizExists: e.newerExists))
+        const DonePill()
+      else if (progress)
+        ProgressPill(s.scanned, s.total),
+      if (s.toCheck > 0) Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: '${s.toCheck} to check')),
+    ]);
+  }
+}
+
+/// Passed, below pass, to check and not scanned yet, side by side. Zero segments take no room.
+class StackedBar extends StatelessWidget {
+  const StackedBar(this.summary, {super.key, required this.height, required this.label});
+
+  final ClassQuizSummary summary;
+  final double height;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = summary;
+    final parts = [(s.passed, p.ink), (s.below, p.red), (s.toCheck, p.needsYou), (s.notScanned, p.hairline)];
+    return Semantics(
+      label: label,
+      image: true,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(height / 2),
+        child: SizedBox(
+          height: height,
+          child: parts.every((x) => x.$1 == 0)
+              ? ColoredBox(color: p.hairline)
+              : Row(spacing: 2, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final (n, color) in parts)
+                    if (n > 0) Expanded(flex: n, child: ColoredBox(color: color)),
+                ]),
+        ),
+      ),
+    );
+  }
+}
+
+String barLabel(String name, ClassQuizSummary s) => '$name: ${s.passed} passed, ${s.below} below pass'
+    '${s.toCheck > 0 ? ', ${s.toCheck} to check' : ''}, ${s.notScanned} not scanned yet';
+
+/// The legend under the card's bar.
+class BarLegend extends StatelessWidget {
+  const BarLegend(this.summary, {super.key});
+
+  final ClassQuizSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = summary;
+    Widget item(Color swatch, String n, String words, {Color? numberColor}) => ExcludeSemantics(
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+            Container(width: 9, height: 9, decoration: BoxDecoration(color: swatch, borderRadius: BorderRadius.circular(2))),
+            Text.rich(
+              TextSpan(children: [
+                if (n.isNotEmpty) TextSpan(text: n, style: sheetText(12, weight: FontWeight.w700, color: numberColor ?? p.ink)),
+                TextSpan(text: words),
+              ]),
+              style: sheetText(12, color: p.muted),
+            ),
+          ]),
+        );
+    return Wrap(spacing: 12, runSpacing: 4, children: [
+      item(p.ink, '${s.passed}', ' passed'),
+      item(p.red, '${s.below}', ' below', numberColor: p.red),
+      if (s.toCheck > 0) item(p.needsYou, '${s.toCheck}', ' to check'),
+      if (s.notScanned > 0) item(p.hairline, '', '${s.notScanned} not scanned'),
+    ]);
+  }
+}
+
+/// The dashboard's three tabs: soft stadium, 38 high tabs, 48 to tap.
+class DashTabs extends StatelessWidget {
+  const DashTabs({super.key, required this.labels, required this.current, required this.onPick});
+
+  final List<String> labels;
+  final int current;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SizedBox(
+      height: 48,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(height: 46, decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder())),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(spacing: 4, children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: Semantics(
+                  inMutuallyExclusiveGroup: true,
+                  checked: i == current,
+                  button: true,
+                  label: labels[i],
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onPick(i),
+                    child: SizedBox(
+                      height: 48,
+                      child: Center(
+                        child: Container(
+                          height: 38,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: i == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
+                          // a long word at big text shrinks inside its tab
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(labels[i], maxLines: 1, style: sheetText(14, weight: FontWeight.w700, color: i == current ? p.paper : p.ink)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A 34 high chip (filter, sort or Show scores), 48 to tap. Selected is ink; otherwise outlined.
+class DashChip extends StatelessWidget {
+  const DashChip(this.label, {super.key, this.icon, this.selected = false, this.onTap, this.say, this.padding = 11});
+
+  final String label;
+  final BoardIcon? icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  /// What a screen reader says, when the label alone is not enough.
+  final String? say;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final color = selected ? p.paper : p.ink;
+    final chip = Container(
+      height: 34,
+      padding: EdgeInsets.symmetric(horizontal: padding),
+      decoration: ShapeDecoration(
+        color: selected ? p.ink : null,
+        shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: p.outline)),
+      ),
+      child: Center(
+        widthFactor: 1,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+          if (icon != null) icon!(size: 14, color: color),
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(13, weight: FontWeight.w700, color: color))),
+        ]),
+      ),
+    );
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      label: say ?? label,
+      excludeSemantics: true,
+      child: onTap == null
+          ? SizedBox(height: 48, child: Center(widthFactor: 1, child: chip))
+          : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: SizedBox(height: 48, child: Center(widthFactor: 1, child: chip))),
+    );
+  }
+}
+
+/// A row of a tab that leads somewhere: a hairline under it, [gutter] each side.
+class TabRow extends StatelessWidget {
+  const TabRow({super.key, required this.onTap, required this.child, this.padding = 12});
+
+  final VoidCallback onTap;
+  final Widget child;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: EdgeInsets.symmetric(horizontal: gutter, vertical: padding),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.palette.hairline))),
+        child: child,
+      ),
+    );
+  }
+}
