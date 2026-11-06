@@ -83,13 +83,18 @@ int findHeadingRow(List<List<String>> rows) {
     for (var i = 0; i < rows.length && i < 30; i++)
       if (_wordsOnly(rows[i]) && (i == 0 || hasIdBelow(i))) i,
   ];
-  // the row that names the columns: a title such as "School ID | 300123" has a digit, "Teacher | Ms Reyes" has no heading word
-  final named = candidates.where((i) => rows[i].any((c) => _headingWords.any(_wordsOf(c).contains))).firstOrNull;
-  if (named != null) return named;
-  // else the last row of words above the first student (an ID in digits next to a name in letters)
+  // the row that names the columns: most of its cells hold a heading word, so "School Name | Rizal High" and "No ID | Ben" are not it
+  bool named(int i) {
+    final cells = rows[i].where((c) => c.trim().isNotEmpty);
+    return cells.where((c) => _headingWords.any(_wordsOf(c).contains)).length * 2 > cells.length;
+  }
+  final headed = candidates.where(named).firstOrNull;
+  if (headed != null) return headed;
+  // else the last row of words above the first student that has a cell over one of the student's digit columns
   final student = rows.indexWhere((r) => r.any(isDigits) && r.any((c) => c.contains(RegExp(r'[^\d\s]'))));
-  final before = candidates.where((i) => student < 0 || i < student);
-  return student < 0 ? candidates.firstOrNull ?? -1 : before.lastOrNull ?? -1;
+  if (student < 0) return candidates.firstOrNull ?? -1;
+  bool over(int i) => [for (final (c, v) in rows[student].indexed) if (isDigits(v)) c].any((c) => c < rows[i].length && rows[i][c].trim().isNotEmpty);
+  return candidates.where((i) => i < student && over(i)).lastOrNull ?? -1;
 }
 
 bool _wordsOnly(List<String> row) {
@@ -118,6 +123,12 @@ ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
     return cells.isNotEmpty && cells.every(test);
   }
 
+  // an ID column is digits in most shown cells: a stray "No ID" cell must not hide it, and its row is listed
+  bool mostlyDigits(int c) {
+    final cells = cellsOf(c);
+    return cells.where(_digits.hasMatch).length * 2 > cells.length;
+  }
+
   // a row-number column counts 1, 2, 3 (or from 0): the ID is not it unless nothing else could be
   bool counts(int c) {
     final n = [for (final s in cellsOf(c)) int.tryParse(s)];
@@ -128,7 +139,7 @@ ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
   final numbered = findAll((w) => w.any({'no', 'num', 'number'}.contains));
   final id = find((w) => w.any({'id', 'lrn'}.contains)) ??
       numbered.where((c) => !counts(c)).firstOrNull ??
-      [for (var c = 0; c < width; c++) if (all(c, _digits.hasMatch) && !counts(c)) c].firstOrNull ??
+      [for (var c = 0; c < width; c++) if (mostlyDigits(c) && !counts(c)) c].firstOrNull ??
       numbered.firstOrNull;
   final last = find((w) => w.any({'last', 'surname', 'family'}.contains));
   final first = find((w) => w.any({'first', 'given', 'forename'}.contains));
