@@ -78,12 +78,11 @@ void main() {
     await tester.tap(find.text('Rename'));
     await settle(tester);
     expect(find.text('Edit class'), findsOneWidget);
-    expect(find.text('Import CSV'), findsNothing); // only a new class is offered students here
     expect(tester.widget<TextField>(find.byKey(const ValueKey('class-name'))).controller!.text, 'Grade 8 Rizal');
     await tester.enterText(find.byKey(const ValueKey('class-name')), 'Grade 8 Rizal B');
     await tester.tap(find.bySemanticsLabel('Plum'));
     await settle(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await settle(tester);
     expect(find.text('Grade 8 Rizal B'), findsOneWidget);
     expect((await tester.runAsync(db.allClassLists))!.single.color, '#8E57B5');
@@ -406,7 +405,7 @@ void main() {
       expect(find.text('No student matches.'), findsOneWidget);
     });
 
-    testWidgets('removing a student says their sheets stay, with real counts, and they lose their score', (tester) async {
+    testWidgets('remove_warning_says_scores_kept', (tester) async {
       final db = testDb(tester);
       final (rizal, _, q1, _) = await seedClasses(tester, db);
       await pumpScreen(tester, db, ClassListScreen(classListId: rizal), height: 844);
@@ -414,7 +413,7 @@ void main() {
       await tester.tap(find.text('Remove'));
       await settle(tester);
       expect(find.text('Remove Ana Reyes?'), findsOneWidget);
-      expect(find.text('Their 2 sheets on Quiz 1 and Quiz 2 stay and go back to Unknown student. They lose their score until matched to a student again.'), findsOneWidget);
+      expect(find.text('Their 2 sheets on Quiz 1 and Quiz 2 stay, and so do their scores. They leave the class list.'), findsOneWidget);
       await expectGuidelines(tester);
       await tester.tap(find.text('Keep this student'));
       await settle(tester);

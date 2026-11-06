@@ -5,8 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../data/import_csv.dart';
+import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
+import '../widgets/delete_class_sheet.dart';
+import '../widgets/edit_student_sheet.dart';
+import '../widgets/page.dart';
+import '../widgets/ruled.dart';
 import '../widgets/quiz_form.dart';
 import 'class_list_screen.dart';
 
@@ -29,6 +34,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   late var _shown = _start; // the last good colour, kept while the hex is being typed
   late var _hue = HSVColor.fromColor(hexColor(_start)).hue;
   var _busy = false; // a second tap must not make a second class
+  var _query = '';
 
   String get _start {
     final c = widget.editing;
@@ -111,6 +117,71 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         await importStudents(context, db, id, const [], text);
         if (mounted) _openClass(id);
       });
+
+  /// Editing: the class's students, each with Edit and Remove. These write at once; Save changes is for the name and colour.
+  Widget _students(ClassList list) => Live(
+        load: (db) => classReports(db, list.id),
+        builder: (context, List<StudentReport> reports) {
+          final p = context.palette;
+          final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+              FieldLabel('Students · ${reports.length}'),
+              TextField(
+                key: const ValueKey('student-search'),
+                onChanged: (v) => setState(() => _query = v),
+                style: sheetText(16, color: p.ink),
+                decoration: InputDecoration(
+                  hintText: 'Find a student by name or ID',
+                  prefixIcon: Icon(Icons.search, size: 20, color: p.muted),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink)),
+                ),
+              ),
+              RuledList(rows: [
+                for (final r in shown)
+                  RuledRow(
+                    title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+                    subtitle: Text(r.student.studentId),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: 'Edit ${r.student.name}',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
+                      ),
+                      IconButton(
+                        tooltip: 'Remove ${r.student.name}',
+                        icon: Icon(Icons.person_remove_outlined, color: p.red),
+                        onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
+                      ),
+                    ]),
+                  ),
+              ]),
+              if (shown.isEmpty) const EmptyNote('No student matches.'),
+              Row(spacing: 10, children: [
+                _studentButton(
+                  Icons.add,
+                  'Add student',
+                  () => showDialog<void>(
+                    context: context,
+                    builder: (_) => AddStudentDialog(classListId: list.id, taken: {for (final r in reports) studentIdKey(r.student.studentId)}),
+                  ),
+                ),
+                _studentButton(Icons.upload_outlined, 'Import CSV', () async {
+                  final text = await ref.read(pickCsvProvider)();
+                  if (text == null || !mounted) return;
+                  await importStudents(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student], text);
+                }),
+              ]),
+              Text('Removing a student keeps their past scores in reports.', style: sheetText(13, color: p.muted)),
+              DangerButton('Delete this class', onPressed: () => showDeleteClassSheet(context, list.id)),
+            ]),
+          );
+        },
+      );
 
   Widget _section(String label, Widget child, {double top = 22}) => Padding(
         padding: EdgeInsets.fromLTRB(18, top, 18, 0),
@@ -240,7 +311,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
       closeLabel: 'Close without saving',
       title: editing ? 'Edit class' : 'New class',
       summary: _typed == null ? const FormError('Type a colour like #1F8F8F.') : null,
-      primary: editing ? 'Save' : 'Create class',
+      primary: editing ? 'Save changes' : 'Create class',
       primaryIcon: Icons.check_rounded,
       onPrimary: _ready ? _save : null,
       children: [
@@ -275,7 +346,9 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
             ]),
           ),
         ),
-        if (!editing)
+        if (widget.editing case final c?)
+          _students(c)
+        else
           _section(
             'Students',
             Row(spacing: 10, children: [

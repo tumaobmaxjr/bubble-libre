@@ -5,6 +5,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
+import 'package:bubblelibre/widgets/delete_class_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -187,6 +188,100 @@ void main() {
     await tester.tap(find.text('Import CSV'));
     await settle(tester);
     expect(await tester.runAsync(db.allClassLists), isEmpty);
+  });
+
+  group('Edit class', () {
+    /// A class of Ana (004217), Ben (004218) and Cy (004219, removed); returns (class, Ana, Cy).
+    Future<(ClassList, int, int)> seedEdit(WidgetTester tester, AppDb db) async => (await tester.runAsync(() async {
+          final id = await db.addClassList('Grade 8 Malunggay');
+          final ana = await db.addStudent(classListId: id, studentId: '004217', name: 'Ana Reyes');
+          await db.addStudent(classListId: id, studentId: '004218', name: 'Ben Cruz');
+          final cy = await db.addStudent(classListId: id, studentId: '004219', name: 'Cy Lim');
+          await db.removeStudent(cy);
+          return ((await db.getClassList(id)), ana, cy);
+        }))!;
+
+    Future<void> openEdit(WidgetTester tester, AppDb db, ClassList c) async {
+      await pumpScreen(tester, db, NewClassScreen(editing: c), height: 1600);
+    }
+
+    Finder field(String label) => find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(TextField, label));
+
+    Future<void> openSheet(WidgetTester tester, String name) async {
+      await tester.tap(find.byTooltip('Edit $name'));
+      await settle(tester);
+    }
+
+    testWidgets('edit_class_lists_students_with_search', (tester) async {
+      final db = testDb(tester);
+      final (c, _, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      expect(find.text('Save changes'), findsOneWidget);
+      expect(find.text('Students · 2'), findsOneWidget); // Cy is removed
+      expect(find.text('Ana Reyes'), findsOneWidget);
+      expect(find.text('Cy Lim'), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('student-search')), '4218');
+      await settle(tester);
+      expect(find.text('Ben Cruz'), findsOneWidget);
+      expect(find.text('Ana Reyes'), findsNothing);
+      await expectGuidelines(tester);
+    });
+
+    testWidgets('edit_student_changes_name_and_id', (tester) async {
+      final db = testDb(tester);
+      final (c, ana, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      await openSheet(tester, 'Ana Reyes');
+      await tester.enterText(field('Name'), 'Ana Reyes-Lim');
+      await tester.enterText(field('Student ID'), '004299');
+      await tester.tap(find.text('Save').last);
+      await settle(tester);
+      final s = (await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana);
+      expect((s.name, s.studentId), ('Ana Reyes-Lim', '004299'));
+      expect(find.text('Ana Reyes-Lim'), findsOneWidget);
+    });
+
+    testWidgets('edit_id_digits_only', (tester) async {
+      final db = testDb(tester);
+      final (c, _, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      await openSheet(tester, 'Ana Reyes');
+      await tester.enterText(field('Student ID'), '12ab-3');
+      expect(tester.widget<TextField>(field('Student ID')).controller!.text, '123');
+    });
+
+    testWidgets('edit_to_taken_id_shows_who', (tester) async {
+      final db = testDb(tester);
+      final (c, ana, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      await openSheet(tester, 'Ana Reyes');
+      await tester.enterText(field('Student ID'), '004218');
+      await tester.tap(find.text('Save').last);
+      await settle(tester);
+      expect(find.text('004218 is Ben Cruz\'s ID.'), findsOneWidget);
+      expect((await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana).studentId, '004217');
+    });
+
+    testWidgets('edit_to_removed_id_blocked_with_message', (tester) async {
+      final db = testDb(tester);
+      final (c, ana, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      await openSheet(tester, 'Ana Reyes');
+      await tester.enterText(field('Student ID'), '004219');
+      await tester.tap(find.text('Save').last);
+      await settle(tester);
+      expect(find.text('004219 was Cy Lim\'s ID, and they were removed. Add them back instead.'), findsOneWidget);
+      expect((await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana).studentId, '004217');
+    });
+
+    testWidgets('delete_this_class_opens_sheet', (tester) async {
+      final db = testDb(tester);
+      final (c, _, _) = await seedEdit(tester, db);
+      await openEdit(tester, db, c);
+      await tester.tap(find.text('Delete this class'));
+      await settle(tester);
+      expect(find.byType(DeleteClassSheet), findsOneWidget);
+    });
   });
 
   for (final (brightness, golden) in [(Brightness.light, 'new_class_screen'), (Brightness.dark, 'new_class_screen_dark')]) {
