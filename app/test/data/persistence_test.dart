@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
@@ -208,13 +209,80 @@ void main() {
     expect((await db.getQuiz(7))!.name, 'Quiz');
   });
 
-  test('nextTemplateId is max(existing)+1 and skips used ids', () async {
-    final db = AppDb.memory();
-    addTearDown(db.close);
-    expect(await db.nextTemplateId(), 1);
-    await _quiz(db, 1002);
-    await _quiz(db, 5);
-    expect(await db.nextTemplateId(), 1003);
+  group('nextTemplateId', () {
+    late AppDb db;
+    setUp(() => db = AppDb.memory());
+    tearDown(() => db.close());
+
+    test('is random, never 0, and shares no high or low value with a live quiz', () async {
+      await _quiz(db, 1002);
+      await _quiz(db, 5);
+      for (var seed = 0; seed < 200; seed++) {
+        db.random = Random(seed);
+        final id = await db.nextTemplateId();
+        expect(id, inInclusiveRange(1, 62499));
+        expect(id ~/ 250, isNot(anyOf(1002 ~/ 250, 5 ~/ 250)));
+        expect(id % 250, isNot(anyOf(1002 % 250, 5 % 250)));
+      }
+    });
+
+    test('two phones (seeds) get different first ids', () async {
+      db.random = Random(1);
+      final one = await db.nextTemplateId();
+      db.random = Random(2);
+      expect(await db.nextTemplateId(), isNot(one));
+    });
+
+    test('no two live quizzes share a high or a low value across 249 creations', () async {
+      db.random = Random(3);
+      for (var i = 0; i < 249; i++) {
+        await _quiz(db, await db.nextTemplateId());
+      }
+      final ids = [for (final q in await db.allQuizzes()) q.id];
+      expect(ids.toSet(), hasLength(249));
+      expect(ids.map((id) => id ~/ 250).toSet(), hasLength(249));
+      expect(ids.map((id) => id % 250).toSet(), hasLength(249));
+    });
+
+    test('about 250 live: any unused id is handed out, never a live or deleted one', () async {
+      // 250 live quizzes take every high and every low value (id 0 is not used, so one is a shifted pair)
+      for (var h = 0; h < 250; h++) {
+        await _quiz(db, h * 250 + (h + 1) % 250);
+      }
+      final live = {for (final q in await db.allQuizzes()) q.id};
+      await db.deleteQuiz(live.first);
+      for (var seed = 0; seed < 50; seed++) {
+        db.random = Random(seed);
+        final id = await db.nextTemplateId();
+        expect(live.contains(id) || id == live.first, isFalse);
+        expect(id, inInclusiveRange(1, 62499));
+      }
+    });
+
+    test('keeps the error when no unused id exists', () async {
+      await db.keepTemplateIds(62499, {});
+      await expectLater(db.nextTemplateId(), throwsStateError);
+    });
+
+    test('ids at or below the frozen floor, and deleted ones, are never handed out', () async {
+      await db.setPref('highest_deleted_template_id', '62000');
+      await db.keepTemplateIds(0, {62001, 62002});
+      for (var seed = 0; seed < 200; seed++) {
+        db.random = Random(seed);
+        expect(await db.nextTemplateId(), isNot(anyOf(lessThanOrEqualTo(62000), 62001, 62002)));
+      }
+    });
+
+    test('deleting a quiz retires its id without raising the floor, so a random high id does not use up the space', () async {
+      await _quiz(db, 40000);
+      await db.deleteQuiz(40000);
+      expect(await db.getPref('highest_deleted_template_id'), isNull);
+      expect((await db.usedTemplateIds()).$2, {40000});
+      db.random = Random(5);
+      final seen = <int>{for (var i = 0; i < 100; i++) await db.nextTemplateId()};
+      expect(seen.any((id) => id < 40000), isTrue);
+      expect(seen, isNot(contains(40000)));
+    });
   });
 
   test('a printed quiz cannot be edited', () async {
@@ -846,7 +914,8 @@ void main() {
       final original = (await db.getQuiz(id))!;
 
       final copyId = await db.duplicateQuiz(id, name: 'Quiz (copy)');
-      expect(copyId, id + 1);
+      expect(copyId, isNot(id));
+      expect([copyId ~/ 250, copyId % 250], everyElement(isNot(anyOf(id ~/ 250, id % 250))));
       final copy = (await db.getQuiz(copyId))!;
       expect(copy.name, 'Quiz (copy)');
       expect(copy.passPercent, 60);
@@ -874,51 +943,44 @@ void main() {
       expect(noKey.keyJson, isNull);
 
       await _quiz(db, 900, name: 'Old'); // its template has no spec
-      final old = (await db.getQuiz(await db.duplicateQuiz(900, name: 'Old 2')))!;
-      expect(jsonDecode(old.templateJson), {'id': 901, 'name': 'Old 2'});
+      final copyId = await db.duplicateQuiz(900, name: 'Old 2');
+      expect(jsonDecode((await db.getQuiz(copyId))!.templateJson), {'id': copyId, 'name': 'Old 2'});
     });
 
     group('a deleted quiz\'s template id is never used again: its printed sheets are still out there', () {
-      test('delete the newest: the next id is higher', () async {
-        await createQuiz(db, _spec);
-        final newest = await createQuiz(db, _spec);
-        await db.deleteQuiz(newest);
-        expect(await db.nextTemplateId(), newest + 1);
-      });
+      /// Ids the phone would hand out next, from many seeds.
+      Future<Set<int>> nextIds() async => {
+            for (var seed = 0; seed < 300; seed++) await (() async {
+              db.random = Random(seed);
+              return db.nextTemplateId();
+            })()
+          };
 
-      test('delete them all: the next id is still higher', () async {
-        final one = await createQuiz(db, _spec), two = await createQuiz(db, _spec);
-        await db.deleteQuiz(one);
-        await db.deleteQuiz(two);
+      test('delete them all: none of their ids comes back', () async {
+        final gone = [for (var i = 0; i < 20; i++) await createQuiz(db, _spec)];
+        for (final id in gone) {
+          await db.deleteQuiz(id);
+        }
         expect(await db.allQuizzes(), isEmpty);
-        expect(await db.nextTemplateId(), two + 1);
-      });
-
-      test('deleting an older one after a newer one does not lower the mark', () async {
-        final older = await createQuiz(db, _spec), newer = await createQuiz(db, _spec);
-        await db.deleteQuiz(newer);
-        await db.deleteQuiz(older);
-        expect(await db.getPref('highest_deleted_template_id'), '$newer');
-        expect(await db.nextTemplateId(), newer + 1);
-      });
-
-      test('a live quiz above the mark still counts', () async {
-        final older = await createQuiz(db, _spec), newer = await createQuiz(db, _spec);
-        await db.deleteQuiz(older);
-        expect(await db.nextTemplateId(), newer + 1);
+        expect(await nextIds(), isNot(anyElement(isIn(gone))));
       });
 
       test('duplicateQuiz after a delete gets a new id', () async {
         final kept = await createQuiz(db, _spec), gone = await createQuiz(db, _spec);
         await db.deleteQuiz(gone);
-        expect(await db.duplicateQuiz(kept, name: 'Copy'), gone + 1);
+        for (var seed = 0; seed < 100; seed++) {
+          db.random = Random(seed);
+          final copy = await db.duplicateQuiz(kept, name: 'Copy');
+          expect(copy, isNot(anyOf(gone, kept)));
+          await db.deleteQuiz(copy); // keep the high and low values free for the next try
+        }
       });
 
-      test('a delete that fails does not raise the mark', () async {
+      test('a delete that fails retires nothing', () async {
         final id = await createQuiz(db, _spec);
         await db.customStatement('CREATE TRIGGER no_delete BEFORE DELETE ON quizzes BEGIN SELECT RAISE(ABORT, \'no\'); END');
         await expectLater(db.deleteQuiz(id), throwsA(anything));
-        expect(await db.getPref('highest_deleted_template_id'), isNull);
+        expect(await db.getPref('used_template_ids'), isNull);
       });
     });
 

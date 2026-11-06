@@ -194,7 +194,8 @@ void main() {
       expect((await tester.runAsync(() => db.sheetsFor(id)))!.map((s) => s.id), [sheet]);
 
       final copyId = tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId;
-      expect(copyId, id + 1);
+      expect(copyId, isNot(id));
+      expect([copyId ~/ 250, copyId % 250], everyElement(isNot(anyOf(id ~/ 250, id % 250))));
       final copy = await _get(tester, db, copyId);
       expect(copy.name, 'Quiz B (copy)');
       expect(questionCount(templateOf(copy)), 50);

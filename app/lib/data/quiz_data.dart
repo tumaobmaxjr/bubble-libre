@@ -5,9 +5,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Locale;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../app_state.dart';
 import '../engine/engine.dart';
 import '../sheet/layout.dart';
 import '../sheet/template.dart';
@@ -51,8 +48,6 @@ Future<Map<int, Template>> allTemplates(AppDb db) async {
   _parsedTemplates..clear()..addAll(fresh);
   return all;
 }
-
-final templatesById = FutureProvider<Map<int, Template>>((ref) => allTemplates(ref.watch(dbProvider)));
 
 /// How many digits the sheet has for the Student ID.
 int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;

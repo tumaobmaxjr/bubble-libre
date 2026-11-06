@@ -73,7 +73,7 @@ void main() {
 
     expect(find.byType(QuizScreen), findsOneWidget);
     expect(printed, ['Math Quiz 4']);
-    final q = (await tester.runAsync<Quiz?>(() => db.getQuiz(1)))!;
+    final q = (await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!;
     final t = templateOf(q);
     expect(q.name, 'Math Quiz 4');
     expect(questionCount(t), 35);
@@ -81,7 +81,7 @@ void main() {
     expect(t.question('student_id').colLabels, hasLength(6));
     expect(q.passPercent, 70);
     expect(q.printedAt, isNotNull);
-    expect(await tester.runAsync(() => db.classesOf(1)), [malunggay]);
+    expect(await tester.runAsync(() => db.allQuizzes().then((l) => db.classesOf(l.single.id))), [malunggay]);
   });
 
   for (final (paper, label) in const [('a4', 'A4'), ('letter', 'Letter')]) {
@@ -246,7 +246,7 @@ void main() {
     await settle(tester);
     await _tap(tester, 'Save draft');
     expect(find.text('Home'), findsOneWidget);
-    final q = (await tester.runAsync<Quiz?>(() => db.getQuiz(1)))!;
+    final q = (await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!;
     expect(q.name, 'Draft');
     expect(q.printedAt, isNull);
     expect(q.passPercent, 70);
@@ -262,7 +262,7 @@ void main() {
     await _tap(tester, 'Set it later');
     await _tap(tester, 'Create and print');
     expect(find.byType(QuizScreen), findsOneWidget);
-    expect(await tester.runAsync(() => db.classesOf(1)), isEmpty);
+    expect(await tester.runAsync(() => db.allQuizzes().then((l) => db.classesOf(l.single.id))), isEmpty);
   });
 
   testWidgets('Type it in now opens the answer key to type in, over the quiz', (tester) async {
@@ -360,7 +360,7 @@ void main() {
     expect(find.text('20 A to D + 10 A to D'), findsOneWidget);
     await _tap(tester, 'Set it later');
     await _tap(tester, 'Create and print');
-    expect(questionCount(templateOf((await tester.runAsync<Quiz?>(() => db.getQuiz(1)))!)), 30);
+    expect(questionCount(templateOf((await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!)), 30);
   });
 
   testWidgets('the paper size chosen in Settings is the one new quizzes use', (tester) async {
@@ -370,17 +370,21 @@ void main() {
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
     await _tap(tester, 'Save draft');
-    expect(specOf((await tester.runAsync<Quiz?>(() => db.getQuiz(1)))!)!['paper'], 'a4');
+    expect(specOf((await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!)!['paper'], 'a4');
   });
 
-  testWidgets('the quiz takes the next template id', (tester) async {
+  testWidgets('the quiz takes a template id of its own', (tester) async {
     final db = testDb(tester);
-    await seedQuiz(tester, db, 'Old', [{...abcd, 'count': 5}]); // id 1
+    final old = await seedQuiz(tester, db, 'Old', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
     await _tap(tester, 'Save draft');
-    expect(templateOf((await tester.runAsync<Quiz?>(() => db.getQuiz(2)))!).id, 2);
+    final made = (await tester.runAsync(db.allQuizzes))!.singleWhere((q) => q.id != old);
+    expect(templateOf(made).id, made.id);
+    // its marker pairs are its own: no live quiz shares a high or a low value with it
+    expect(made.id ~/ 250, isNot(old ~/ 250));
+    expect(made.id % 250, isNot(old % 250));
   });
 
   testWidgets('the date defaults to today and a picked date is saved', (tester) async {
@@ -394,7 +398,7 @@ void main() {
     await settle(tester);
     expect(find.text('Tue, Nov 10, 2026'), findsOneWidget);
     await _tap(tester, 'Save draft');
-    expect((await tester.runAsync<Quiz?>(() => db.getQuiz(1)))!.quizDate, DateTime(2026, 11, 10));
+    expect((await tester.runAsync<Quiz?>(() => db.allQuizzes().then<Quiz?>((l) => l.single)))!.quizDate, DateTime(2026, 11, 10));
   });
 
   testWidgets('closing makes nothing', (tester) async {

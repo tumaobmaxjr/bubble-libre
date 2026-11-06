@@ -176,26 +176,4 @@ void main() {
     expect(() => engine.scanSync(jpeg, _templates(['20-abcd', '50-abcd', 'sample-quiz'])),
         throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('markers disagree'))));
   });
-
-  test('mixed_sheet_photo_refused: top of one sheet over the bottom of another is never scored', () {
-    // 50-abcd (1002) on top, sample-quiz (1) below: the top markers say 4, the bottom ones 1, and 4*250+1 =
-    // 1001 is a real quiz in this map. Content from two sheets must not be read as that third quiz.
-    final map = _templates(['sample-quiz', '20-abcd', '50-abcd']);
-    String name(File f) => f.uri.pathSegments.last;
-    final tops = Directory(_dir).listSync().whereType<File>().where((f) => name(f).startsWith('synth-') && name(f).contains('-50-abcd.jpg'));
-    final bottoms = Directory(_dir).listSync().whereType<File>().where((f) => name(f).contains('-sample-quiz.jpg'));
-    var tried = 0;
-    for (final a in tops) {
-      for (final b in bottoms) {
-        final top = cv.imread(a.path, flags: cv.IMREAD_GRAYSCALE), bottom = cv.imread(b.path, flags: cv.IMREAD_GRAYSCALE);
-        expect(top.rows, bottom.rows);
-        final h = top.rows ~/ 2;
-        final mixed = cv.vconcat(top.region(cv.Rect(0, 0, top.cols, h)), bottom.region(cv.Rect(0, h, bottom.cols, top.rows - h)));
-        expect(() => engine.scanSync(cv.imencode('.jpg', mixed).$2, map), throwsA(isA<ScanFailure>()),
-            reason: '${name(a)} over ${name(b)}');
-        tried++;
-      }
-    }
-    expect(tried, greaterThanOrEqualTo(8));
-  });
 }

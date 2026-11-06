@@ -139,9 +139,9 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         await File(path).copy(incoming.path);
         await _flush(incoming);
         // Sheets printed since the backup are out there: the restored database must not reuse their ids.
-        var highestId = 0;
+        (int, Set<int>) memory = (0, <int>{});
         try {
-          highestId = await ref.read(dbProvider).highestTemplateId();
+          memory = await ref.read(dbProvider).templateIdMemory();
         } catch (_) {} // a phone too damaged to say must still be able to restore: it is the way back
         await ref.read(dbProvider).close();
         await live.copy(old.path);
@@ -151,7 +151,7 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         ref.invalidate(dbProvider);
         final restored = ref.read(dbProvider);
         // opening it runs the migrations
-        if (await restored.highestTemplateId() < highestId) await restored.retireTemplateIds(highestId);
+        await restored.keepTemplateIds(memory.$1, memory.$2);
       } catch (_) {
         if (swapped) {
           try {

@@ -24,7 +24,7 @@ in a photo and encode the template ID.
 _Avoid:_ anchor, corner mark, fiducial (fine in prose, but use "marker" in code).
 
 **Template ID**
-: The number that identifies a template (0–62,499), encoded across the marker pairs. See ADR-0001.
+: The number that identifies a template (0–62,499), encoded across the marker pairs. A new quiz gets a random one, never used before and sharing no high or low value with another quiz on the phone. See ADR-0001.
 
 **Quiz spec**
 : The short JSON a teacher's choices produce: name, paper size, student ID length and a list of

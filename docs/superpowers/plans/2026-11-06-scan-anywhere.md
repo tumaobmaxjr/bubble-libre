@@ -83,6 +83,8 @@ Anything showing an existing sheet's student, such as `sheetViews`, reports and 
 
 ## Task 2: Engine finds the quiz among all templates
 
+> **Notes after review (2026-11-06):** the mixed-sheet case cannot be caught from the image when the two sheets share a marker block, so it is closed at the source: `AppDb.nextTemplateId` picks a random unused id whose high and low value no live quiz has, deleted ids go in the pref `used_template_ids`, and a restore carries the used set, the frozen floor and the live ids over. Test `one_pose_mix_of_new_ids_refused`. Limit, tested as `one_pose_mix_of_old_consecutive_ids_known_limit`: quizzes made before this change stay exposed to each other, and with about 250 live quizzes any unused id is handed out. There is no `templatesById` provider (it went stale after an edit): Task 4 calls `allTemplates(db)` before each scan. See ADR-0001.
+
 **Files:** Modify `app/lib/engine/engine.dart`, `stub_engine.dart`, `phone/phone_engine.dart`, `phone/pipeline.dart`, `scan_screen.dart` and `key_screen.dart` call sites. Add `Map<int, Template> templatesById` provider in `app/lib/data/quiz_data.dart`. Test `app/test/engine/photo_parity_test.dart`, `stub_engine_test.dart`.
 
 **Interfaces, produces:**

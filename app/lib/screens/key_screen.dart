@@ -469,8 +469,9 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       final outcome = await ref.read(engineProvider).scan(await photo, {widget.template.id: widget.template});
       if (mounted) Navigator.pop(context, outcome);
       return true;
-    } on ScanFailure catch (e) {
-      _banner = e.message;
+    } on ScanFailure {
+      // same wording as the scanner's "Can't read this sheet" card: the engine's own messages are for developers
+      _banner = "Can't read this sheet. Too blurry, or a corner marker is hidden. Hold the phone steady and fit all four corners in the frame.";
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
     } finally {
