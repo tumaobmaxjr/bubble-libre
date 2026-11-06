@@ -33,22 +33,24 @@ class StatusPill extends StatelessWidget {
 }
 
 /// The yellow "to check" pill: a flag and [text] (the count when null). The one place yellow is a surface.
+/// [big] is the Home card's: 28 high, 13/800.
 class ToCheckPill extends StatelessWidget {
-  const ToCheckPill(this.n, {super.key, this.text});
+  const ToCheckPill(this.n, {super.key, this.text, this.big = false});
 
   final int n;
   final String? text;
+  final bool big;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      constraints: const BoxConstraints(minHeight: 26),
-      padding: const EdgeInsets.symmetric(horizontal: 9),
+      constraints: BoxConstraints(minHeight: big ? 28 : 26),
+      padding: EdgeInsets.symmetric(horizontal: big ? 10 : 9),
       decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(999)),
       child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
         BoardIcons.flag(size: 14, color: p.onNeedsYou),
-        Flexible(child: Text(text ?? '$n', maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w800, color: p.onNeedsYou))),
+        Flexible(child: Text(text ?? '$n', maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(big ? 13 : 12, weight: FontWeight.w800, color: p.onNeedsYou))),
       ]),
     );
   }

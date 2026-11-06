@@ -45,13 +45,11 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           actions: [
             IconButton(
               tooltip: 'Settings',
-              iconSize: 26,
               icon: BoardIcons.gear(),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
             ),
             IconButton(
               tooltip: 'Search quizzes',
-              iconSize: 26,
               icon: BoardIcons.search(),
               onPressed: () => setState(() {
                 _searching = !_searching;
@@ -60,7 +58,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             ),
             IconButton(
               tooltip: 'New quiz',
-              iconSize: 26,
               icon: BoardIcons.plus(),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewQuizScreen())),
             ),
@@ -74,7 +71,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                         padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 6),
                         child: SearchField(hint: 'Search', label: 'Search quizzes', autofocus: true, onChanged: (v) => setState(() => _query = v)),
                       ),
-                                    if (card != null) _InProgressCard(card.quiz, card.cls),
+                    if (card != null) _InProgressCard(card.quiz, card.cls),
                     if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, marked: false),
                     if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, marked: true),
                     if (q.isNotEmpty && sections.comingUp.isEmpty && sections.done.isEmpty) const EmptyNote('No quiz matches.'),
@@ -108,10 +105,18 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               : q.quiz.keyJson == null
                   ? StatusPill('No key', icon: BoardIcons.key, color: p.red)
                   : StatusPill('Done', icon: BoardIcons.circleCheck),
-        BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+        if (!marked) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
       gap: 14,
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: q.quiz.id))),
+      // Results is one class: a marked quiz with one class goes there, with several to the quiz to pick (exam D4)
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => marked && q.classes.length == 1
+              ? ResultsScreen(quizId: q.quiz.id, classListId: q.classes.single.id)
+              : QuizScreen(quizId: q.quiz.id),
+        ),
+      ),
     );
   }
 
@@ -129,7 +134,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
         ] else ...[
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
-          if (q.quiz.printedAt != null && q.quiz.keyJson == null)
+          if (q.quiz.keyJson == null)
             IconCount(BoardIcons.key, 'No key', label: 'Answer key not set', color: p.red, weight: FontWeight.w700),
         ],
       ]),
@@ -141,7 +146,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     final isToday = d == t;
     final top = d == null ? '' : isToday ? 'Today' : marked ? months[d.month - 1] : weekdays[d.weekday - 1];
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 46),
+      constraints: const BoxConstraints(minWidth: 40),
       child: d == null
           ? const SizedBox.shrink()
           : Column(mainAxisSize: MainAxisSize.min, children: [
@@ -168,14 +173,16 @@ class _InProgressCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
       child: Material(
         color: p.soft,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
+        // top 6 and the 48 pill row make the board's 16 above the pills; the name's 48 box likewise keeps its text 6 under Scanning
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(gutter, 8, 16, 16),
+          padding: const EdgeInsets.fromLTRB(18, 6, 16, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  constraints: const BoxConstraints(minHeight: 28),
+                  padding: const EdgeInsets.fromLTRB(9, 0, 11, 0),
                   decoration: BoxDecoration(color: p.paper, borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
                     ClassDot(cls.list),
@@ -196,10 +203,7 @@ class _InProgressCard extends StatelessWidget {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                         child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            child: ToCheckPill(cls.toCheck),
-                          ),
+                          child: ToCheckPill(cls.toCheck, text: '${cls.toCheck} to check', big: true),
                         ),
                       ),
                     ),
@@ -208,17 +212,22 @@ class _InProgressCard extends StatelessWidget {
               else
                 const SizedBox(height: 48),
             ]),
+            Padding(padding: const EdgeInsets.only(top: 2), child: Align(alignment: AlignmentDirectional.centerStart, child: StatusPill('Scanning', icon: BoardIcons.halfCircle))),
             InkWell(
               onTap: () => open(QuizScreen(quizId: q.quiz.id)),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
-                child: Align(alignment: AlignmentDirectional.centerStart, child: Text(q.quiz.name,
-                    style: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24, height: 1.2)),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(q.quiz.name, style: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24, height: 1.2)),
+                  ),
+                ),
               ),
             ),
-            ),
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: 0),
               child: Row(spacing: 14, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
@@ -227,7 +236,7 @@ class _InProgressCard extends StatelessWidget {
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(4),
                       color: p.ink,
-                      backgroundColor: p.ink.withValues(alpha: .22),
+                      backgroundColor: p.ink.withValues(alpha: .2),
                       semanticsLabel: '${cls.scanned} of ${cls.total} sheets scanned',
                     ),
                     ExcludeSemantics(
