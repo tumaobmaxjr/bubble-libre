@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When the scanner asks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1012}
+button{white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1012; color: #FBFBF8; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; overflow: hidden">
+  <div style="padding: 44px 20px 0">
+    <div style="font-size: 20px; font-weight: 800">When the app can't be sure</div>
+    <div style="font-size: 14px; color: #C9CCD0; margin-top: 4px; line-height: 1.35">It asks and never guesses. The phone buzzes twice. The X sets the sheet aside, unsaved.</div>
+  </div>
+
+  <div style="margin: 12px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 13px 16px">
+    <div style="display: flex; align-items: flex-start; gap: 8px"><div style="flex: 1; font-size: 17px; font-weight: 800">Which class is Cruz, Ben in?</div><button aria-label="Set this sheet aside. It will not be saved." style="width: 44px; height: 44px; margin: -11px -11px -11px 0; flex: 0 0 auto; border: 0; background: transparent; color: #1B1E21; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.35; margin-top: 2px">ID 2026-0107 is on both class lists for this quiz.</div>
+    <div style="display: flex; gap: 8px; margin-top: 10px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: transparent; color: #1B1E21; border: 1px solid #5A5F65">Malunggay</button><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: transparent; color: #1B1E21; border: 1px solid #5A5F65">Kamagong</button></div>
+  </div>
+
+  <div style="margin: 10px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 13px 16px">
+    <div style="display: flex; align-items: flex-start; gap: 8px"><div style="flex: 1; font-size: 17px; font-weight: 800">Santos, Carla's class isn't on this quiz</div><button aria-label="Set this sheet aside. It will not be saved." style="width: 44px; height: 44px; margin: -11px -11px -11px 0; flex: 0 0 auto; border: 0; background: transparent; color: #1B1E21; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.35; margin-top: 2px">She is in Grade 8 Narra, which doesn't use Math Quiz 3.</div>
+    <div style="display: flex; gap: 8px; margin-top: 10px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: transparent; color: #1B1E21; border: 1px solid #5A5F65">Leave unmatched</button><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: #1B1E21; color: #FBFBF8; border: 0">Add Narra to quiz</button></div>
+  </div>
+
+  <div style="margin: 10px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 13px 16px">
+    <div style="font-size: 17px; font-weight: 800">This quiz isn't on this phone</div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.35; margin-top: 2px">It was deleted, or made on another phone. Nothing was saved.</div>
+    <div style="display: flex; gap: 8px; margin-top: 10px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: #1B1E21; color: #FBFBF8; border: 0">Scan next sheet</button></div>
+  </div>
+
+  <div style="margin: 10px 16px 0; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 13px 16px">
+    <div style="font-size: 17px; font-weight: 800">Saved to Science long test, no score yet</div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.35; margin-top: 2px">That quiz has no answer key. Scores appear once you add it.</div>
+    <div style="display: flex; gap: 8px; margin-top: 10px"><button style="flex: 1; height: 44px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 700; background: #1B1E21; color: #FBFBF8; border: 0">Scan next sheet</button></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup file opened</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+td,th{border:1px solid #C9CCD0;padding:0 10px;height:30px;font-size:14px;text-align:left;white-space:nowrap}
+th{background:#1B1E21;color:#FFFFFF;font-weight:700;border-color:#1B1E21}
+.n{text-align:right}
+.alt td{background:#F2F3F0}
+</style>
+</helmet>
+<div style="width: 1100px; height: 700px; box-sizing: border-box; background: #FFFFFF; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 36px; display: flex; align-items: center; padding: 0 14px; background: #E3E5E1; font-size: 14px; font-weight: 700">BubbleLibre backup 2026-11-06.xlsx</div>
+
+  <div style="flex: 1; min-height: 0; padding: 22px 26px 0">
+    <div style="font-size: 26px; font-weight: 800; letter-spacing: -0.01em">Scores</div>
+    <div style="display: grid; grid-template-columns: 76px 300px 76px 1fr; gap: 3px 10px; margin-top: 10px; font-size: 14px">
+      <span style="font-weight: 700">School</span><span>[School name]</span><span style="font-weight: 700">Saved on</span><span>November 6, 2026</span>
+      <span style="font-weight: 700">Teacher</span><span>[Teacher name]</span><span style="font-weight: 700">Quizzes</span><span>Every quiz on the phone</span>
+    </div>
+
+    <table style="border-collapse: collapse; width: 100%; margin-top: 18px">
+      <thead><tr><th>Class</th><th>Last name</th><th>First name</th><th>Student ID</th><th>Quiz</th><th>Quiz date</th><th class="n">Score</th><th class="n">Out of</th><th class="n">Percent</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Grade 8 Malunggay</td><td>Cruz</td><td>Ben</td><td>2026-0107</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">15</td><td class="n">20</td><td class="n">75%</td><td>Passed</td></tr>
+        <tr class="alt"><td>Grade 8 Malunggay</td><td>Go</td><td>Felix</td><td>2026-0122</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">15</td><td class="n">20</td><td class="n">75%</td><td>Passed</td></tr>
+        <tr><td>Grade 8 Malunggay</td><td>Lim</td><td>Dan</td><td>2026-0115</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">12</td><td class="n">20</td><td class="n">60%</td><td style="font-weight: 700; color: #B3261E">Below pass mark</td></tr>
+        <tr class="alt"><td>Grade 8 Malunggay</td><td>Reyes</td><td>Ana</td><td>2026-0104</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">17</td><td class="n">20</td><td class="n">85%</td><td>Passed</td></tr>
+        <tr><td>Grade 8 Malunggay</td><td>Santos</td><td>Carla</td><td>2026-0111</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">15</td><td class="n">20</td><td class="n">75%</td><td>Passed</td></tr>
+        <tr class="alt"><td>Grade 8 Malunggay</td><td>Tan</td><td>Ella</td><td>2026-0119</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n">19</td><td class="n">20</td><td class="n">95%</td><td>Passed</td></tr>
+        <tr><td>Grade 8 Malunggay</td><td>Vega</td><td>Rico</td><td>2026-0126</td><td>Math Quiz 3</td><td>Nov 5, 2026</td><td class="n"></td><td class="n">20</td><td class="n"></td><td style="color: #5A5F65">Not scanned</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div role="group" aria-label="Sheets in this file" style="height: 42px; display: flex; align-items: stretch; background: #E3E5E1; padding: 0 14px; font-size: 14px">
+    <span style="display: flex; align-items: center; padding: 0 16px">Read me</span>
+    <span style="display: flex; align-items: center; padding: 0 16px">Classes</span>
+    <span style="display: flex; align-items: center; padding: 0 16px">Students</span>
+    <span style="display: flex; align-items: center; padding: 0 16px">Quizzes</span>
+    <span style="display: flex; align-items: center; padding: 0 16px; background: #FFFFFF; font-weight: 800">Scores</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1100,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
