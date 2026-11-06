@@ -103,7 +103,7 @@ final shareCsvProvider = Provider<Future<void> Function(String csv, String fileN
         dir: await getTemporaryDirectory(),
         share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
 
-/// Writes the report card to one file on the phone and opens the share menu; nothing is sent unless
+/// Writes the student summary to one file on the phone and opens the share menu; nothing is sent unless
 /// the teacher sends it (ADR-0006).
 final sharePdfProvider = Provider<Future<void> Function(List<int> pdf, String fileName)>((ref) => (pdf, fileName) async =>
     shareExportFile(pdf, fileName,

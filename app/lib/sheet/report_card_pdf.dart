@@ -1,5 +1,5 @@
 /// The printable report card: one student's scores, their average and the pass mark. Never a class
-/// average. School, adviser, school year and remarks are left blank to write on by hand.
+/// average. Adviser and remarks are left blank to write on by hand; school is blank unless Settings has one.
 library;
 
 import 'dart:typed_data';
@@ -14,75 +14,78 @@ import '../data/report.dart';
 import '../widgets/charts.dart' show shownPercent;
 
 const _ink = PdfColor.fromInt(0xFF1B1E21);
-const _muted = PdfColor.fromInt(0xFF5A5F65);
-const _rule = PdfColor.fromInt(0xFFC9CCD0);
-const _red = PdfColor.fromInt(0xFFB3261E);
-const _longMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTime? issued}) async {
+Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTime? issued, String school = ''}) async {
   final font = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
+  final boldFont = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf'));
   final day = issued ?? DateTime.now();
-  final doc = pw.Document(title: '${r.student.name} report card');
+  final doc = pw.Document(title: '${r.student.name} student summary');
 
-  pw.TextStyle style(double size, [PdfColor color = _ink]) => pw.TextStyle(font: font, fontSize: size, color: color);
-  pw.Widget text(String s, {double size = 12, PdfColor color = _ink, pw.TextAlign? align}) =>
-      pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 6), child: pw.Text(s, style: style(size, color), textAlign: align));
+  // Board sizes are CSS px at 0.75 pt each: 15 px body = 11.25 pt, 14 px = 10.5 pt.
+  pw.TextStyle style(double size, {bool bold = false}) => pw.TextStyle(font: bold ? boldFont : font, fontSize: size, color: _ink);
+  pw.Widget text(String s, {bool bold = false, pw.TextAlign? align, double pad = 4.5}) =>
+      pw.Padding(padding: pw.EdgeInsets.symmetric(vertical: pad), child: pw.Text(s, style: style(11.25, bold: bold), textAlign: align));
   pw.Widget writeOn({double? width}) => pw.Container(
       width: width, height: 16, decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _ink, width: .75))));
-  pw.TableRow row(List<pw.Widget> cells, {PdfColor line = _rule, double width = .5, bool top = false}) => pw.TableRow(
+  pw.Widget heading(String s) => pw.Padding(padding: const pw.EdgeInsets.only(top: 15, bottom: 4.5), child: pw.Text(s, style: style(12.75, bold: true)));
+  pw.TableRow row(List<pw.Widget> cells, {bool last = false, bool head = false}) => pw.TableRow(
         decoration: pw.BoxDecoration(
             border: pw.Border(
-                bottom: pw.BorderSide(color: line, width: width),
-                top: top ? const pw.BorderSide(color: _ink, width: 1.5) : pw.BorderSide.none)),
+                bottom: pw.BorderSide(color: _ink, width: .75, style: head || last ? pw.BorderStyle.solid : pw.BorderStyle.dotted),
+                top: head ? const pw.BorderSide(color: _ink, width: .75) : pw.BorderSide.none)),
         children: cells,
       );
+  pw.Widget stat(String label, String value) => pw.RichText(
+      text: pw.TextSpan(style: style(11.25), children: [pw.TextSpan(text: '$label: '), pw.TextSpan(text: value, style: style(11.25, bold: true))]));
   String shortDate(DateTime? d) => d == null ? '' : '${months[d.month - 1]} ${d.day}, ${d.year}';
+  final startYear = day.month >= 6 ? day.year : day.year - 1; // the school year starts in June
 
   final average = r.average, latest = r.latest;
   final marks = r.passPercents;
   doc.addPage(pw.MultiPage(
     pageFormat: (paper == 'letter' ? PdfPageFormat.letter : PdfPageFormat.a4).copyWith(
-        marginLeft: 54, marginRight: 54, marginTop: 54, marginBottom: 54),
+        marginLeft: 54, marginRight: 54, marginTop: 48, marginBottom: 16.5),
+    footer: (_) => pw.SizedBox(
+        height: 31.5, child: pw.Align(alignment: pw.Alignment.bottomCenter, child: pw.Text('Generated with BubbleLibre', style: style(8.25)))),
     build: (_) => [
       pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 10),
-        decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _ink, width: 1.5))),
+        padding: const pw.EdgeInsets.only(bottom: 6),
+        decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _ink, width: .75))),
         child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            writeOn(width: 220),
-            pw.Text('School name', style: style(9, _muted)),
-            pw.SizedBox(height: 4),
-            pw.Text('Report card', style: style(24)),
-          ]),
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-            pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-              pw.Text('School year ', style: style(12, _muted)),
-              writeOn(width: 70),
+          pw.Expanded(
+            child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+              pw.Text('Student summary', style: style(16.5, bold: true)),
+              pw.SizedBox(width: 10.5),
+              if (school.trim().isEmpty)
+                writeOn(width: 80)
+              else
+                pw.Expanded(child: pw.Text(school.trim(), style: style(10.5))),
             ]),
-            pw.SizedBox(height: 4),
-            pw.Text('Issued ${_longMonths[day.month - 1]} ${day.day}, ${day.year}', style: style(12, _muted)),
-          ]),
+          ),
+          pw.SizedBox(width: 10.5),
+          pw.Text('S.Y. $startYear–${startYear + 1} · Issued ${shortDate(day)}', style: style(10.5)),
         ]),
       ),
-      pw.SizedBox(height: 12),
+      pw.SizedBox(height: 7.5),
       pw.Table(columnWidths: const {
-        0: pw.FlexColumnWidth(24), 1: pw.FlexColumnWidth(30), 2: pw.FlexColumnWidth(16), 3: pw.FlexColumnWidth(30),
+        0: pw.FlexColumnWidth(22), 1: pw.FlexColumnWidth(30), 2: pw.FlexColumnWidth(22), 3: pw.FlexColumnWidth(26),
       }, children: [
-        pw.TableRow(children: [text('Student', color: _muted), text(r.student.name), text('Student ID', color: _muted), text(r.student.studentId)]),
+        pw.TableRow(children: [text('Student', pad: 3), text(r.student.name, bold: true, pad: 3), text('Student ID', pad: 3), text(r.student.studentId, bold: true, pad: 3)]),
         pw.TableRow(children: [
-          text('Grade and section', color: _muted),
-          text(r.className),
-          text('Adviser', color: _muted),
-          pw.Padding(padding: const pw.EdgeInsets.only(bottom: 6), child: writeOn()),
+          text('Grade and section', pad: 3),
+          text(r.className, bold: true, pad: 3),
+          text('Adviser', pad: 3),
+          pw.Padding(padding: const pw.EdgeInsets.only(bottom: 3), child: writeOn()),
         ]),
       ]),
-      pw.SizedBox(height: 16),
+      heading('Quizzes'),
       pw.Table(columnWidths: const {
         0: pw.FlexColumnWidth(32), 1: pw.FlexColumnWidth(20), 2: pw.FlexColumnWidth(14), 3: pw.FlexColumnWidth(12), 4: pw.FlexColumnWidth(22),
       }, children: [
         row([
-          text('Quiz'), text('Date'), text('Score', align: pw.TextAlign.right), text('Percent', align: pw.TextAlign.right), text('Result', align: pw.TextAlign.right),
-        ], line: _ink, width: .75, top: true),
+          for (final (h, a) in [('Quiz', null), ('Date', null), ('Score', pw.TextAlign.right), ('Percent', pw.TextAlign.right), ('Result', pw.TextAlign.right)])
+            text(h, bold: true, align: a, pad: 3.75),
+        ], head: true),
         for (final (i, q) in r.rows.indexed)
           row([
             text(q.quiz.name),
@@ -90,40 +93,36 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
             text(q.right == null ? '—' : '${fmtNum(q.right!)} / ${fmtNum(q.total!)}', align: pw.TextAlign.right),
             text(q.percent == null ? '—' : '${shownPercent(q.percent!, q.quiz.passPercent)}%', align: pw.TextAlign.right),
             text(r.resultLabel(q),
-                align: pw.TextAlign.right, color: q.result == ReportResult.below || q.result == ReportResult.missed ? _red : _ink),
-          ], line: i == r.rows.length - 1 ? _ink : _rule, width: i == r.rows.length - 1 ? .75 : .5),
+                align: pw.TextAlign.right, bold: q.result == ReportResult.below || q.result == ReportResult.missed),
+          ], last: i == r.rows.length - 1),
       ]),
-      pw.SizedBox(height: 8),
-      pw.Wrap(spacing: 20, runSpacing: 4, children: [
-        pw.Text('Average of quizzes taken: ${average == null ? '—' : '${shownPercent(average, latest?.passPercent ?? 0)}%'}', style: style(12)),
-        pw.Text('Quizzes taken: ${r.taken} of ${r.assigned}', style: style(12)),
-        pw.Text(
-            marks.length > 1
-                ? 'Pass marks: ${marks.map((m) => '$m%').join(', ')}'
-                : 'Pass mark: ${latest == null ? '—' : '${latest.passPercent}%'}',
-            style: style(12)),
+      pw.SizedBox(height: 6),
+      pw.Wrap(spacing: 21, runSpacing: 4, children: [
+        stat('Average of quizzes taken', average == null ? '—' : '${shownPercent(average, latest?.passPercent ?? 0)}%'),
+        stat('Quizzes taken', '${r.taken} of ${r.assigned}'),
+        marks.length > 1
+            ? stat('Pass marks', marks.map((m) => '$m%').join(', '))
+            : stat('Pass mark', latest == null ? '—' : '${latest.passPercent}%'),
       ]),
       if (r.hasOpenRows)
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 4),
-          child: pw.Text('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.', style: style(10, _muted)),
+          child: pw.Text('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.', style: style(10)),
         ),
-      pw.SizedBox(height: 18),
-      pw.Text("Teacher's remarks", style: style(15)),
-      pw.SizedBox(height: 6),
+      heading("Teacher's remarks"),
       pw.Container(
         height: 110,
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: _rule, width: .75), borderRadius: pw.BorderRadius.circular(3)),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: _ink, width: .75, style: pw.BorderStyle.dotted)),
       ),
-      pw.SizedBox(height: 44),
+      pw.SizedBox(height: 30),
       pw.Row(children: [
         for (final (i, who) in ["Adviser's signature", "Parent or guardian's signature"].indexed) ...[
           if (i > 0) pw.SizedBox(width: 36),
           pw.Expanded(
             child: pw.Container(
-              padding: const pw.EdgeInsets.only(top: 5),
+              padding: const pw.EdgeInsets.only(top: 4.5),
               decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _ink, width: .75))),
-              child: pw.Text(who, style: style(10.5, _muted)),
+              child: pw.Text(who, style: style(10.5)),
             ),
           ),
         ],

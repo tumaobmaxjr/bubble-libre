@@ -83,6 +83,7 @@ flutter:
   # ArUco DICT_5X5_1000 marker bits, written by engine/tools/export_app_fixtures.py.
   assets:
     - assets/aruco_5x5_1000.json
+    - assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

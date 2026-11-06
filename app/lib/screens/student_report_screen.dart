@@ -37,9 +37,9 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     var failure = 'Could not make the PDF. Try again.';
     try {
       final paper = await ref.read(dbProvider).getPref('paper') ?? region;
-      final pdf = await reportCardPdf(r, paper: paper);
+      final pdf = await reportCardPdf(r, paper: paper, school: await ref.read(dbProvider).getPref('backup_school') ?? '');
       failure = sendFailed;
-      await send(pdf, '${r.student.name} report card'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+      await send(pdf, '${r.student.name} student summary'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(failure)));
     } finally {
