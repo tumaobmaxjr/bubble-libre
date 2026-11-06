@@ -32,6 +32,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
   late int _startDigits;
+  late Set<int> _startClasses;
   var _busy = false;
 
   @override
@@ -52,6 +53,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       date: d.quiz.quizDate,
     );
     _startDigits = values.digits;
+    _startClasses = {...d.assigned};
     return values;
   }
 
@@ -69,19 +71,30 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final locked = AppDb.isLocked(quiz, scanned: n > 0);
       final newQuestions = !sameSections(v.sections, _startSections);
       final changed = newQuestions || v.digits != _startDigits;
-      if (!mounted) return;
       final copy = changed && locked;
+      final lists = await db.allClassLists();
+      if (!mounted) return;
+      String names(Set<int> ids) {
+        final n = [for (final c in lists) if (ids.contains(c.id)) c.name];
+        return n.isEmpty ? 'none' : n.join(', ');
+      }
       final rows = <ChangeRow>[
-        if (n > 0 && !copy && v.passPercent != quiz.passPercent)
+        if ((n > 0 || copy) && v.passPercent != quiz.passPercent)
           (
             title: 'Pass mark ${quiz.passPercent}% → ${v.passPercent}%',
-            note: n == 1 ? 'Re-scores the sheet and refreshes its student summary.' : 'Re-scores the $n sheets and refreshes their student summaries.',
+            note: copy
+                ? 'Applies to the new copy; the original keeps ${quiz.passPercent}%.'
+                : n == 1 ? 'Re-scores the sheet and refreshes its student summary.' : 'Re-scores the $n sheets and refreshes their student summaries.',
             warn: false,
             icon: BoardIcons.bars,
           ),
         if (newQuestions && (copy || quiz.keyJson != null))
           (
-            title: 'Questions ${sectionsLine(_startSections)} → ${sectionsLine(v.sections)}',
+            title: _startSections.length == 1 &&
+                    v.sections.length == 1 &&
+                    questionsIn(_startSections.single) == questionsIn(v.sections.single)
+                ? 'Choices ${sectionLabel(_startSections.single)} → ${sectionLabel(v.sections.single)}'
+                : 'Questions ${sectionsLine(_startSections)} → ${sectionsLine(v.sections)}',
             note: copy ? 'Printed sheets won\'t match. This saves as a new copy.' : 'This clears the answer key, because the questions no longer match it.',
             warn: true,
             icon: BoardIcons.warning,
@@ -92,6 +105,15 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             note: 'Printed sheets won\'t match. This saves as a new copy.',
             warn: true,
             icon: BoardIcons.warning,
+          ),
+        if (v.classIds.length != _startClasses.length || !v.classIds.containsAll(_startClasses))
+          (
+            title: 'Classes: ${names(_startClasses)} → ${names(v.classIds)}',
+            note: v.classIds.any((c) => !_startClasses.contains(c))
+                ? 'Scanning for a new class can start right away.'
+                : 'Classes taken off no longer have this quiz.',
+            warn: false,
+            icon: BoardIcons.list,
           ),
       ];
       if (rows.isNotEmpty &&
@@ -177,7 +199,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           listenable: v,
           builder: (context, _) {
             final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits;
-            final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null);
+            final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null) && !v.passError;
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',

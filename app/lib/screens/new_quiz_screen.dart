@@ -59,13 +59,19 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   }
 
   /// In one transaction, so a failure cannot leave a quiz without its pass mark or classes.
+  /// A duplicate keeps its key only while its questions are the same ones: a key for other questions scores wrongly.
+  bool _keepsKey(QuizFormValues v) {
+    final q = widget.from;
+    return q?.keyJson != null && sameSections(v.sections, [for (final x in specOf(q!)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
+  }
+
   Future<int> _create(QuizFormValues v) {
     final db = ref.read(dbProvider);
     return db.transaction(() async {
       final id = await createQuiz(db, v.spec, quizDate: v.date);
       await db.setPassPercent(id, v.passPercent);
       await db.setQuizClasses(id, v.classIds.toList());
-      if (widget.from?.keyJson case final key?) await db.setKey(id, jsonEncode({...jsonDecode(key) as Map<String, dynamic>, 'template_id': id}));
+      if (_keepsKey(v)) await db.setKey(id, jsonEncode({...jsonDecode(widget.from!.keyJson!) as Map<String, dynamic>, 'template_id': id}));
       return id;
     });
   }
@@ -123,7 +129,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final ready = v.error == null && v.trimmedName.isNotEmpty;
+            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
@@ -147,7 +153,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   keySummary: switch (_keyMethod) {
                     _KeyMethod.typeIn => 'Type it in now',
                     _KeyMethod.scan => 'Scan a key sheet',
-                    _KeyMethod.later => widget.from?.keyJson == null ? 'Set it later' : 'Copied from ${widget.from!.name}',
+                    _KeyMethod.later => _keepsKey(v) ? 'Copied from ${widget.from!.name}' : 'Set it later',
                   },
                 ),
               ],

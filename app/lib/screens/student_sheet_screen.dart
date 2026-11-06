@@ -108,7 +108,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                         ),
                     ]),
                   ),
-                  if (photo != null) _photoCard(context, s, photo),
+                  _photoCard(context, s, photo),
                   if (crop != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -129,6 +129,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                   const SizedBox(height: 16),
                 ]),
               ),
+              if (s.openFlags.isNotEmpty)
               Container(
                 decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
@@ -148,12 +149,12 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     );
   }
 
-  Widget _photoCard(BuildContext context, SheetView s, Uint8List photo) {
+  Widget _photoCard(BuildContext context, SheetView s, Uint8List? photo) {
     final p = context.palette;
     final at = s.row.createdAt;
     final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
     final when = 'Scanned ${months[at.month - 1]} ${at.day}, $hour:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
-    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: s.name, photo: photo)));
+    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: s.name, photo: photo!)));
     ButtonStyle pill() => OutlinedButton.styleFrom(
           minimumSize: const Size(48, 36),
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -165,6 +166,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
       child: Row(spacing: 14, children: [
+        if (photo != null)
         Tooltip(
           message: 'View the photo of this sheet',
           child: InkWell(
@@ -181,17 +183,22 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         ),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Photo of the sheet', style: sheetText(15, weight: FontWeight.w700)),
+            Text(photo == null ? 'No photo of this sheet' : 'Photo of the sheet', style: sheetText(15, weight: FontWeight.w700)),
             Text(when, style: sheetText(12, color: p.muted)),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 4, children: [
-              OutlinedButton(style: pill(), onPressed: view, child: const Text('View')),
+              if (photo != null) OutlinedButton.icon(style: pill(), icon: BoardIcons.image(size: 16), label: const Text('View'), onPressed: view),
               OutlinedButton.icon(
                 style: pill(),
                 icon: BoardIcons.scan(size: 16),
                 label: const Text('Rescan'),
-                onPressed: () => Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: s.row.classListId))),
+                onPressed: () async {
+                  final nav = Navigator.of(context);
+                  final db = ref.read(dbProvider);
+                  await nav.push(MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: s.row.classListId)));
+                  // A rescan replaces this sheet: there is nothing left to show here.
+                  if (mounted && !(await db.sheetsFor(widget.quizId)).any((x) => x.id == widget.sheetId)) nav.pop();
+                },
               ),
             ]),
           ]),
@@ -247,7 +254,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         heading: 'This sheet is not matched to a student',
         help: 'Choose who it belongs to.',
         body: OutlinedButton(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), backgroundColor: context.palette.paper),
           onPressed: () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: s.row.classListId, onlySheetId: widget.sheetId))),
           child: const Text('Choose student'),
@@ -259,14 +266,16 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     final p = context.palette;
     final multi = q.answerType == 'multi_select';
     final choice = multi || const {'options', 'true_false', 'ordinal_scale'}.contains(q.answerType);
-    final heading = 'Question ${q.label}: ${flagWhat(f, q)}';
+    final marks = flagMarks(f, q);
+    final what = f.reason == 'multiple' && marks.length == 2 ? 'two bubbles filled (${marks[0]} and ${marks[1]})' : flagWhat(f, q);
+    final heading = 'Question ${q.label}: $what';
     if (!choice) {
       return _noteShell(
         context,
         heading: heading,
         help: 'Look at the photo, then pick what the student meant.',
         body: OutlinedButton(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), backgroundColor: p.paper),
           onPressed: () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: s.row.classListId, onlySheetId: widget.sheetId))),
           child: const Text('Fix'),
@@ -275,12 +284,17 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     }
     final read = flagMarks(f, q).toSet();
     final held = _held[q.id];
+    final blank = _held.containsKey(q.id) && held == null;
     bool picked(String l) => held is List ? held.contains(l) : held == l;
     void tap(String l) => setState(() {
           if (multi) {
             final list = [...(held as List? ?? const [])];
             list.contains(l) ? list.remove(l) : list.add(l);
-            _held[q.id] = list..sort();
+            if (list.isEmpty) {
+              _held.remove(q.id); // nothing picked is not an answer
+            } else {
+              _held[q.id] = list..sort();
+            }
           } else {
             _held[q.id] = l;
           }
@@ -316,9 +330,15 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
             ),
         ]),
         OutlinedButton(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44), textStyle: sheetText(15, weight: FontWeight.w700)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(44),
+            textStyle: sheetText(15, weight: FontWeight.w700),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            backgroundColor: blank ? p.ink : p.paper,
+            foregroundColor: blank ? p.paper : p.ink,
+          ),
           onPressed: () => setState(() => _held[q.id] = null),
-          child: Text(_held.containsKey(q.id) && held == null ? 'Left blank (no point)' : 'Leave blank (no point)'),
+          child: Text(blank ? 'Left blank (no point)' : 'Leave blank (no point)'),
         ),
       ]),
     );
@@ -332,42 +352,43 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       final flag = open[q.id];
       final given = flag != null ? flagMarks(flag, q).join('+') : resp is List ? resp.join('+') : '${resp ?? ''}';
       final ok = r.points >= r.maxPoints;
-      final Widget mark = r.needsReview
-          ? Container(
-              height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(13)),
-              child: Text(given.isEmpty ? '?' : given, style: sheetText(13, weight: FontWeight.w800, color: p.onNeedsYou)),
-            )
-          : Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: ok ? p.ink : null,
-                shape: BoxShape.circle,
-                border: ok ? null : Border.all(color: p.red, width: 2),
-              ),
-              child: Text(given.isEmpty ? '–' : given,
-                  maxLines: 1, overflow: TextOverflow.clip, style: sheetText(13, weight: FontWeight.w800, color: ok ? p.paper : p.red)),
-            );
+      final scale = MediaQuery.textScalerOf(context);
+      final side = scale.scale(26);
+      // A pill that is round for one letter and grows for "A+B+C" or a number, never cut off.
+      final Widget mark = Container(
+        constraints: BoxConstraints(minWidth: side, minHeight: side),
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: r.needsReview ? p.needsYou : ok ? p.ink : null,
+          borderRadius: BorderRadius.circular(side / 2),
+          border: r.needsReview || ok ? null : Border.all(color: p.red, width: 2),
+        ),
+        child: Text(given.isEmpty ? (r.needsReview ? '?' : '–') : given,
+            maxLines: 1, softWrap: false, style: sheetText(13, weight: FontWeight.w800, color: r.needsReview ? p.onNeedsYou : ok ? p.paper : p.red)),
+      );
       return Semantics(
         container: true,
         label: 'Question ${q.label}: ${r.needsReview ? 'to check' : ok ? 'right' : 'wrong'}',
         child: Container(
-          height: 38,
+          constraints: const BoxConstraints(minHeight: 38),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
           child: ExcludeSemantics(
             child: Row(spacing: 10, children: [
-              SizedBox(width: 22, child: Text(q.label, textAlign: TextAlign.right, style: sheetText(14, weight: FontWeight.w800, color: p.muted))),
-              mark,
+              SizedBox(
+                width: scale.scale(scored.length > 99 ? 30 : 22),
+                child: Text(q.label, softWrap: false, textAlign: TextAlign.right, style: sheetText(14, weight: FontWeight.w800, color: p.muted)),
+              ),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: mark)),
               if (r.needsReview)
                 Text('check', style: sheetText(12, weight: FontWeight.w800, color: p.ink))
               else if (ok)
                 BoardIcons.check(size: 15, color: p.ink, stroke: 2.4)
               else
-                Text('key ${keyAnswer(quiz.keyJson, r.questionId)}', style: sheetText(12, weight: FontWeight.w700, color: p.red)),
+                Flexible(
+                  child: Text('key ${keyAnswer(quiz.keyJson, r.questionId)}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w700, color: p.red)),
+                ),
             ]),
           ),
         ),

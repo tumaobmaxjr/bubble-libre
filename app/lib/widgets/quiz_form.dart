@@ -109,6 +109,9 @@ class QuizFormValues extends ChangeNotifier {
   final TextEditingController name;
   final Map<String, dynamic> base;
   int passPercent;
+
+  /// The Custom pass mark field holds something that is not 1 to 100: nothing may be saved until it is fixed.
+  bool passError = false;
   final Set<int> classIds;
   DateTime? date;
 
@@ -333,6 +336,8 @@ class FormPage extends StatelessWidget {
               ...children,
             ]),
           ),
+          // With the keyboard up the footer would leave the fields no room.
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
           Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
             padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
@@ -545,7 +550,8 @@ class _QuizFormState extends State<QuizForm> {
         _gap(_collapsible(p, 'Answer key', _keyOpen ? '' : widget.keySummary, _keyOpen, () => setState(() => _keyOpen = !_keyOpen), [widget.keyMethod!])),
       _gap(_collapsible(p, 'More options', _moreOpen ? '' : _v.date == null ? 'No date' : dayLabel(_v.date!), _moreOpen,
           () => setState(() => _moreOpen = !_moreOpen), [
-        Padding(
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
@@ -592,8 +598,7 @@ class _QuizFormState extends State<QuizForm> {
           ),
         ),
         if (open)
-          Container(
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
@@ -677,7 +682,10 @@ class _QuizFormState extends State<QuizForm> {
         for (final c in _passPresets)
           pill('$c%', !_passCustom && c == percent, () {
             _passCustom = false;
-            _v.change(() => _v.passPercent = c);
+            _v.change(() {
+              _v.passError = false;
+              _v.passPercent = c;
+            });
           }),
         pill('Custom', _passCustom, () {
           _passText.text = '$percent';
@@ -689,7 +697,9 @@ class _QuizFormState extends State<QuizForm> {
       else
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Row(spacing: 10, children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+            if (_v.passError) const FormError('Type any number from 1 to 100.'),
+            Row(spacing: 10, children: [
             Container(
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -714,10 +724,18 @@ class _QuizFormState extends State<QuizForm> {
                         maxLines: null,
                         style: sheetText(20, weight: FontWeight.w800),
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        decoration: const InputDecoration.collapsed(hintText: null).copyWith(border: InputBorder.none),
+                        decoration: const InputDecoration.collapsed(hintText: null).copyWith(
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
                         onChanged: (text) {
                           final n = int.tryParse(text);
-                          if (n != null && n >= 1 && n <= 100) _v.change(() => _v.passPercent = n);
+                          final ok = n != null && n >= 1 && n <= 100;
+                          _v.change(() {
+                            _v.passError = !ok;
+                            if (ok) _v.passPercent = n;
+                          });
                         },
                       ),
                     ),
@@ -727,6 +745,7 @@ class _QuizFormState extends State<QuizForm> {
               ]),
             ),
             Expanded(child: Text('$right\nAny number from 1 to 100', style: sheetText(13, color: p.muted).copyWith(height: 1.35))),
+            ]),
           ]),
         ),
     ]);

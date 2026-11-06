@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -142,4 +143,90 @@ void main() {
       expect(find.text('Save and re-score'), findsOneWidget);
     });
   }
+
+  testWidgets('sheet: leaving without saving changes nothing, and the choice is gone on reopening', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db, flagged: true);
+    await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: quiz, sheetId: sheet))),
+      child: const Text('Open'),
+    )));
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    await tester.tap(find.text('A').first);
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}');
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    expect(find.text('Leave blank (no point)'), findsOneWidget); // nothing chosen yet
+  });
+
+  testWidgets('sheet: with nothing to check there is no Save and re-score', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('Save and re-score'), findsNothing);
+  });
+
+  testWidgets('sheet: an old sheet without a photo still offers Rescan', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('Rescan'), findsOneWidget);
+    expect(find.text('View'), findsNothing);
+  });
+
+  testWidgets('sheet: ticking then unticking a select-all answer does not clear the check', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'multi_select', 'options': 4, 'count': 2}], key: {
+      'questions': {'q1': {'answer': ['A']}, 'q2': {'answer': ['B']}}
+    });
+    final sheet = (await tester.runAsync(() async {
+      final l = await db.addClassList('G');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana');
+      return db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: s,
+          responsesJson: jsonEncode({'q1': ['A'], 'q2': ['B']}),
+          flagsJson: jsonEncode([{'question': 'q2', 'reason': 'ambiguous', 'cells': [[0, 1]], 'suggestion': ['B']}]),
+          resolvedJson: '{}');
+    }))!;
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 900);
+    await tester.tap(find.text('C').first);
+    await settle(tester);
+    await tester.tap(find.text('C').first);
+    await settle(tester);
+    await tester.tap(find.text('Save and re-score'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}');
+  });
+
+  testWidgets('sheet: at 2x text 12 questions keep their numbers and letters whole', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 12}], key: {
+      'questions': {for (var i = 1; i <= 12; i++) 'q$i': {'answer': 'A'}}
+    });
+    final sheet = (await tester.runAsync(() async {
+      final l = await db.addClassList('G');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana');
+      return db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: s,
+          responsesJson: jsonEncode({for (var i = 1; i <= 12; i++) 'q$i': i.isEven ? 'B' : 'A'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+    }))!;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 3000);
+    for (final label in ['10', '11', '12']) {
+      final t = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(t.size.height, lessThan(t.text.style!.fontSize! * 2 * 1.6), reason: 'question $label is on one line');
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

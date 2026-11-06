@@ -81,7 +81,7 @@ class QuizOptionsSheet extends StatelessWidget {
         row(Icons.delete_outline, 'Delete quiz', onDelete, board: BoardIcons.trash,
             subtitle: n == 0 ? null : 'Removes ${plural(n, 'scanned sheet')}', color: p.red),
       ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 26),
     ]);
   }
 }

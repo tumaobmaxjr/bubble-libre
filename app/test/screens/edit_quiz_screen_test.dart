@@ -285,6 +285,8 @@ void main() {
     expect(tester.widget<Checkbox>(box).onChanged, isNotNull);
     await _tap(tester, 'A');
     await _tap(tester, 'Save changes');
+    expect(find.text('Classes: A → none'), findsOneWidget); // a class change is listed in the sheet
+    await _tap(tester, 'Save changes');
     expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
   });
 
@@ -386,6 +388,59 @@ void main() {
     expect(find.text('Quiz page'), findsOneWidget);
     expect((await _get(tester, db, id)).name, 'Renamed');
   });
+
+  group('the Save these changes? sheet', () {
+    testWidgets('adding a class to a scanned quiz is listed', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      late int a, b;
+      await tester.runAsync(() async {
+        a = await db.addClassList('Grade 8 Malunggay');
+        b = await db.addClassList('Grade 8 Narra');
+        await db.setQuizClasses(id, [a]);
+      });
+      await _sheet(tester, db, id, a);
+      await _pump(tester, db, id);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Add another class');
+      await _tap(tester, 'Grade 8 Narra');
+      await _tap(tester, 'Save changes');
+      expect(find.text('Classes: Grade 8 Malunggay → Grade 8 Malunggay, Grade 8 Narra'), findsOneWidget);
+      expect(find.text('Scanning for a new class can start right away.'), findsOneWidget);
+      await _tap(tester, 'Save and re-score');
+      expect(await tester.runAsync(() => db.classesOf(id)), [a, b]);
+    });
+
+    testWidgets('a copy lists the pass mark too, and says the original keeps its own', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      final cls = (await tester.runAsync(() => db.addClassList('A')))!;
+      await tester.runAsync(() => db.markPrinted(id));
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tap(tester, 'A to E');
+      await _tap(tester, '80%');
+      await _tap(tester, 'Save changes');
+      expect(find.text('Choices A to D → A to E'), findsOneWidget);
+      expect(find.text('Pass mark 70% → 80%'), findsOneWidget);
+      expect(find.text('Applies to the new copy; the original keeps 70%.'), findsOneWidget);
+    });
+  });
+
+  for (final (what, text) in const [('0', '0'), ('101', '101'), ('150', '150'), ('empty', '')]) {
+    testWidgets('a Custom pass mark of $what cannot be saved, and nothing else is saved in its place', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      await _customPass(tester, text);
+      expect(find.text('Type any number from 1 to 100.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+      await _tap(tester, '60%'); // a chip clears it
+      expect(find.text('Type any number from 1 to 100.'), findsNothing);
+      await _tap(tester, 'Save changes');
+      expect((await _get(tester, db, id)).passPercent, 60);
+    });
+  }
 
   group('Danger zone', () {
     testWidgets('Delete this quiz opens the delete sheet; Keep this quiz stays on the form', (tester) async {

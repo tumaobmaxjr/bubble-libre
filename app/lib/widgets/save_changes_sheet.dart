@@ -22,6 +22,7 @@ Future<bool> showSaveChangesSheet(
       useSafeArea: true,
       builder: (context) {
         final p = context.palette;
+        final stacked = largeText(context);
         Widget row(ChangeRow r, {required bool first}) => Container(
               padding: const EdgeInsets.symmetric(vertical: 14),
               decoration: BoxDecoration(
@@ -56,17 +57,27 @@ Future<bool> showSaveChangesSheet(
               for (final (i, r) in rows.indexed) row(r, first: i == 0),
               Padding(
                 padding: const EdgeInsets.only(top: 20),
-                child: Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Keep editing'),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(160, 52), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                    onPressed: () => Navigator.pop(context, true),
-                    child: Text(action),
-                  ),
+                // Side by side as the board draws it; stacked when large text leaves the words too little room.
+                child: Flex(
+                  direction: stacked ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: stacked ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
+                  spacing: 10,
+                  children: [
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 52), padding: const EdgeInsets.symmetric(horizontal: 18), textStyle: sheetText(16, weight: FontWeight.w700)),
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Keep editing'),
+                    ),
+                    () {
+                      final save = FilledButton(
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 52), padding: const EdgeInsets.symmetric(horizontal: 18), textStyle: sheetText(16, weight: FontWeight.w700)),
+                        onPressed: () => Navigator.pop(context, true),
+                        child: Text(action, textAlign: TextAlign.center),
+                      );
+                      return stacked ? save : Expanded(child: save);
+                    }(),
                 ]),
               ),
             ]),

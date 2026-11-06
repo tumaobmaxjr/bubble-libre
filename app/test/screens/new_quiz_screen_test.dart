@@ -336,6 +336,24 @@ void main() {
     expect(find.text('16 of 20 right to pass'), findsOneWidget);
   });
 
+  for (final text in const ['0', '101', '150', '']) {
+    testWidgets('a Custom pass mark of "$text" disables Create and Save draft and says why', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'Quiz');
+      await _tap(tester, 'Custom'); // the pass mark's
+      await tester.enterText(find.byKey(const ValueKey('custom-pass')), text);
+      await settle(tester);
+      expect(find.text('Type any number from 1 to 100.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed, isNull);
+      await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
+      await settle(tester);
+      expect(find.text('Type any number from 1 to 100.'), findsNothing);
+      expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+    });
+  }
+
   testWidgets('three classes show first, See all shows the rest', (tester) async {
     final db = testDb(tester);
     await tester.runAsync(() async {

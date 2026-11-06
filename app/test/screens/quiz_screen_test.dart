@@ -510,6 +510,19 @@ void main() {
       expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
     });
 
+    testWidgets('a duplicate whose questions change does not keep the old key', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate');
+      await _tap(tester, 'T / F');
+      await _tap(tester, 'Save draft');
+      final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
+      expect(templateOf(copy).question('q1').answerType, 'true_false');
+      expect(copy.keyJson, isNull); // a key for A to D would mark every True / False answer wrong
+    });
+
     testWidgets('closing a duplicate makes nothing and returns to the original', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]});
