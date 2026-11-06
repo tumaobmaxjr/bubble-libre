@@ -102,7 +102,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
     });
   }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
-  quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : a.id.compareTo(b.id));
+  quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : compareMade(a, b));
   final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
   final keys = {for (final q in quizzes) q.id: keyOf(q)};

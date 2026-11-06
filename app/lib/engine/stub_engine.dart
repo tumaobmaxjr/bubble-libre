@@ -23,7 +23,7 @@ class StubEngine implements Engine {
   var _next = 0;
 
   @override
-  Future<ScanOutcome> scan(Uint8List image, Template t) async {
+  Future<ScanOutcome> scan(Uint8List image, Map<int, Template> templates) async {
     if (_next >= _script.length) throw ScanFailure('no more stub sheets');
     return _script[_next++]();
   }
@@ -33,6 +33,7 @@ class StubEngine implements Engine {
 ScanOutcome scanOutcomeFromJson(Map<String, dynamic> doc) {
   final name = doc['name_crop_png'] as String?;
   return ScanOutcome(
+    templateId: doc['template_id'] as int,
     responses: Map<String, Object?>.of(doc['responses'] as Map<String, dynamic>),
     flags: [
       for (final f in (doc['flags'] as List).cast<Map<String, dynamic>>())

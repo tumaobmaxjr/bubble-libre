@@ -1,13 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show Random;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
+import '../sheet/template.dart' show markerBlock;
+
 part 'db.g.dart';
 
 const maxTemplateId = 62499; // 250 * 250 - 1, see ADR-0001
+
+/// The order quizzes were made in: ids are random, so it is createdAt, then name and id for the same second.
+int compareMade(Quiz a, Quiz b) {
+  final byTime = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
+  if (byTime != 0) return byTime;
+  final byName = a.name.compareTo(b.name);
+  return byName != 0 ? byName : a.id.compareTo(b.id);
+}
 
 @DataClassName('Quiz')
 class Quizzes extends Table {
@@ -218,26 +228,59 @@ class AppDb extends _$AppDb {
     } catch (_) {} // nothing attached, or sqlite refused: the answer does not depend on it
   }
 
-  /// The highest template id that may be on printed sheets: a live quiz's or a deleted one's. The
-  /// scanner only checks the marker id, so a reused id would grade an old sheet against a new key.
-  Future<int> highestTemplateId() async {
-    final maxId = quizzes.id.max();
-    final top = await (selectOnly(quizzes)..addColumns([maxId])).map((r) => r.read(maxId)).getSingle();
-    return max(top ?? 0, await _retiredTemplateId());
+  /// Picks the ids of new quizzes; tests pass a seeded one so a phone's numbers can be reproduced.
+  Random random = Random();
+
+  /// Ids of deleted quizzes (`used_template_ids`, a JSON list) and the frozen floor `highest_deleted_template_id`
+  /// kept from before ids were random: no id up to the floor, or in the list, is ever handed out again,
+  /// because a sheet printed with it may still be out there and the scanner only checks the marker id.
+  Future<(int floor, Set<int> used)> usedTemplateIds() async => (
+        int.tryParse(await getPref('highest_deleted_template_id') ?? '') ?? 0,
+        {...(jsonDecode(await getPref('used_template_ids') ?? '[]') as List).cast<int>()},
+      );
+
+  /// Every id this phone has used: deleted ones and live quizzes, for [keepTemplateIds] on a restored database.
+  Future<(int floor, Set<int> used)> templateIdMemory() async {
+    final (floor, used) = await usedTemplateIds();
+    return (floor, {...used, for (final q in await allQuizzes()) q.id});
   }
 
-  Future<int> _retiredTemplateId() async => int.tryParse(await getPref('highest_deleted_template_id') ?? '') ?? 0;
-
-  /// Keeps ids up to [id] from being used again; never lowers the mark.
-  Future<void> retireTemplateIds(int id) => transaction(() async {
-        if (id > await _retiredTemplateId()) await setPref('highest_deleted_template_id', '$id');
+  /// Keeps [used] and ids up to [floor] from being handed out again; never forgets what is kept.
+  Future<void> keepTemplateIds(int floor, Set<int> used) => transaction(() async {
+        final (oldFloor, oldUsed) = await usedTemplateIds();
+        if (floor > oldFloor) await setPref('highest_deleted_template_id', '$floor');
+        if (!oldUsed.containsAll(used)) await setPref('used_template_ids', jsonEncode(({...oldUsed, ...used}.toList()..sort())));
       });
 
-  /// One above every id ever used, within 0..62499.
+  /// A random id within 1..62499 that was never used. The top markers carry `id ~/ 250` and the bottom ones
+  /// `id % 250`, so the top of one sheet over the bottom of another (a folded sheet on another, in one camera
+  /// pose) decodes to an id that is a quiz when both sheets share a block. To keep that from happening:
+  /// first choice is an id whose high and low values no live or deleted quiz has; if the values run out, one that
+  /// no live quiz has; then any unused id.
   Future<int> nextTemplateId() async {
-    final next = await highestTemplateId() + 1;
-    if (next > maxTemplateId) throw StateError('no template ids left');
-    return next;
+    final (floor, used) = await usedTemplateIds();
+    final live = {for (final q in await allQuizzes()) q.id};
+    // id 0 is never used: the floor starts at 0
+    bool free(int id) => id > floor && !used.contains(id) && !live.contains(id);
+    List<int> fitting(Set<int> taken) {
+      final highs = {for (final id in taken) id ~/ markerBlock}, lows = {for (final id in taken) id % markerBlock};
+      return [
+        for (var h = 0; h < markerBlock; h++)
+          if (!highs.contains(h))
+            for (var l = 0; l < markerBlock; l++)
+              if (!lows.contains(l) && free(h * markerBlock + l)) h * markerBlock + l
+      ];
+    }
+
+    for (final taken in [{...live, ...used}, live]) {
+      final fit = fitting(taken);
+      if (fit.isNotEmpty) return fit[random.nextInt(fit.length)];
+    }
+    // shortcut: with about 250 live quizzes every high or low value is taken, so any unused id is handed out and a
+    // mix of two of them can score silently again; upgrade by retiring finished quizzes' ids sooner.
+    final any = [for (var id = 1; id <= maxTemplateId; id++) if (free(id)) id];
+    if (any.isEmpty) throw StateError('no template ids left');
+    return any[random.nextInt(any.length)];
   }
 
   Future<void> addQuiz({required int id, required String name, required String templateJson, DateTime? quizDate}) =>
@@ -318,7 +361,7 @@ class AppDb extends _$AppDb {
     final ids = await (select(quizClasses)..where((c) => c.classListId.equals(classListId))).map((c) => c.quizId).get();
     return (select(quizzes)
           ..where((q) => q.id.isIn(ids))
-          ..orderBy([(q) => OrderingTerm.asc(q.id)]))
+          ..orderBy([(q) => OrderingTerm.asc(q.createdAt), (q) => OrderingTerm.asc(q.name), (q) => OrderingTerm.asc(q.id)])) // ids are random: made-order is createdAt
         .get();
   }
 
@@ -340,7 +383,7 @@ class AppDb extends _$AppDb {
   Future<void> deleteQuiz(int quizId) => transaction(() async {
         await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
         await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
-        await retireTemplateIds(quizId);
+        await keepTemplateIds(0, {quizId});
       });
 
   /// Deletes the class with its sheets and students; the database deletes the photos and assignments.
@@ -387,7 +430,9 @@ class AppDb extends _$AppDb {
     yield* tableUpdates().asyncMap((_) => load());
   }
 
-  Future<List<Quiz>> allQuizzes() => (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.id)])).get();
+  /// Newest first. Ids are random, so the order is when they were made, not their number.
+  Future<List<Quiz>> allQuizzes() =>
+      (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.createdAt), (q) => OrderingTerm.desc(q.name), (q) => OrderingTerm.desc(q.id)])).get();
 
   Future<List<ClassList>> allClassLists() => (select(classLists)..orderBy([(c) => OrderingTerm.asc(c.name)])).get();
 

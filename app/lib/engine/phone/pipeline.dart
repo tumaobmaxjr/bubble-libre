@@ -86,7 +86,7 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
     throw ScanFailure('markers disagree: top markers match one known template, bottom markers another '
         '(combined template id $tid is unknown)');
   }
-  throw ScanFailure('no known template found (marker template id seen: $tid)');
+  throw QuizNotOnPhone('no known template found (marker template id seen: $tid)');
 }
 
 /// Warp the photo into template space at [pxPerMm]. Needs all 4 markers (ADR-0001).

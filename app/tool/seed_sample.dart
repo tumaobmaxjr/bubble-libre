@@ -272,7 +272,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
 
 /// Writes the sample backup to [path].
 Future<void> writeSample(String path, {required DateTime today}) async {
-  final db = AppDb.memory();
+  final db = AppDb.memory()..random = Random(2026); // the same ids every run
   try {
     await seedSample(db, today: today);
     await writeBackupXlsx(db, path);

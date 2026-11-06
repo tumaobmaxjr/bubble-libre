@@ -35,6 +35,20 @@ Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<Strin
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
 
+final _parsedTemplates = <String, Template>{};
+
+/// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
+/// re-parse them all; one that changed or was deleted drops out of the cache here.
+Future<Map<int, Template>> allTemplates(AppDb db) async {
+  final fresh = <String, Template>{};
+  final all = {
+    for (final q in await db.allQuizzes())
+      q.id: fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q)
+  };
+  _parsedTemplates..clear()..addAll(fresh);
+  return all;
+}
+
 /// How many digits the sheet has for the Student ID.
 int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;
 
@@ -316,15 +330,15 @@ String homeLine(QuizSummary q) {
 
 /// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
 ({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
-  // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
+  // ties broken by the order the quizzes were made (ids are random): List.sort is not stable, and the list must not reshuffle
   int undatedLast(QuizSummary a, QuizSummary b) => (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0);
   int soonestFirst(QuizSummary a, QuizSummary b) {
     final byDay = a.day == null || b.day == null ? undatedLast(a, b) : a.day!.compareTo(b.day!);
-    return byDay != 0 ? byDay : a.quiz.id.compareTo(b.quiz.id);
+    return byDay != 0 ? byDay : compareMade(a.quiz, b.quiz);
   }
   int newestFirst(QuizSummary a, QuizSummary b) {
     final byDay = a.day == null || b.day == null ? undatedLast(a, b) : b.day!.compareTo(a.day!);
-    return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
+    return byDay != 0 ? byDay : compareMade(b.quiz, a.quiz);
   }
   return (
     comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(soonestFirst),

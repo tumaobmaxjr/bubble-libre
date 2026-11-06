@@ -30,6 +30,7 @@ Future<(int, int)> seedClassQuiz(WidgetTester tester, AppDb db,
 
 ScanOutcome outcome(String studentId, Map<String, Object?> responses, {List<Flag> flags = const [], List<int>? photo}) =>
     ScanOutcome(
+        templateId: 1,
         responses: {'student_id': studentId, ...responses},
         flags: flags,
         photoWebp: photo == null ? null : Uint8List.fromList(photo));

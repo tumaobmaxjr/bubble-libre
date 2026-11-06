@@ -357,8 +357,8 @@ void main() {
     expect(i.name, 'Grade 8 Malunggay');
     expect(i.students, 2);
     expect(i.sheets, 3);
-    expect(i.quizzes.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2', 'Math Quiz 3']);
-    expect(i.scanned.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2']);
+    expect(i.quizzes.map((q) => q.name), unorderedEquals(['Math Quiz 1', 'Math Quiz 2', 'Math Quiz 3'])); // ids are random
+    expect(i.scanned.map((q) => q.name), unorderedEquals(['Math Quiz 1', 'Math Quiz 2']));
     expect(await classImpact(db, 999), isNull);
   });
 

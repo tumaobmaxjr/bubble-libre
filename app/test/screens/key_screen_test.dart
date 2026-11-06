@@ -429,7 +429,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('retake it, please'), findsOneWidget);
+    expect(find.textContaining("Can't read this sheet"), findsOneWidget);
+    expect(find.text('retake it, please'), findsNothing); // no engine words
     expect(camera.rearms, 1);
   });
 

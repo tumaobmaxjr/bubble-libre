@@ -35,6 +35,18 @@ void main() {
     expect(s.done.map((x) => x.quiz.id), [7, 6, 5]);
   });
 
+  test('same-day quizzes keep the order they were made in, whatever their random ids', () {
+    final day = DateTime(2026, 11, 4), t0 = DateTime(2026, 11, 4, 10);
+    // made 1 to 4, with ids that do not run that way
+    QuizSummary made(int n, int id, {bool scanned = false}) =>
+        q(id, date: day, created: t0.add(Duration(minutes: n)), sheets: scanned ? [sheet(id)] : const []);
+    List<int> order(Iterable<QuizSummary> l) => [for (final s in l) s.quiz.id];
+    final all = [made(1, 40000), made(2, 300), made(3, 21000), made(4, 9000)];
+    expect(order(homeSections(all).comingUp), [40000, 300, 21000, 9000]); // oldest first
+    final scanned = [made(1, 40000, scanned: true), made(2, 300, scanned: true), made(3, 21000, scanned: true), made(4, 9000, scanned: true)];
+    expect(order(homeSections(scanned).done), [9000, 21000, 300, 40000]); // newest first
+  });
+
   test('day falls back to createdAt, date only', () {
     expect(q(1, created: DateTime(2026, 3, 2, 17)).day, DateTime(2026, 3, 2));
     expect(q(1).day, isNull);
