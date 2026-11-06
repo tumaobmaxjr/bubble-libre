@@ -214,7 +214,7 @@ void main() {
     setUp(() => db = AppDb.memory());
     tearDown(() => db.close());
 
-    test('is random, never 0, and shares no high or low value with a live quiz', () async {
+    test('is random, within range, and shares no high or low value with a live quiz', () async {
       await _quiz(db, 1002);
       await _quiz(db, 5);
       for (var seed = 0; seed < 200; seed++) {
@@ -244,18 +244,55 @@ void main() {
       expect(ids.map((id) => id % 250).toSet(), hasLength(249));
     });
 
-    test('about 250 live: any unused id is handed out, never a live or deleted one', () async {
-      // 250 live quizzes take every high and every low value (id 0 is not used, so one is a shifted pair)
-      for (var h = 0; h < 250; h++) {
-        await _quiz(db, h * 250 + (h + 1) % 250);
+    test('about 250 live: any unused id is handed out, never a live or a deleted one', () async {
+      // Shrink the space to ids 62491..62499 with the floor, so a wrong pick shows at once. They all have
+      // high 249, which a live quiz holds, so the fitting rules find nothing and the last fallback runs.
+      await db.setPref('highest_deleted_template_id', '62490');
+      await _quiz(db, 62495);
+      await db.keepTemplateIds(0, {62498}); // deleted
+      final handedOut = <int>{};
+      for (var seed = 0; seed < 300; seed++) {
+        db.random = Random(seed);
+        handedOut.add(await db.nextTemplateId());
       }
-      final live = {for (final q in await db.allQuizzes()) q.id};
-      await db.deleteQuiz(live.first);
-      for (var seed = 0; seed < 50; seed++) {
+      expect(handedOut, {62491, 62492, 62493, 62494, 62496, 62497, 62499});
+    });
+
+    test('id 0 is never handed out, even when it is the only id that fits the high and low rule', () async {
+      // 249 live quizzes hold highs 1..249 and lows 1..249, so only high 0 with low 0 is left: id 0
+      for (var h = 1; h < 250; h++) {
+        await _quiz(db, h * 250 + h % 249 + 1);
+      }
+      for (var seed = 0; seed < 20; seed++) {
+        db.random = Random(seed);
+        expect(await db.nextTemplateId(), isNot(0));
+      }
+    });
+
+    test('a deleted quiz\'s high and low values are avoided too, while others remain', () async {
+      // its printed sheets are still out there: the top of one over the bottom of a new sheet would decode to a quiz
+      await _quiz(db, 30100);
+      await db.deleteQuiz(30100);
+      await _quiz(db, 5); // a live one
+      for (var seed = 0; seed < 300; seed++) {
         db.random = Random(seed);
         final id = await db.nextTemplateId();
-        expect(live.contains(id) || id == live.first, isFalse);
-        expect(id, inInclusiveRange(1, 62499));
+        expect(id ~/ 250, isNot(anyOf(30100 ~/ 250, 5 ~/ 250)));
+        expect(id % 250, isNot(anyOf(30100 % 250, 5 % 250)));
+      }
+    });
+
+    test('when deleted quizzes have used up the values, it falls back to avoiding only live quizzes\' values', () async {
+      // 250 deleted quizzes took every high and every low value; one quiz is live
+      await db.keepTemplateIds(0, {for (var h = 0; h < 250; h++) h * 250 + (h + 1) % 250});
+      await _quiz(db, 7 * 250 + 9);
+      final (_, used) = await db.usedTemplateIds();
+      for (var seed = 0; seed < 100; seed++) {
+        db.random = Random(seed);
+        final id = await db.nextTemplateId();
+        expect(used.contains(id) || id == 7 * 250 + 9, isFalse);
+        expect(id ~/ 250, isNot(7));
+        expect(id % 250, isNot(9));
       }
     });
 

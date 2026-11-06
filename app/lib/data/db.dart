@@ -11,6 +11,14 @@ part 'db.g.dart';
 
 const maxTemplateId = 62499; // 250 * 250 - 1, see ADR-0001
 
+/// The order quizzes were made in: ids are random, so it is createdAt, then name and id for the same second.
+int compareMade(Quiz a, Quiz b) {
+  final byTime = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
+  if (byTime != 0) return byTime;
+  final byName = a.name.compareTo(b.name);
+  return byName != 0 ? byName : a.id.compareTo(b.id);
+}
+
 @DataClassName('Quiz')
 class Quizzes extends Table {
   IntColumn get id => integer()(); // the template id
@@ -244,22 +252,31 @@ class AppDb extends _$AppDb {
         if (!oldUsed.containsAll(used)) await setPref('used_template_ids', jsonEncode(({...oldUsed, ...used}.toList()..sort())));
       });
 
-  /// A random id within 1..62499 that was never used, and whose high and low values (`id ~/ 250`, `id % 250`: the
-  /// marker pairs) no live quiz has. Then the top of one sheet with the bottom of another, which a camera can
-  /// photograph as one page, decodes to an id that is not a quiz and is refused, not scored as either.
+  /// A random id within 1..62499 that was never used. The top markers carry `id ~/ 250` and the bottom ones
+  /// `id % 250`, so the top of one sheet over the bottom of another (a folded sheet on another, in one camera
+  /// pose) decodes to an id that is a quiz when both sheets share a block. To keep that from happening:
+  /// first choice is an id whose high and low values no live or deleted quiz has; if the values run out, one that
+  /// no live quiz has; then any unused id.
   Future<int> nextTemplateId() async {
     final (floor, used) = await usedTemplateIds();
     final live = {for (final q in await allQuizzes()) q.id};
-    final highs = {for (final id in live) id ~/ markerBlock}, lows = {for (final id in live) id % markerBlock};
-    bool free(int id) => id > floor && id > 0 && !used.contains(id) && !live.contains(id);
-    final fit = [
-      for (var h = 0; h < markerBlock; h++)
-        if (!highs.contains(h))
-          for (var l = 0; l < markerBlock; l++)
-            if (!lows.contains(l) && free(h * markerBlock + l)) h * markerBlock + l
-    ];
-    if (fit.isNotEmpty) return fit[random.nextInt(fit.length)];
-    // shortcut: with about 250 live quizzes every high or low is taken, so any unused id is handed out and a
+    // id 0 is never used: the floor starts at 0
+    bool free(int id) => id > floor && !used.contains(id) && !live.contains(id);
+    List<int> fitting(Set<int> taken) {
+      final highs = {for (final id in taken) id ~/ markerBlock}, lows = {for (final id in taken) id % markerBlock};
+      return [
+        for (var h = 0; h < markerBlock; h++)
+          if (!highs.contains(h))
+            for (var l = 0; l < markerBlock; l++)
+              if (!lows.contains(l) && free(h * markerBlock + l)) h * markerBlock + l
+      ];
+    }
+
+    for (final taken in [{...live, ...used}, live]) {
+      final fit = fitting(taken);
+      if (fit.isNotEmpty) return fit[random.nextInt(fit.length)];
+    }
+    // shortcut: with about 250 live quizzes every high or low value is taken, so any unused id is handed out and a
     // mix of two of them can score silently again; upgrade by retiring finished quizzes' ids sooner.
     final any = [for (var id = 1; id <= maxTemplateId; id++) if (free(id)) id];
     if (any.isEmpty) throw StateError('no template ids left');
@@ -415,7 +432,7 @@ class AppDb extends _$AppDb {
 
   /// Newest first. Ids are random, so the order is when they were made, not their number.
   Future<List<Quiz>> allQuizzes() =>
-      (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.createdAt), (q) => OrderingTerm.desc(q.id)])).get();
+      (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.createdAt), (q) => OrderingTerm.desc(q.name), (q) => OrderingTerm.desc(q.id)])).get();
 
   Future<List<ClassList>> allClassLists() => (select(classLists)..orderBy([(c) => OrderingTerm.asc(c.name)])).get();
 

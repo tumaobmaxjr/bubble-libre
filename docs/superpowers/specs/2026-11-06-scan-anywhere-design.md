@@ -277,7 +277,9 @@ Boards: `BackupSheet`, `BackupExcel`.
 Automated tests can't cover these, and they aren't done until the owner has tried them:
 
 1. A real printed stack mixing two quizzes and two classes, scanned from Home and from inside a quiz, on
-   the phone. Every sheet lands correctly, with 0 silent errors.
+   the phone. Every sheet lands correctly, with 0 silent errors. Include a sheet folded or torn so only
+   its top shows, lying on another student's sheet of the same quiz: the app can't tell this from one
+   sheet (the ids are the same), so note what happens. It is a known limit, see ADR-0001.
 2. A backup opened in real Excel or Google Sheets for layout, then saved there and tried with Restore. This
    machine has no spreadsheet program.
 3. A real teacher's class list file, imported.

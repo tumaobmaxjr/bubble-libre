@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test/screens/harness.dart';
+import '../test/screens/import_helpers.dart';
 
 const key = {1: 'A', 2: 'B', 3: 'C', 4: 'D'}; // q1 A, q2 B, q3 C, q4 D, q5 A ...
 String answer(int q) => key[(q - 1) % 4 + 1]!;
@@ -28,6 +29,15 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await settle(tester);
 }
 
+/// The photos are of the sheet Python lays out for quiz 1: the markers on them say 1. New quizzes get random
+/// ids, so this phone's first quiz is given that one.
+class _FirstQuizIsId1 extends AppDb {
+  _FirstQuizIsId1() : super.memory();
+
+  @override
+  Future<int> nextTemplateId() async => 1;
+}
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -35,7 +45,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final db = AppDb.memory();
+    final db = _FirstQuizIsId1();
     final printed = <String>[];
     final shared = <String>[];
     await tester.pumpWidget(ProviderScope(
@@ -45,8 +55,7 @@ void main() {
           printed.add(name);
           return true;
         }),
-        pickCsvProvider.overrideWithValue(
-            () async => 'id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n004219,Carla Santos\r\n'),
+        pickedCsv('student_id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n004219,Carla Santos\r\n'),
         // The camera captures three sheets by itself, read by the real engine: Ana all right; Ben q1
         // wrong and q7 unclear (A erased next to C, the right answer); Carla wrote her ID wrong (004291)
         // and has 5 wrong answers.
@@ -68,7 +77,8 @@ void main() {
     await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('class-name')), 'Period 3');
     await settle(tester);
-    await tapText(tester, 'Import CSV');
+    await tapText(tester, 'Import Excel');
+    await chooseAndAdd(tester);
     expect(find.text('Imported 3 students'), findsOneWidget);
     await tapText(tester, 'OK');
     await tester.pageBack();

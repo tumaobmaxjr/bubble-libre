@@ -102,13 +102,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
     });
   }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
-  DateTime made(Quiz q) => q.createdAt ?? DateTime(0); // ids are random: made-order is createdAt
-  quizzes.sort((a, b) {
-    for (final c in [when(a).compareTo(when(b)), made(a).compareTo(made(b)), a.name.compareTo(b.name), a.id.compareTo(b.id)]) {
-      if (c != 0) return c;
-    }
-    return 0;
-  });
+  quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : compareMade(a, b));
   final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
   final keys = {for (final q in quizzes) q.id: keyOf(q)};
