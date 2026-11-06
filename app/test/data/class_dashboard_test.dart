@@ -17,16 +17,7 @@ ClassQuizSummary _sum({int total = 40, int scanned = 0, int toCheck = 0, int cou
     ClassQuizSummary(total: total, scanned: scanned, toCheck: toCheck, counted: counted, passed: passed, unscored: unscored);
 
 void main() {
-  group('lastNameKey', () {
-    test('before a comma, else the last word, folded', () {
-      expect(lastNameKey('Cruz, Ben'), 'cruz');
-      expect(lastNameKey('Ben Cruz'), 'cruz');
-      expect(lastNameKey('Dela Cruz, Juan'), 'dela cruz');
-      expect(lastNameKey('Juan Dela Cruz'), 'cruz');
-      expect(lastNameKey('  Ana  '), 'ana');
-      expect(lastNameKey('Ñuñez, Ana'), 'nunez');
-    });
-
+  group('byLastName', () {
     test('byLastName sorts by it, then by name, then id', () {
       final list = byLastName([
         _report('Ana Reyes', [], id: 1),
@@ -103,6 +94,11 @@ void main() {
       expect(_sum(total: 0).done(newerQuizExists: true), isFalse);
       expect(_sum().done(newerQuizExists: true), isFalse);
       expect(_sum(scanned: 40, unscored: 40).done(newerQuizExists: true), isFalse);
+    });
+
+    test('a class whose only sheets were moved in is not Done', () {
+      const s = ClassQuizSummary(total: 2, scanned: 2, toCheck: 0, counted: 2, passed: 2, unscored: 0, onlyMoved: true);
+      expect(s.done(newerQuizExists: true), isFalse);
     });
 
     test('absent is said only of a Done quiz', () {

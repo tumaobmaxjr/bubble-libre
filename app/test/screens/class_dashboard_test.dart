@@ -10,6 +10,7 @@ import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/theme.dart';
@@ -22,7 +23,7 @@ import 'harness.dart';
 const _abcd = {'type': 'options', 'options': 4};
 
 /// Four students and four quizzes. Quiz 1 is done; Quiz 2 has Ana's sheet to check and Dan missing;
-/// Quiz 3 has two sheets and a newer quiz, so it is Done with 2 absent; Quiz 4 is being scanned (Ana only).
+/// Quiz 3 has two sheets and a newer quiz, so it is Done with 2 absent; Quiz 4 is being scanned (Ana only, and her sheet is to check).
 /// Returns the class.
 Future<int> seedDashboard(WidgetTester tester, AppDb db) async => (await tester.runAsync(() async {
       final c = await db.addClassList('Grade 8 Rizal');
@@ -57,7 +58,7 @@ Future<int> seedDashboard(WidgetTester tester, AppDb db) async => (await tester.
       await sheet(q2, cy, 3);
       await sheet(q3, ana, 10);
       await sheet(q3, ben, 4);
-      await sheet(q4, ana, 5);
+      await sheet(q4, ana, 5, flag: true);
       return c;
     }))!;
 
@@ -82,14 +83,17 @@ void main() {
     expect(find.text('4 quizzes'), findsOneWidget);
     expect(find.text('Class'), findsNothing); // no eyebrow
     expect(find.byTooltip('Results: Quiz 4'), findsNothing);
-    // Quiz 4 is the newest with a sheet and is being scanned: 1/4, and Ana passed it (50% at a 50 mark).
+    // Quiz 4 is the newest with a sheet and is being scanned: 1/4, with Ana's sheet to check, which sits at the right edge.
     final card = find.byType(ClassSummaryCard);
     expect(find.descendant(of: card, matching: find.text('Quiz 4')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('1/4')), findsOneWidget);
-    expect(find.descendant(of: card, matching: find.textContaining('1 passed', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('1 to check')), findsNWidgets(2)); // the pill and the legend
+    expect(find.descendant(of: card, matching: find.text('1 to check')).first, findsOneWidget);
     expect(find.descendant(of: card, matching: find.textContaining('3 not scanned', findRichText: true)), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 1 passed, 0 below pass, 3 not scanned yet'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned yet'), findsOneWidget);
     // Passed, by quiz: the newest 3, numbered by place in the class.
+    expect(tester.getTopRight(find.descendant(of: card, matching: find.text('1 to check')).first).dx,
+        greaterThan(tester.getTopRight(find.descendant(of: card, matching: find.text('1/4'))).dx + 20)); // apart, not side by side
     expect(find.descendant(of: card, matching: find.text('Q2')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('Q4')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('Q1')), findsNothing);
@@ -123,7 +127,7 @@ void main() {
       expect(find.descendant(of: columns, matching: find.byTooltip('Q3: Quiz 3')), findsOneWidget);
       expect(find.text('Show scores'), findsOneWidget);
       expect(find.text('9'), findsNothing); // Ben's Quiz 2 score is hidden
-      expect(find.byType(ToCheckTile), findsOneWidget); // Ana, Quiz 2
+      expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
       expect(find.text('Missed'), findsNWidgets(6)); // Ben Q4; Cy Q3, Q4; Dan Q2, Q3, Q4
       expect(find.text('Last name'), findsOneWidget);
       expect(find.text('To check 1'), findsOneWidget);
@@ -144,7 +148,7 @@ void main() {
       expect(tester.widget<Text>(find.text('4')).style!.color, Palette.light.red); // Ben, Quiz 3: 40% at a 50 mark
       expect(tester.widget<Text>(find.text('3')).style!.color, Palette.light.red); // Cy, Quiz 2
       expect(find.textContaining('below pass', findRichText: true), findsOneWidget);
-      expect(find.byType(ToCheckTile), findsOneWidget); // a sheet still to check has no score
+      expect(find.byType(ToCheckTile), findsNWidgets(2)); // a sheet still to check has no score
     });
 
     testWidgets('the To check and Missing chips filter; the search finds by name or ID', (tester) async {
@@ -205,8 +209,9 @@ void main() {
       expect(find.text('Sep 2 · 3 of 4 scanned'), findsOneWidget); // Ana's sheet is to check: not Done
       expect(find.text('Sep 1 · 4 of 4 scanned'), findsOneWidget);
       expect(find.text('Done'), findsNWidgets(2)); // Quiz 1 and Quiz 3
-      expect(find.text('1/4'), findsWidgets);
-      expect(find.text('1 to check'), findsOneWidget);
+      expect(find.text('1/4'), findsOneWidget); // the card's: a row with sheets to check shows only that
+      expect(find.text('3/4'), findsNothing);
+      expect(find.descendant(of: find.byType(TabRow), matching: find.text('1 to check')), findsNWidgets(2)); // Quiz 4 and Quiz 2
       expect(find.textContaining('of 2 passed'), findsWidgets);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await settle(tester);
@@ -308,6 +313,119 @@ void main() {
     });
   });
 
+  group('review fixes', () {
+    testWidgets('the search text and the filter stay together across a tab switch', (tester) async {
+      final db = testDb(tester);
+      final c = await seedDashboard(tester, db);
+      await pumpDashboard(tester, db, c);
+      await tester.enterText(find.byType(TextField), 'Ana');
+      await settle(tester);
+      await tester.tap(_tab('Quizzes'));
+      await settle(tester);
+      await tester.tap(_tab('Students'));
+      await settle(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Ana'); // not blank while still filtering
+      expect(find.text('Ben Cruz'), findsNothing);
+      expect(find.text('Ana Reyes'), findsOneWidget);
+    });
+
+    testWidgets('a newer quiz with no sheet from the class does not make an older one Done', (tester) async {
+      final db = testDb(tester);
+      final c = await seedDashboard(tester, db);
+      await tester.runAsync(() async {
+        // a Quiz 5 nobody has been scanned on yet, and Quiz 4's only sheet removed: Quiz 3 has no newer quiz with a sheet
+        final q = await createQuiz(db, {'name': 'Quiz 5', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 12, 8));
+        await db.setQuizClasses(q, [c]);
+        for (final s in await db.sheetsOfClass(c)) {
+          if ((await db.getQuiz(s.quizId))!.name == 'Quiz 4') await db.deleteSheet(s.id);
+        }
+      });
+      await pumpDashboard(tester, db, c);
+      await tester.tap(_tab('Quizzes'));
+      await settle(tester);
+      expect(find.text('Sep 3 · 2 of 4 scanned'), findsOneWidget);
+      expect(find.textContaining('absent'), findsNothing);
+    });
+
+    testWidgets('a sheet moved in from elsewhere does not make the others Missed or the quiz Done', (tester) async {
+      final db = testDb(tester);
+      final c = (await tester.runAsync(() async {
+        final c = await db.addClassList('Moved');
+        final ana = await db.addStudent(classListId: c, studentId: '1', name: 'Ana Reyes');
+        await db.addStudent(classListId: c, studentId: '2', name: 'Ben Cruz');
+        final q = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, 1));
+        await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+        await db.setQuizClasses(q, [c]);
+        await db.addSheet(
+            quizId: q,
+            classListId: c,
+            studentRowId: ana,
+            movedFrom: 'quiz',
+            resolvedJson: '{}',
+            flagsJson: '[]',
+            responsesJson: jsonEncode({'student_id': 'x', for (var i = 1; i <= 10; i++) 'q$i': 'A'}));
+        return c;
+      }))!;
+      await pumpDashboard(tester, db, c);
+      expect(find.text('Missed'), findsNothing); // Ben did not miss a quiz the class is not on
+      expect(find.text('Missing 0'), findsOneWidget);
+      expect(find.byType(StudentTableRow), findsNWidgets(2));
+      await tester.tap(_tab('Quizzes'));
+      await settle(tester);
+      expect(find.text('Done'), findsNothing);
+    });
+
+    testWidgets('the quiz count counts the class\'s quizzes even with no students', (tester) async {
+      final db = testDb(tester);
+      final c = (await tester.runAsync(() async {
+        final c = await db.addClassList('Gone');
+        final q = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, 1));
+        await db.setQuizClasses(q, [c]);
+        return c;
+      }))!;
+      await pumpDashboard(tester, db, c);
+      expect(find.text('1 quiz'), findsOneWidget);
+      expect(find.text('0 quizzes'), findsNothing);
+    });
+
+    testWidgets('Home says Done only when the dashboard would: 1 of 4 scanned is not', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        final c = await db.addClassList('Home');
+        final ana = await db.addStudent(classListId: c, studentId: '1', name: 'Ana Reyes');
+        for (final n in ['2', '3', '4']) {
+          await db.addStudent(classListId: c, studentId: n, name: 'S$n');
+        }
+        final q = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, 1));
+        await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+        await db.markPrinted(q);
+        await db.setQuizClasses(q, [c]);
+        await db.addSheet(
+            quizId: q,
+            classListId: c,
+            studentRowId: ana,
+            resolvedJson: '{}',
+            flagsJson: '[]',
+            responsesJson: jsonEncode({'student_id': 'x', for (var i = 1; i <= 10; i++) 'q$i': 'A'}));
+      });
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 4)));
+      expect(find.text('Done'), findsNothing);
+    });
+
+    testWidgets('at 2x text the three tabs are one size, two lines allowed, and the row grows', (tester) async {
+      final db = testDb(tester);
+      final c = await seedDashboard(tester, db);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpDashboard(tester, db, c, height: 1200);
+      double h(String l) => tester.getSize(find.descendant(of: find.byType(DashTabs), matching: find.text(l))).height;
+      expect(h('Quizzes'), h('Students')); // one size, not shrunk each to fit
+      expect(h('Hard questions'), closeTo(2 * h('Students'), 1)); // two lines of it
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(DashTabs)).height, greaterThan(48));
+    });
+  });
+
   group('small phone', () {
     testWidgets('the page scrolls; only the tabs and the table header stay, and they do not cover rows', (tester) async {
       final db = testDb(tester);
@@ -337,7 +455,7 @@ void main() {
   group('goldens at 390 wide', () {
     Future<void> shot(WidgetTester tester, String name) async {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
-      // The text contrast guideline reads the rects of a sliver page 56 dp too high (the app bar), so it flags text on the
+      // The text contrast guideline reads the rects of a sliver page 48 dp too high, so it flags text on the
       // wrong pixels; the colours used here are the palette's, checked in contrast_test.dart.
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     }

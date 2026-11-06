@@ -35,6 +35,7 @@ class StudentControls extends StatelessWidget {
     super.key,
     required this.reports,
     required this.scores,
+    required this.search,
     required this.onSearch,
     required this.onScores,
     required this.toCheckOnly,
@@ -45,6 +46,7 @@ class StudentControls extends StatelessWidget {
 
   final List<StudentReport> reports;
   final bool scores, toCheckOnly, missingOnly;
+  final TextEditingController search;
   final ValueChanged<String> onSearch;
   final VoidCallback onScores, onToCheck, onMissing;
 
@@ -56,7 +58,7 @@ class StudentControls extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
         child: Row(spacing: 8, children: [
-          Expanded(child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: onSearch)),
+          Expanded(child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, controller: search, onChanged: onSearch)),
           DashChip(scores ? 'Hide scores' : 'Show scores', selected: scores, padding: 10, onTap: onScores),
         ]),
       ),
@@ -136,7 +138,10 @@ class StudentCell extends StatelessWidget {
               child: Text(fmtNum(row.right!), style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
             ),
           Cell.tile => const ToCheckTile(),
-          Cell.missed => FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+          Cell.missed => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+          ),
           Cell.dash => Text('–', style: sheetText(16, color: p.muted)),
         },
       ),

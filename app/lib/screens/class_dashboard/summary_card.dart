@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../widgets/page.dart' show largeText;
 import 'load.dart';
 import 'parts.dart';
 
@@ -16,6 +17,7 @@ class ClassSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = latest.summary;
+    Widget name(Palette p) => Text(latest.quiz.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w800, color: p.ink));
     final strip = data.quizzes.length > 3 ? data.quizzes.sublist(data.quizzes.length - 3) : data.quizzes;
     return Container(
       margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
@@ -25,10 +27,16 @@ class ClassSummaryCard extends StatelessWidget {
         InkWell(
           onTap: onOpen,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(latest.quiz.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
-              QuizPills(latest),
-            ]),
+            // name, progress, then the sheets to check at the right edge; at big text they wrap
+            if (largeText(context))
+              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [name(p), QuizPills(latest)])
+            else
+              Row(spacing: 8, children: [
+                Flexible(child: name(p)),
+                if (s.done(newerQuizExists: latest.newerExists)) const DonePill() else ProgressPill(s.scanned, s.total),
+                const Spacer(),
+                if (s.toCheck > 0) toCheckPill(s.toCheck),
+              ]),
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 7),
               child: StackedBar(s, height: 12, label: barLabel(latest.quiz.name, s)),

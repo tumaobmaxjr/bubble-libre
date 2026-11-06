@@ -2,22 +2,13 @@
 /// Plain Dart, no Flutter: each rule is tested on its own.
 library;
 
-import 'db.dart' show foldName;
-import 'quiz_data.dart' show SheetView;
+import 'db.dart' show compareMade, foldName, lastNameKey;
+import 'quiz_data.dart' show QuizSummary, SheetView;
 import 'report.dart';
 import 'stats.dart';
 
 /// How many quizzes the table and "Passed, by quiz" show: the newest ones. The Quizzes tab shows all.
 const shownQuizzes = 3;
-
-/// What sorts a student by last name: the text before a comma ("Cruz, Ben"), else the last word ("Ben Cruz").
-/// Folded, so accents and case do not matter. "Juan Dela Cruz" sorts under Cruz; type "Dela Cruz, Juan" to sort under Dela.
-String lastNameKey(String name) {
-  final n = name.trim();
-  final comma = n.indexOf(',');
-  final key = comma >= 0 ? n.substring(0, comma) : n.split(RegExp(r'\s+')).last;
-  return foldName(key);
-}
 
 /// By last name, then by the whole name, then by id (List.sort is not stable).
 List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
@@ -80,6 +71,7 @@ class ClassQuizSummary {
     required this.counted,
     required this.passed,
     required this.unscored,
+    this.onlyMoved = false,
     this.average,
   });
 
@@ -98,6 +90,9 @@ class ClassQuizSummary {
   /// Matched sheets with nothing to check and no score: the quiz has no key.
   final int unscored;
 
+  /// Every sheet of the class on this quiz was moved in from another quiz or class: the class is not on it, so it is not Done.
+  final bool onlyMoved;
+
   /// Mean percent of the scored sheets.
   final double? average;
 
@@ -106,9 +101,9 @@ class ClassQuizSummary {
   int get notScanned => total > scanned ? total - scanned : 0;
 
   /// Done: nothing left to check, nothing waiting for a key, a sheet from someone, and either every student has
-  /// a sheet or a newer quiz exists for the class, so the rest are absent.
+  /// a sheet or a newer quiz with a sheet from the class exists, so the rest are absent.
   bool done({required bool newerQuizExists}) =>
-      toCheck == 0 && unscored == 0 && scanned > 0 && (notScanned == 0 || newerQuizExists);
+      !onlyMoved && toCheck == 0 && unscored == 0 && scanned > 0 && (notScanned == 0 || newerQuizExists);
 
   /// "Absent" is only said of a Done quiz.
   int absent({required bool newerQuizExists}) => done(newerQuizExists: newerQuizExists) ? notScanned : 0;
@@ -130,6 +125,21 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent) {
     counted: st.counted,
     passed: st.passed,
     unscored: sheets.where((s) => s.onList && s.toCheck == 0 && s.percent == null).length,
+    onlyMoved: sheets.isNotEmpty && sheets.every((s) => s.row.movedFrom != null),
     average: st.mps,
   );
+}
+
+/// Done on Home: every class on the quiz is finished by the dashboard's rule. [all] are the quizzes, for the
+/// "newer quiz with a sheet from that class" part; a quiz with no sheet at all is not done.
+bool doneOnHome(QuizSummary q, List<QuizSummary> all) {
+  if (q.classes.isEmpty) return false;
+  bool later(QuizSummary o) => o.day != null && q.day != null ? o.day!.isAfter(q.day!) : compareMade(o.quiz, q.quiz) > 0;
+  for (final c in q.classes) {
+    final mine = q.sheets.where((s) => s.row.classListId == c.id).toList();
+    final newer = all.any((o) => o.quiz.id != q.quiz.id && later(o) && o.sheets.any((s) => s.row.classListId == c.id));
+    final s = summarize(mine, c.total, q.quiz.passPercent);
+    if (!s.done(newerQuizExists: newer)) return false;
+  }
+  return true;
 }

@@ -135,9 +135,15 @@ class ClassListScreen extends ConsumerStatefulWidget {
 class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   int get classListId => widget.classListId;
   var _tab = 0;
-  var _query = '';
+  final _search = TextEditingController(); // the field is rebuilt with its tab: the text and the filter live here
   bool? _scores; // "Show scores" lasts this visit only; null follows the Setting
   var _toCheckOnly = false, _missingOnly = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   void _push(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
@@ -174,7 +180,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                 SliverPersistentHeader(
                   pinned: true,
                   delegate: PinnedBar(
-                    extent: 62,
+                    extent: 14 + DashTabs.height(context),
                     child: Container(
                       color: p.paper,
                       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -220,7 +226,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           padding: const EdgeInsets.only(left: 22, top: 4),
           child: Wrap(spacing: 14, runSpacing: 2, children: [
             count(BoardIcons.people, plural(data.reports.length, 'student')),
-            count(BoardIcons.doc, plural(data.quizzes.length, 'quiz', 'quizzes')),
+            count(BoardIcons.doc, plural(data.quizCount, 'quiz', 'quizzes')),
           ]),
         ),
       ]),
@@ -241,13 +247,14 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
       ]);
 
   List<Widget> _students(BuildContext context, DashboardData data, bool scores) {
-    final shown = filterStudents(data.reports, _query, toCheck: _toCheckOnly, missing: _missingOnly);
+    final shown = filterStudents(data.reports, _search.text, toCheck: _toCheckOnly, missing: _missingOnly);
     return [
       SliverToBoxAdapter(
         child: StudentControls(
           reports: data.reports,
           scores: scores,
-          onSearch: (v) => setState(() => _query = v),
+          search: _search,
+          onSearch: (_) => setState(() {}),
           onScores: () => setState(() => _scores = !scores),
           toCheckOnly: _toCheckOnly,
           missingOnly: _missingOnly,

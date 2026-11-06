@@ -21,7 +21,7 @@ List<Widget> quizzesTab(BuildContext context, DashboardData data, {required Void
   final newestFirst = data.quizzes.reversed.toList();
   return [
     Container(
-      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 0),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
       child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
         Text('Newest first · class results only', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
@@ -75,10 +75,10 @@ class _QuizRow extends StatelessWidget {
                 Text(e.quiz.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(16, weight: FontWeight.w800, color: p.ink)),
                 Text('${_dayPrefix(e.quiz)}${s.scannedText(newerQuizExists: e.newerExists)}', style: sheetText(12, color: p.muted)),
               ]),
-              if (largeText(context)) QuizPills(e),
+              if (largeText(context)) QuizPills(e, progress: s.toCheck == 0),
             ]),
           ),
-          if (!largeText(context)) QuizPills(e),
+          if (!largeText(context)) QuizPills(e, progress: s.toCheck == 0),
           BoardIcons.chevronRight(size: 15, color: p.muted, stroke: 2.2),
         ]),
         Padding(

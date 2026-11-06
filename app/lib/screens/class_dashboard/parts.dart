@@ -4,6 +4,7 @@ import '../../data/class_dashboard.dart';
 import '../../data/db.dart';
 import '../../theme.dart';
 import '../../widgets/board_icons.dart';
+import '../../widgets/page.dart' show largeText;
 import '../../widgets/status_pill.dart';
 
 /// What the dashboard needs of one quiz of the class.
@@ -31,6 +32,9 @@ class ProgressPill extends StatelessWidget {
       );
 }
 
+/// "3 to check".
+Widget toCheckPill(int n) => Semantics(label: '$n to check', excludeSemantics: true, child: ToCheckPill(n, text: '$n to check'));
+
 /// The pills of a quiz: Done or scanned of the class, and the sheets to check.
 class QuizPills extends StatelessWidget {
   const QuizPills(this.e, {super.key, this.progress = true});
@@ -48,7 +52,7 @@ class QuizPills extends StatelessWidget {
         const DonePill()
       else if (progress)
         ProgressPill(s.scanned, s.total),
-      if (s.toCheck > 0) Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: '${s.toCheck} to check')),
+      if (s.toCheck > 0) toCheckPill(s.toCheck),
     ]);
   }
 }
@@ -120,7 +124,8 @@ class BarLegend extends StatelessWidget {
   }
 }
 
-/// The dashboard's three tabs: soft stadium, 38 high tabs, 48 to tap.
+/// The dashboard's three tabs: soft stadium, 38 high tabs, 48 to tap. At big text a label may take two lines, at the
+/// same size in all three (up to 1.3x), and the tabs grow with it.
 class DashTabs extends StatelessWidget {
   const DashTabs({super.key, required this.labels, required this.current, required this.onPick});
 
@@ -128,13 +133,25 @@ class DashTabs extends StatelessWidget {
   final int current;
   final ValueChanged<int> onPick;
 
+  /// The text scale inside a tab: the user's, up to 1.3.
+  static TextScaler _scaler(BuildContext context) {
+    final s = MediaQuery.textScalerOf(context);
+    return s.scale(10) > 13 ? const TextScaler.linear(1.3) : s;
+  }
+
+  /// The height of the row of tabs, with the 48 to tap.
+  static double height(BuildContext context) =>
+      largeText(context) ? 2 * _scaler(context).scale(14) * 1.3 + 20 : 48;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final big = largeText(context);
+    final h = height(context);
     return SizedBox(
-      height: 48,
+      height: h,
       child: Stack(alignment: Alignment.center, children: [
-        Container(height: 46, decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder())),
+        Container(height: h - 2, decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder())),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(spacing: 4, children: [
@@ -150,17 +167,19 @@ class DashTabs extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onPick(i),
                     child: SizedBox(
-                      height: 48,
+                      height: h,
                       child: Center(
                         child: Container(
-                          height: 38,
+                          height: big ? h - 10 : 38,
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: i == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
-                          // a long word at big text shrinks inside its tab
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(labels[i], maxLines: 1, style: sheetText(14, weight: FontWeight.w700, color: i == current ? p.paper : p.ink)),
+                          child: MediaQuery(
+                            data: MediaQuery.of(context).copyWith(textScaler: _scaler(context)),
+                            child: Text(labels[i],
+                                maxLines: big ? 2 : 1,
+                                textAlign: TextAlign.center,
+                                style: sheetText(14, weight: FontWeight.w700, color: i == current ? p.paper : p.ink)),
                           ),
                         ),
                       ),
