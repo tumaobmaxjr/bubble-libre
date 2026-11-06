@@ -93,7 +93,7 @@ void main() {
     expect(find.text('Math Quiz 3'), findsOneWidget);
     expect(find.text('0 / 20'), findsOneWidget);
     expect(find.text('Tap the correct letter'), findsOneWidget);
-    expect(find.text('Scroll for Q11–20'), findsOneWidget);
+    expect(find.text('All 20 questions'), findsOneWidget);
     await tester.tap(inRow('q1', find.text('B')));
     await settle(tester);
     expect(find.text('1 / 20'), findsOneWidget);

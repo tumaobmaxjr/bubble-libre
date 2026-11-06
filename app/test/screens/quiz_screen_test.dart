@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
@@ -489,86 +490,49 @@ void main() {
       expect(find.byType(QuizOptionsSheet), findsNothing);
     });
 
-    testWidgets('Duplicate opens Edit for an unprinted copy named "<name> (copy)"; saving lands on the copy', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20]});
-      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      await _options(tester);
-      await _tap(tester, 'Duplicate');
-
-      final copyId = tester.widget<EditQuizScreen>(find.byType(EditQuizScreen)).quizId;
-      expect(copyId, isNot(id));
-      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
-      expect(copy.name, 'Stats (copy)');
-      expect(copy.printedAt, isNull);
-      expect(copy.keyJson, isNotNull);
-      expect(await tester.runAsync(() => db.sheetsFor(copyId)), isEmpty);
-      expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
-
-      await _tap(tester, 'Save changes');
-      expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, copyId);
-    });
-
-    for (final (way, leave) in <(String, Future<void> Function(WidgetTester))>[
-      ('Cancel', (tester) => _tap(tester, 'Cancel')),
-      ('the close button', (tester) async {
-        await tester.tap(find.byTooltip('Close without saving'));
-        await settle(tester);
-      }),
-      ('the phone\'s back', (tester) async {
-        await tester.binding.handlePopRoute();
-        await settle(tester);
-      }),
-    ]) {
-      testWidgets('leaving a new duplicate by $way deletes it and returns to the original', (tester) async {
-        final db = testDb(tester);
-        final id = await statsQuiz(tester, db, {'A': [20]});
-        await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
-          child: const Text('Home'),
-        )), height: 1000);
-        await tester.tap(find.text('Home'));
-        await settle(tester);
-        await _options(tester);
-        await _tap(tester, 'Duplicate');
-        expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
-
-        await leave(tester);
-        expect(find.byType(EditQuizScreen), findsNothing);
-        expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, id);
-        expect(find.text('Stats'), findsOneWidget);
-        expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
-        expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
-      });
-    }
-
-    testWidgets('saving a duplicate replaces the original page: back from the copy goes to the page before it', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20]});
-      await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
-        child: const Text('Home'),
-      )), height: 1000);
-      await tester.tap(find.text('Home'));
-      await settle(tester);
-      await _options(tester);
-      await _tap(tester, 'Duplicate');
-      await _tap(tester, 'Save changes');
-      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      expect(find.text('Home'), findsOneWidget);
-    });
-
-    testWidgets('deleting a new duplicate from its form leaves the original alone', (tester) async {
+    testWidgets('Duplicate opens New quiz filled in as "<name> (copy)"; nothing exists until it is saved', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
       await _options(tester);
       await _tap(tester, 'Duplicate');
-      await _tap(tester, 'Delete this quiz');
-      await _tap(tester, 'Delete quiz');
-      expect(tester.takeException(), isNull);
+
+      expect(find.byType(NewQuizScreen), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('quiz-name'))).controller!.text, 'Stats (copy)');
+      expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
+
+      await _tap(tester, 'Save draft');
+      final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
+      expect(copy.name, 'Stats (copy)');
+      expect(copy.printedAt, isNull);
+      expect(copy.keyJson, isNotNull); // the key comes with it
+      expect(await tester.runAsync(() => db.sheetsFor(copy.id)), isEmpty);
+      expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
+    });
+
+    testWidgets('a duplicate whose questions change does not keep the old key', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate');
+      await _tap(tester, 'T / F');
+      await _tap(tester, 'Save draft');
+      final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
+      expect(templateOf(copy).question('q1').answerType, 'true_false');
+      expect(copy.keyJson, isNull); // a key for A to D would mark every True / False answer wrong
+    });
+
+    testWidgets('closing a duplicate makes nothing and returns to the original', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate');
+      await tester.tap(find.byTooltip('Close and discard'));
+      await settle(tester);
+      expect(find.byType(NewQuizScreen), findsNothing);
+      expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, id);
       expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
     });
 
@@ -731,8 +695,11 @@ void main() {
 
     await _options(tester);
     await _tap(tester, 'Edit quiz');
-    await _tap(tester, '75%');
+    await _tap(tester, 'Custom');
+    await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
+    await settle(tester);
     await _tap(tester, 'Save changes');
+    await _tap(tester, 'Save and re-score');
 
     await _tapRow(tester, 'Malunggay');
     expect(find.text('1/2', findRichText: true), findsOneWidget);
