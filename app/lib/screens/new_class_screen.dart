@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import 'import_guide_screen.dart';
+import '../data/class_dashboard.dart' show byLastName;
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/search_field.dart';
@@ -40,6 +41,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   late var _hue = HSVColor.fromColor(hexColor(_start)).hue;
   var _busy = false; // a second tap must not make a second class
   var _query = '';
+  final _hexFocus = FocusNode();
 
   @override
   void initState() {
@@ -69,6 +71,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   void dispose() {
     _name.dispose();
     _hex.dispose();
+    _hexFocus.dispose();
     super.dispose();
   }
 
@@ -151,7 +154,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         load: (db) => classReports(db, list.id),
         builder: (context, List<StudentReport> reports) {
           final p = context.palette;
-          final shown = [for (final r in reports) if (matchesStudent(r.student, _query)) r];
+          final shown = [for (final r in byLastName(reports)) if (matchesStudent(r.student, _query)) r];
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -190,7 +193,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                     ]),
                   ),
               ]),
-              if (shown.isEmpty) const EmptyNote('No student matches.'),
+              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('No student matches.', style: sheetText(15, color: p.muted))),
               const SizedBox(height: 6),
               Row(spacing: 10, children: [
                 _studentButton(BoardIcons.plus, 'Add student', () => showPaperSheet(context, (_) => AddStudentSheet(classListId: list.id)), height: 48),
@@ -216,7 +219,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   static Color _tick(Color swatch) {
     const paper = Color(0xFFFBFBF8), ink = Color(0xFF1B1E21);
     final l = swatch.computeLuminance();
-    return (paper.computeLuminance() + .05) / (l + .05) >= (l + .05) / (ink.computeLuminance() + .05) ? paper : ink;
+    return (paper.computeLuminance() + .05) / (l + .05) >= 3 ? paper : ink; // the board's paper tick, unless it would fall under 3:1
   }
 
   Widget _swatches(Palette p) {
@@ -269,25 +272,40 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           Row(spacing: 8, children: [
             Expanded(child: Text('Custom', style: sheetText(15, weight: FontWeight.w700))),
             ClassDot(ClassList(id: 0, name: '', color: _shown), size: 18),
+            // drawn 92 by 36; the field itself is 48 high so the tap target is
             SizedBox(
               width: 92,
-              height: 36,
-              child: Semantics(
-                label: 'Hex colour',
-                child: TextField(
-                  key: const ValueKey('class-hex'),
-                  controller: _hex,
-                  style: sheetText(15),
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[#0-9a-fA-F]')), LengthLimitingTextInputFormatter(7)],
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: p.muted)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: p.ink, width: 2)),
+              height: 48,
+              child: ListenableBuilder(
+                listenable: _hexFocus,
+                builder: (context, _) => Stack(alignment: Alignment.center, children: [
+                  Container(
+                    height: 36,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _hexFocus.hasFocus ? p.ink : p.muted, width: _hexFocus.hasFocus ? 2 : 1),
+                    ),
                   ),
-                  onChanged: _typedHex,
-                ),
+                  Semantics(
+                    label: 'Hex colour',
+                    child: TextField(
+                      key: const ValueKey('class-hex'),
+                      controller: _hex,
+                      focusNode: _hexFocus,
+                      style: sheetText(15),
+                      textCapitalization: TextCapitalization.characters,
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[#0-9a-fA-F]')), LengthLimitingTextInputFormatter(7)],
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                      ),
+                      onChanged: _typedHex,
+                    ),
+                  ),
+                ]),
               ),
             ),
           ]),

@@ -7,6 +7,7 @@ import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../sheet/layout.dart' show maxIdDigits;
 import '../theme.dart';
+import '../widgets/page.dart' show largeText;
 
 /// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
 class ImportCheckScreen extends StatefulWidget {
@@ -63,10 +64,9 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
 
   Widget _select(String label, int? value, void Function(int?) set) {
     final p = context.palette;
-    return Row(spacing: 10, children: [
-      SizedBox(width: 96, child: Text(label, style: sheetText(15, weight: FontWeight.w700))),
-      Expanded(
-        child: Semantics(
+    return _labelled(
+      label,
+        Semantics(
           label: label,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
@@ -89,8 +89,15 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
             ),
           ),
         ),
-      ),
-    ]);
+    );
+  }
+
+  /// A label beside its select; at large text, above it, where a 96 wide column would break the words.
+  Widget _labelled(String label, Widget select) {
+    final text = Text(label, style: sheetText(15, weight: FontWeight.w700));
+    return largeText(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [text, select])
+        : Row(spacing: 10, children: [SizedBox(width: 96, child: text), Expanded(child: select)]);
   }
 
   @override
@@ -142,10 +149,9 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
               Padding(padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 8), child: Text('Which column is which?', style: sheetText(14, weight: FontWeight.w700, color: p.muted))),
               Padding(padding: inset, child: Column(spacing: 8, children: [
                 if (widget.tabs.length > 1)
-                  Row(spacing: 10, children: [
-                    SizedBox(width: 96, child: Text('Excel tab', style: sheetText(15, weight: FontWeight.w700))),
-                    Expanded(
-                      child: Semantics(
+                  _labelled(
+                    'Excel tab',
+                      Semantics(
                         label: 'Excel tab',
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 48),
@@ -162,8 +168,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                           ),
                         ),
                       ),
-                    ),
-                  ]),
+                  ),
                 _select('Student ID', _id, (v) => _id = v),
                 // all three always: a heading the guess doesn't know (Apellido, Nombre) is set by hand. Last and First win over Name.
                 _select('Name', _name, (v) {
@@ -188,8 +193,9 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 9),
                       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
+                        Expanded(flex: 2, child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
                         Flexible(
+                            flex: 3,
                             child: Text(s.existing ? 'Already on the class · ${s.studentId}' : s.returning ? 'Returning · ${s.studentId}' : s.studentId,
                                 textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
                       ]),

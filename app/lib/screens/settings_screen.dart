@@ -342,7 +342,7 @@ class _Appearance extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                       icon(size: 18, color: mode == current ? p.paper : p.ink),
-                      Flexible(child: Text(label, style: sheetText(14, weight: FontWeight.w700, color: mode == current ? p.paper : p.ink))),
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: sheetText(14, weight: FontWeight.w700, color: mode == current ? p.paper : p.ink)))),
                     ]),
                   ),
                 ),
@@ -365,12 +365,14 @@ class _ReplaceSheet extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
-        Text('Replace everything on this phone?', style: sheetTitle(p.ink)),
-        Text(body, style: sheetText(16, color: p.ink).copyWith(height: 1.45)),
         Row(spacing: 10, children: [
-          Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))),
-          Expanded(child: FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace'))),
+          Icon(Icons.error_outline, size: 22, color: p.red),
+          Expanded(child: Text('Replace everything on this phone?', style: sheetTitle(p.ink))),
         ]),
+        Text(body, style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
+        // the safe choice is the filled one; the one that cannot be undone is outlined in red, as on Delete class
+        FilledButton(style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)), onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        DangerButton('Replace', onPressed: () => Navigator.pop(context, true)),
       ]),
     );
   }

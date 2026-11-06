@@ -355,25 +355,32 @@ class _AddStudentSheetState extends ConsumerState<AddStudentSheet> {
   }
 
   Future<void> _add() async {
+    if (_adding) return; // set at once: a second tap in the same frame must not reach the insert
     final id = _id.text.trim(), name = _name.text.trim();
     if (id.isEmpty || name.isEmpty) return setState(() => _error = 'Type the Student ID and the name.');
-    if (_adding) return;
+    _adding = true;
     final db = ref.read(dbProvider);
     final nav = Navigator.of(context);
-    if ({for (final s in await db.studentsIn(widget.classListId)) studentIdKey(s.studentId)}.contains(studentIdKey(id))) {
-      return setState(() => _error = '$id is already on this list.');
+    try {
+      if ({for (final s in await db.studentsIn(widget.classListId)) studentIdKey(s.studentId)}.contains(studentIdKey(id))) {
+        _adding = false;
+        return setState(() => _error = '$id is already on this list.');
+      }
+      // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
+      final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
+      if (gone != null && _noticeFor != id) {
+        _adding = false;
+        return setState(() {
+          _noticeFor = id;
+          _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
+        });
+      }
+      await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
+      nav.pop();
+    } catch (_) {
+      _adding = false;
+      if (mounted) setState(() => _error = 'Could not save. Try again.');
     }
-    // this ID was a removed student's: adding it brings them back with their scores, so say so once before doing it
-    final gone = studentWithId([for (final s in await db.studentsIn(widget.classListId, includeRemoved: true)) if (s.removedAt != null) s], id);
-    if (gone != null && _noticeFor != id) {
-      return setState(() {
-        _noticeFor = id;
-        _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
-      });
-    }
-    _adding = true;
-    await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
-    nav.pop();
   }
 
   @override

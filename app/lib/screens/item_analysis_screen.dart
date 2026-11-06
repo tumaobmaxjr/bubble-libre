@@ -158,16 +158,19 @@ class ItemAnalysisScreen extends ConsumerWidget {
             ? 'most left it blank'
             : 'most chose ${f.mostChosenWrong}';
     final big = largeText(context);
-    final question = SizedBox(width: 40, child: Text(f.question, style: sheetText(17, weight: FontWeight.w800, color: p.ink)));
+    // 40 and 52 are minimums: at larger text a question number or score grows instead of breaking
+    final question = ConstrainedBox(constraints: const BoxConstraints(minWidth: 40), child: Text(f.question, softWrap: false, style: sheetText(17, weight: FontWeight.w800, color: p.ink)));
+    // 26, or as tall as the letter at larger text
+    final side = max(26.0, MediaQuery.textScalerOf(context).scale(13) * 1.3 + 8);
     final circle = Container(
-      width: 26,
-      height: 26,
+      width: side,
+      height: side,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
       child: Text(f.answer, style: sheetText(13, weight: FontWeight.w800, color: p.paper)),
     );
     final said = wrong == null ? null : Text(wrong, style: sheetText(12, color: p.muted));
-    final score = SizedBox(width: 52, child: Text('${f.right}/${f.total}', textAlign: TextAlign.end, style: sheetText(16, weight: FontWeight.w800, color: color)));
+    final score = ConstrainedBox(constraints: const BoxConstraints(minWidth: 52), child: Text('${f.right}/${f.total}', softWrap: false, textAlign: TextAlign.end, style: sheetText(16, weight: FontWeight.w800, color: color)));
     // The "right / total" text is the bar's alternative.
     final bar = ExcludeSemantics(child: _TargetBar(percent: i.percent, color: color));
     return RuledRow(
@@ -254,7 +257,7 @@ class _Reteach extends StatelessWidget {
                 style: sheetText(12, weight: FontWeight.w700, color: p.needsYou).copyWith(letterSpacing: 0.72)),
           ]),
           const SizedBox(height: 10),
-          Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.end, runSpacing: 8, children: [
             Text(f.question, style: sheetText(48, weight: FontWeight.w800, color: fg).copyWith(height: 1)),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('${f.right}/${f.total}', style: sheetText(28, weight: FontWeight.w800, color: fg).copyWith(height: 1)),

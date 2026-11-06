@@ -129,7 +129,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               padding: padding,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                 Text(label, style: sheetText(12, color: p.muted)),
-                value,
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: value),
               ]),
             ),
           ),
@@ -167,13 +167,8 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     final scored = q.result == ReportResult.passed || below;
     final label = r.resultLabel(q);
     final tint = below ? p.red : p.ink;
-    return RuledRow(
-      vertical: 13,
-      subtitleGap: 2,
-      title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-      // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
-      subtitle: scored && d == null ? null : Text(d == null ? detail : scored ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
-      trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+    final big = largeText(context);
+    final result = Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
         Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 2, children: [
           percent == null
               ? Text('—', semanticsLabel: 'No score', style: sheetText(20, weight: FontWeight.w800, color: p.muted))
@@ -192,7 +187,14 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                       : sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
         ]),
         if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
-      ]),
+      ]);
+    return RuledRow(
+      vertical: 13,
+      subtitleGap: 2,
+      title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+      // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
+      subtitle: big ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [Text(d == null ? detail : '${months[d.month - 1]} ${d.day}', style: sheetText(13, color: p.muted)), result]) : scored && d == null ? null : Text(d == null ? detail : scored ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
+      trailing: big ? null : result,
       onTap: sheetId == null
           ? null
           : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.quiz.id, sheetId: sheetId))),

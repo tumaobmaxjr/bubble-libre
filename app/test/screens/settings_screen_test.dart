@@ -510,6 +510,10 @@ void main() {
     await tester.tap(find.text('Restore from a file'));
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
+    // D14, in Delete class's style: a red warning, the safe choice filled, the one that cannot be undone outlined in red
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Cancel'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Replace'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await settle(tester);
     await tester.pageBack(); // Settings is pushed from the gear
