@@ -47,4 +47,16 @@ void main() {
     await db.deleteQuiz(a);
     expect((await allTemplates(db)).keys, [b]);
   });
+
+  test('a quiz row whose template cannot be read is skipped, the others stay', () async {
+    final a = await createQuiz(db, _spec('A', 5)), b = await createQuiz(db, _spec('B', 5));
+    await db.customStatement("UPDATE quizzes SET template_json = '{\"format\": 99}' WHERE id = ?", [a]);
+    expect((await allTemplates(db)).keys, [b]);
+  });
+
+  test('a quiz row whose template is not even JSON is skipped too', () async {
+    final a = await createQuiz(db, _spec('A', 5)), b = await createQuiz(db, _spec('B', 5));
+    await db.customStatement("UPDATE quizzes SET template_json = 'garbage' WHERE id = ?", [a]);
+    expect((await allTemplates(db)).keys, [b]);
+  });
 }

@@ -38,13 +38,18 @@ Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as M
 final _parsedTemplates = <String, Template>{};
 
 /// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
-/// re-parse them all; one that changed or was deleted drops out of the cache here.
+/// re-parse them all; one that changed or was deleted drops out of the cache here. A quiz whose template
+/// can't be read is left out.
 Future<Map<int, Template>> allTemplates(AppDb db) async {
   final fresh = <String, Template>{};
-  final all = {
-    for (final q in await db.allQuizzes())
-      q.id: fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q)
-  };
+  final all = <int, Template>{};
+  for (final q in await db.allQuizzes()) {
+    try {
+      all[q.id] = fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q);
+    } catch (_) {
+      // one unreadable quiz row (TemplateError, or not even JSON) must not stop the others being scanned
+    }
+  }
   _parsedTemplates..clear()..addAll(fresh);
   return all;
 }

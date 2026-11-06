@@ -17,6 +17,7 @@ import '../widgets/answer_input.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
 import '../widgets/page.dart';
+import '../widgets/scan_cards.dart' show cantReadText;
 import 'item_analysis_screen.dart';
 
 const _recordOnly = {'matrix', 'ordinal_scale'}; // recorded, not scored (spec)
@@ -469,9 +470,12 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       final outcome = await ref.read(engineProvider).scan(await photo, {widget.template.id: widget.template});
       if (mounted) Navigator.pop(context, outcome);
       return true;
+    } on QuizNotOnPhone {
+      // only this quiz's template was given, so the markers name another quiz
+      _banner = "This isn't this quiz's sheet. Scan the answer sheet printed for this quiz.";
     } on ScanFailure {
       // same wording as the scanner's "Can't read this sheet" card: the engine's own messages are for developers
-      _banner = "Can't read this sheet. Too blurry, or a corner marker is hidden. Hold the phone steady and fit all four corners in the frame.";
+      _banner = "Can't read this sheet. $cantReadText";
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
     } finally {
