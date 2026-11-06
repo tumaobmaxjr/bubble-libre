@@ -50,6 +50,14 @@ class BoardIcons {
     'M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.4.7-1.3 1.9-2.6 3.1M6.6 7.6C4.6 9 3.2 10.8 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.2-1',
     'M9.9 10a3 3 0 0 0 4.1 4.1',
   ]);
+  static final warning = BoardIcon._(['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5M12 17.5h.01']);
+  static final person = BoardIcon._([_circle(12, 8, 3.6), 'M5 20c0-3.8 3.1-6.3 7-6.3s7 2.5 7 6.3']);
+  static final copy = BoardIcon._([_rect(9, 9, 11, 11, 2), 'M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15']);
+  static final shield = BoardIcon._(['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z']);
+  static final chevronDown = BoardIcon._(['M6 9l6 6 6-6']);
+  static final sort = BoardIcon._(['M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5']);
+  static final passMark = BoardIcon._(const [], filled: ['M12 5l8 14H4z']);
+  static final speaker = BoardIcon._(['M4 9v6h4l5 4V5L8 9H4z', 'M16.5 8.5a5 5 0 0 1 0 7']);
   static final printer = BoardIcon._(['M7 8V3h10v5', _rect(4, 8, 16, 7, 1.5), 'M7 15h10v6H7z']);
 }
 

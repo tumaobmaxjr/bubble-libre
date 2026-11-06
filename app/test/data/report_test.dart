@@ -36,6 +36,15 @@ Future<int> sheetFor(AppDb db, int quiz, int classId, int? student, int right, {
     resolvedJson: '{}');
 
 void main() {
+  test('lastNameKey: before a comma, else the last word, without accents or case', () {
+    expect(lastNameKey('Cruz, Ben'), 'cruz');
+    expect(lastNameKey('Ben Cruz'), 'cruz');
+    expect(lastNameKey('Juan Dela Cruz'), 'cruz'); // accepted: typed without a comma
+    expect(lastNameKey('Dela Cruz, Juan'), 'dela cruz');
+    expect(lastNameKey('Nuñez'), 'nunez');
+    expect(lastNameKey('  '), '');
+  });
+
   late AppDb db;
   late int cls, ana, ben;
   setUp(() async {
@@ -341,7 +350,7 @@ void main() {
     }
     final quiz = (await db.getQuiz(q))!;
     expect(byName(await sheetViews(db, quiz)).map((s) => s.name), sorted);
-    expect(byScore(await sheetViews(db, quiz)).map((s) => s.name), sorted); // tied scores
+    expect(byLastName(await sheetViews(db, quiz)).map((s) => s.name), sorted); // one word each: the last name is the name
   });
 
   test('classImpact counts a class\'s students, its sheets on every quiz, and names the quizzes', () async {
