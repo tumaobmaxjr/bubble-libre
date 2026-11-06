@@ -582,8 +582,8 @@ class _QuizFormState extends State<QuizForm> {
             padding: const EdgeInsets.only(top: 6, bottom: 4),
             child: ListenableBuilder(
               listenable: _v.instructions,
-              builder: (context, _) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('Prints on every sheet', style: sheetText(12, color: p.muted)),
+              builder: (context, _) => Row(spacing: 8, children: [
+                Expanded(child: Text('Prints on every sheet', style: sheetText(12, color: p.muted))),
                 Text('${_v.instructions.text.length} / 160', style: sheetText(12, color: p.muted)),
               ]),
             ),

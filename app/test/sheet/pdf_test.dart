@@ -55,7 +55,7 @@ void main() {
 
   test('a note with many line breaks, or glyphs the font lacks, still keeps all ink 7 mm from the bubbles', () async {
     final t = Template.fromJson(layoutSheet({...spec50(), 'student_id_digits': 12}));
-    await sheetPdf(t, info: SheetInfo(classes: [('Grade 8 🌱 ₱ 学', 0)], instructions: List.filled(40, 'line').join('\n') + ' ₱✓'));
+    await sheetPdf(t, info: SheetInfo(classes: [('Grade 8 🌱 ₱ 学', 0)], instructions: '${List.filled(40, 'line').join('\n')} ₱✓'));
     for (final Rect r in newInkMm) {
       for (final c in t.allCenters()) {
         final dx = [r.left - c.dx, c.dx - r.right, 0.0].reduce((a, b) => a > b ? a : b);
