@@ -17,6 +17,8 @@ Template _template(String name) => Template.fromJson(
     (jsonDecode(File('test/fixtures/sheet_$name.json').readAsStringSync()) as Map<String, dynamic>)['template']
         as Map<String, dynamic>);
 
+Map<int, Template> _templates(List<String> names) => {for (final n in names) _template(n).id: _template(n)};
+
 class _Tally {
   int photos = 0, refRefused = 0, phoneRefused = 0, refFlags = 0, phoneFlags = 0, extraFlags = 0;
   @override
@@ -44,7 +46,7 @@ void main() {
       ScanOutcome? got;
       String? error;
       try {
-        got = engine.scanSync(jpeg, t);
+        got = engine.scanSync(jpeg, {t.id: t});
       } on ScanFailure catch (e) {
         error = e.message;
         c.phoneRefused++;
@@ -92,7 +94,7 @@ void main() {
       final t = _template(ref['template'] as String);
       final ScanOutcome got;
       try {
-        got = engine.scanSync(File(f.path.replaceAll('.json', '.jpg')).readAsBytesSync(), t);
+        got = engine.scanSync(File(f.path.replaceAll('.json', '.jpg')).readAsBytesSync(), {t.id: t});
       } on ScanFailure {
         continue;
       }
@@ -125,14 +127,14 @@ void main() {
     });
     final jpeg = File(f.path.replaceAll('.json', '.jpg')).readAsBytesSync();
     expect(
-        () => engine.scanSync(jpeg, _template('sample-quiz')),
-        throwsA(isA<ScanFailure>()
+        () => engine.scanSync(jpeg, _templates(['sample-quiz'])),
+        throwsA(isA<QuizNotOnPhone>()
             .having((e) => e.message, 'message', startsWith('no known template found'))));
   });
 
   test('a phone\'s own photo (color, stored rotated with EXIF orientation 6) reads, upright', () {
     final jpeg = File('$_dir/real-s03-window-f045-exif6.jpg').readAsBytesSync();
-    expect(engine.scanSync(jpeg, _template('50-abcd')).responses, isNotEmpty); // not refused
+    expect(engine.scanSync(jpeg, _templates(['50-abcd'])).responses, isNotEmpty); // not refused
   });
 
   test('scan() reads a 12 MP photo off this isolate: a 16 ms timer here keeps ticking', () async {
@@ -140,11 +142,60 @@ void main() {
     var ticks = 0;
     final timer = Timer.periodic(const Duration(milliseconds: 16), (_) => ticks++);
     final watch = Stopwatch()..start();
-    final got = await engine.scan(jpeg, _template('sample-quiz'));
+    final got = await engine.scan(jpeg, _templates(['sample-quiz']));
     timer.cancel();
     expect(got.responses, isNotEmpty);
     // a blocked isolate would tick at most once; allow for a slow test host
     expect(ticks, greaterThanOrEqualTo(watch.elapsedMilliseconds ~/ 16 ~/ 2));
     expect(ticks, greaterThan(1));
+  });
+
+  File photoOf(String template) => File(cases.firstWhere((f) {
+        final ref = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+        return ref['template'] == template && !ref.containsKey('error');
+      }).path.replaceAll('.json', '.jpg'));
+
+  test('finds_the_right_template_among_many', () {
+    final jpeg = photoOf('50-abcd').readAsBytesSync();
+    final many = _templates(['sample-quiz', '20-abcd', '10tf-20abcd', '50-abcd']);
+    final got = engine.scanSync(jpeg, many);
+    expect(got.templateId, 1002);
+    final alone = engine.scanSync(jpeg, _templates(['50-abcd']));
+    expect(jsonEncode(got.responses), jsonEncode(alone.responses));
+    expect(got.flags.length, alone.flags.length);
+  });
+
+  test('unknown_quiz_throws_QuizNotOnPhone', () {
+    expect(() => engine.scanSync(photoOf('50-abcd').readAsBytesSync(), _templates(['sample-quiz', '20-abcd'])),
+        throwsA(isA<QuizNotOnPhone>()));
+  });
+
+  test('markers_disagreeing_still_refused', () {
+    // the stacked photo (two sheets, same top markers) is refused whatever the map holds
+    final jpeg = File('$_dir/synth-2009-stacked.jpg').readAsBytesSync();
+    expect(() => engine.scanSync(jpeg, _templates(['20-abcd', '50-abcd', 'sample-quiz'])),
+        throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('markers disagree'))));
+  });
+
+  test('mixed_sheet_photo_refused: top of one sheet over the bottom of another is never scored', () {
+    // 50-abcd (1002) on top, sample-quiz (1) below: the top markers say 4, the bottom ones 1, and 4*250+1 =
+    // 1001 is a real quiz in this map. Content from two sheets must not be read as that third quiz.
+    final map = _templates(['sample-quiz', '20-abcd', '50-abcd']);
+    String name(File f) => f.uri.pathSegments.last;
+    final tops = Directory(_dir).listSync().whereType<File>().where((f) => name(f).startsWith('synth-') && name(f).contains('-50-abcd.jpg'));
+    final bottoms = Directory(_dir).listSync().whereType<File>().where((f) => name(f).contains('-sample-quiz.jpg'));
+    var tried = 0;
+    for (final a in tops) {
+      for (final b in bottoms) {
+        final top = cv.imread(a.path, flags: cv.IMREAD_GRAYSCALE), bottom = cv.imread(b.path, flags: cv.IMREAD_GRAYSCALE);
+        expect(top.rows, bottom.rows);
+        final h = top.rows ~/ 2;
+        final mixed = cv.vconcat(top.region(cv.Rect(0, 0, top.cols, h)), bottom.region(cv.Rect(0, h, bottom.cols, top.rows - h)));
+        expect(() => engine.scanSync(cv.imencode('.jpg', mixed).$2, map), throwsA(isA<ScanFailure>()),
+            reason: '${name(a)} over ${name(b)}');
+        tried++;
+      }
+    }
+    expect(tried, greaterThanOrEqualTo(8));
   });
 }

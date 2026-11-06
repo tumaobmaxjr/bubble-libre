@@ -466,7 +466,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       _banner = null;
     });
     try {
-      final outcome = await ref.read(engineProvider).scan(await photo, widget.template);
+      final outcome = await ref.read(engineProvider).scan(await photo, {widget.template.id: widget.template});
       if (mounted) Navigator.pop(context, outcome);
       return true;
     } on ScanFailure catch (e) {

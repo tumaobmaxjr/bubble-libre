@@ -17,9 +17,10 @@ import 'read.dart';
 class PhoneEngine implements Engine {
   /// Scanning a 12 MP photo takes seconds: keep it off the UI isolate.
   @override
-  Future<ScanOutcome> scan(Uint8List jpeg, Template t) => Isolate.run(() => scanSync(jpeg, t));
+  Future<ScanOutcome> scan(Uint8List jpeg, Map<int, Template> templates) =>
+      Isolate.run(() => scanSync(jpeg, templates));
 
-  ScanOutcome scanSync(Uint8List jpeg, Template t) {
+  ScanOutcome scanSync(Uint8List jpeg, Map<int, Template> templates) {
     // like cli.py: cv2.imread (color, EXIF orientation applied), then scan.py's BGR2GRAY
     final color = cv.imdecode(jpeg, cv.IMREAD_COLOR);
     if (color.isEmpty) {
@@ -36,7 +37,7 @@ class PhoneEngine implements Engine {
     try {
       final markers = detectMarkers(gray);
       if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
-      identifyTemplate(markers, {t.id: t});
+      final t = identifyTemplate(markers, templates);
       aligned = align(gray, t, markers);
       dark = darknessMap(aligned, t.bubbleDiameterMm);
       final shifts = localShifts(dark, t);
@@ -66,6 +67,7 @@ class PhoneEngine implements Engine {
       }
       final b = t.nameBox;
       return ScanOutcome(
+        templateId: t.id,
         responses: responses,
         flags: flags,
         nameCropPng: b == null

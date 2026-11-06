@@ -17,12 +17,12 @@ void main() {
   final photo = Uint8List.fromList([1, 2, 3]);
 
   test('stub returns its script in order, then ScanFailure', () async {
-    final a = ScanOutcome(responses: {'q1': 'A'}, flags: []);
-    final b = ScanOutcome(responses: {'q1': null}, flags: [Flag(questionId: 'q1', reason: 'blank', cells: [])]);
+    final a = ScanOutcome(templateId: 1001, responses: {'q1': 'A'}, flags: []);
+    final b = ScanOutcome(templateId: 1001, responses: {'q1': null}, flags: [Flag(questionId: 'q1', reason: 'blank', cells: [])]);
     final engine = StubEngine([() => a, () => b]);
-    expect(await engine.scan(photo, template), same(a));
-    expect(await engine.scan(photo, template), same(b));
-    await expectLater(engine.scan(photo, template),
+    expect(await engine.scan(photo, {template.id: template}), same(a));
+    expect(await engine.scan(photo, {template.id: template}), same(b));
+    await expectLater(engine.scan(photo, {template.id: template}),
         throwsA(isA<ScanFailure>().having((f) => f.message, 'message', 'no more stub sheets')));
   });
 
@@ -33,7 +33,8 @@ void main() {
     final engine = StubEngine.fromFixtures('test/fixtures/scans');
     for (final f in files) {
       final want = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
-      final got = await engine.scan(photo, template);
+      final got = await engine.scan(photo, {template.id: template});
+      expect(got.templateId, want['template_id'], reason: f.path);
       expect(got.responses, want['responses'], reason: f.path);
       expect([
         for (final fl in got.flags)
@@ -46,7 +47,7 @@ void main() {
         expect(crop.sublist(0, 4), _png);
       }
     }
-    await expectLater(engine.scan(photo, template), throwsA(isA<ScanFailure>()));
+    await expectLater(engine.scan(photo, {template.id: template}), throwsA(isA<ScanFailure>()));
   });
 
   test('fake capture source: the shutter returns its fixed bytes, capture() the auto photos in turn', () async {

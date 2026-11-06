@@ -7,8 +7,9 @@ import 'dart:typed_data';
 import '../sheet/template.dart';
 
 abstract class Engine {
-  /// Reads one photo of a sheet of [t]. Throws [ScanFailure] when the photo cannot be read.
-  Future<ScanOutcome> scan(Uint8List image, Template t);
+  /// Reads one photo of a sheet of whichever of [templates] (by id) its markers name.
+  /// Throws [ScanFailure] when the photo cannot be read, [QuizNotOnPhone] when the markers name no template.
+  Future<ScanOutcome> scan(Uint8List image, Map<int, Template> templates);
 }
 
 /// The engine refused the photo; [message] is shown to the teacher (e.g. "retake it ...").
@@ -19,9 +20,17 @@ class ScanFailure implements Exception {
   String toString() => message;
 }
 
+/// The markers name a quiz that is not among the templates given: deleted, or made on another phone.
+class QuizNotOnPhone extends ScanFailure {
+  QuizNotOnPhone(super.message);
+}
+
 /// What the engine read from one photo. The camera's original is never kept, only these images.
 class ScanOutcome {
-  ScanOutcome({required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp});
+  ScanOutcome({required this.templateId, required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp});
+
+  /// The template (quiz) the photo's markers named.
+  final int templateId;
 
   /// Question id -> response, as the reference engine's `ScanResult.responses`.
   final Map<String, Object?> responses;

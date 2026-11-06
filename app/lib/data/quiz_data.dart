@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Locale;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_state.dart';
 import '../engine/engine.dart';
 import '../sheet/layout.dart';
 import '../sheet/template.dart';
@@ -34,6 +37,22 @@ Map<String, dynamic> templateFor(Map<String, dynamic> spec, int id) =>
 Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<String, dynamic>)['spec'] as Map<String, dynamic>?;
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
+
+final _parsedTemplates = <String, Template>{};
+
+/// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
+/// re-parse them all; one that changed or was deleted drops out of the cache here.
+Future<Map<int, Template>> allTemplates(AppDb db) async {
+  final fresh = <String, Template>{};
+  final all = {
+    for (final q in await db.allQuizzes())
+      q.id: fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q)
+  };
+  _parsedTemplates..clear()..addAll(fresh);
+  return all;
+}
+
+final templatesById = FutureProvider<Map<int, Template>>((ref) => allTemplates(ref.watch(dbProvider)));
 
 /// How many digits the sheet has for the Student ID.
 int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;

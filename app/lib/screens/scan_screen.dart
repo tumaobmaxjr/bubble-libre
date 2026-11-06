@@ -84,7 +84,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     try {
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!;
-      final outcome = await ref.read(engineProvider).scan(await photo, templateOf(quiz));
+      final outcome = await ref.read(engineProvider).scan(await photo, {quiz.id: templateOf(quiz)});
       final id = await _save(db, outcome);
       if (id != null && mounted) {
         try {

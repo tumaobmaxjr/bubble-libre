@@ -47,6 +47,7 @@ void main() {
     ]);
     for (final c in fx['key_from_scan'] as List) {
       final o = ScanOutcome(
+        templateId: fx['template_id'] as int,
         responses: (c['outcome']['responses'] as Map).cast<String, Object?>(),
         flags: [
           for (final f in c['outcome']['flags'] as List)
