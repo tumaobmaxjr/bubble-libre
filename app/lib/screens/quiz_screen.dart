@@ -178,7 +178,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 12),
             ],
           ),
           body: SafeArea(
@@ -235,6 +235,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       () {
                         final has = q.hasSheets(c);
                         return RuledRow(
+                          gap: 12,
                           title: Row(spacing: 8, children: [
                             ClassDot(c.list),
                             Expanded(child: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink))),
@@ -303,7 +304,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ),
                       ),
                     ),
-                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(18), child: SheetPreview(templateOf(quiz))),
+                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(templateOf(quiz))),
                 ]),
               ),
               Container(

@@ -48,7 +48,7 @@ class _BackupSheetState extends State<BackupSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
         Text('Back up to Excel', style: sheetTitle(p.ink)),
         Text('One file with your classes, students, quizzes and scores. You can open it in Excel or Google Sheets.',
-            style: sheetText(16, color: p.ink)),
+            style: sheetText(16, color: p.ink).copyWith(height: 1.45)),
         _field('School', _school),
         _field('Teacher', _teacher),
         const NoteBox('Keep this file as it is. To restore your data later, use the file exactly as the app made it. To edit or print, save a copy first.',

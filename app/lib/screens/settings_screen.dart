@@ -236,13 +236,13 @@ class SettingsScreen extends ConsumerWidget {
               RuledRow(
                 icon: Icons.volume_up_outlined,
                 title: title('Beep', say: 'Beep, a short tone confirms a saved sheet'),
-                trailing: Checkbox(value: mode.beeps, onChanged: (v) => setBeep(v!)),
+                trailing: PaperSwitch(value: mode.beeps, onChanged: setBeep),
                 onTap: () => setBeep(!mode.beeps),
               ),
               RuledRow(
                 icon: Icons.vibration,
                 title: title('Vibrate', say: 'Vibrate, useful in a noisy classroom'),
-                trailing: Checkbox(value: mode.vibrates, onChanged: (v) => setVibrate(v!)),
+                trailing: PaperSwitch(value: mode.vibrates, onChanged: setVibrate),
                 onTap: () => setVibrate(!mode.vibrates),
               ),
             ]),
@@ -260,7 +260,7 @@ class SettingsScreen extends ConsumerWidget {
             RuledList(rows: [
               RuledRow(
                 icon: Icons.print_outlined,
-                title: title('Paper size', say: 'Paper size, used for answer sheets and report cards'),
+                title: title('Paper size', say: 'Paper size, used for answer sheets and student summaries'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                   value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
                   Icon(Icons.chevron_right, size: 20, color: p.muted),

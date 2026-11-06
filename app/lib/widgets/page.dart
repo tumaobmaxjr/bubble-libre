@@ -152,7 +152,7 @@ class NoteBox extends StatelessWidget {
       margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(color: p.note, border: Border(left: BorderSide(color: p.needsYou, width: 3))),
-      child: Text(text, style: sheetText(size, color: p.ink)),
+      child: Text(text, style: sheetText(size, weight: FontWeight.w500, color: p.ink)),
     );
   }
 }

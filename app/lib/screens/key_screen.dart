@@ -192,7 +192,6 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             NoteBox(
               'Changing a letter re-scores the ${plural(sheets.length, 'sheet')} already scanned.'
               '${hard.isEmpty ? '' : ' Yellow rows were the hardest for ${classes == 1 ? 'this class' : 'these classes'}.'}',
-              size: 13,
               margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
           Padding(

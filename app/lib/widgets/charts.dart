@@ -20,7 +20,7 @@ class AverageText extends StatelessWidget {
     final shown = shownPercent(average, passPercent);
     return Text('$shown%',
         semanticsLabel: 'Average $shown percent${below ? ', below the pass mark' : ''}',
-        style: sheetText(size, weight: FontWeight.w800, color: below ? context.palette.red : context.palette.ink));
+        style: sheetText(size, weight: FontWeight.w800, tabular: true, color: below ? context.palette.red : context.palette.ink));
   }
 }
 

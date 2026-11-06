@@ -111,7 +111,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               closeLabel: 'Close and discard',
               note: 'Takes about a minute',
               title: 'New quiz',
-              summary: v.error != null ? FormError(v.error!) : Text(_summary(v, lists), style: sheetText(13, color: context.palette.muted)),
+              summary: v.error != null ? FormError(v.error!) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
               onSecondary: ready ? () => _saveDraft(v) : null,
               primary: 'Create and print',

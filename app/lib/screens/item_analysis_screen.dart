@@ -11,6 +11,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'key_screen.dart';
+import '../widgets/board_icons.dart';
 
 /// Which questions a class found hardest, and what to reteach first.
 class ItemAnalysisScreen extends ConsumerWidget {
@@ -45,15 +46,15 @@ class ItemAnalysisScreen extends ConsumerWidget {
           appBar: AppBar(actions: [
             IconButton(
               tooltip: 'Answer key',
-              icon: const Icon(Icons.vpn_key_outlined),
+              icon: BoardIcons.key(),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quizId))),
             ),
             IconButton(
               tooltip: 'Export item analysis',
-              icon: const Icon(Icons.file_download_outlined),
+              icon: BoardIcons.export(),
               onPressed: items.isEmpty ? null : () => _save(context, ref, quiz, list, items),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 12),
           ]),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -74,7 +75,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
                       // The canvas names only the quiz; the class stays, as this is one class's analysis.
                       child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
                         ClassDot(list),
-                        Flexible(child: Text(list.name, style: sheetText(15, color: p.muted))),
+                        Flexible(child: Text(list.name, style: sheetText(15, weight: FontWeight.w600, color: p.muted))),
                       ]),
                     ),
                     if (items.isEmpty)

@@ -15,6 +15,7 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/quiz_form.dart';
 import 'class_list_screen.dart';
+import '../widgets/board_icons.dart';
 
 /// A new class's name, colour and students; with [editing], that class's name and colour.
 class NewClassScreen extends ConsumerStatefulWidget {
@@ -134,7 +135,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                 for (final r in shown)
                   RuledRow(
                     title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                    subtitle: Text(r.student.studentId),
+                    subtitle: Text(r.student.studentId, style: sheetText(13, color: p.muted, tabular: true)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(
                         tooltip: 'Edit ${r.student.name}',
@@ -143,7 +144,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                       ),
                       IconButton(
                         tooltip: 'Remove ${r.student.name}',
-                        icon: Icon(Icons.person_remove_outlined, color: p.red),
+                        icon: BoardIcons.close(size: 18, color: p.muted),
                         onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
                       ),
                     ]),

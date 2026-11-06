@@ -101,6 +101,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       subtitle: _line(context, q, marked),
       // Home never shows a score: a marked quiz says Done or what is left to check.
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        if (!marked && q.quiz.printedAt == null) StatusPill('Not printed', icon: BoardIcons.dashedCircle, muted: true),
         if (marked)
           q.toCheck > 0
               ? ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
@@ -128,9 +129,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
         ] else ...[
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
-          if (q.quiz.printedAt == null)
-            IconCount(BoardIcons.printer, 'Not printed', label: 'Not printed yet')
-          else if (q.quiz.keyJson == null)
+          if (q.quiz.printedAt != null && q.quiz.keyJson == null)
             IconCount(BoardIcons.key, 'No key', label: 'Answer key not set', color: p.red, weight: FontWeight.w700),
         ],
       ]),

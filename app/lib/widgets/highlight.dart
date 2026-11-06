@@ -18,7 +18,6 @@ class Highlight extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 26),
       padding: const EdgeInsets.symmetric(horizontal: 9),
-      alignment: Alignment.center,
       decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(999)),
       child: DefaultTextStyle.merge(
         style: sheetText(12, weight: FontWeight.w800, color: p.onNeedsYou),

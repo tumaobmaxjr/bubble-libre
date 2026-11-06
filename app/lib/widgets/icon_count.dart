@@ -22,10 +22,12 @@ class IconCount extends StatelessWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+        child: FittedBox( // a row squeezed by a wide pill at big text shrinks instead of overflowing
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
           icon(size: 14, color: c),
           Text(value, style: sheetText(13, weight: weight, color: c)),
-        ]),
+        ])),
       ),
     );
   }

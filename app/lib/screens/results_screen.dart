@@ -96,7 +96,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               icon: BoardIcons.export(),
               onPressed: sheets.isEmpty ? null : () => _save(quiz, list, sheets),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 12),
           ]),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -300,7 +300,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   size: 20, color: below ? p.red : p.ink),
             ),
       title: _title(context, s.name),
-      subtitle: Text(id),
+      subtitle: Text(id, style: sheetText(13, color: p.muted, tabular: true)),
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
         if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
         if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
@@ -318,7 +318,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         else if (score != null)
           Text(
             '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-            style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink),
+            style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
           ),
         BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),

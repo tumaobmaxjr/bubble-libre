@@ -157,7 +157,7 @@ void main() {
     for (final said in [
       'Beep, a short tone confirms a saved sheet',
       'Vibrate, useful in a noisy classroom',
-      'Paper size, used for answer sheets and report cards',
+      'Paper size, used for answer sheets and student summaries',
       'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
       'Exports include full student names and IDs. Share them only with school staff.',
     ]) {

@@ -277,7 +277,7 @@ void main() {
     final (quiz, list) = await seed(tester, db, sheets: const []);
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list));
     expect(find.text('Scan sheets to see which questions were hard'), findsOneWidget);
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.file_download_outlined)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Export item analysis'), matching: find.byType(IconButton)).first).onPressed, isNull);
   });
 
   for (final b in Brightness.values) {

@@ -24,8 +24,8 @@ class SearchField extends StatelessWidget {
         Container(height: height, decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(999))),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: height > 40 ? 16 : 14),
-          child: Row(spacing: 8, children: [
-            BoardIcons.search(size: 17, color: p.muted),
+          child: Row(spacing: height > 40 ? 10 : 8, children: [
+            BoardIcons.search(size: height > 40 ? 18 : 17, color: p.muted),
             Expanded(
               child: Semantics(
                 label: label ?? hint,
@@ -36,8 +36,7 @@ class SearchField extends StatelessWidget {
                   onChanged: onChanged,
                   style: sheetText(15, color: p.ink),
                   textAlignVertical: TextAlignVertical.center,
-                  expands: true,
-                  maxLines: null,
+                  textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: hint,
                     hintStyle: sheetText(15, color: p.muted),
@@ -45,6 +44,8 @@ class SearchField extends StatelessWidget {
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     isCollapsed: true,
+                    // 14 above and below make the field itself 48 high, so the tap target is
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),

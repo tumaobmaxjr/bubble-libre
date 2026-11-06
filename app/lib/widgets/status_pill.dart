@@ -18,7 +18,7 @@ class StatusPill extends StatelessWidget {
     final p = context.palette;
     final c = color ?? (muted ? p.muted : p.ink);
     return Container(
-      height: 26,
+      constraints: const BoxConstraints(minHeight: 26),
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
@@ -43,7 +43,7 @@ class ToCheckPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      height: 26,
+      constraints: const BoxConstraints(minHeight: 26),
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(999)),
       child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [

@@ -162,7 +162,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list))),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 12),
           ]),
           bottomNavigationBar: const AppBottomBar(selected: 1),
           body: SafeArea(
@@ -227,7 +227,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
                 child: Row(
                   spacing: 10,
                   children: [
@@ -269,7 +269,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
       actions: [('Remove', p.red, BoardIcons.close, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
       child: RuledRow(
         title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-        subtitle: Text(r.student.studentId),
+        subtitle: Text(r.student.studentId, style: sheetText(13, color: p.muted, tabular: true)),
         trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
           if (toCheck > 0)
             Semantics(
@@ -280,7 +280,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           if (average != null)
             Text('${shownPercent(average, mark)}%',
                 semanticsLabel: '${shownPercent(average, mark)}%${below ? ', below the pass mark' : ''}',
-                style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink)),
+                style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink)),
           BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
         ]),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),

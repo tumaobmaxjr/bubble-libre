@@ -480,4 +480,10 @@ void main() {
       await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/$golden.png'));
     });
   }
+
+  testWidgets('the quiz name stops at 120 characters, so the sheet never gets a name it cannot fit', (tester) async {
+    await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: _tall);
+    await tester.enterText(_name(), 'x' * 150);
+    expect(tester.widget<TextField>(_name()).controller!.text.length, 120);
+  });
 }

@@ -640,7 +640,7 @@ void main() {
       Finder value(String label) => find.descendant(
           of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first, matching: find.byType(Text));
       expect(tester.widget<Text>(value('Scanned sheets').last).data, '3');
-      expect(tester.widget<Text>(value('Report cards to redo').last).data, '3');
+      expect(tester.widget<Text>(value('Student summaries to redo').last).data, '3');
       expect(tester.widget<Text>(value('Classes affected').last).data, 'Malunggay, Kamagong');
       expect(find.text('Kamagong has not been scanned yet. Deleting now also cancels the quiz for them.'), findsOneWidget);
       expect(find.text('Export the results first if you might need the scores later.'), findsOneWidget);

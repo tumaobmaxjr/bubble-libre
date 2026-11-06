@@ -63,9 +63,15 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
           if (i == 1)
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 3, children: [
-                Transform.translate(
-                  offset: const Offset(0, -4),
-                  child: IconButton.filled(
+                // 44 drawn, 48 tapped, laid out 40 high so the label sits 3 below the disc as on the board
+                SizedBox(
+                  height: 40,
+                  child: OverflowBox(
+                    minHeight: 48,
+                    maxHeight: 48,
+                    child: Transform.translate(
+                      offset: const Offset(0, -2),
+                      child: IconButton.filled(
                     key: const Key('scan-button'),
                     tooltip: 'Scan',
                     style: IconButton.styleFrom(
@@ -76,9 +82,15 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
                         foregroundColor: context.scanGlyph),
                     icon: BoardIcons.scan(size: 28, stroke: 2.2),
                     onPressed: _scan,
+                      ),
+                    ),
                   ),
                 ),
-                ExcludeSemantics(child: Text('Scan', style: sheetText(11, weight: FontWeight.w800, color: p.ink).copyWith(height: 1))),
+                ExcludeSemantics(
+                  child: Text('Scan',
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                      style: sheetText(11, weight: FontWeight.w800, color: p.ink)),
+                ),
               ]),
             ),
           Expanded(

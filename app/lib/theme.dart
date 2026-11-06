@@ -97,17 +97,14 @@ const gutter = 20.0;
 const fontFamily = 'Atkinson Hyperlegible Next';
 
 /// A text style in the bundled variable font. The weight is also set on the `wght` axis so the
-/// variable font renders it. Titles and names (17 and up) have proportional figures, as the boards do; smaller
-/// text keeps tabular ones, so counts and IDs line up and thin digits stay legible. Pass [tabular] to choose.
-/// shortcut: the 17 cut-off stands in for "score columns only" (exam R11), because proportional digits at 13 to 15
-/// fail the text-contrast guideline tests; revisit when those screens are redone.
-TextStyle sheetText(double size, {FontWeight weight = FontWeight.w400, Color? color, bool? tabular}) =>
+/// variable font renders it. Figures are proportional, as on the boards; pass [tabular] for columns of scores and IDs.
+TextStyle sheetText(double size, {FontWeight weight = FontWeight.w400, Color? color, bool tabular = false}) =>
     TextStyle(
       fontFamily: fontFamily,
       fontSize: size,
       fontWeight: weight,
       fontVariations: [FontVariation.weight(weight.value.toDouble())],
-      fontFeatures: (tabular ?? size < 17) ? const [FontFeature.tabularFigures()] : null,
+      fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
       color: color,
       height: 1.3,
     );
@@ -173,6 +170,7 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       elevation: 0,
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
+      toolbarHeight: 48,
       leadingWidth: 72, // centres the 48 back button 36 from the edge, as the boards do
     ),
     bottomSheetTheme: BottomSheetThemeData(

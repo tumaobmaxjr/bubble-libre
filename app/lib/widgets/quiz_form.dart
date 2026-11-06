@@ -487,6 +487,8 @@ class _QuizFormState extends State<QuizForm> {
             textCapitalization: TextCapitalization.sentences,
             style: sheetText(17),
             decoration: _box(context),
+            // the name is printed between the markers: past this it would shrink to nothing
+            inputFormatters: [LengthLimitingTextInputFormatter(120)],
           ),
         ),
       ])),

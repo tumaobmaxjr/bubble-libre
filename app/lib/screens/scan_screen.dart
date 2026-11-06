@@ -387,7 +387,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           onTap: () => setState(() => _classListId = _flow.classId = c.id),
           child: Container(
             constraints: BoxConstraints(minHeight: height),
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(gutter),
             alignment: Alignment.bottomLeft,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(c.name, style: sheetText(32, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1, letterSpacing: -0.3)),

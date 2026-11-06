@@ -175,8 +175,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   ? FormError(v.error!)
                   : n == 0
                       ? null
-                      : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its report card' : 'Saving re-scores $n sheets and refreshes their report cards',
-                          style: sheetText(13, color: p.muted)),
+                      : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
+                          style: sheetText(13, weight: FontWeight.w500, color: p.muted)),
               secondary: 'Cancel',
               onSecondary: () => Navigator.pop(context),
               primary: 'Save changes',
@@ -185,8 +185,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                 if (n > 0)
                   NoteBox(
                     n == 1
-                        ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'
-                        : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their report cards.',
+                        ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its student summary.'
+                        : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their student summaries.',
                     size: 13,
                     margin: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
                   ),
