@@ -37,7 +37,7 @@ Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, Li
   final removed = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) studentIdKey(s.studentId)};
   final digits = await classIdDigits(db, classListId);
   if (!context.mounted) return;
-  final list = await importExcel(context, removedIdKeys: removed, idDigits: digits);
+  final list = await importExcel(context, removedIdKeys: removed, existingIdKeys: {for (final s in existing) studentIdKey(s.studentId)}, idDigits: digits);
   if (list == null || !context.mounted) return;
   await importStudents(context, db, classListId, existing, list);
 }
@@ -83,6 +83,7 @@ Future<void> showImportResult(BuildContext context, {int added = 0, List<String>
             for (final row in problems.emptyRows) Text('No ID in row $row'),
             for (final row in problems.badIds) Text('ID in row $row is not all digits'),
             for (final row in problems.noNames) Text('No name in row $row'),
+            for (final e in problems.unreadable.entries) Text('Row ${e.key}: ${e.value}'),
             if (already.isEmpty && problems.isEmpty) Text(added == 0 ? 'The file has no students in it.' : 'Every row was imported.'),
           ],
         ),

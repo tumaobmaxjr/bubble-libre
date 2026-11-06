@@ -8,11 +8,11 @@ import '../theme.dart';
 
 /// The columns and the students found in a file, for the teacher to check. Pops with them when the button is tapped; saves nothing.
 class ImportCheckScreen extends StatefulWidget {
-  const ImportCheckScreen({super.key, required this.fileName, required this.tabs, this.removedIdKeys = const {}, this.idDigits = 6});
+  const ImportCheckScreen({super.key, required this.fileName, required this.tabs, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6});
 
   final String fileName;
   final Map<String, List<List<String>>> tabs; // visible tab name to rows
-  final Set<String> removedIdKeys;
+  final Set<String> removedIdKeys, existingIdKeys; // removed students come back; existing ones are on the class already
   final int idDigits; // the ID length quizzes of this class use
 
   @override
@@ -86,13 +86,15 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final cols = ColumnGuess(idCol: _id, nameCol: _name, lastCol: _last, firstCol: _first, startRow: _heading + 1);
-    final (:students, :problems) = parseClassList(_rows, cols, removedIdKeys: widget.removedIdKeys);
+    final (:students, :problems) = parseClassList(_rows, cols, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys);
     final out = [
       for (final r in problems.emptyRows) 'Row $r has no ID.',
       for (final r in problems.badIds) "Row $r has an ID that isn't all digits.",
       for (final r in problems.noNames) 'Row $r has no name.',
+      for (final e in problems.unreadable.entries) 'Row ${e.key}: ${e.value}.',
       for (final id in problems.duplicates) 'ID $id is used more than once. Only its first row is added.',
     ];
+    final added = students.where((s) => !s.existing).length; // new and returning; those already on the class stay as they are
     final warnings = [
       if (problems.longestId > widget.idDigits)
         "These IDs have ${problems.longestId} digits. Set quizzes for this class to ${problems.longestId} digits, or they won't fit the sheet.",
@@ -162,8 +164,10 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Expanded(child: Text(s.name, style: sheetText(16, weight: FontWeight.w700))),
-                        Text(s.returning ? 'Returning · ${s.studentId}' : s.studentId, style: sheetText(13, color: p.muted)),
+                        Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
+                        Flexible(
+                            child: Text(s.existing ? 'Already on the class · ${s.studentId}' : s.returning ? 'Returning · ${s.studentId}' : s.studentId,
+                                textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
                       ]),
                     ),
                 ]),
@@ -178,9 +182,9 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
             decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
             child: FilledButton(
-              onPressed: students.isEmpty ? null : () => Navigator.pop<ParsedList>(context, (students: students, problems: problems)),
+              onPressed: added == 0 ? null : () => Navigator.pop<ParsedList>(context, (students: students, problems: problems)),
               style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
-              child: Text(students.isEmpty ? 'No students to add' : 'Add ${plural(students.length, 'student')}'),
+              child: Text(added == 0 ? 'No students to add' : 'Add ${plural(added, 'student')}'),
             ),
           ),
         ]),

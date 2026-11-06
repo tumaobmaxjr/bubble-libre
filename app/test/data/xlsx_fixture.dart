@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 /// A workbook as another program writes it. Each tab is (name, sheet XML, hidden?).
-Uint8List fakeXlsx(List<(String, String, {bool hidden})> tabs, {String? sharedStrings, String? workbookRels}) {
+Uint8List fakeXlsx(List<(String, String, {bool hidden})> tabs, {String? sharedStrings, String? workbookRels, String? styles}) {
   final a = Archive();
   void add(String name, String text) => a.addFile(ArchiveFile.bytes(name, utf8.encode(text)));
   add(
@@ -24,6 +24,7 @@ Uint8List fakeXlsx(List<(String, String, {bool hidden})> tabs, {String? sharedSt
   for (final (i, t) in tabs.indexed) {
     add('xl/worksheets/sheet${i + 1}.xml', t.$2);
   }
+  if (styles != null) add('xl/styles.xml', styles);
   if (sharedStrings != null) add('xl/sharedStrings.xml', sharedStrings);
   return Uint8List.fromList(ZipEncoder().encodeBytes(a));
 }

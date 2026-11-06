@@ -62,6 +62,43 @@ void main() {
     expect(find.text('Returning · 260112'), findsOneWidget);
   });
 
+  testWidgets('students already on the class are shown as such and not counted', (tester) async {
+    await pumpScreen(
+        tester,
+        testDb(tester),
+        ImportCheckScreen(
+            fileName: 'f.xlsx', tabs: {'S': _rows}, removedIdKeys: {studentIdKey('260104')}, existingIdKeys: {studentIdKey('260107')}),
+        height: 900);
+    expect(find.text('Already on the class · 260107'), findsOneWidget);
+    expect(find.text('Add 2 students'), findsOneWidget); // Juan is new, Ana returns
+  });
+
+  testWidgets('a class that already has everyone has nothing to add', (tester) async {
+    await pumpScreen(
+        tester,
+        testDb(tester),
+        ImportCheckScreen(fileName: 'f.xlsx', tabs: {'S': [['ID', 'Name'], ['4217', 'Ana']]}, existingIdKeys: {studentIdKey('004217')}),
+        height: 900);
+    expect(find.text('No students to add'), findsOneWidget);
+  });
+
+  testWidgets('a live student keeps their name when the file has another', (tester) async {
+    final db = testDb(tester);
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('P');
+      await db.addStudent(classListId: l, studentId: '004217', name: 'Ana Reyes');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ClassListScreen(classListId: list), overrides: [pickedCsv('id,name\r\n4217,Someone Else\r\n4218,Ben\r\n')]);
+    await tester.tap(find.text('Import Excel'));
+    await settle(tester);
+    await chooseFile(tester);
+    expect(find.text('Add 1 student'), findsOneWidget);
+    await tester.tap(find.text('Add 1 student'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.studentsIn(list)))!.map((s) => s.name), unorderedEquals(['Ana Reyes', 'Ben']));
+  });
+
   testWidgets('id_longer_than_default_warns', (tester) async {
     await _pumpCheck(tester, testDb(tester), {
       'S': [

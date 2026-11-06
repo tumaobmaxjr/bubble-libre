@@ -13,6 +13,34 @@ Uint8List _oneCell(String cellXml) => fakeXlsx([('S', sheet(['<row r="1">$cellXm
 
 String _cell(String cellXml) => readXlsx(_oneCell(cellXml)).values.single.single.single;
 
+extension _Let<T> on T {
+  R let<R>(R Function(T) f) => f(this);
+}
+
+/// The workbook with row [n] marked hidden.
+Uint8List _hideRow(Uint8List bytes, int n) {
+  final a = ZipDecoder().decodeBytes(bytes);
+  final sheetFile = a.findFile('xl/worksheets/sheet1.xml')!;
+  final xml = utf8.decode(sheetFile.readBytes()!).replaceFirst('<row r="$n">', '<row r="$n" hidden="1">');
+  final out = Archive();
+  for (final f in a) {
+    out.addFile(f.name == sheetFile.name ? ArchiveFile.bytes(f.name, utf8.encode(xml)) : f);
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// The workbook with the inline text cell holding [v] turned into a number cell.
+Uint8List _asNumber(Uint8List bytes, String v) {
+  final a = ZipDecoder().decodeBytes(bytes);
+  final f = a.findFile('xl/worksheets/sheet1.xml')!;
+  final xml = utf8.decode(f.readBytes()!).replaceFirst(RegExp('<c r="(A2)" t="inlineStr"><is><t>${RegExp.escape(v)}</t></is></c>'), '<c r="A2"><v>$v</v></c>');
+  final out = Archive();
+  for (final x in a) {
+    out.addFile(x.name == f.name ? ArchiveFile.bytes(x.name, utf8.encode(xml)) : x);
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
 void main() {
   group('reading a workbook', () {
     test('reads_shared_and_inline_strings', () {
@@ -95,6 +123,87 @@ void main() {
       expect(readXlsx(bytes)['S'], [
         ['a']
       ]);
+    });
+  });
+
+  group('review fixes', () {
+    ImportFileProblem problemOf(Uint8List bytes) {
+      try {
+        readXlsx(bytes);
+      } on ImportFileProblem catch (e) {
+        return e;
+      }
+      fail('no problem thrown');
+    }
+
+    test('a cell far to the right is refused, so memory follows the cells present', () {
+      final rows = [for (var r = 1; r <= 3000; r++) '<row r="$r"><c r="XFD$r" t="inlineStr"><is><t>x</t></is></c></row>'];
+      final bytes = fakeXlsx([('S', sheet(rows), hidden: false)]);
+      expect(bytes.length, lessThan(40000));
+      expect(problemOf(bytes).message, allOf(contains('damaged'), contains('too big')));
+    });
+
+    test('a cell far down is refused too', () {
+      final bytes = fakeXlsx([('S', sheet(['<row r="1000000"><c r="A1000000"><v>1</v></c></row>']), hidden: false)]);
+      expect(problemOf(bytes).message, contains('too big'));
+    });
+
+    test('hidden rows keep the real row numbers of the rows after them', () {
+      final bytes = simpleXlsx([
+        ['ID', 'Name'],
+        ['4217', 'Ana'],
+        ['4218', 'Ben'],
+        ['', 'No id'],
+      ]).let((b) => _hideRow(b, 2));
+      final rows = readXlsx(bytes).values.single;
+      expect(rows, hasLength(4));
+      final r = parseClassList(rows, guessColumns(rows, findHeadingRow(rows)), removedIdKeys: {});
+      expect([for (final s in r.students) s.studentId], ['4218']);
+      expect(r.problems.emptyRows, [4]); // Excel's row 4, with row 2 hidden
+    });
+
+    test('a number ID over 15 digits is a problem row, never a guessed ID', () {
+      for (final v in ['1.2345678901234568E+17', '123456789012345678', '1234567890123456']) {
+        final rows = readXlsx(simpleXlsx([['ID', 'Name'], [v, 'Ana']]).let((b) => _asNumber(b, v))).values.single;
+        final r = parseClassList(rows, guessColumns(rows, 0), removedIdKeys: {});
+        expect(r.students, isEmpty, reason: v);
+        expect(r.problems.unreadable, {2: 'ID too long to read: store it as text in Excel'}, reason: v);
+      }
+      expect(_cell('<c r="A1"><v>123456789012345</v></c>'), '123456789012345');
+    });
+
+    test('a date-formatted ID is a problem row, not a serial number', () {
+      const styles = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+          '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yy"/><numFmt numFmtId="165" formatCode="&quot;ID &quot;0"/></numFmts>'
+          '<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>';
+      Map<String, List<List<String>>> read(String cell) =>
+          readXlsx(fakeXlsx([('S', sheet(['<row r="1">$cell</row>']), hidden: false)], styles: styles));
+      for (final s in [1, 2]) {
+        final rows = read('<c r="A1" s="$s"><v>45000</v></c>').values.single;
+        final r = parseClassList([['ID', 'Name'], [rows.single.single, 'Ana']], guessColumns([['ID', 'Name']], 0), removedIdKeys: {});
+        expect(r.students, isEmpty, reason: 'style $s');
+        expect(r.problems.unreadable.keys, [2]);
+        expect(r.problems.unreadable[2], contains('date'));
+      }
+      expect(read('<c r="A1" s="3"><v>45000</v></c>').values.single.single.single, '45000'); // a text-like number format
+      expect(read('<c r="A1" s="0"><v>45000</v></c>').values.single.single.single, '45000');
+    });
+
+    test('over 15 MB uncompressed is refused, under it is read', () {
+      Uint8List withJunk(int n) {
+        final a = ZipDecoder().decodeBytes(simpleXlsx([['a']]));
+        a.addFile(ArchiveFile.bytes('junk.bin', Uint8List(n)));
+        return Uint8List.fromList(ZipEncoder().encodeBytes(a));
+      }
+
+      expect(readXlsx(withJunk(14 * 1024 * 1024)).values.single, [['a']]);
+      expect(problemOf(withJunk(16 * 1024 * 1024)).message, contains('too big'));
+    });
+
+    test('students already on the class are marked and left out of the count', () {
+      final rows = [['ID', 'Name'], ['4217', 'Ana'], ['4218', 'Ben'], ['4219', 'Cy']];
+      final r = parseClassList(rows, guessColumns(rows, 0), removedIdKeys: {'4219'}, existingIdKeys: {studentIdKey('004217')});
+      expect([for (final s in r.students) (s.existing, s.returning)], [(true, false), (false, false), (false, true)]);
     });
   });
 

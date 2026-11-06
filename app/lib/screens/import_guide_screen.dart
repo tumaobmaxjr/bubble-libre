@@ -8,15 +8,16 @@ import '../theme.dart';
 import 'import_check_screen.dart';
 
 /// Opens the import guide. Returns the students the teacher confirmed on the check screen, else null; nothing is saved here.
-/// [removedIdKeys] are the class's removed students, who come back; [idDigits] is the ID length quizzes of the class use.
-Future<ParsedList?> importExcel(BuildContext context, {Set<String> removedIdKeys = const {}, int idDigits = 6}) =>
-    Navigator.push<ParsedList>(context, MaterialPageRoute(builder: (_) => ImportGuideScreen(removedIdKeys: removedIdKeys, idDigits: idDigits)));
+/// [removedIdKeys] are the class's removed students, who come back; [existingIdKeys] those already on it; [idDigits] is the ID length quizzes of the class use.
+Future<ParsedList?> importExcel(BuildContext context, {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6}) => Navigator.push<ParsedList>(
+    context,
+    MaterialPageRoute(builder: (_) => ImportGuideScreen(removedIdKeys: removedIdKeys, existingIdKeys: existingIdKeys, idDigits: idDigits)));
 
 /// What a class list needs, before the teacher chooses a file.
 class ImportGuideScreen extends ConsumerStatefulWidget {
-  const ImportGuideScreen({super.key, this.removedIdKeys = const {}, this.idDigits = 6});
+  const ImportGuideScreen({super.key, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6});
 
-  final Set<String> removedIdKeys;
+  final Set<String> removedIdKeys, existingIdKeys;
   final int idDigits;
 
   @override
@@ -45,7 +46,7 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
       final result = await Navigator.push<ParsedList>(
           context,
           MaterialPageRoute(
-              builder: (_) => ImportCheckScreen(fileName: picked.name, tabs: tabs, removedIdKeys: widget.removedIdKeys, idDigits: widget.idDigits)));
+              builder: (_) => ImportCheckScreen(fileName: picked.name, tabs: tabs, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys, idDigits: widget.idDigits)));
       if (result != null && mounted) Navigator.pop(context, result);
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -14,10 +14,11 @@ String decodeCsvBytes(List<int> bytes) {
 }
 
 class ImportedStudent {
-  const ImportedStudent(this.studentId, this.name, {this.returning = false});
+  const ImportedStudent(this.studentId, this.name, {this.returning = false, this.existing = false});
   final String studentId; // text: "004217" stays "004217"
   final String name;
   final bool returning; // a removed student of the class, who comes back with their scores
+  final bool existing; // already on the class: left as they are, not added again
 }
 
 /// Rows not imported, so nothing is dropped without the teacher seeing it. Row numbers count
@@ -27,11 +28,25 @@ class ImportProblems {
   final emptyRows = <int>[]; // rows with no ID
   final badIds = <int>[]; // rows whose ID is not all digits
   final noNames = <int>[]; // rows with an ID but no name
+  final unreadable = <int, String>{}; // rows whose ID cell can't be trusted (too long for a number, or a date), with why
   var mixedIdLengths = false; // imported IDs of different lengths: Excel may have dropped leading zeros
   var longestId = 0; // digits in the longest imported ID
 
-  bool get isEmpty => duplicates.isEmpty && emptyRows.isEmpty && badIds.isEmpty && noNames.isEmpty;
+  bool get isEmpty => duplicates.isEmpty && emptyRows.isEmpty && badIds.isEmpty && noNames.isEmpty && unreadable.isEmpty;
 }
+
+/// The reader's stand-in for a row left out as hidden: it keeps the real row numbers of the rows after it.
+const hiddenRowMark = '\u0000hidden';
+
+/// The reader's stand-ins for a number cell it will not turn into an ID.
+const idTooLongMark = '\u0000long', idIsDateMark = '\u0000date';
+
+bool isHiddenRow(List<String> row) => row.length == 1 && row[0] == hiddenRowMark;
+
+const _unreadableWhy = {
+  idTooLongMark: 'ID too long to read: store it as text in Excel',
+  idIsDateMark: 'ID is a date, not a number: store it as text in Excel',
+};
 
 typedef ParsedList = ({List<ImportedStudent> students, ImportProblems problems});
 
@@ -85,9 +100,9 @@ ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
   final first = find((w) => w.any({'first', 'given', 'forename'}.contains));
   var name = last != null || first != null ? null : find((w) => w.any({'name', 'student', 'learner', 'pupil'}.contains) && !w.contains('id'), not: id);
   // by contents: an ID column is digits in every shown cell, a name column has letters
-  final width = rows.skip(start).take(50).fold(heads.length, (m, r) => r.length > m ? r.length : m);
+  final width = rows.skip(start).where((r) => !isHiddenRow(r)).take(50).fold(heads.length, (m, r) => r.length > m ? r.length : m);
   bool all(int c, bool Function(String) test) {
-    final cells = [for (final r in rows.skip(start).take(50)) _at(r, c)].where((c) => c.isNotEmpty);
+    final cells = [for (final r in rows.skip(start).where((r) => !isHiddenRow(r)).take(50)) _at(r, c)].where((c) => c.isNotEmpty);
     return cells.isNotEmpty && cells.every(test);
   }
 
@@ -99,18 +114,21 @@ ColumnGuess guessColumns(List<List<String>> rows, int headingRow) {
 }
 
 /// The students in [rows] from the chosen columns, and every row left out. Two name columns make "Last, First".
-/// A student whose ID is in [removedIdKeys] (by `studentIdKey`) is marked as returning.
-ParsedList parseClassList(List<List<String>> rows, ColumnGuess cols, {required Set<String> removedIdKeys}) {
+/// A student whose ID is in [removedIdKeys] (by `studentIdKey`) is marked as returning; one in [existingIdKeys], as existing.
+ParsedList parseClassList(List<List<String>> rows, ColumnGuess cols, {required Set<String> removedIdKeys, Set<String> existingIdKeys = const {}}) {
   final students = <ImportedStudent>[];
   final problems = ImportProblems();
   final seen = <String>{}; // by studentIdKey
   for (var i = cols.startRow; i < rows.length; i++) {
     final row = rows[i];
+    if (isHiddenRow(row)) continue;
     final id = _at(row, cols.idCol);
     final last = _at(row, cols.lastCol), first = _at(row, cols.firstCol);
     final name = cols.lastCol != null || cols.firstCol != null ? [last, first].where((s) => s.isNotEmpty).join(', ') : _at(row, cols.nameCol);
     if (id.isEmpty) {
       problems.emptyRows.add(i + 1);
+    } else if (_unreadableWhy[id] case final why?) {
+      problems.unreadable[i + 1] = why;
     } else if (!_digits.hasMatch(id)) {
       problems.badIds.add(i + 1);
     } else if (name.isEmpty) {
@@ -118,7 +136,7 @@ ParsedList parseClassList(List<List<String>> rows, ColumnGuess cols, {required S
     } else if (!seen.add(studentIdKey(id))) {
       problems.duplicates.add(id);
     } else {
-      students.add(ImportedStudent(id, name, returning: removedIdKeys.contains(studentIdKey(id))));
+      students.add(ImportedStudent(id, name, returning: removedIdKeys.contains(studentIdKey(id)), existing: existingIdKeys.contains(studentIdKey(id))));
     }
   }
   final lengths = {for (final s in students) s.studentId.length};
