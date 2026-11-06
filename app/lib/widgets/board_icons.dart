@@ -59,6 +59,7 @@ class BoardIcons {
   static final passMark = BoardIcon._(const [], filled: ['M12 5l8 14H4z']);
   static final speaker = BoardIcon._(['M4 9v6h4l5 4V5L8 9H4z', 'M16.5 8.5a5 5 0 0 1 0 7']);
   static final printer = BoardIcon._(['M7 8V3h10v5', _rect(4, 8, 16, 7, 1.5), 'M7 15h10v6H7z']);
+  static final lock = BoardIcon._([_rect(5, 11, 14, 10, 2), 'M8 11V8a4 4 0 0 1 8 0v3']);
 }
 
 class BoardIcon extends StatelessWidget {

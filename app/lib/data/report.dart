@@ -65,7 +65,8 @@ class StudentReport {
 ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
   final s = classSheets.where((s) => s.row.studentRowId == student.id).lastOrNull;
   if (s == null) {
-    if (classSheets.isEmpty) return ReportRow(quiz, ReportResult.notScanned);
+    // Only sheets moved in from another quiz or class: the class is not really on this quiz, so nobody else missed it.
+    if (classSheets.isEmpty || classSheets.every((c) => c.row.movedFrom != null)) return ReportRow(quiz, ReportResult.notScanned);
     // An unmatched sheet that may be theirs: telling a parent "Missed" could be false.
     final maybeTheirs = classSheets.any((c) {
       final read = clearlyReadId(c.row);

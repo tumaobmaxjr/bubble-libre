@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,3 +29,7 @@ Future<void> chooseAndAdd(WidgetTester tester) async {
   await tester.tap(find.textContaining(RegExp(r'^Add \d+ students?$')));
   await settle(tester);
 }
+
+/// Edit class for [classListId]: where students are added, imported and removed.
+Future<Widget> editingClass(WidgetTester tester, AppDb db, int classListId) async =>
+    NewClassScreen(editing: (await tester.runAsync(() => db.getClassList(classListId)))!);

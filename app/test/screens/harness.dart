@@ -24,8 +24,8 @@ Future<void> loadBundledFont() async {
 
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
-    {double height = 640, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
-  tester.view.physicalSize = Size(360, height);
+    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
