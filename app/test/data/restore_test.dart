@@ -37,6 +37,15 @@ Future<String> quizIn(File file) async {
   }
 }
 
+Future<List<int>> _quizIds(File file) async {
+  final db = AppDb.open(file);
+  try {
+    return [for (final q in await db.allQuizzes()) q.id];
+  } finally {
+    await db.close();
+  }
+}
+
 /// A real failure: nothing can be renamed or deleted in a read-only folder. Needs a non-root user.
 void setWritable(Directory dir, {required bool writable}) =>
     Process.runSync('chmod', [writable ? 'u+w' : 'u-w', dir.path]);
@@ -294,6 +303,22 @@ void main() {
       await recoverDbFiles(live, cache);
       expect(old.existsSync(), isFalse);
       expect(await quizIn(live), 'Restored');
+    });
+
+    test('a kill after the swap hands .old\'s used quiz numbers to the live file before .old goes', () async {
+      await quizFile(live.path, 'Restored');
+      await tamper(old, ["INSERT OR REPLACE INTO prefs (key, value) VALUES ('highest_deleted_template_id', '777'), ('used_template_ids', '[900]')"]);
+      final oldQuiz = (await _quizIds(old)).single;
+      await recoverDbFiles(live, cache);
+      expect(old.existsSync(), isFalse);
+      final db = AppDb.open(live);
+      try {
+        final (floor, used) = await db.usedTemplateIds();
+        expect(floor, 777);
+        expect(used, {900, oldQuiz});
+      } finally {
+        await db.close();
+      }
     });
 
     Future<void> putsBack() async {

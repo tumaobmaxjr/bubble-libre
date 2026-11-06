@@ -205,6 +205,21 @@ Future<void> recoverDbFiles(File live, Directory cache) async {
   final old = File('${live.path}.old');
   if (!await old.exists()) return;
   if (await _opens(live)) {
+    // A kill after the swap but before the numbers were carried over: .old is their only record.
+    final oldDb = AppDb.open(old);
+    try {
+      final (floor, used) = await oldDb.templateIdMemory();
+      final liveDb = AppDb.open(live);
+      try {
+        await liveDb.keepTemplateIds(floor, used);
+      } finally {
+        await liveDb.close();
+      }
+    } catch (_) {
+      // a .old too damaged to read must not keep the app from starting
+    } finally {
+      await oldDb.close().catchError((Object _) {});
+    }
     await _deleteQuietly(old);
   } else {
     await _putBack(old, live);

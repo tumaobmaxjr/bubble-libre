@@ -127,6 +127,25 @@ void main() {
     expect((await db.studentsIn(s.row.classListId)).any((x) => x.studentId == '004291'), isFalse);
   });
 
+  test('a removed student keeps their sheet and score; they are off the class list', () async {
+    final q = quiz('Reading Survey 66');
+    final gone = (await db.allStudents(includeRemoved: true)).where((s) => s.removedAt != null).single;
+    expect((await db.allStudents()).any((s) => s.id == gone.id), isFalse);
+    expect(q.sheets.where((s) => s.student?.id == gone.id).single.score, isNotNull);
+  });
+
+  test('moved sheets: one from another quiz, one from another class', () {
+    expect(quiz('Science Quiz 1').sheets.where((s) => s.row.movedFrom == 'quiz'), hasLength(1));
+    expect(quiz('Araling Panlipunan Quiz 2').sheets.where((s) => s.row.movedFrom == 'class'), hasLength(1));
+  });
+
+  test('an unmatched sheet on a graded quiz, and a scanned quiz with no answer key', () {
+    expect(quiz('Reading Survey 66').sheets.where((s) => s.student == null && s.responses['student_id'] == '007777'), hasLength(1));
+    final nokey = quiz('Filipino Quiz 3');
+    expect(nokey.quiz.keyJson, isNull);
+    expect(nokey.sheets, isNotEmpty);
+  });
+
   test('a late enrollee, with a sheet whose ID could not be read', () async {
     final s = quiz('Periodic Test 1').sheets.firstWhere((s) => s.student == null && s.row.flagsJson.contains('student_id'));
     expect(clearlyReadId(s.row), isNull);
