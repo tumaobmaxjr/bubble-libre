@@ -165,13 +165,13 @@ class SettingsScreen extends ConsumerWidget {
           if (yes != true) return;
           try {
             await _withProgress(navigator, 'Restoring…', () => restore(path));
+            navigator.popUntil((r) => r.isFirst); // Settings is pushed: Home restarts on the database, so go back to it
             say('Restored from the backup');
           } on RestoreRollbackFailed {
             say('Could not restore that file. Your data is kept: close the app and open it again to bring it back.');
           } catch (_) {
             say('Could not restore that file. Nothing was changed.');
           }
-          navigator.popUntil((r) => r.isFirst); // Settings is pushed: Home restarts on the database, so go back to it
         } finally {
           try {
             await clearPicked();
@@ -247,7 +247,8 @@ class SettingsScreen extends ConsumerWidget {
             RuledList(rows: [
               RuledRow(
                 icon: Icons.visibility_off_outlined,
-                title: title('Show scores in lists', say: 'Show scores in lists, off hides scores on Results and class lists'),
+                title: title('Show scores in lists'),
+                subtitle: small('Off: scores show only when you open a student'),
                 trailing: Switch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
                 onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
               ),

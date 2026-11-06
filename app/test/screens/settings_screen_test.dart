@@ -54,6 +54,11 @@ Future<void> tamper(WidgetTester tester, File file, List<String> statements) asy
 void main() {
   setUpAll(loadBundledFont);
 
+  testWidgets('the Privacy row says what the switch does, as on the board', (tester) async {
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1250);
+    expect(find.text('Off: scores show only when you open a student'), findsOneWidget);
+  });
+
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('settings_test'));
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -508,9 +513,39 @@ void main() {
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('From the old phone'));
     await settle(tester); // the restore tidies up after the new database opens
+    expect(find.byType(SettingsScreen), findsNothing); // Home restarted on the restored database
     expect(find.text('On this phone'), findsNothing);
     expect(File('${live.path}.old').existsSync(), isFalse);
     expect(File('${live.path}.restoring').existsSync(), isFalse);
+  });
+
+  group('the Show scores switch comes from the restored backup', () {
+    Future<bool> switchAfterRestore(WidgetTester tester, {required String? live, required String? backup}) async {
+      String set(String? v) => v == null
+          ? "DELETE FROM prefs WHERE key = 'show_scores_in_lists'"
+          : "INSERT OR REPLACE INTO prefs (key, value) VALUES ('show_scores_in_lists', '$v')";
+      final liveFile = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+      final backupFile = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+      await tamper(tester, liveFile, [set(live)]);
+      await tamper(tester, backupFile, [set(backup)]);
+      await pumpOnFile(tester, liveFile, backupFile.path);
+      await tester.tap(find.text('Restore from a file'));
+      await waitFor(tester, find.text('Replace everything on this phone?'));
+      await tester.tap(find.text('Replace'));
+      await waitFor(tester, find.text('From the old phone'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Settings'));
+      await settle(tester);
+      return tester.widget<Switch>(find.byKey(const Key('show-scores-switch'))).value;
+    }
+
+    testWidgets('a backup from before the switch existed leaves scores hidden, even if they were shown', (tester) async {
+      expect(await switchAfterRestore(tester, live: 'true', backup: null), isFalse);
+    });
+
+    testWidgets('a backup made with scores shown brings them back', (tester) async {
+      expect(await switchAfterRestore(tester, live: null, backup: 'true'), isTrue);
+    });
   });
 
   group('an Excel backup', () {
@@ -672,6 +707,9 @@ void main() {
     await waitFor(tester, find.text('Replace everything on this phone?'));
     await tester.tap(find.text('Replace'));
     await waitFor(tester, find.text('Could not restore that file. Nothing was changed.'));
+    await settle(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget); // nothing changed, so the teacher stays where they were
+    await tester.pageBack();
     await settle(tester);
     expect(find.text('On this phone'), findsOneWidget);
     expect(find.text('Broken'), findsNothing);

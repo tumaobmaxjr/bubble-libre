@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
@@ -50,6 +54,33 @@ void main() {
       await tester.tap(find.byKey(const Key('scan-button')));
       await settle(tester);
       expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).quizId, isNull);
+    });
+
+    testWidgets('a double tap on Scan opens one scanner', (tester) async {
+      final db = testDb(tester);
+      await marked(tester, db);
+      await pumpScreen(tester, db, const HomeShell(), overrides: scanOverrides([]));
+      final press = tester.widget<IconButton>(find.byKey(const Key('scan-button'))).onPressed!;
+      press(); // two taps before the first has opened anything
+      press();
+      await settle(tester);
+      expect(find.byType(ScanScreen), findsOneWidget);
+      await tester.binding.handlePopRoute(); // the phone's back button
+      await settle(tester);
+      expect(find.byType(ScanScreen), findsNothing); // one back lands on Home, not on a second scanner
+    });
+
+    testWidgets('coming back from Scan keeps the tab', (tester) async {
+      final db = testDb(tester);
+      await marked(tester, db);
+      await pumpScreen(tester, db, const HomeShell(), overrides: scanOverrides([]));
+      await tester.tap(find.text('Classes'));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('scan-button')));
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('Import Excel'), findsOneWidget);
     });
 
     testWidgets('scan_with_no_quizzes_says_make_one', (tester) async {
@@ -165,14 +196,40 @@ void main() {
     });
 
     testWidgets('exports_unchanged', (tester) async {
-      final db = testDb(tester);
-      final (quiz, list) = await withTags(tester, db);
       final shared = <String>[];
-      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list),
-          overrides: [shareCsvProvider.overrideWithValue((csv, _) async => shared.add(csv))]);
-      await tester.tap(find.byTooltip('Export results'));
-      await settle(tester);
-      expect(shared.single, contains('Ana Reyes,1,18,20,90'));
+      final overrides = [shareCsvProvider.overrideWithValue((csv, _) async => shared.add(csv))];
+      Future<String> csv(AppDb db, int quiz, int list) async {
+        await pumpScreen(tester, db, ResultsScreen(key: UniqueKey(), quizId: quiz, classListId: list), overrides: overrides);
+        await tester.tap(find.byTooltip('Export results'));
+        await settle(tester);
+        return shared.last;
+      }
+
+      final off = testDb(tester);
+      final (q1, l1) = await withTags(tester, off);
+      final on = testDb(tester);
+      final (q2, l2) = await withTags(tester, on);
+      await scoresOn(tester, on);
+      final hidden = await csv(off, q1, l1);
+      expect(hidden, contains('Ana Reyes,1,18,20,90')); // the score is in the file with the switch off
+      expect(await csv(on, q2, l2), hidden);
+    });
+
+    testWidgets('the backup workbook has the same sheets with the switch on or off', (tester) async {
+      final db = testDb(tester);
+      await withTags(tester, db);
+      Future<Map<String, List<int>>> parts(String name) async => (await tester.runAsync(() async {
+            final path = '${Directory.systemTemp.path}/$name.xlsx';
+            await writeBackupXlsx(db, path);
+            final zip = ZipDecoder().decodeBytes(File(path).readAsBytesSync());
+            File(path).deleteSync();
+            // The database part holds the switch itself; every workbook sheet must match.
+            return {for (final f in zip.files) if (f.name.startsWith('xl/worksheets/')) f.name: f.content as List<int>};
+          }))!;
+      final off = await parts('off');
+      await scoresOn(tester, db);
+      expect(off, isNotEmpty);
+      expect(await parts('on'), off);
     });
   });
 

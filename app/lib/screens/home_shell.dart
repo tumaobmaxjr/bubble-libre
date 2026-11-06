@@ -25,14 +25,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ('Classes', Icons.groups_outlined),
   ];
 
+  var _opening = false; // a second tap while the first is still looking must not open a second scanner
+
   Future<void> _scan() async {
+    if (_opening) return;
+    _opening = true;
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    if ((await ref.read(dbProvider).allQuizzes()).isEmpty) {
-      messenger.showSnackBar(const SnackBar(content: Text('Make a quiz first, then scan its sheets.')));
-      return;
+    try {
+      if ((await ref.read(dbProvider).allQuizzes()).isEmpty) {
+        messenger.showSnackBar(const SnackBar(content: Text('Make a quiz first, then scan its sheets.')));
+        return;
+      }
+      navigator.push(MaterialPageRoute(builder: (_) => const ScanScreen()));
+    } finally {
+      _opening = false;
     }
-    navigator.push(MaterialPageRoute(builder: (_) => const ScanScreen()));
   }
 
   @override
