@@ -50,7 +50,6 @@ class ScanCardView extends StatelessWidget {
         ),
         CheckQuestion c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: c.sheet.name,
           line: 'Check Q${c.label}',
           place: _home(c),
@@ -87,7 +86,6 @@ class ScanCardView extends StatelessWidget {
         ),
         NoStudentId c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: 'No student ID',
           line: 'The ID bubbles are empty or unclear. Pick the student, or leave it unmatched for now.',
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
@@ -99,7 +97,6 @@ class ScanCardView extends StatelessWidget {
         ),
         UnknownId c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: 'Unknown ID ${c.sheet.studentId}',
           line: "This ID isn't on any class list. It may be miscopied.",
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
@@ -118,7 +115,6 @@ class ScanCardView extends StatelessWidget {
         ),
         AlreadyScanned c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: 'Already scanned: ${c.name}',
           line:
               'Their sheet was saved at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt))}. '
@@ -133,7 +129,6 @@ class ScanCardView extends StatelessWidget {
         ),
         WhichClass c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: c.readId == null ? 'Which class is this sheet for?' : 'Which class is ID ${c.readId} in?',
           line: c.readId == null
               ? '${c.quiz.name} is used by more than one class.'
@@ -146,7 +141,6 @@ class ScanCardView extends StatelessWidget {
         ),
         AddClass c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: c.options.length == 1
               ? "${c.options.single.$2.name}'s class isn't on this quiz"
               : "This student's class isn't on this quiz",
@@ -163,14 +157,12 @@ class ScanCardView extends StatelessWidget {
           c.options.isEmpty
               ? _Shell(
                   onClose: flow.setAside,
-                  attention: true,
                   title: 'Add a class first',
                   line: 'There are no classes on this phone yet. Add one under Classes, then scan this sheet again. Nothing was saved.',
                   close: 'Close',
                 )
               : _Shell(
                   onClose: flow.setAside,
-                  attention: true,
                   title: 'Which class took this quiz?',
                   line: 'Pick one. It is added to ${c.quiz.name}, and this sheet is saved there.',
                   close: 'Set this sheet aside, nothing is saved',
@@ -178,7 +170,6 @@ class ScanCardView extends StatelessWidget {
                 ),
         Trouble c => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: c.saved ? 'Sheet saved' : "Couldn't save this sheet",
           line: c.saved
               ? 'It was saved, but this card could not be shown. Find it in Results.'
@@ -187,14 +178,12 @@ class ScanCardView extends StatelessWidget {
         ),
         CantRead() => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: "Can't read this sheet",
           line: cantReadText,
           actions: [_Button('Retake', flow.setAside, filled: true)],
         ),
         NotOnPhone() => _Shell(
           onClose: flow.setAside,
-          attention: true,
           title: "This quiz isn't on this phone",
           line: 'It was deleted, or made on another phone. Nothing was saved.',
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
@@ -310,7 +299,7 @@ class _Button extends StatelessWidget {
   }
 }
 
-/// The card's frame. [attention] makes it the yellow "needs you" card; [band] is the black strip of a moved sheet;
+/// The card's frame, always paper: yellow is only ever a small pill or a disc (exam R1). [band] is the black strip of a moved sheet;
 /// [close] is the X (its tooltip), which sets the sheet aside.
 class _Shell extends StatelessWidget {
   const _Shell({
@@ -323,7 +312,6 @@ class _Shell extends StatelessWidget {
     this.extra = const [],
     this.trailing,
     this.actions = const [],
-    this.attention = false,
     this.close,
     this.onTap,
     required this.onClose,
@@ -333,14 +321,13 @@ class _Shell extends StatelessWidget {
   final String? band, line, hint, place, close;
   final String title;
   final List<Widget> extra, actions;
-  final bool attention;
   final VoidCallback? onTap;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final fg = attention ? p.onNeedsYou : p.ink;
+    final fg = p.ink;
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
@@ -360,8 +347,8 @@ class _Shell extends StatelessWidget {
                       title,
                       style: sheetText(17, weight: FontWeight.w800, color: fg),
                     ),
-                    if (line != null) Text(line!, style: sheetText(15, color: attention ? fg : p.muted)),
-                    if (place != null) Text(place!, style: sheetText(12, color: attention ? fg : p.muted)),
+                    if (line != null) Text(line!, style: sheetText(15, color: p.muted)),
+                    if (place != null) Text(place!, style: sheetText(12, color: p.muted)),
                     if (hint != null)
                       Text(
                         hint!,
@@ -394,7 +381,7 @@ class _Shell extends StatelessWidget {
     final card = ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(
-        color: attention ? p.needsYou : p.paper,
+        color: p.paper,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -87,11 +87,11 @@ class _DeleteClassSheetState extends ConsumerState<DeleteClassSheet> {
             );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 10, children: [
               Icon(Icons.error_outline, size: 22, color: p.red),
-              Expanded(child: Text('Delete ${i.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink))),
+              Expanded(child: Text('Delete ${i.name}?', style: sheetTitle(p.ink))),
             ]),
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 14),

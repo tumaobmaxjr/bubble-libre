@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../theme.dart';
+import 'quiz_form.dart' show FieldWithLabel;
 
 /// Changes a student's name and ID. Their sheets follow them.
 class EditStudentSheet extends ConsumerStatefulWidget {
@@ -53,21 +54,19 @@ class _EditStudentSheetState extends ConsumerState<EditStudentSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-        Text('Edit student', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
-        TextField(
+        Text('Edit student', style: sheetTitle(p.ink)),
+        FieldWithLabel('Name', child: TextField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
-        ),
-        TextField(
+        )),
+        FieldWithLabel('Student ID', child: TextField(
           controller: _id,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'Student ID'),
           onSubmitted: (_) => _save(),
-        ),
+        )),
         if (_error != null) Text(_error!, style: sheetText(14, weight: FontWeight.w700, color: p.red)),
         FilledButton(onPressed: _save, child: const Text('Save')),
         OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),

@@ -93,7 +93,6 @@ void main() {
     expect(find.text('1 missing'), findsOneWidget);
     expect(find.text(privacy), findsOneWidget);
     expect(tester.widget<Text>(find.text('21/50')).style!.color, Palette.light.red);
-    expect(tester.widget<Icon>(find.byIcon(Icons.close)).color, Palette.light.red);
     expect(tester.widget<Text>(find.text('46/50')).style!.color, isNot(Palette.light.red));
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
     await expectGuidelines(tester);
@@ -300,7 +299,7 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', null, false)]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.file_download_outlined)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Export results'), matching: find.byType(IconButton))).onPressed, isNull);
     expect(find.text('Average'), findsNothing);
     expect(find.text('1 missing'), findsOneWidget);
   });

@@ -457,8 +457,8 @@ void main() {
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('Add student'));
       await settle(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'Student ID'), '004217');
-      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Ana Reyes');
+      await tester.enterText(labelled('Student ID'), '004217');
+      await tester.enterText(labelled('Name'), 'Ana Reyes');
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student')));
       await settle(tester);
     }
@@ -543,8 +543,8 @@ void main() {
     await pumpScreen(tester, db, ClassListScreen(classListId: list));
     await tester.tap(find.text('Add student'));
     await settle(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Student ID'), '4217');
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Someone');
+    await tester.enterText(labelled('Student ID'), '4217');
+    await tester.enterText(labelled('Name'), 'Someone');
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student')));
     await settle(tester);
     expect(find.text('4217 is already on this list.'), findsOneWidget);
@@ -586,8 +586,8 @@ void main() {
     await pumpScreen(tester, db, ClassListScreen(classListId: list));
     await tester.tap(find.text('Add student'));
     await settle(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Student ID'), '004217');
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Ana R.');
+    await tester.enterText(labelled('Student ID'), '004217');
+    await tester.enterText(labelled('Name'), 'Ana R.');
     final add = find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Add student'));
     await tester.tap(add);
     await settle(tester);

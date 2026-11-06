@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/db.dart';
 import '../theme.dart';
+import 'page.dart' show SheetHandle;
+import 'search_field.dart';
 
 /// Pick student: everyone on the lists of the classes using [quizId], grouped by class, with search. Null if closed.
 Future<Student?> pickStudent(BuildContext context, AppDb db, int quizId) async {
@@ -38,12 +40,10 @@ class _PickStudentState extends State<_PickStudent> {
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
+          const SheetHandle(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
-            child: TextField(
-              decoration: const InputDecoration(labelText: 'Search students', prefixIcon: Icon(Icons.search)),
-              onChanged: (v) => setState(() => _query = v),
-            ),
+            padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 8),
+            child: SearchField(hint: 'Search students', onChanged: (v) => setState(() => _query = v)),
           ),
           Expanded(
             child: ListView(
@@ -55,7 +55,7 @@ class _PickStudentState extends State<_PickStudent> {
                   ].indexed) ...[
                     if (i == 0)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                        padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 4),
                         child: Text(
                           c.name,
                           style: sheetText(13, weight: FontWeight.w700, color: p.muted),

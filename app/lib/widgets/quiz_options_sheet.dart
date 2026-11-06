@@ -4,6 +4,7 @@ import '../data/quiz_data.dart';
 import '../theme.dart';
 import 'icon_count.dart';
 import 'ruled.dart';
+import 'board_icons.dart';
 
 const quizOptionsLabel = 'Quiz options';
 
@@ -46,14 +47,14 @@ class QuizOptionsSheet extends StatelessWidget {
     final scanned = q.classes.fold(0, (n, c) => n + c.scanned);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 6, 14),
+        padding: const EdgeInsets.fromLTRB(gutter, 0, 6, 14),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
               Text(q.quiz.name, style: sheetText(20, weight: FontWeight.w800, color: p.ink)),
               Row(spacing: 14, children: [
-                IconCount(Icons.format_list_bulleted, '${q.questions}', label: plural(q.questions, 'question')),
-                if (total > 0) IconCount(Icons.document_scanner_outlined, '$scanned/$total', label: '$scanned of $total sheets scanned'),
+                IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
+                if (total > 0) IconCount(BoardIcons.scan, '$scanned/$total', label: '$scanned of $total sheets scanned'),
               ]),
             ]),
           ),

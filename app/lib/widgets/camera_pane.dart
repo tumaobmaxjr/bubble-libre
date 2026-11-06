@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../engine/capture.dart';
 import '../theme.dart';
+import 'board_icons.dart';
 
 /// What sits on the camera picture: the top row's buttons and pill.
 const cameraScrim = Color(0xB80D0F10);
@@ -164,11 +165,11 @@ class _CameraPaneState extends State<CameraPane> {
                             tooltip: 'Torch',
                             style: IconButton.styleFrom(
                               fixedSize: const Size(52, 52),
-                              backgroundColor: const Color(0xFF23262A),
+                              backgroundColor: _torch ? const Color(0xFF4A4E52) : const Color(0xFF23262A),
                               disabledBackgroundColor: const Color(0xFF23262A),
                             ),
                             color: Colors.white,
-                            icon: Icon(_torch ? Icons.flashlight_on_outlined : Icons.flashlight_off_outlined),
+                            icon: BoardIcons.torch(size: 22),
                             onPressed: source == null ? null : () => _toggleTorch(source),
                           ),
                         ),

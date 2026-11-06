@@ -60,12 +60,12 @@ class DeleteQuizSheet extends ConsumerWidget {
         }
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 10, children: [
               Icon(Icons.error_outline, size: 22, color: p.red),
               Expanded(
-                child: Text('Delete ${q.quiz.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+                child: Text('Delete ${q.quiz.name}?', style: sheetTitle(p.ink)),
               ),
             ]),
             Padding(

@@ -11,9 +11,9 @@ import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../theme.dart';
+import '../widgets/search_field.dart';
 import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
-import '../widgets/highlight.dart';
 import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
@@ -22,6 +22,10 @@ import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
 import 'results_screen.dart';
 import 'student_report_screen.dart';
+import '../widgets/board_icons.dart';
+import '../widgets/status_pill.dart';
+import '../widgets/app_bottom_bar.dart';
+import '../widgets/quiz_form.dart' show FieldWithLabel;
 
 /// Excel drops the leading zeros of IDs. Matching ignores them, so the warning only asks the teacher to look.
 String shortIdWarning(int digits) => 'Some IDs have fewer than $digits digits, the length on the answer sheet. '
@@ -160,13 +164,14 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             ),
             const SizedBox(width: 6),
           ]),
+          bottomNavigationBar: const AppBottomBar(selected: 1),
           body: SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
                       child: Row(spacing: 8, children: [
                         ClassDot(list),
                         Text('CLASS',
@@ -175,36 +180,25 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                       ]),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                      child: Text(list.name, style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                      child: Text(list.name, style: pageTitle(p.ink)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       child: Wrap(spacing: 14, children: [
-                        IconCount(Icons.people_outline, '${reports.length}', label: plural(reports.length, 'student')),
-                        IconCount(Icons.format_list_bulleted, plural(quizCount, 'quiz', 'quizzes'), label: plural(quizCount, 'quiz', 'quizzes')),
+                        IconCount(BoardIcons.people, '${reports.length}', label: plural(reports.length, 'student')),
+                        IconCount(BoardIcons.doc, plural(quizCount, 'quiz', 'quizzes'), label: plural(quizCount, 'quiz', 'quizzes')),
                       ]),
                     ),
                     if (reports.isEmpty)
                       const EmptyNote('No students yet')
                     else ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                        child: TextField(
-                          onChanged: (v) => setState(() => _query = v),
-                          style: sheetText(16, color: p.ink),
-                          decoration: InputDecoration(
-                            hintText: 'Find a student by name or ID',
-                            prefixIcon: Icon(Icons.search, size: 20, color: p.muted),
-                            constraints: const BoxConstraints(minHeight: 48),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.outline)),
-                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink)),
-                          ),
-                        ),
+                        padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 8),
+                        child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 4),
                         child: Row(children: [
                           Expanded(child: Text('Student', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
                           if (showScores) Text('Average', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
@@ -221,7 +215,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                         ]),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
                         child: Text('Swipe a student left to remove them.', style: sheetText(13, color: p.muted)),
                       ),
                       if (shown.isEmpty)
@@ -272,7 +266,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
     return SwipeActions(
       key: ValueKey(r.student.id),
       subject: r.student.name,
-      actions: [('Remove', p.red, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
+      actions: [('Remove', p.red, BoardIcons.close, () => showPaperSheet(context, (_) => RemoveStudentSheet(r)))],
       child: RuledRow(
         title: Text(r.student.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
         subtitle: Text(r.student.studentId),
@@ -281,18 +275,13 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             Semantics(
               label: '${plural(toCheck, 'sheet')} to check',
               excludeSemantics: true,
-              child: Highlight(
-                child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                  const Icon(Icons.flag_outlined, size: 14),
-                  Text('$toCheck', style: sheetText(12, weight: FontWeight.w800)),
-                ]),
-              ),
+              child: ToCheckPill(toCheck),
             ),
           if (average != null)
             Text('${shownPercent(average, mark)}%',
                 semanticsLabel: '${shownPercent(average, mark)}%${below ? ', below the pass mark' : ''}',
                 style: sheetText(17, weight: FontWeight.w800, color: below ? p.red : p.ink)),
-          Icon(Icons.chevron_right, size: 17, color: p.muted),
+          BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
         ]),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: r.student.id))),
       ),
@@ -339,9 +328,9 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
       _ => 'Their $n sheets on ${joinNames(scanned)} stay, and so do their scores. They leave the class list.',
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Remove ${report.student.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+        Text('Remove ${report.student.name}?', style: sheetTitle(p.ink)),
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 16),
           child: Text(consequence, style: sheetText(16, color: p.ink)),
@@ -392,19 +381,18 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
+          FieldWithLabel('Student ID', child: TextField(
             controller: _id,
             autofocus: true,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: 'Student ID'),
-          ),
-          TextField(
+          )),
+          FieldWithLabel('Name', child: TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Name'),
+            
             onSubmitted: (_) => _add(),
-          ),
+          )),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

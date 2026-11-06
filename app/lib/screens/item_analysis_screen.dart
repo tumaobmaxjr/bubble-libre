@@ -61,16 +61,16 @@ class ItemAnalysisScreen extends ConsumerWidget {
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
                       child: Text(quiz.name, style: sheetText(15, color: p.muted)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 2, gutter, 0),
                       child: Text('Hard questions',
-                          style: sheetText(30, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.3, height: 1.15)),
+                          style: pageTitle(p.ink)),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                       // The canvas names only the quiz; the class stays, as this is one class's analysis.
                       child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
                         ClassDot(list),
@@ -86,7 +86,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
               ),
               Divider(height: 1, thickness: 1, color: p.hairline),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
                 // The canvas dropped this line; it is the warning that goes with Export, so it stays, short as Results'.
                 child: Row(spacing: 8, children: [
                   Icon(Icons.shield_outlined, size: 18, color: p.muted),
@@ -115,7 +115,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
       if (hardest.first.right < hardest.first.counted) _Reteach(finding(hardest.first, quiz.keyJson)),
       if (listed.isNotEmpty) ...[
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 22, 18, 6),
+          padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
           child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
             Text('Hardest first', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
             Row(mainAxisSize: MainAxisSize.min, spacing: 18, children: [
@@ -131,7 +131,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
       ],
       if (others > 0)
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 14),
           child: Semantics(
             label: '${listed.isEmpty ? 'All' : 'The other'} ${plural(others, 'question')} $were answered correctly by more than 75% of the class.',
             excludeSemantics: true,
@@ -219,8 +219,8 @@ class _Reteach extends StatelessWidget {
       label: said,
       excludeSemantics: true,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(18, 20, 18, 0),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        margin: const EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
+        padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 16),
         decoration: BoxDecoration(color: p.ink, borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('RETEACH FIRST',

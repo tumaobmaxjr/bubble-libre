@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'page.dart';
+import 'quiz_form.dart' show FieldWithLabel;
 
 /// Asks for the school and teacher that go at the top of the backup's tabs; null if cancelled.
 Future<({String school, String teacher})?> showBackupSheet(BuildContext context, {String school = '', String teacher = ''}) =>
@@ -11,7 +12,7 @@ Future<({String school, String teacher})?> showBackupSheet(BuildContext context,
       useSafeArea: true,
       builder: (context) => SingleChildScrollView(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: BackupSheet(school: school, teacher: teacher),
+        child: Column(children: [const SheetHandle(), BackupSheet(school: school, teacher: teacher)]),
       ),
     );
 
@@ -34,19 +35,18 @@ class _BackupSheetState extends State<BackupSheet> {
     super.dispose();
   }
 
-  Widget _field(String label, TextEditingController controller) => TextField(
-        controller: controller,
-        textCapitalization: TextCapitalization.words,
-        decoration: InputDecoration(labelText: label),
+  Widget _field(String label, TextEditingController controller) => FieldWithLabel(
+        label,
+        child: TextField(controller: controller, textCapitalization: TextCapitalization.words, style: sheetText(17, color: context.palette.ink)),
       );
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
-        Text('Back up to Excel', style: sheetText(26, weight: FontWeight.w800, color: p.ink)),
+        Text('Back up to Excel', style: sheetTitle(p.ink)),
         Text('One file with your classes, students, quizzes and scores. You can open it in Excel or Google Sheets.',
             style: sheetText(16, color: p.ink)),
         _field('School', _school),

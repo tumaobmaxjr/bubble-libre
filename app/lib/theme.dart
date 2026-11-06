@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Colours for the current brightness: read with `context.palette`. Yellow (needsYou) means "needs you" only.
+import 'widgets/board_icons.dart';
+
+/// Colours for the current brightness: read with `context.palette`. Yellow (needsYou) means "needs you" only,
+/// with one exception: the Scan button's glyph, as the canvas draws it (classes D22).
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.paper,
@@ -26,7 +29,7 @@ class Palette extends ThemeExtension<Palette> {
     soft: Color(0xFFF2F3F0),
     red: Color(0xFFB3261E),
     needsYou: Color(0xFFFFE14D),
-    onNeedsYou: Color(0xFF1A1A1A),
+    onNeedsYou: Color(0xFF1B1E21),
     note: Color(0xFFFDFBEE),
   );
 
@@ -39,7 +42,7 @@ class Palette extends ThemeExtension<Palette> {
     soft: Color(0xFF24272A),
     red: Color(0xFFFF8A7A),
     needsYou: Color(0xFFFFE14D),
-    onNeedsYou: Color(0xFF1A1A1A),
+    onNeedsYou: Color(0xFF1B1E21),
     note: Color(0xFF2A2716),
   );
 
@@ -80,25 +83,40 @@ class Palette extends ThemeExtension<Palette> {
 
 extension PaletteOf on BuildContext {
   Palette get palette => Theme.of(this).extension<Palette>()!;
+
+  /// The Scan button's glyph: yellow on the light theme's ink disc; paper on the dark one, where yellow would read 1.15:1.
+  Color get scanGlyph => Theme.of(this).brightness == Brightness.light ? palette.needsYou : palette.paper;
 }
 
 /// The camera stays dark in both themes.
-const cameraBlack = Color(0xFF0D0F10);
+const cameraBlack = Color(0xFF0E1012);
+
+/// Side margin of every page, as the canvas draws it.
+const gutter = 20.0;
 
 const fontFamily = 'Atkinson Hyperlegible Next';
 
 /// A text style in the bundled variable font. The weight is also set on the `wght` axis so the
-/// variable font renders it, and figures are tabular so scores and IDs line up.
-TextStyle sheetText(double size, {FontWeight weight = FontWeight.w400, Color? color}) =>
+/// variable font renders it. Titles and names (17 and up) have proportional figures, as the boards do; smaller
+/// text keeps tabular ones, so counts and IDs line up and thin digits stay legible. Pass [tabular] to choose.
+/// shortcut: the 17 cut-off stands in for "score columns only" (exam R11), because proportional digits at 13 to 15
+/// fail the text-contrast guideline tests; revisit when those screens are redone.
+TextStyle sheetText(double size, {FontWeight weight = FontWeight.w400, Color? color, bool? tabular}) =>
     TextStyle(
       fontFamily: fontFamily,
       fontSize: size,
       fontWeight: weight,
       fontVariations: [FontVariation.weight(weight.value.toDouble())],
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: (tabular ?? size < 17) ? const [FontFeature.tabularFigures()] : null,
       color: color,
       height: 1.3,
     );
+
+/// A page's big title: 30/800, -0.02em.
+TextStyle pageTitle(Color color) => sheetText(30, weight: FontWeight.w800, color: color).copyWith(letterSpacing: -0.6, height: 1.15);
+
+/// A bottom sheet's title: 23/800, -0.01em.
+TextStyle sheetTitle(Color color) => sheetText(23, weight: FontWeight.w800, color: color).copyWith(letterSpacing: -0.23, height: 1.15);
 
 ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
   final p = brightness == Brightness.light ? Palette.light : Palette.dark;
@@ -127,6 +145,19 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       outline: p.muted,
       outlineVariant: p.hairline,
     ),
+    // Boxed fields with a label above (the screens add a FieldLabel), outline #5A5F65 per classes D21.
+    inputDecorationTheme: InputDecorationTheme(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      hintStyle: sheetText(17, color: p.muted),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.muted)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.muted)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.ink, width: 2)),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.red)),
+      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.red, width: 2)),
+    ),
+    // The back button is the board's bare chevron.
+    actionIconTheme: ActionIconThemeData(backButtonIconBuilder: (_) => BoardIcons.chevronLeft()),
+    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: p.ink)),
     textTheme: TextTheme(
       headlineSmall: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
       titleMedium: sheetText(17, weight: FontWeight.w700, color: p.ink),
@@ -142,13 +173,12 @@ ThemeData bubbleLibreTheme([Brightness brightness = Brightness.light]) {
       elevation: 0,
       centerTitle: false,
       titleTextStyle: sheetText(24, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.24),
+      leadingWidth: 72, // centres the 48 back button 36 from the edge, as the boards do
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.paper,
       surfaceTintColor: Colors.transparent,
-      showDragHandle: true,
-      dragHandleColor: p.outline,
-      dragHandleSize: const Size(40, 4),
+      // the handle is drawn by showPaperSheet: 12 above, 4 high, 14 below
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     ),
     filledButtonTheme: FilledButtonThemeData(

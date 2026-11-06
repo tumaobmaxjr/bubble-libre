@@ -188,7 +188,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                         ? '1 sheet is already scanned. Changing the pass mark or the key re-scores it and refreshes its report card.'
                         : '$n sheets are already scanned. Changing the pass mark or the key re-scores them and refreshes their report cards.',
                     size: 13,
-                    margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                    margin: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
                   ),
                 QuizForm(
                   values: v,
@@ -212,7 +212,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 30, 18, 0),
+                  padding: const EdgeInsets.fromLTRB(gutter, 30, gutter, 0),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Divider(height: 1, thickness: 1, color: p.hairline),
                     const SizedBox(height: 20),
