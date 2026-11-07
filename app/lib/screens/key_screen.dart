@@ -11,11 +11,13 @@ import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../engine/capture.dart';
 import '../engine/engine.dart';
+import '../sheet/answer_key_pdf.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
 import '../widgets/answer_input.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
+import '../widgets/save_changes_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show cantReadText;
 import 'item_analysis_screen.dart';
@@ -110,7 +112,37 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         _empty(answer) ? _toFix.add(qid) : _toFix.remove(qid);
       });
 
-  Future<void> _save(Quiz quiz, Template t) async {
+  /// "Q7 B → C" for one changed answer, "3 answers changed" for more; null when nothing changed from the saved key.
+  String? _changes(Quiz quiz, Template t) {
+    final saved = quiz.keyJson == null ? null : (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
+    final changed = [
+      for (final q in t.questions.where(_scored))
+        if (saved == null || jsonEncode((saved[q.id] as Map?)?['answer']) != jsonEncode(_answers![q.id])) q
+    ];
+    if (changed.isEmpty) return null;
+    if (saved == null || changed.length > 1) return saved == null ? 'Answer key set' : '${changed.length} answers changed';
+    final q = changed.single, was = (saved[q.id] as Map?)?['answer'];
+    return 'Q${_number(q)} ${_empty(was) ? '—' : _show(was)} → ${_show(_answers![q.id])}';
+  }
+
+  Future<void> _save(Quiz quiz, Template t, int sheets) async {
+    // A key that changes what scanned sheets scored says so first, as Edit quiz does. With no sheets there is nothing to re-score.
+    final change = sheets > 0 ? _changes(quiz, t) : null;
+    if (change != null &&
+        !await showSaveChangesSheet(context,
+            quizName: quiz.name,
+            sheets: sheets,
+            rows: [
+              (
+                title: change,
+                note: 'This re-scores ${plural(sheets, 'sheet')} and changes ${sheets == 1 ? 'its summary' : 'their summaries'}.',
+                warn: false,
+                icon: BoardIcons.key,
+              )
+            ],
+            action: 'Save and re-score')) {
+      return;
+    }
     await ref.read(dbProvider).setKey(
         quiz.id,
         jsonEncode({
@@ -124,6 +156,41 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           },
         }));
     if (mounted) Navigator.maybePop(context);
+  }
+
+  var _printing = false; // a double tap must not open the print menu twice
+
+  /// A one-page PDF of the key on screen, opened in the system print dialog.
+  Future<void> _print(Quiz quiz, Template t, List<Question> questions, Map<String, Object?> answers) async {
+    if (_printing) return;
+    // Only the saved key is printed: letters changed, scanned or left to fix on screen are not the key yet.
+    if (_toFix.isNotEmpty || _changes(quiz, t) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Save the key first, then print it.')));
+      return;
+    }
+    _printing = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final db = ref.read(dbProvider);
+    final region = defaultPaper(View.of(context).platformDispatcher.locale);
+    var failure = 'Could not make the PDF. Try again.';
+    try {
+      final paper = await db.getPref('paper') ?? region;
+      final classes = [for (final id in await db.classesOf(quiz.id)) (await db.getClassList(id)).name];
+      final pdf = await answerKeyPdf(
+        quiz: quiz.name,
+        classes: classes.join(', '),
+        day: quizDay(quiz) ?? DateTime.now(),
+        spread: _spread(questions, answers),
+        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : _show(answers[q.id]))],
+        paper: paper,
+      );
+      failure = 'Could not open printing. Try again.';
+      await ref.read(printPdfProvider)(pdf, '${quiz.name} answer key'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failure)));
+    } finally {
+      _printing = false;
+    }
   }
 
   @override
@@ -186,7 +253,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: _Strip(answersSet: '$set / ${questions.length}', spread: _spread(questions, answers), rescores: sheets.length),
+            child: _Strip(answersSet: '$set / ${questions.length}', spread: _spread(questions, answers), rescores: sheets.isEmpty ? null : sheets.length),
           ),
           if (sheets.isNotEmpty)
             NoteBox(
@@ -204,6 +271,15 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         ];
         return Scaffold(
           appBar: AppBar(actions: [
+            // only a saved key can be printed
+            if (quiz.keyJson != null)
+              IconButton(
+                tooltip: 'Print answer key',
+                icon: BoardIcons.printer(size: 18),
+                style: IconButton.styleFrom(side: BorderSide(color: p.outline), minimumSize: const Size(44, 44), tapTargetSize: MaterialTapTargetSize.padded),
+                onPressed: () => _print(quiz, t, questions, answers),
+              ),
+            const SizedBox(width: 8),
             if (finished.isNotEmpty)
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 44), tapTargetSize: MaterialTapTargetSize.padded, textStyle: sheetText(15, weight: FontWeight.w700)),
@@ -241,7 +317,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                   ),
                   Expanded(
                     child: FilledButton(
-                      onPressed: _toFix.isEmpty ? () => _save(quiz, t) : null,
+                      onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
                       child: const Text('Save key'),
                     ),
                   ),
@@ -349,10 +425,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
 /// Answers set, Letter spread and Re-scores, side by side.
 class _Strip extends StatelessWidget {
-  const _Strip({required this.answersSet, required this.spread, required this.rescores});
+  const _Strip({required this.answersSet, required this.spread, this.rescores});
 
   final String answersSet, spread;
-  final int rescores;
+  final int? rescores; // null: no sheets scanned, nothing to re-score
 
   @override
   Widget build(BuildContext context) {
@@ -383,8 +459,10 @@ class _Strip extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 3),
                 child: Text(spread, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
               )),
-          line,
-          cell('Re-scores', Text('$rescores', style: big)),
+          if (rescores != null) ...[
+            line,
+            cell('Re-scores', Text('$rescores', style: big)),
+          ],
         ]),
       ),
     );

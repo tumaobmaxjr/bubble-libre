@@ -68,6 +68,9 @@ Future<void> pumpDashboard(WidgetTester tester, AppDb db, int c, {double height 
 /// A dashboard tab (the bottom bar has a Quizzes of its own).
 Finder _tab(String name) => find.descendant(of: find.byType(DashTabs), matching: find.text(name));
 
+/// Text in a table cell: the No. column has digits of its own.
+Finder inCell(String t) => find.descendant(of: find.byType(StudentCell), matching: find.text(t));
+
 double _top(WidgetTester tester, Finder f) => tester.getTopLeft(f.first).dy;
 
 void main() {
@@ -111,7 +114,7 @@ void main() {
   });
 
   group('Students tab', () {
-    testWidgets('sorted by last name; the newest 3 quizzes; hidden scores show checks, tiles and Missed', (tester) async {
+    testWidgets('sorted by last name and numbered; every quiz is a column; hidden scores show checks, tiles and Missed', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
@@ -120,13 +123,16 @@ void main() {
         expect(_top(tester, find.text(names[i])), greaterThan(_top(tester, find.text(names[i - 1]))), reason: '${names[i]} after ${names[i - 1]}');
       }
       final columns = find.byType(StudentColumns);
-      for (final q in ['Q2', 'Q3', 'Q4']) {
+      for (final q in ['No.', 'Student', 'Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
         expect(find.descendant(of: columns, matching: find.text(q)), findsOneWidget);
       }
-      expect(find.descendant(of: columns, matching: find.text('Q1')), findsNothing);
-      expect(find.descendant(of: columns, matching: find.byTooltip('Q3: Quiz 3')), findsOneWidget);
+      expect(find.descendant(of: columns, matching: find.byTooltip('Quiz 3')), findsOneWidget);
+      for (final (i, n) in ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan'].indexed) {
+        expect(find.descendant(of: find.byType(StudentTableRow).at(i), matching: find.text('${i + 1}')), findsOneWidget, reason: n);
+      }
       expect(find.text('Show scores'), findsOneWidget);
       expect(find.text('9'), findsNothing); // Ben's Quiz 2 score is hidden
+      expect(find.text('10'), findsNothing); // and so is Dan's on Quiz 1
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
       expect(find.text('Missed'), findsNWidgets(6)); // Ben Q4; Cy Q3, Q4; Dan Q2, Q3, Q4
       expect(find.text('Last name'), findsOneWidget);
@@ -143,10 +149,10 @@ void main() {
       await tester.tap(find.text('Show scores'));
       await settle(tester);
       expect(find.text('Hide scores'), findsOneWidget);
-      expect(find.text('9'), findsOneWidget); // Ben, Quiz 2
-      expect(tester.widget<Text>(find.text('9')).style!.color, Palette.light.ink);
-      expect(tester.widget<Text>(find.text('4')).style!.color, Palette.light.red); // Ben, Quiz 3: 40% at a 50 mark
-      expect(tester.widget<Text>(find.text('3')).style!.color, Palette.light.red); // Cy, Quiz 2
+      expect(find.text('9'), findsNWidgets(2)); // Ana, Quiz 1 and Ben, Quiz 2: every quiz is a column
+      expect(tester.widget<Text>(find.text('9').last).style!.color, Palette.light.ink);
+      expect(tester.widget<Text>(inCell('4')).style!.color, Palette.light.red); // Ben, Quiz 3: 40% at a 50 mark
+      expect(tester.widget<Text>(inCell('3')).style!.color, Palette.light.red); // Cy, Quiz 2
       expect(find.textContaining('below pass', findRichText: true), findsOneWidget);
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // a sheet still to check has no score
     });
@@ -202,7 +208,7 @@ void main() {
       await pumpDashboard(tester, db, c);
       await tester.tap(_tab('Quizzes'));
       await settle(tester);
-      expect(find.text('Newest first · class results only'), findsOneWidget);
+      expect(find.text('Newest first · all quizzes, scroll for older'), findsOneWidget);
       expect(_top(tester, find.text('Quiz 4')), lessThan(_top(tester, find.text('Quiz 1').last)));
       expect(find.text('Dec 1 · 1 of 4 scanned'), findsOneWidget);
       expect(find.text('Sep 3 · 2 scanned, 2 absent'), findsOneWidget); // a newer quiz exists: the other two are absent
@@ -449,6 +455,123 @@ void main() {
       await settle(tester);
       expect(_top(tester, tabs), pinned); // stays where it stuck
       expect(_top(tester, header), greaterThanOrEqualTo(tester.getBottomLeft(tabs).dy)); // still under the tabs
+    });
+  });
+
+  group('a big class: 40 students, 10 quizzes', () {
+    Future<int> seedBig(WidgetTester tester, AppDb db) async => (await tester.runAsync(() async {
+          final c = await db.addClassList('Big');
+          final students = [
+            for (var i = 1; i <= 40; i++) await db.addStudent(classListId: c, studentId: '${100000 + i}', name: 'Sam S${i.toString().padLeft(2, '0')}')
+          ];
+          for (var q = 1; q <= 10; q++) {
+            final id = await createQuiz(db, {'name': 'Math Quiz $q', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, q));
+            await db.setKey(id, jsonEncode({'template_id': id, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+            await db.setQuizClasses(id, [c]);
+            await db.addSheet(
+                quizId: id,
+                classListId: c,
+                studentRowId: students.first,
+                resolvedJson: '{}',
+                flagsJson: '[]',
+                responsesJson: jsonEncode({'student_id': 'x', for (var i = 1; i <= 10; i++) 'q$i': i <= 7 ? 'A' : 'B'}));
+          }
+          return c;
+        }))!;
+
+    testWidgets('every student is numbered and listed; Add and Import are not on the dashboard', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      expect(find.byType(StudentTableRow), findsNWidgets(40));
+      expect(find.text('40'), findsOneWidget); // the last number
+      expect(find.text('S40, Sam'), findsOneWidget);
+    });
+
+    testWidgets('sideways scrolling keeps No. and the name in view and moves the headers with the cells', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      final name = tester.getTopLeft(find.text('S01, Sam')).dx, number = tester.getTopLeft(find.text('1').first).dx;
+      final quiz1 = tester.getTopLeft(find.text('Quiz 1')).dx;
+      expect(tester.getTopLeft(find.text('Quiz 10')).dx, greaterThan(360)); // out of view until scrolled
+      await tester.dragFrom(const Offset(300, 530), const Offset(-400, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('S01, Sam')).dx, name);
+      expect(tester.getTopLeft(find.text('1').first).dx, number);
+      expect(tester.getTopLeft(find.text('Quiz 1')).dx, lessThan(quiz1 - 100)); // the header followed
+      expect(tester.getTopLeft(find.text('Quiz 10')).dx, lessThan(360));
+    });
+
+    testWidgets('hidden scores stay hidden in every column, scrolled or not', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      final scoreSeven = find.descendant(of: find.byType(StudentCell), matching: find.text('7')); // the No. column has 7s too
+      expect(scoreSeven, findsNothing);
+      await tester.dragFrom(const Offset(300, 530), const Offset(-400, 0));
+      await tester.pump();
+      expect(scoreSeven, findsNothing);
+      await tester.tap(find.text('Show scores'));
+      await settle(tester);
+      expect(scoreSeven, findsNWidgets(10));
+    });
+
+    testWidgets('the headers come back over their cells after a search with no match', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      final quiz1 = tester.getTopLeft(find.text('Quiz 1')).dx;
+      await tester.dragFrom(const Offset(300, 530), const Offset(-180, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Quiz 1')).dx, lessThan(quiz1));
+      await tester.enterText(find.byType(TextField), 'zzzz');
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), '');
+      await settle(tester);
+      expect(tester.getTopLeft(find.text('Quiz 1')).dx, quiz1); // rows and header are both back at 0
+    });
+
+    testWidgets('quizzes with the same short name keep their full names; a long name is not shrunk to nothing', (tester) async {
+      final db = testDb(tester);
+      final c = await tester.runAsync(() async {
+        final c = await db.addClassList('Two subjects');
+        await db.addStudent(classListId: c, studentId: '100001', name: 'Sam One');
+        for (final (i, name) in ['Math Quiz 3', 'Science Quiz 3', 'Photosynthesis Chapter Review'].indexed) {
+          final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, i + 1));
+          await db.setQuizClasses(id, [c]);
+        }
+        return c;
+      });
+      await pumpDashboard(tester, db, c!, height: 640);
+      final columns = find.byType(StudentColumns);
+      expect(find.descendant(of: columns, matching: find.text('Math Quiz 3')), findsOneWidget);
+      expect(find.descendant(of: columns, matching: find.text('Science Quiz 3')), findsOneWidget);
+      final long = find.descendant(of: columns, matching: find.textContaining('Photosynthesis'));
+      expect(tester.widget<Text>(long).maxLines, 2); // wraps or ends in an ellipsis, at the header's own size
+      expect(find.descendant(of: long, matching: find.byType(FittedBox)), findsNothing);
+    });
+
+    testWidgets('a 12-digit ID stays on one line at 2x text', (tester) async {
+      TestWidgetsFlutterBinding.instance.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(TestWidgetsFlutterBinding.instance.platformDispatcher.clearTextScaleFactorTestValue);
+      final db = testDb(tester);
+      final c = await tester.runAsync(() async {
+        final c = await db.addClassList('LRN');
+        await db.addStudent(classListId: c, studentId: '202600123456', name: 'Ana Reyes');
+        final id = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, 1));
+        await db.setQuizClasses(id, [c]);
+        return c;
+      });
+      await pumpDashboard(tester, db, c!, height: 3000);
+      expect(tester.takeException(), isNull);
+      expect(find.text('202600123456'), findsOneWidget);
+    });
+
+    testWidgets('the Quizzes tab lists all 10, newest first', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      await tester.tap(_tab('Quizzes'));
+      await settle(tester);
+      expect(find.text('Newest first · all quizzes, scroll for older'), findsOneWidget);
+      expect(_top(tester, find.text('Math Quiz 10')), lessThan(_top(tester, find.text('Math Quiz 9'))));
+      await tester.scrollUntilVisible(find.text('Math Quiz 1'), 200, scrollable: find.byType(Scrollable).first); // the oldest is there, too
     });
   });
 

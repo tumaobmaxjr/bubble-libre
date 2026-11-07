@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import 'import_guide_screen.dart';
 import '../data/class_dashboard.dart' show byLastName;
+import '../data/quiz_data.dart' show plural;
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/search_field.dart';
@@ -13,7 +14,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/delete_class_sheet.dart';
 import '../widgets/edit_student_sheet.dart';
 import '../widgets/page.dart';
-import '../widgets/ruled.dart';
+import 'class_dashboard/students_tab.dart' show numWidth;
 import '../widgets/quiz_form.dart';
 import 'class_list_screen.dart';
 import '../widgets/board_icons.dart';
@@ -154,52 +155,88 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         load: (db) => classReports(db, list.id),
         builder: (context, List<StudentReport> reports) {
           final p = context.palette;
-          final shown = [for (final r in byLastName(reports)) if (matchesStudent(r.student, _query)) r];
+          final ordered = byLastName(reports), numbers = {for (final (i, r) in ordered.indexed) r.student.id: i + 1};
+          final shown = [for (final r in ordered) if (matchesStudent(r.student, _query)) r];
+          final head = sheetText(12, weight: FontWeight.w700, color: p.muted);
+          // The board's 400, less on a short phone or with the keyboard up, so the page still has room to scroll around the list.
+          final view = View.of(context); // the Scaffold has taken the keyboard out of MediaQuery's insets
+          final listHeight = (MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio - 240).clamp(200.0, 400.0);
+          final scrolls = shown.length * 49 > listHeight;
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _label('Students · ${reports.length} · by last name', bottom: 0),
+              _label('Students · ${reports.length} · by last name', bottom: 4),
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 6),
+                child: Row(spacing: 10, children: [
+                  _studentButton(BoardIcons.plus, 'Add student', () => showPaperSheet(context, (_) => AddStudentSheet(classListId: list.id)), height: 48),
+                  _studentButton(BoardIcons.export, 'Import Excel',
+                      () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student]), height: 48),
+                ]),
+              ),
               SearchField(key: const ValueKey('student-search'), hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
-              RuledList(rows: [
-                for (final r in shown)
-                  // The row is 58 high as drawn: 9 + a 40 button + 9; the buttons are 48, for the tap, with 5 above and below.
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(lastFirst(r.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                          Text(r.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
-                        ]),
-                      ),
-                      // 4 out, so the icons sit where a 40 button would put them
-                      Transform.translate(
-                        offset: const Offset(4, 0),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(
-                            tooltip: 'Edit ${lastFirst(r.student.name)}',
-                            icon: BoardIcons.pencil(size: 18),
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                            onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
-                          ),
-                          IconButton(
-                            tooltip: 'Remove ${lastFirst(r.student.name)}',
-                            icon: BoardIcons.close(size: 18, color: p.muted),
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                            onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
-                          ),
-                        ]),
-                      ),
-                    ]),
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.ink))),
+                child: ExcludeSemantics(
+                  child: Row(spacing: 8, children: [
+                    SizedBox(width: numWidth(context) - 2, child: Text('No.', textAlign: TextAlign.right, style: head)),
+                    Expanded(child: Text('Student', style: head)),
+                    SizedBox(width: 96, child: Text('Edit · Remove', textAlign: TextAlign.right, style: head)),
+                  ]),
+                ),
+              ),
+              // The list scrolls inside its own 400 box, as the board draws it; the page scrolls around it.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: listHeight),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+                  child: Semantics(
+                    label: 'Students in this class, numbered',
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: shown.length,
+                      itemBuilder: (context, i) {
+                        final r = shown[i];
+                        return Container(
+                          decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : BorderSide(color: p.hairline))),
+                          child: Row(spacing: 8, children: [
+                            SizedBox(
+                              width: numWidth(context) - 2,
+                              child: Text('${numbers[r.student.id]}', textAlign: TextAlign.right, style: sheetText(12, weight: FontWeight.w700, color: p.muted, tabular: true)),
+                            ),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(lastFirst(r.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                                Text(r.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
+                              ]),
+                            ),
+                            IconButton(
+                              tooltip: 'Edit ${lastFirst(r.student.name)}',
+                              icon: BoardIcons.pencil(size: 18),
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove ${lastFirst(r.student.name)}',
+                              icon: BoardIcons.close(size: 18, color: p.muted),
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),
+                            ),
+                          ]),
+                        );
+                      },
+                    ),
                   ),
-              ]),
-              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('No student matches.', style: sheetText(15, color: p.muted))),
-              const SizedBox(height: 6),
-              Row(spacing: 10, children: [
-                _studentButton(BoardIcons.plus, 'Add student', () => showPaperSheet(context, (_) => AddStudentSheet(classListId: list.id)), height: 48),
-                _studentButton(BoardIcons.export, 'Import Excel',
-                    () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student]), height: 48),
-              ]),
+                ),
+              ),
+              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text(reports.isEmpty ? 'No students yet.' : 'No student matches.', style: sheetText(15, color: p.muted))),
+              if (scrolls)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${plural(reports.length, 'student')} · scroll to see all', style: sheetText(12, color: p.muted)),
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text('Removing a student keeps their past scores in reports.', style: sheetText(12, color: p.muted).copyWith(height: 1.4)),
