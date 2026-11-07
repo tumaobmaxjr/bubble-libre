@@ -13,6 +13,7 @@ import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'screens/harness.dart';
 import 'screens/import_helpers.dart';
@@ -61,7 +62,10 @@ void main() {
         // and has 5 wrong answers.
         captureProvider.overrideWithValue(() async => FakeCaptureSource(File('$_fixtures/flow-ana.jpg').readAsBytesSync(),
             auto: [for (final s in ['ana', 'ben', 'carla']) File('$_fixtures/flow-$s.jpg').readAsBytesSync()])),
-        shareCsvProvider.overrideWithValue((csv, name) async => shared.add(csv)),
+        shareCsvProvider.overrideWithValue((csv, name) async {
+          shared.add(csv);
+          return ShareResultStatus.success;
+        }),
       ],
       child: const BubbleLibreApp(),
     ));
@@ -138,7 +142,7 @@ void main() {
     await settle(tester);
     await tapText(tester, 'Next (1 left)');
     expect(find.text('Student ID 004291 is not on Period 3.'), findsOneWidget);
-    await tapText(tester, 'Carla Santos');
+    await tapText(tester, 'Santos, Carla');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
 
@@ -153,16 +157,16 @@ void main() {
     expect(find.textContaining('needs a check', skipOffstage: false), findsNothing);
     await tester.tap(find.byTooltip('Export results'));
     await settle(tester);
-    expect(find.text('Saved as CSV'), findsOneWidget);
+    expect(find.text('CSV shared'), findsOneWidget);
 
     final rows = Csv().decode(shared.single);
     expect(rows, hasLength(4));
     expect([for (final r in rows.skip(1)) r.sublist(0, 6)], [
-      ['Ana Reyes', '004217', '20', '20', '100', 'ok'],
-      ['Ben Cruz', '004218', '19', '20', '95', 'ok'],
-      ['Carla Santos', '004219', '15', '20', '75', 'ok'],
+      ['Cruz, Ben', '004218', '19', '20', '95', 'ok'],
+      ['Reyes, Ana', '004217', '20', '20', '100', 'ok'],
+      ['Santos, Carla', '004219', '15', '20', '75', 'ok'],
     ]);
-    expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
+    expect(rows[1][6 + 6], 'C'); // Ben's q7, as checked
 
     // 7. Each sheet kept the photo the real engine made.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
@@ -172,7 +176,7 @@ void main() {
     }
 
     // 8. Ben's report: his own 19 of 20 and the quiz's pass mark, never the class's 90%. Its row opens his sheet, which opens the photo.
-    await tapText(tester, 'Ben Cruz');
+    await tapText(tester, 'Cruz, Ben');
     expect(find.text('STUDENT SUMMARY'), findsOneWidget);
     expect(find.text('ID 004218 · Period 3'), findsOneWidget);
     expect(find.text('95%'), findsOneWidget); // his average

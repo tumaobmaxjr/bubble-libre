@@ -13,7 +13,7 @@ void main() {
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', {'q1': 'A'})]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.studentRowId, isNotNull);
   });
 
@@ -28,11 +28,11 @@ void main() {
           ]));
       await tester.tap(find.byTooltip('Scan sheet'));
       await settle(tester);
-      expect(find.text('Ana Reyes'), findsOneWidget);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Scan sheet'));
       await settle(tester);
-      expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
+      expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
       await tester.tap(find.text(choice));
       await settle(tester);
 

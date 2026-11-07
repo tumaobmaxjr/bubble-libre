@@ -126,7 +126,7 @@ void main() {
         ['Class', 'Last name', 'First name', 'Student ID', 'Quiz', 'Quiz date', 'Score', 'Out of', 'Percent', 'Result'],
         // By name: = sorts before A. Its comma splits it into last and first name.
         ['Grade 8 Ñiño & <Co>', '=HYPERLINK("http://x"', '"Ben")', '000018', 'Math Quiz 3', 'Sep 19, 2026', '', '10', '', 'Not scanned'],
-        ['Grade 8 Ñiño & <Co>', 'Ana Reyes', '', '004217', 'Math Quiz 3', 'Sep 19, 2026', '7', '10', '70', 'Passed'],
+        ['Grade 8 Ñiño & <Co>', 'Reyes', 'Ana', '004217', 'Math Quiz 3', 'Sep 19, 2026', '7', '10', '70', 'Passed'],
       ]);
     });
 
@@ -141,10 +141,10 @@ void main() {
       await writeBackupXlsx(db, file);
       await db.close();
       final scores = _body(file, 'Scores').skip(1).map((r) => r.sublist(1, 6).join('|')).toList();
-      expect(scores, contains('Ana Reyes||004217|Math Quiz 3|Sep 19, 2026'));
+      expect(scores, contains('Reyes|Ana|004217|Math Quiz 3|Sep 19, 2026'));
       expect(_body(file, 'Scores').skip(1).map((r) => r.last), contains('Passed (Removed)'));
-      expect(scores.where((r) => r.startsWith('Ana Reyes')), hasLength(1)); // not the quiz she has no sheet for
-      expect(scores.where((r) => r.startsWith('Zed Gone')), isEmpty);
+      expect(scores.where((r) => r.startsWith('Reyes|Ana')), hasLength(1)); // not the quiz she has no sheet for
+      expect(scores.where((r) => r.startsWith('Gone|Zed')), isEmpty);
       expect(_rows(file, 'Students').expand((r) => r), isNot(contains('Ana Reyes')));
       expect(_body(file, 'Classes')[1].sublist(0, 3), ['Grade 8 Ñiño & <Co>', '1', '2']); // Ben only
     });
@@ -262,7 +262,7 @@ print(json.dumps({
       expect(seen['ids'], containsAll([['004217', 's'], ['000018', 's']]));
       expect(seen['names'], containsAll([['=HYPERLINK("http://x","Ben")', 's']]));
       expect(seen['missed'].sublist(6), [null, 10, null, 'Not scanned']); // empty cells keep the columns in line
-      expect(seen['score'], ['Grade 8 Ñiño & <Co>', 'Ana Reyes', null, '004217', 'Math Quiz 3', 'Sep 19, 2026', 7, 10, 70, 'Passed']);
+      expect(seen['score'], ['Grade 8 Ñiño & <Co>', 'Reyes', 'Ana', '004217', 'Math Quiz 3', 'Sep 19, 2026', 7, 10, 70, 'Passed']);
     }, // In CI (CI=true) it must run, so a missing openpyxl fails there rather than skipping.
         skip: _openpyxl == null && Platform.environment['CI'] == null
             ? 'openpyxl not found: set BL_PYTHON to a Python that has it (python3 -m pip install openpyxl)'
@@ -361,7 +361,7 @@ print(json.dumps({
       }
     });
 
-    test('names with a comma split into last and first, others stay whole in Last name', () async {
+    test('Last and First come from the name shown, last name first', () async {
       final file = await written((db) async {
         final cls = (await db.allClassLists()).single.id;
         await db.addStudent(classListId: cls, studentId: '7', name: 'Dela Cruz, Juan');
@@ -369,7 +369,7 @@ print(json.dumps({
       });
       final names = {for (final r in _body(file, 'Scores').skip(1)) r[3]: r.sublist(1, 3)};
       expect(names['7'], ['Dela Cruz', 'Juan']);
-      expect(names['8'], ['Maria Dela Cruz', '']);
+      expect(names['8'], ['Dela Cruz', 'Maria']);
     });
 
     test('result values use each quiz\'s own pass mark, and to-check or no-key rows show no score', () async {
@@ -395,7 +395,7 @@ print(json.dumps({
         await quizWith('Nobody', 50);
       }, name: 'results');
       final byQuiz = {
-        for (final r in _body(file, 'Scores').skip(1)) if (r[1] == 'Ana Reyes') r[4]: r.sublist(6),
+        for (final r in _body(file, 'Scores').skip(1)) if (r[1] == 'Reyes' && r[2] == 'Ana') r[4]: r.sublist(6),
       };
       expect(byQuiz['Math Quiz 3'], ['7', '10', '70', 'Passed']);
       expect(byQuiz['Hard'], ['7', '10', '70', 'Below pass mark']);
@@ -419,7 +419,7 @@ print(json.dumps({
             photo: _photo);
       }, name: 'lists');
       final rows = _body(file, 'Scores').skip(1).toList();
-      expect(rows.where((r) => r[1] == 'Ana Reyes').map((r) => r[0]), unorderedEquals(['Grade 8 Ñiño & <Co>', 'Grade 9']));
+      expect(rows.where((r) => r[1] == 'Reyes' && r[2] == 'Ana').map((r) => r[0]), unorderedEquals(['Grade 8 Ñiño & <Co>', 'Grade 9']));
       final unmatched = rows.singleWhere((r) => r[3] == '999999');
       expect(unmatched, ['Grade 9', '', '', '999999', 'Math Quiz 3', 'Sep 19, 2026', '', '10', '', 'To check']);
     });
@@ -489,18 +489,18 @@ print(json.dumps({
         archive.add(ArchiveFile.bytes(
             name,
             name == 'xl/worksheets/sheet5.xml'
-                ? utf8.encode(utf8.decode(bytes).replaceAll('<v>7</v>', '<v>10</v>').replaceAll('Ana Reyes', 'Edited Name'))
+                ? utf8.encode(utf8.decode(bytes).replaceAll('<v>7</v>', '<v>10</v>').replaceAll('Reyes', 'Edited'))
                 : bytes));
       });
       File(edited).writeAsBytesSync(ZipEncoder().encode(archive));
-      expect(_body(edited, 'Scores')[2].sublist(1, 7), ['Edited Name', '', '004217', 'Math Quiz 3', 'Sep 19, 2026', '10']);
+      expect(_body(edited, 'Scores')[2].sublist(1, 7), ['Edited', 'Ana', '004217', 'Math Quiz 3', 'Sep 19, 2026', '10']);
 
       final db = await restored(edited);
       final cls = (await db.allClassLists()).single.id;
       expect((await db.studentsIn(cls)).map((s) => s.name), contains('Ana Reyes'));
       final file = '${tmp.path}/again.xlsx';
       await writeBackupXlsx(db, file);
-      expect(_body(file, 'Scores')[2], containsAllInOrder(['Ana Reyes', '004217', '7', '10', '70', 'Passed']));
+      expect(_body(file, 'Scores')[2], containsAllInOrder(['Reyes', 'Ana', '004217', '7', '10', '70', 'Passed']));
     });
   });
 

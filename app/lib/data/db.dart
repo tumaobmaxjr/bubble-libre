@@ -129,13 +129,24 @@ final _combiningMarks = RegExp('[\u0300-\u036f]'); // a file may spell ñ as n +
 String foldName(String name) =>
     name.toLowerCase().replaceAll(_combiningMarks, '').replaceAllMapped(_accented, (m) => _plain[m[0]]!);
 
-/// What a list sorts on for "Last name": the part before a comma ("Cruz, Ben"), else the last word ("Ben Cruz"), folded.
-/// "Juan Dela Cruz" typed without a comma sorts under Cruz (classes D3).
-String lastNameKey(String name) {
-  final n = foldName(name).trim();
-  final comma = n.indexOf(',');
-  return comma >= 0 ? n.substring(0, comma).trim() : n.split(RegExp(r'\s+')).last;
+const _particles = {'de', 'del', 'dela', 'la', 'delos', 'los', 'san', 'sta', 'sta.', 'santa', 'santo'};
+
+/// How a student is shown: "Reyes, Ana". A name with a comma stays as stored; else the last word moves first,
+/// with particles kept in the surname ("Juan Dela Cruz" -> "Dela Cruz, Juan"). One word stays.
+String lastFirst(String name) {
+  final n = name.trim();
+  if (n.contains(',')) return n;
+  final w = n.split(RegExp(r'\s+'));
+  if (w.length < 2) return n;
+  var i = w.length - 1; // where the surname starts
+  while (i > 1 && _particles.contains(w[i - 1].toLowerCase())) {
+    i--;
+  }
+  return '${w.sublist(i).join(' ')}, ${w.sublist(0, i).join(' ')}';
 }
+
+/// What a list sorts on for "Last name": the surname [lastFirst] shows, folded.
+String lastNameKey(String name) => foldName(lastFirst(name)).split(',').first.trim();
 
 /// The Student ID read on the sheet; null when it was flagged or left blank.
 String? clearlyReadId(SheetRow sheet) {

@@ -9,6 +9,7 @@ import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -296,5 +297,29 @@ void main() {
     await pumpScreen(tester, db, QuizzesScreen(today: today));
     expect(find.text('No key'), findsOneWidget);
     expect(find.text('Not printed'), findsOneWidget);
+  });
+
+  testWidgets('every row has one progress pill, and No key is only ever inline red text', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Half', DateTime(2026, 10, 31), 'E', rights: [8], classSize: 2); // 1 of 2 scanned
+    await scanned(tester, db, 'Checking', DateTime(2026, 10, 30), 'A', rights: [8, 8], classSize: 2, flagged: 1);
+    await scanned(tester, db, 'Partial', DateTime(2026, 10, 29), 'B', rights: [8, 8], classSize: 4);
+    await scanned(tester, db, 'Complete', DateTime(2026, 10, 28), 'C', rights: [8, 8], classSize: 2);
+    final (keyless, _) = await scanned(tester, db, 'Keyless', DateTime(2026, 10, 27), 'D', rights: [8, 8, 8], classSize: 3);
+    final waiting = await seedQuiz(tester, db, 'Waiting', [{...abcd, 'count': 10}]);
+    await seedQuiz(tester, db, 'Unprinted', [{...abcd, 'count': 10}]);
+    await tester.runAsync(() async {
+      await db.customStatement('UPDATE quizzes SET key_json = NULL WHERE id = ?', [keyless]);
+      await db.markPrinted(waiting);
+    });
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+
+    final pills = ['1 to check', '1/2', 'Done', '3/3', 'Not started', 'Not printed'];
+    for (final t in pills) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    // Keyless is not Done; its row, like the unprinted one, says No key in the meta line, with no red pill
+    expect(find.text('No key'), findsNWidgets(3)); // Keyless, Waiting, Unprinted
+    expect(find.descendant(of: find.byType(StatusPill), matching: find.text('No key')), findsNothing);
   });
 }

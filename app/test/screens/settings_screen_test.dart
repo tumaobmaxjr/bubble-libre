@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 
@@ -221,6 +222,7 @@ void main() {
         alongside = File(path).parent.listSync().length;
         File(path).copySync(copy); // what the share menu does with it
         shared.add(path);
+        return ShareResultStatus.success;
       }),
     ]);
     await tester.tap(find.text('Back up to a file'));
@@ -253,7 +255,10 @@ void main() {
       await pumpApp(tester, [
         dbProvider.overrideWithValue(db),
         tempDirProvider.overrideWithValue(() async => tmp),
-        shareBackupProvider.overrideWithValue((path) async => shared = path),
+        shareBackupProvider.overrideWithValue((path) async {
+          shared = path;
+          return ShareResultStatus.success;
+        }),
       ]);
       await tester.tap(find.text('Back up to a file'));
       await waitFor(tester, find.text('Save file'));
@@ -291,7 +296,10 @@ void main() {
     await pumpApp(tester, [
       dbProvider.overrideWithValue(db),
       tempDirProvider.overrideWithValue(() async => tmp),
-      shareBackupProvider.overrideWithValue((path) async => shared.add(path)),
+      shareBackupProvider.overrideWithValue((path) async {
+        shared.add(path);
+        return ShareResultStatus.success;
+      }),
     ]);
     await tester.tap(find.text('Back up to a file'));
     await waitFor(tester, find.text('Save file'));
@@ -342,7 +350,7 @@ void main() {
 
   testWidgets('a second back up tap does nothing while one runs', (tester) async {
     final db = testDb(tester);
-    final done = Completer<void>();
+    final done = Completer<ShareResultStatus>();
     var shares = 0;
     await pumpApp(tester, [
       dbProvider.overrideWithValue(db),
@@ -363,7 +371,7 @@ void main() {
     }
     await tester.tap(button, warnIfMissed: false);
     await frames(tester);
-    done.complete();
+    done.complete(ShareResultStatus.success);
     await settle(tester);
     expect(shares, 1);
   });

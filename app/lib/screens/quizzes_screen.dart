@@ -98,17 +98,16 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       leading: _dateTile(context, q.day, t, marked),
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       subtitle: _line(context, q, marked),
-      // Home never shows a score: a marked quiz says Done or what is left to check.
+      // Home never shows a score. Every row has exactly one pill; No key is only ever in the meta line.
       trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-        if (!marked && q.quiz.printedAt == null) StatusPill('Not printed', icon: BoardIcons.dashedCircle, muted: true),
-        if (marked)
-          q.toCheck > 0
-              ? ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
-              : q.quiz.keyJson == null
-                  ? StatusPill('No key', icon: BoardIcons.key, color: p.red)
-                  : doneOnHome(q, all)
-                      ? StatusPill('Done', icon: BoardIcons.circleCheck)
-                      : ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0),
+        if (q.toCheck > 0)
+          ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
+        else if (q.sheets.isEmpty) // a quiz with sheets was printed, whatever the flag says
+          StatusPill(q.quiz.printedAt == null ? 'Not printed' : 'Not started', icon: BoardIcons.dashedCircle, muted: true)
+        else if (q.quiz.keyJson != null && doneOnHome(q, all))
+          StatusPill('Done', icon: BoardIcons.circleCheck)
+        else
+          ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0),
         if (!marked) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
       gap: 14,
@@ -136,11 +135,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         if (marked) ...[
           Text(n == 1 ? shortClassName(q.classNames.single) : plural(n, 'class', 'classes'), style: style),
           IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
-        ] else ...[
+        ] else
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
-          if (q.quiz.keyJson == null)
-            IconCount(BoardIcons.key, 'No key', label: 'Answer key not set', color: p.red, weight: FontWeight.w700),
-        ],
+        if (q.quiz.keyJson == null)
+          IconCount(BoardIcons.key, 'No key', label: 'Answer key not set', color: p.red, weight: FontWeight.w700),
       ]),
     );
   }

@@ -102,7 +102,7 @@ void main() {
   });
 
   test('one student has pass marks 60, 70 and 75 on three quizzes, and 70% on each', () async {
-    final ana = (await db.allStudents()).firstWhere((s) => s.name == 'Ana Reyes');
+    final ana = (await db.allStudents()).firstWhere((s) => s.name == 'Reyes, Ana');
     final marks = <int, double>{};
     for (final n in ['Reading Quiz 1', 'Reading Quiz 2', 'Reading Quiz 3']) {
       final q = quiz(n);
@@ -149,7 +149,7 @@ void main() {
   test('a late enrollee, with a sheet whose ID could not be read', () async {
     final s = quiz('Periodic Test 1').sheets.firstWhere((s) => s.student == null && s.row.flagsJson.contains('student_id'));
     expect(clearlyReadId(s.row), isNull);
-    final late = (await db.studentsIn(s.row.classListId)).firstWhere((x) => x.name == 'Jonah Bautista');
+    final late = (await db.studentsIn(s.row.classListId)).firstWhere((x) => x.name == 'Bautista, Jonah');
     expect((await students()).values.where((x) => x.classListId == late.classListId).map((x) => x.id).reduce((a, b) => a > b ? a : b), late.id);
     expect(jsonDecode(s.row.flagsJson).single['suggestion'], late.studentId);
   });

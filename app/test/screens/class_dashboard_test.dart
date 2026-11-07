@@ -115,7 +115,7 @@ void main() {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
-      final names = ['Ben Cruz', 'Cy Lim', 'Ana Reyes', 'Dan Tan'];
+      final names = ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan'];
       for (var i = 1; i < names.length; i++) {
         expect(_top(tester, find.text(names[i])), greaterThan(_top(tester, find.text(names[i - 1]))), reason: '${names[i]} after ${names[i - 1]}');
       }
@@ -157,17 +157,17 @@ void main() {
       await pumpDashboard(tester, db, c);
       await tester.tap(find.text('To check 1'));
       await settle(tester);
-      expect(find.text('Ana Reyes'), findsOneWidget);
-      expect(find.text('Ben Cruz'), findsNothing);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
+      expect(find.text('Cruz, Ben'), findsNothing);
       await tester.tap(find.text('To check 1'));
       await tester.tap(find.text('Missing 3'));
       await settle(tester);
-      expect(find.text('Ana Reyes'), findsNothing);
-      expect(find.text('Dan Tan'), findsOneWidget);
+      expect(find.text('Reyes, Ana'), findsNothing);
+      expect(find.text('Tan, Dan'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '4219');
       await settle(tester);
-      expect(find.text('Cy Lim'), findsOneWidget);
-      expect(find.text('Dan Tan'), findsNothing);
+      expect(find.text('Lim, Cy'), findsOneWidget);
+      expect(find.text('Tan, Dan'), findsNothing);
       await tester.enterText(find.byType(TextField), 'zzz');
       await settle(tester);
       expect(find.text('No student matches.'), findsOneWidget);
@@ -177,7 +177,7 @@ void main() {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
-      await tester.tap(find.text('Ana Reyes'));
+      await tester.tap(find.text('Reyes, Ana'));
       await settle(tester);
       expect(find.byType(StudentReportScreen), findsOneWidget);
     });
@@ -303,7 +303,7 @@ void main() {
       await pumpDashboard(tester, db, c);
       expect(find.text('0 quizzes'), findsOneWidget);
       expect(find.byType(ClassSummaryCard), findsNothing);
-      expect(find.text('Ana Reyes'), findsOneWidget);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
       expect(find.text('To check 0'), findsOneWidget);
       for (final tab in ['Quizzes', 'Hard questions']) {
         await tester.tap(_tab(tab));
@@ -325,8 +325,8 @@ void main() {
       await tester.tap(_tab('Students'));
       await settle(tester);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Ana'); // not blank while still filtering
-      expect(find.text('Ben Cruz'), findsNothing);
-      expect(find.text('Ana Reyes'), findsOneWidget);
+      expect(find.text('Cruz, Ben'), findsNothing);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
     });
 
     testWidgets('a newer quiz with no sheet from the class does not make an older one Done', (tester) async {

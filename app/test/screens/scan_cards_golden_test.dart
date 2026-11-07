@@ -106,7 +106,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2)); // the saved card goes by itself
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Already scanned: Ana Reyes'), findsOneWidget); // no golden: the card says the time it was saved
+    expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget); // no golden: the card says the time it was saved
     await tester.tap(find.text('Keep first'));
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));

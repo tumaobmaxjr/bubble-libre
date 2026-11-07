@@ -59,7 +59,7 @@ void main() {
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('12 / 20'), findsOneWidget);
     expect(find.bySemanticsLabel('12 of 20 sheets scanned'), findsOneWidget);
-    expect(find.textContaining('Ben Cruz'), findsOneWidget);
+    expect(find.textContaining('Cruz, Ben'), findsOneWidget);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     expect(fb.signals, [ScanSignal.saved, ScanSignal.needsCheck]);
@@ -203,7 +203,7 @@ void main() {
     expect(find.textContaining('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
     await tester.pump(const Duration(seconds: 3));
     expect(find.textContaining('Tap to fix now'), findsNothing);
-    expect(find.text('Ben Cruz'), findsNothing);
+    expect(find.text('Cruz, Ben'), findsNothing);
   });
 
   testWidgets('a clean sheet gets a saved card with its ID and answers read, never a score, for about 1.5 s', (tester) async {
@@ -216,7 +216,7 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217 · Saved'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('answers read'), findsOneWidget);

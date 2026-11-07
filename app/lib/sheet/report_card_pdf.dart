@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../data/db.dart' show lastFirst;
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
@@ -19,7 +20,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
   final font = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
   final boldFont = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf'));
   final day = issued ?? DateTime.now();
-  final doc = pw.Document(title: '${r.student.name} student summary');
+  final doc = pw.Document(title: '${lastFirst(r.student.name)} student summary');
 
   // Board sizes are CSS px at 0.75 pt each: 15 px body = 11.25 pt, 14 px = 10.5 pt.
   pw.TextStyle style(double size, {bool bold = false}) => pw.TextStyle(font: bold ? boldFont : font, fontSize: size, color: _ink);
@@ -67,7 +68,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
       pw.Table(columnWidths: const {
         0: pw.FlexColumnWidth(22), 1: pw.FlexColumnWidth(30), 2: pw.FlexColumnWidth(22), 3: pw.FlexColumnWidth(26),
       }, children: [
-        pw.TableRow(children: [text('Student', pad: 3), text(r.student.name, bold: true, pad: 3), text('Student ID', pad: 3), text(r.student.studentId, bold: true, pad: 3)]),
+        pw.TableRow(children: [text('Student', pad: 3), text(lastFirst(r.student.name), bold: true, pad: 3), text('Student ID', pad: 3), text(r.student.studentId, bold: true, pad: 3)]),
         pw.TableRow(children: [
           text('Grade and section', pad: 3),
           text(r.className, bold: true, pad: 3),

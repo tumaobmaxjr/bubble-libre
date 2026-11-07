@@ -319,7 +319,7 @@ class _RemoveStudentSheetState extends ConsumerState<RemoveStudentSheet> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Remove ${report.student.name}?', style: sheetTitle(p.ink)),
+        Text('Remove ${lastFirst(report.student.name)}?', style: sheetTitle(p.ink)),
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 16),
           child: Text(consequence, style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
@@ -372,7 +372,7 @@ class _AddStudentSheetState extends ConsumerState<AddStudentSheet> {
         _adding = false;
         return setState(() {
           _noticeFor = id;
-          _error = '$id was ${gone.name}, who was removed. Adding it brings them back with their scores, under this name.';
+          _error = '$id was ${lastFirst(gone.name)}, who was removed. Adding it brings them back with their scores, under this name.';
         });
       }
       await db.addStudent(classListId: widget.classListId, studentId: id, name: name);
@@ -398,6 +398,7 @@ class _AddStudentSheetState extends ConsumerState<AddStudentSheet> {
         )),
         FieldWithLabel('Name', child: TextField(
           controller: _name,
+          decoration: const InputDecoration(hintText: 'Last name, First name'),
           textCapitalization: TextCapitalization.words,
           onSubmitted: (_) => _add(),
         )),

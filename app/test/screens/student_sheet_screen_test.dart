@@ -46,7 +46,7 @@ void main() {
     final (quiz, sheet) = await _seed(tester, db);
     final semantics = tester.ensureSemantics();
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('SCANNED SHEET · QUIZ'), findsOneWidget);
     expect(find.text('Right'), findsOneWidget);
     expect(find.bySemanticsLabel('Question 2: wrong'), findsOneWidget);

@@ -7,6 +7,7 @@ import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/import_guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import '../data/xlsx_fixture.dart';
 import 'harness.dart';
@@ -52,7 +53,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Other').last);
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('Add 1 student'), findsOneWidget);
   });
 
@@ -185,7 +186,7 @@ void main() {
       await openGuide(tester, (name: 'list.xlsx', bytes: simpleXlsx([['ID', 'Name'], [4217, 'Ana Reyes']])));
       await tester.tap(find.text('Choose Excel file'));
       await waitFor(tester, find.text('Add 1 student'));
-      expect(find.text('Ana Reyes'), findsOneWidget);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
     });
 
     testWidgets('an old .xls says how to save it, and nothing is imported', (tester) async {
@@ -209,6 +210,7 @@ void main() {
         shareTemplateProvider.overrideWithValue((b, n) async {
           bytes = b;
           name = n;
+          return ShareResultStatus.success;
         }),
       ]);
       await tester.tap(find.text('Import Excel'));
@@ -229,7 +231,7 @@ void main() {
       ],
     });
     expect(find.byType(DropdownButton<int>), findsNWidgets(4));
-    expect(find.text('Dela Cruz'), findsOneWidget); // the guess is Apellido as the name
+    expect(find.text('Cruz, Dela'), findsOneWidget); // the guess is Apellido as the name
     await tester.tap(find.byType(DropdownButton<int>).at(2)); // Last name
     await settle(tester);
     await tester.tap(find.text('Apellido').last);

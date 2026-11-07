@@ -17,6 +17,7 @@ import 'package:bubblelibre/widgets/paper_switch.dart';
 import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 import 'results_screen_test.dart' show seed;
@@ -202,7 +203,10 @@ void main() {
 
     testWidgets('exports_unchanged', (tester) async {
       final shared = <String>[];
-      final overrides = [shareCsvProvider.overrideWithValue((csv, _) async => shared.add(csv))];
+      final overrides = [shareCsvProvider.overrideWithValue((csv, _) async {
+        shared.add(csv);
+        return ShareResultStatus.success;
+      })];
       Future<String> csv(AppDb db, int quiz, int list) async {
         await pumpScreen(tester, db, ResultsScreen(key: UniqueKey(), quizId: quiz, classListId: list), overrides: overrides);
         await tester.tap(find.byTooltip('Export results'));
@@ -216,7 +220,7 @@ void main() {
       final (q2, l2) = await withTags(tester, on);
       await scoresOn(tester, on);
       final hidden = await csv(off, q1, l1);
-      expect(hidden, contains('Ana Reyes,1,18,20,90')); // the score is in the file with the switch off
+      expect(hidden, contains('"Reyes, Ana",1,18,20,90')); // the score is in the file with the switch off
       expect(await csv(on, q2, l2), hidden);
     });
 
@@ -244,7 +248,7 @@ void main() {
       final (_, list) = await marked(tester, db);
       final handle = tester.ensureSemantics();
       await pumpScreen(tester, db, ClassListScreen(classListId: list), height: 844);
-      expect(find.text('Ben Cruz'), findsOneWidget);
+      expect(find.text('Cruz, Ben'), findsOneWidget);
       expect(find.text('Show scores'), findsOneWidget);
       expect(find.text('18'), findsNothing); // Ana's score
       expect(find.text('10'), findsNothing);

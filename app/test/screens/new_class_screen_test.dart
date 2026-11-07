@@ -226,14 +226,14 @@ void main() {
       await openEdit(tester, db, c);
       expect(find.text('Save changes'), findsOneWidget);
       expect(find.textContaining('Students · 2'), findsOneWidget); // Cy is removed
-      expect(find.text('Ana Reyes'), findsOneWidget);
-      expect(find.text('Cy Lim'), findsNothing);
+      expect(find.text('Reyes, Ana'), findsOneWidget);
+      expect(find.text('Lim, Cy'), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('student-search')), '4218');
       await settle(tester);
-      expect(find.text('Ben Cruz'), findsOneWidget);
-      expect(find.text('Ana Reyes'), findsNothing);
+      expect(find.text('Cruz, Ben'), findsOneWidget);
+      expect(find.text('Reyes, Ana'), findsNothing);
       await expectGuidelines(tester);
-      await openSheet(tester, 'Ben Cruz');
+      await openSheet(tester, 'Cruz, Ben');
       await expectGuidelines(tester); // the edit sheet too
     });
 
@@ -241,14 +241,14 @@ void main() {
       final db = testDb(tester);
       final (c, ana, _) = await seedEdit(tester, db);
       await openEdit(tester, db, c);
-      await openSheet(tester, 'Ana Reyes');
+      await openSheet(tester, 'Reyes, Ana');
       await tester.enterText(field('Name'), 'Ana Reyes-Lim');
       await tester.enterText(field('Student ID'), '004299');
       await tester.tap(find.text('Save').last);
       await settle(tester);
       final s = (await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana);
       expect((s.name, s.studentId), ('Ana Reyes-Lim', '004299'));
-      expect(find.text('Ana Reyes-Lim'), findsOneWidget);
+      expect(find.text('Reyes-Lim, Ana'), findsOneWidget);
     });
 
     testWidgets('edit_id_keeps_sheet_and_close_discards_name_and_colour', (tester) async {
@@ -268,7 +268,7 @@ void main() {
       expect(find.text('Name and colour change when you save'), findsOneWidget);
       await tester.enterText(_name(), 'Renamed');
       await tester.tap(find.bySemanticsLabel('Plum'));
-      await openSheet(tester, 'Ana Reyes');
+      await openSheet(tester, 'Reyes, Ana');
       await tester.enterText(field('Student ID'), '004299');
       await tester.tap(find.text('Save').last);
       await settle(tester);
@@ -284,7 +284,7 @@ void main() {
       final db = testDb(tester);
       final (c, _, _) = await seedEdit(tester, db);
       await openEdit(tester, db, c);
-      await openSheet(tester, 'Ana Reyes');
+      await openSheet(tester, 'Reyes, Ana');
       await tester.enterText(field('Student ID'), '12ab-3');
       expect(tester.widget<TextField>(field('Student ID')).controller!.text, '123');
     });
@@ -293,11 +293,11 @@ void main() {
       final db = testDb(tester);
       final (c, ana, _) = await seedEdit(tester, db);
       await openEdit(tester, db, c);
-      await openSheet(tester, 'Ana Reyes');
+      await openSheet(tester, 'Reyes, Ana');
       await tester.enterText(field('Student ID'), '004218');
       await tester.tap(find.text('Save').last);
       await settle(tester);
-      expect(find.text('004218 is Ben Cruz\'s ID.'), findsOneWidget);
+      expect(find.text('004218 is Cruz, Ben\'s ID.'), findsOneWidget);
       expect((await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana).studentId, '004217');
     });
 
@@ -305,11 +305,11 @@ void main() {
       final db = testDb(tester);
       final (c, ana, _) = await seedEdit(tester, db);
       await openEdit(tester, db, c);
-      await openSheet(tester, 'Ana Reyes');
+      await openSheet(tester, 'Reyes, Ana');
       await tester.enterText(field('Student ID'), '004219');
       await tester.tap(find.text('Save').last);
       await settle(tester);
-      expect(find.text('004219 was Cy Lim\'s ID, and they were removed. Add them back instead.'), findsOneWidget);
+      expect(find.text('004219 was Lim, Cy\'s ID, and they were removed. Add them back instead.'), findsOneWidget);
       expect((await tester.runAsync(() => db.studentsIn(c.id)))!.firstWhere((s) => s.id == ana).studentId, '004217');
     });
 

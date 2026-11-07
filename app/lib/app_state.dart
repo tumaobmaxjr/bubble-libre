@@ -91,31 +91,31 @@ final pickListProvider = Provider<Future<PickedFile?> Function()>((ref) => () as
     });
 
 /// Writes the blank class list template to one file and opens the share menu (ADR-0006).
-final shareTemplateProvider = Provider<Future<void> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
+final shareTemplateProvider = Provider<Future<ShareResultStatus> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
     shareExportFile(xlsx, fileName,
         dir: await getTemporaryDirectory(),
-        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path)]))));
+        share: (path) async => (await SharePlus.instance.share(ShareParams(files: [XFile(path)]))).status));
 
 /// Writes the CSV to one file on the phone and opens the share menu; nothing is sent unless the
 /// teacher sends it (ADR-0006).
-final shareCsvProvider = Provider<Future<void> Function(String csv, String fileName)>((ref) => (csv, fileName) async =>
+final shareCsvProvider = Provider<Future<ShareResultStatus> Function(String csv, String fileName)>((ref) => (csv, fileName) async =>
     shareCsvFile(csv, fileName,
         dir: await getTemporaryDirectory(),
-        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))));
+        share: (path) async => (await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'text/csv')]))).status));
 
 /// Writes the student summary to one file on the phone and opens the share menu; nothing is sent unless
 /// the teacher sends it (ADR-0006).
-final sharePdfProvider = Provider<Future<void> Function(List<int> pdf, String fileName)>((ref) => (pdf, fileName) async =>
+final sharePdfProvider = Provider<Future<ShareResultStatus> Function(List<int> pdf, String fileName)>((ref) => (pdf, fileName) async =>
     shareExportFile(pdf, fileName,
         dir: await getTemporaryDirectory(),
-        share: (path) => SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/pdf')]))));
+        share: (path) async => (await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/pdf')]))).status));
 
 final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTemporaryDirectory);
 
 /// Opens the share menu for a backup file; nothing is sent unless the teacher sends it (ADR-0006).
-final shareBackupProvider = Provider<Future<void> Function(String path)>(
-    (ref) => (path) => SharePlus.instance.share(
-        ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])));
+final shareBackupProvider = Provider<Future<ShareResultStatus> Function(String path)>(
+    (ref) => (path) async => (await SharePlus.instance.share(
+        ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]))).status);
 
 /// The path of a backup file the teacher picks, or null if they cancel.
 final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () async {
@@ -269,20 +269,27 @@ Future<void> _deleteQuietly(FileSystemEntity entity) async {
   } catch (_) {} // a leftover the next launch tries again
 }
 
+/// What to tell the teacher after the share menu closes; null when they cancelled, so nothing false is said.
+String? csvSharedMessage(ShareResultStatus status) => switch (status) {
+      ShareResultStatus.success => 'CSV shared',
+      ShareResultStatus.unavailable => 'Sent to the share menu', // the platform cannot say what the teacher did
+      ShareResultStatus.dismissed => null,
+    };
+
 /// Writes [csv] to [dir] with a UTF-8 BOM (so Excel reads accented names right) and hands it to [share].
-Future<void> shareCsvFile(String csv, String fileName,
-        {required Directory dir, required Future<void> Function(String path) share}) =>
+Future<ShareResultStatus> shareCsvFile(String csv, String fileName,
+        {required Directory dir, required Future<ShareResultStatus> Function(String path) share}) =>
     shareExportFile([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)], fileName, dir: dir, share: share);
 
 /// Writes [bytes] to [dir] and hands the file to [share]. The file must outlive share(): the receiving
 /// app may read it later. Earlier exports are deleted first and [recoverDbFiles] clears the last one at the
 /// next launch; until then this file and share_plus's copy of it are on the phone.
-Future<void> shareExportFile(List<int> bytes, String fileName,
-    {required Directory dir, required Future<void> Function(String path) share}) async {
+Future<ShareResultStatus> shareExportFile(List<int> bytes, String fileName,
+    {required Directory dir, required Future<ShareResultStatus> Function(String path) share}) async {
   final shared = Directory('${dir.path}/shared-csv');
   if (await shared.exists()) await shared.delete(recursive: true);
   await shared.create(recursive: true);
   final file = File('${shared.path}/$fileName');
   await file.writeAsBytes(bytes);
-  await share(file.path);
+  return share(file.path);
 }

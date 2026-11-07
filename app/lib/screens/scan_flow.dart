@@ -361,7 +361,7 @@ class ScanFlow extends ChangeNotifier {
     Future<void> save() => _insert(held, list, student, moved, replacing: earlier);
     if (earlier.isEmpty) return save();
     _show(AlreadyScanned(
-      student?.name ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
+      (student == null ? null : lastFirst(student.name)) ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
       earlier.last.createdAt,
       held.quiz,
       list,
@@ -432,7 +432,7 @@ class ScanFlow extends ChangeNotifier {
 
     if (earlier.isEmpty) return link();
     _show(AlreadyScanned(
-      student.name,
+      lastFirst(student.name),
       earlier.last.createdAt,
       (await _db.getQuiz(row.quizId))!,
       await _db.getClassList(student.classListId),
