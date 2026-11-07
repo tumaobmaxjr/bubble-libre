@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/class_dashboard.dart';
+import '../../data/db.dart' show lastFirst;
 import '../../data/quiz_data.dart' show fmtNum;
 import '../../data/report.dart';
 import '../../theme.dart';
@@ -178,7 +179,7 @@ class StudentTableRow extends StatelessWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: '${report.student.name}, ID ${report.student.studentId}. '
+      label: '${lastFirst(report.student.name)}, ID ${report.student.studentId}. '
           '${[for (final (i, c) in cells.indexed) c.say(numbers[i])].join('. ')}',
       child: InkWell(
         onTap: onTap,
@@ -189,7 +190,7 @@ class StudentTableRow extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(report.student.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                Text(lastFirst(report.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
                 Text(report.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
               ]),
             ),

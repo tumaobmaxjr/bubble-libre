@@ -11,6 +11,7 @@ import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 
@@ -47,7 +48,7 @@ void main() {
     final (_, ana, _, _) = await seedAna(tester, db);
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
     expect(find.text('STUDENT SUMMARY'), findsOneWidget);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('ID 004217 · Grade 8 Malunggay'), findsOneWidget);
     expect(find.text('Average'), findsOneWidget);
     expect(find.text('85%'), findsOneWidget);
@@ -183,17 +184,20 @@ void main() {
         printed.add((pdf, name));
         return true;
       }),
-      sharePdfProvider.overrideWithValue((pdf, name) async => shared.add((pdf, name))),
+      sharePdfProvider.overrideWithValue((pdf, name) async {
+        shared.add((pdf, name));
+        return ShareResultStatus.success;
+      }),
     ]);
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(printed.single.$2, 'Ana Reyes student summary');
+    expect(printed.single.$2, 'Reyes, Ana student summary');
     expect(latin1.decode(printed.single.$1), contains('612 792'));
     await tester.tap(find.text('Share PDF'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(shared.single.$2, 'Ana Reyes student summary.pdf');
+    expect(shared.single.$2, 'Reyes, Ana student summary.pdf');
   });
 
   testWidgets('a failed Print and a failed Share each say so; a double tap sends once', (tester) async {
@@ -252,7 +256,7 @@ void main() {
     final (cls, _, q1, _) = await seedAna(tester, db);
     await tester.runAsync(() => db.addSheet(quizId: q1, classListId: cls, responsesJson: '{"student_id":"777"}', flagsJson: '[]', resolvedJson: '{}'));
     await pumpScreen(tester, db, ResultsScreen(quizId: q1, classListId: cls), height: 1000);
-    await tester.tap(find.text('Ana Reyes'));
+    await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
     await tester.pageBack();
@@ -266,7 +270,7 @@ void main() {
 
     await tester.tap(find.text('Missing 1'));
     await settle(tester);
-    await tester.tap(find.text('Ben Cruz'));
+    await tester.tap(find.text('Cruz, Ben'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
   });

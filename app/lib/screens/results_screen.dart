@@ -64,8 +64,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final name = '${quiz.name}, ${list.name}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
     try {
-      await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz)), '$name.csv');
-      messenger.showSnackBar(const SnackBar(content: Text('Saved as CSV')));
+      final status = await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz)), '$name.csv');
+      final said = csvSharedMessage(status);
+      if (said != null) messenger.showSnackBar(SnackBar(content: Text(said)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not save the CSV. Try again.')));
     }
@@ -177,7 +178,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                               if (found(s.name, s.studentId))
                                 RuledRow(
                                   vertical: 11,
-                                  title: _title(context, s.name),
+                                  title: _title(context, lastFirst(s.name)),
                                   subtitle: Text(s.studentId, style: sheetText(12, color: p.muted)),
                                   trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
                                   onTap: () => _openReport(s.id),

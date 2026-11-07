@@ -196,7 +196,7 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
       final s = report.student;
       final removed = s.removedAt != null;
       if (!removed) students.add([c.name, s.name, s.studentId]);
-      final (last, first) = _lastFirst(s.name);
+      final (last, first) = _lastFirst(lastFirst(s.name));
       // a removed student keeps the rows of the quizzes they have a sheet for, and no others
       for (final r in report.rows.where((r) => !removed || r.sheetId != null)) {
         final scored = r.result == ReportResult.passed || r.result == ReportResult.below;

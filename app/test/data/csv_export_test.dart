@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/export_csv.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:csv/csv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 void main() {
   test('needs review: blank score and percent, status says so, unchecked answer is REVIEW', () async {
@@ -52,9 +53,9 @@ void main() {
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
     expect(rows, [
       ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'q1', 'q2', 'q3'],
-      ['Ana Reyes', '004217', '3', '3', '100', 'ok', 'A', 'B', 'A|C'],
-      ['Ben Cruz', '004218', '', '3', '', 'needs review', 'A', 'REVIEW', 'C'],
-      ['Dan Lim', '004220', '1', '3', '33.3', 'ok', 'C', 'B', ''],
+      ['Cruz, Ben', '004218', '', '3', '', 'needs review', 'A', 'REVIEW', 'C'],
+      ['Lim, Dan', '004220', '1', '3', '33.3', 'ok', 'C', 'B', ''],
+      ['Reyes, Ana', '004217', '3', '3', '100', 'ok', 'A', 'B', 'A|C'],
       ['', '009999', '', '3', '', 'needs review', 'A', 'B', 'A|C'],
     ]);
   });
@@ -92,12 +93,13 @@ void main() {
     await shareCsvFile('name\nJosé\n', 'Quiz.csv', dir: dir, share: (p) async {
       first = p;
       sent = File(p).readAsBytesSync();
+      return ShareResultStatus.success;
     });
     expect(sent.take(3), [0xEF, 0xBB, 0xBF]);
     expect(utf8.decode(sent.skip(3).toList()), 'name\nJosé\n');
     // the receiving app (mail, Drive) may read the file after share() returns
     expect(File(first).existsSync(), isTrue);
-    await shareCsvFile('name\n', 'Other.csv', dir: dir, share: (_) async {});
+    await shareCsvFile('name\n', 'Other.csv', dir: dir, share: (_) async => ShareResultStatus.success);
     expect(File(first).existsSync(), isFalse); // at most one shared copy is ever left behind
   });
 }

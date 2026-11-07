@@ -137,7 +137,7 @@ class SheetView {
 
   String get status => score == null ? 'needs review' : 'ok';
 
-  String get name => student?.name ?? 'Unknown student';
+  String get name => student == null ? 'Unknown student' : lastFirst(student!.name);
 
   /// The class list's ID, or what the engine read when the sheet is unmatched.
   String get studentId => student?.studentId ?? (responses['student_id'] as String? ?? '');

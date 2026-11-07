@@ -168,7 +168,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(r.student.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                          Text(lastFirst(r.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
                           Text(r.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
                         ]),
                       ),
@@ -177,13 +177,13 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                         offset: const Offset(4, 0),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(
-                            tooltip: 'Edit ${r.student.name}',
+                            tooltip: 'Edit ${lastFirst(r.student.name)}',
                             icon: BoardIcons.pencil(size: 18),
                             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                             onPressed: () => showPaperSheet(context, (_) => EditStudentSheet(r.student)),
                           ),
                           IconButton(
-                            tooltip: 'Remove ${r.student.name}',
+                            tooltip: 'Remove ${lastFirst(r.student.name)}',
                             icon: BoardIcons.close(size: 18, color: p.muted),
                             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                             onPressed: () => showPaperSheet(context, (_) => RemoveStudentSheet(r)),

@@ -26,8 +26,9 @@ class ItemAnalysisScreen extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final name = '${quiz.name}, ${list.name}, item analysis'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
     try {
-      await ref.read(shareCsvProvider)(itemAnalysisCsv(items, quiz.keyJson), '$name.csv');
-      messenger.showSnackBar(const SnackBar(content: Text('Saved as CSV')));
+      final status = await ref.read(shareCsvProvider)(itemAnalysisCsv(items, quiz.keyJson), '$name.csv');
+      final said = csvSharedMessage(status);
+      if (said != null) messenger.showSnackBar(SnackBar(content: Text(said)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not save the CSV. Try again.')));
     }

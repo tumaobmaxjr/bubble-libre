@@ -39,10 +39,31 @@ void main() {
   test('lastNameKey: before a comma, else the last word, without accents or case', () {
     expect(lastNameKey('Cruz, Ben'), 'cruz');
     expect(lastNameKey('Ben Cruz'), 'cruz');
-    expect(lastNameKey('Juan Dela Cruz'), 'cruz'); // accepted: typed without a comma
+    expect(lastNameKey('Juan Dela Cruz'), 'dela cruz');
+    expect(lastNameKey('Maria De Los Santos'), 'de los santos');
     expect(lastNameKey('Dela Cruz, Juan'), 'dela cruz');
     expect(lastNameKey('Nuñez'), 'nunez');
     expect(lastNameKey('  '), '');
+  });
+
+  test('lastFirst: last word first, particles stay with the surname, a comma stays as stored', () {
+    expect(lastFirst('Ana Reyes'), 'Reyes, Ana');
+    expect(lastFirst('Reyes, Ana'), 'Reyes, Ana');
+    expect(lastFirst('Juan Dela Cruz'), 'Dela Cruz, Juan');
+    expect(lastFirst('Maria De Los Santos'), 'De Los Santos, Maria');
+    expect(lastFirst('Jose del Rosario'), 'del Rosario, Jose');
+    expect(lastFirst('Ben san Pedro'), 'san Pedro, Ben');
+    expect(lastFirst('Liza STA. Maria'), 'STA. Maria, Liza');
+    expect(lastFirst('Ana Maria Santa Cruz'), 'Santa Cruz, Ana Maria');
+    expect(lastFirst('Madonna'), 'Madonna');
+    expect(lastFirst('  Ana   Reyes '), 'Reyes, Ana');
+    expect(lastFirst(''), '');
+  });
+
+  test('names sort by the surname lastFirst shows', () {
+    final names = ['Juan Dela Cruz', 'Ana Reyes', 'Ben Cruz', 'Dela Rosa, Al'];
+    names.sort((a, b) => lastNameKey(a).compareTo(lastNameKey(b)));
+    expect(names, ['Ben Cruz', 'Juan Dela Cruz', 'Dela Rosa, Al', 'Ana Reyes']);
   });
 
   late AppDb db;

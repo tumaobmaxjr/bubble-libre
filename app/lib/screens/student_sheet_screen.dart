@@ -77,7 +77,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
           appBar: AppBar(actions: [
             if (student != null)
               IconButton(
-                tooltip: '${student.name}\'s report',
+                tooltip: '${lastFirst(student.name)}\'s report',
                 icon: BoardIcons.person(),
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: student.id))),
               ),
@@ -90,7 +90,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                   Eyebrow('Scanned sheet · ${quiz.name}', padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0)),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
-                    child: Text(s.name, style: pageTitle(p.ink)),
+                    child: Text(lastFirst(s.name), style: pageTitle(p.ink)),
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
@@ -134,7 +134,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                 decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-                  Text('Saving updates ${s.name}\'s score and student summary', style: sheetText(12, weight: FontWeight.w500, color: p.muted)),
+                  Text('Saving updates ${lastFirst(s.name)}\'s score and student summary', style: sheetText(12, weight: FontWeight.w500, color: p.muted)),
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), textStyle: sheetText(16, weight: FontWeight.w700)),
                     onPressed: _held.isEmpty ? () => Navigator.pop(context) : () => _save(s), // nothing held: nothing to write
@@ -154,7 +154,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     final at = s.row.createdAt;
     final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
     final when = 'Scanned ${months[at.month - 1]} ${at.day}, $hour:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
-    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: s.name, photo: photo!)));
+    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: lastFirst(s.name), photo: photo!)));
     ButtonStyle pill() => OutlinedButton.styleFrom(
           minimumSize: const Size(48, 36),
           padding: const EdgeInsets.symmetric(horizontal: 12),

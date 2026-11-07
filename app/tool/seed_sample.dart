@@ -108,13 +108,13 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   DateTime day(int offset) => DateTime(today.year, today.month, today.day + offset);
 
   // --- classes and students
-  final names = <String>{'Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Jonah Bautista'};
+  final names = <String>{'Reyes, Ana', 'Cruz, Ben', 'Santos, Carla', 'Bautista, Jonah'};
   String name(bool long) {
     String pick(List<String> l) => l[rng.nextInt(l.length)];
     while (true) {
       final n = long
-          ? '${pick(_first)} ${pick(_first)} ${pick(_first)} de los Santos-${pick(_last)} ${pick(_last)}'
-          : '${pick(_first)} ${pick(_last)}';
+          ? 'de los Santos-${pick(_last)} ${pick(_last)}, ${pick(_first)} ${pick(_first)} ${pick(_first)}'
+          : '${pick(_last)}, ${pick(_first)}';
       if (names.add(n)) return n;
     }
   }
@@ -126,7 +126,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
     classIds.add(cid);
     for (var i = 0; i < count; i++) {
       var n = name(k == 8);
-      if (k == 0) n = const {17: 'Ana Reyes', 18: 'Ben Cruz', 19: 'Carla Santos'}[i] ?? n;
+      if (k == 0) n = const {17: 'Reyes, Ana', 18: 'Cruz, Ben', 19: 'Santos, Carla'}[i] ?? n;
       final id = k == 5 ? '13601234${(5000 + i).toString().padLeft(4, '0')}' : (4200 + k * 100 + i).toString().padLeft(6, '0');
       await db.addStudent(classListId: cid, studentId: id, name: n);
     }
@@ -199,7 +199,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
       await makeQuiz('Reading Quiz ${i + 1}', [_options(20)], -30 + 7 * i, pass: pass, classes: [0]),
   ];
   for (final (i, q) in reading.indexed) {
-    await scanClass(q, 0, 0.7, skip: {'004205', '004231'}, exact: {'Ana Reyes': 14}); // Ana: 70% on each, with three pass marks
+    await scanClass(q, 0, 0.7, skip: {'004205', '004231'}, exact: {'Reyes, Ana': 14}); // Ana: 70% on each, with three pass marks
     await dateSheets(q, -30 + 7 * i);
   }
 
@@ -252,7 +252,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   await dateSheets(filipino, -8);
 
   // A late enrollee: added after the scan, whose sheet's ID the app could not read.
-  await db.addStudent(classListId: classIds[2], studentId: '004999', name: 'Jonah Bautista');
+  await db.addStudent(classListId: classIds[2], studentId: '004999', name: 'Bautista, Jonah');
   final lateSheet = {...answers(periodic, '', p: 0.7), 'student_id': null};
   await sheet(periodic, 2, null, lateSheet, flags: [
     {'question': 'student_id', 'reason': 'ambiguous', 'cells': [[4, 5], [9, 5]], 'suggestion': '004999'}
@@ -272,9 +272,9 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   final doubleMark = (4200 + 4).toString().padLeft(6, '0');
   for (final s in roster[0]) {
     if (missing.contains(s.studentId)) continue;
-    if (s.name == 'Ana Reyes') {
+    if (s.name == 'Reyes, Ana') {
       await sheet(math, 0, s, pattern('004217'), photo: photos['ana']);
-    } else if (s.name == 'Ben Cruz') {
+    } else if (s.name == 'Cruz, Ben') {
       // q1 wrong, q7 unclear: the A was erased next to C, the right answer
       await sheet(math, 0, s, pattern('004218', change: {'q1': 'B', 'q7': null}),
           flags: [flag('q7', 'erased', [(0, 2), (0, 0)], 'C')], photo: photos['ben']);

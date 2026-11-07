@@ -73,9 +73,9 @@ void main() {
     await pumpScreen(tester, db, NewClassScreen(editing: c), height: 1600, width: 390);
     expect(find.textContaining('· by last name'), findsOneWidget);
     double top(String name) => tester.getTopLeft(find.text(name)).dy;
-    expect(top('Zed Abad'), lessThan(top('Ben Cruz')));
-    expect(top('Ben Cruz'), lessThan(top('Reyes, Ana')));
-    expect(top('Reyes, Ana'), lessThan(top('Ana Zulueta')));
+    expect(top('Abad, Zed'), lessThan(top('Cruz, Ben')));
+    expect(top('Cruz, Ben'), lessThan(top('Reyes, Ana')));
+    expect(top('Reyes, Ana'), lessThan(top('Zulueta, Ana')));
     await expectLater(find.byType(NewClassScreen), matchesGoldenFile('goldens/edit_class_screen.png'));
     await expectGuidelines(tester);
   });

@@ -232,7 +232,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await settle(tester);
     expect(find.byType(ClassListScreen), findsOneWidget);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
   });
 
   testWidgets('a file with no students says why, makes no class, and does not ask for a name', (tester) async {
@@ -285,7 +285,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Edit class'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Remove Ben Cruz'));
+    await tester.tap(find.byTooltip('Remove Cruz, Ben'));
     await settle(tester);
     final button = find.text('Remove student');
     await tester.tap(button);
@@ -329,20 +329,20 @@ void main() {
       final db = testDb(tester);
       final (rizal, _, q1, _) = await seedClasses(tester, db);
       await pumpScreen(tester, db, await editingClass(tester, db, rizal), height: 1600);
-      await tester.tap(find.byTooltip('Remove Ana Reyes'));
+      await tester.tap(find.byTooltip('Remove Reyes, Ana'));
       await settle(tester);
-      expect(find.text('Remove Ana Reyes?'), findsOneWidget);
+      expect(find.text('Remove Reyes, Ana?'), findsOneWidget);
       expect(find.text('Their 2 sheets on Quiz 1 and Quiz 2 stay, and so do their scores. They leave the class list.'), findsOneWidget);
       await expectGuidelines(tester);
       await tester.tap(find.text('Keep this student'));
       await settle(tester);
       expect((await tester.runAsync(() => db.studentsIn(rizal)))!, hasLength(2));
 
-      await tester.tap(find.byTooltip('Remove Ana Reyes'));
+      await tester.tap(find.byTooltip('Remove Reyes, Ana'));
       await settle(tester);
       await tester.tap(find.text('Remove student'));
       await settle(tester);
-      expect(find.text('Ana Reyes'), findsNothing);
+      expect(find.text('Reyes, Ana'), findsNothing);
       final quiz = (await tester.runAsync(() => db.getQuiz(q1)))!;
       final sheets = (await tester.runAsync(() => sheetViews(db, quiz, classListId: rizal)))!;
       expect(sheets, hasLength(2));
@@ -358,7 +358,7 @@ void main() {
         return l;
       }))!;
       await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600);
-      await tester.tap(find.byTooltip('Remove Ana Reyes'));
+      await tester.tap(find.byTooltip('Remove Reyes, Ana'));
       await settle(tester);
       expect(find.text('They have no scanned sheets.'), findsOneWidget);
     });
@@ -379,7 +379,7 @@ void main() {
     expect(find.text('004217 is already on this list.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217'), findsOneWidget);
     expect(find.textContaining('Students · 1'), findsOneWidget);
     await expectGuidelines(tester);
@@ -504,7 +504,7 @@ void main() {
     final add = find.widgetWithText(FilledButton, 'Add student');
     await tester.tap(add);
     await settle(tester);
-    expect(find.textContaining('004217 was Ana Reyes, who was removed'), findsOneWidget);
+    expect(find.textContaining('004217 was Reyes, Ana, who was removed'), findsOneWidget);
     expect((await tester.runAsync(() => db.studentsIn(list)))!, isEmpty); // not restored yet
     await tester.tap(add);
     await settle(tester);

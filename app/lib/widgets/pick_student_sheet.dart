@@ -63,7 +63,7 @@ class _PickStudentState extends State<_PickStudent> {
                       ),
                     ListTile(
                       minTileHeight: 48,
-                      title: Text(s.name),
+                      title: Text(lastFirst(s.name)),
                       subtitle: Text(s.studentId),
                       onTap: () => Navigator.pop(context, s),
                     ),

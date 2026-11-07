@@ -48,7 +48,7 @@ void main() {
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     final text = await textOf(bytes, 'test-report-card');
     for (final s in [
-      'Student summary', 'Ana Reyes', '004217', 'Grade 8 Malunggay', 'S.Y. 2026–2027 · Issued Nov 4, 2026', 'Generated with BubbleLibre', 'Quizzes',
+      'Student summary', 'Reyes, Ana', '004217', 'Grade 8 Malunggay', 'S.Y. 2026–2027 · Issued Nov 4, 2026', 'Generated with BubbleLibre', 'Quizzes',
       'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
       'Math Quiz 2', 'Oct 24, 2026', 'Missed',
       'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
@@ -58,7 +58,7 @@ void main() {
       expect(text, contains(s));
     }
     expect(text.toLowerCase(), isNot(contains('class average')));
-    for (final other in ['Ben Cruz', '004218', '7 / 20', '35%', '1 / 20']) {
+    for (final other in ['Cruz, Ben', '004218', '7 / 20', '35%', '1 / 20']) {
       expect(text, isNot(contains(other)));
     }
     // Written on by hand: lines, not bracketed placeholders.

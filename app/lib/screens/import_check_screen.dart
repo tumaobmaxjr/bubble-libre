@@ -2,7 +2,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
-import '../data/db.dart' show studentIdKey;
+import '../data/db.dart' show lastFirst, studentIdKey;
 import '../data/import_csv.dart';
 import '../data/quiz_data.dart';
 import '../sheet/layout.dart' show maxIdDigits;
@@ -193,7 +193,7 @@ class _ImportCheckScreenState extends State<ImportCheckScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 9),
                       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Expanded(flex: 2, child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(s.name, style: sheetText(16, weight: FontWeight.w700)))),
+                        Expanded(flex: 2, child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(lastFirst(s.name), style: sheetText(16, weight: FontWeight.w700)))),
                         Flexible(
                             flex: 3,
                             child: Text(s.existing ? 'Already on the class · ${s.studentId}' : s.returning ? 'Returning · ${s.studentId}' : s.studentId,

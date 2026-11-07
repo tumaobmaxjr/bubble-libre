@@ -42,8 +42,8 @@ class _EditStudentSheetState extends ConsumerState<EditStudentSheet> {
     } on StudentIdTaken catch (e) {
       _saving = false;
       setState(() => _error = e.removed
-          ? '$id was ${e.name}\'s ID, and they were removed. Add them back instead.'
-          : '$id is ${e.name}\'s ID.');
+          ? '$id was ${lastFirst(e.name)}\'s ID, and they were removed. Add them back instead.'
+          : '$id is ${lastFirst(e.name)}\'s ID.');
     } catch (_) {
       _saving = false;
       setState(() => _error = 'Could not save. Try again.');

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/db.dart' show lastFirst;
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
@@ -39,7 +40,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       final paper = await ref.read(dbProvider).getPref('paper') ?? region;
       final pdf = await reportCardPdf(r, paper: paper, school: await ref.read(dbProvider).getPref('backup_school') ?? '');
       failure = sendFailed;
-      await send(pdf, '${r.student.name} student summary'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+      await send(pdf, '${lastFirst(r.student.name)} student summary'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(failure)));
     } finally {
@@ -63,7 +64,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                     const Eyebrow('Student summary', padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0)),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
-                      child: Text(r.student.name, style: pageTitle(p.ink)),
+                      child: Text(lastFirst(r.student.name), style: pageTitle(p.ink)),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),

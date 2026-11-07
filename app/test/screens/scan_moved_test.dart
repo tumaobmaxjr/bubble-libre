@@ -103,7 +103,7 @@ void main() {
     expect(await savedResponses(tester, db, quiz), isEmpty);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
   });
 
   testWidgets('the any-quiz scanner needs no quiz or class and names where each sheet went', (tester) async {
@@ -114,7 +114,7 @@ void main() {
     expect(find.text('0 sheets saved so far'), findsOneWidget);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget);
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('1 sheet saved so far'), findsOneWidget);
@@ -249,7 +249,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.tap(find.byTooltip('Scan sheet'));
       await settle(tester);
-      expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
+      expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
       expectNames('Math Quiz 3');
       expectNames('Grade 8 Rizal');
     });
@@ -306,7 +306,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Already scanned: Ana Reyes'), findsOneWidget);
+    expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
     expect(find.textContaining(' · Grade 8 Rizal'), findsNothing); // the quiz and class being scanned
   });
 
@@ -326,7 +326,7 @@ void main() {
     await settle(tester);
     expect(find.text('Saved to Unkeyed quiz, no score yet'), findsOneWidget);
     expect(find.text('Unkeyed quiz · Grade 8 Rizal'), findsOneWidget);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
   });
 
   testWidgets('the which-class question uses the name when every class lists the same one, else the ID (exam D6)', (tester) async {
@@ -359,7 +359,7 @@ void main() {
     await tester.tap(find.text('All of this stack is Rizal'));
     await settle(tester);
     expect(find.textContaining('another class'), findsNothing);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.textContaining('moved'), findsNothing);
   });
 }

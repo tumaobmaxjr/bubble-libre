@@ -7,6 +7,7 @@ import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 
@@ -242,7 +243,10 @@ void main() {
     final (quiz, list) = await seed(tester, db);
     final shared = <(String, String)>[];
     await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), overrides: [
-      shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
+      shareCsvProvider.overrideWithValue((csv, name) async {
+        shared.add((csv, name));
+        return ShareResultStatus.success;
+      }),
     ]);
     expect(find.text('Exports show names and IDs. Staff only.'), findsOneWidget);
     await tester.tap(find.byTooltip('Export item analysis'));
@@ -250,7 +254,7 @@ void main() {
     expect(shared.single.$2, 'Quiz- 1, P-1, item analysis.csv');
     expect(shared.single.$1.trim().split(RegExp(r'\r?\n')), hasLength(5));
     expect(shared.single.$1, startsWith('question,answer,right,total,percent,'));
-    expect(find.text('Saved as CSV'), findsOneWidget);
+    expect(find.text('CSV shared'), findsOneWidget);
   });
 
   testWidgets('a CSV that cannot be saved says so without the raw error', (tester) async {

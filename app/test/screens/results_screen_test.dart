@@ -12,6 +12,7 @@ import 'package:bubblelibre/widgets/charts.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 
@@ -71,7 +72,10 @@ void main() {
     final shared = <(String, String)>[];
     final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: [
-      shareCsvProvider.overrideWithValue((csv, name) async => shared.add((csv, name))),
+      shareCsvProvider.overrideWithValue((csv, name) async {
+        shared.add((csv, name));
+        return ShareResultStatus.success;
+      }),
     ]);
 
     expect(find.text('RESULTS'), findsOneWidget);
@@ -96,8 +100,8 @@ void main() {
     await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen.png'));
     await expectGuidelines(tester);
 
-    await tester.ensureVisible(find.text('Ana Reyes')); // by last name she is further down
-    await tester.tap(find.text('Ana Reyes'));
+    await tester.ensureVisible(find.text('Reyes, Ana')); // by last name she is further down
+    await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
     await tester.pageBack();
@@ -107,7 +111,7 @@ void main() {
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
     expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
-    expect(find.text('Saved as CSV'), findsOneWidget);
+    expect(find.text('CSV shared'), findsOneWidget);
     handle.dispose();
   });
 
@@ -130,7 +134,7 @@ void main() {
     await tester.runAsync(() async => db.removeStudent((await db.studentsIn(list)).firstWhere((s) => s.name == 'Ben Cruz').id));
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
     expect(find.text('Removed'), findsOneWidget);
-    expect(find.descendant(of: find.widgetWithText(RuledRow, 'Ben Cruz'), matching: find.text('Removed')), findsOneWidget);
+    expect(find.descendant(of: find.widgetWithText(RuledRow, 'Cruz, Ben'), matching: find.text('Removed')), findsOneWidget);
   });
 
   testWidgets('Not scanned lists the class\'s students without a sheet', (tester) async {
@@ -141,11 +145,11 @@ void main() {
       ('2', 'Carla Santos', null, false),
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('Dan Lim'), findsNothing);
+    expect(find.text('Lim, Dan'), findsNothing);
     await tester.tap(find.text('Missing 2'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsNothing);
-    expect(rowNames(tester, ['Carla Santos', 'Dan Lim']), ['Carla Santos', 'Dan Lim']);
+    expect(find.text('Reyes, Ana'), findsNothing);
+    expect(rowNames(tester, ['Santos, Carla', 'Lim, Dan']), ['Santos, Carla', 'Lim, Dan']);
     expect(find.text('3'), findsOneWidget);
   });
 
@@ -171,7 +175,7 @@ void main() {
       ('4', 'Dan Lim', 15, false),
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
-    expect(rowNames(tester, ['Ana Reyes', 'Cruz, Ben', 'Carla Santos', 'Dan Lim']), ['Cruz, Ben', 'Dan Lim', 'Ana Reyes', 'Carla Santos']);
+    expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla', 'Lim, Dan']), ['Cruz, Ben', 'Lim, Dan', 'Reyes, Ana', 'Santos, Carla']);
     expect(find.text('Score'), findsNothing); // no sort by score
   });
 
@@ -185,12 +189,12 @@ void main() {
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
     await tester.enterText(find.byType(TextField), 'cruz');
     await settle(tester);
-    expect(rowNames(tester, ['Ana Reyes', 'Ben Cruz', 'Carla Santos']), ['Ben Cruz']);
+    expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla']), ['Cruz, Ben']);
     await tester.enterText(find.byType(TextField), '');
     await tester.tap(find.textContaining('To check'));
     await settle(tester);
-    expect(rowNames(tester, ['Ana Reyes', 'Ben Cruz', 'Carla Santos']), ['Ben Cruz']);
-    await tester.tap(find.text('Ben Cruz'));
+    expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla']), ['Cruz, Ben']);
+    await tester.tap(find.text('Cruz, Ben'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget); // a sheet to check opens the sheet, not the report
   });
@@ -350,6 +354,35 @@ void main() {
     await settle(tester);
     expect(find.text('Could not save the CSV. Try again.'), findsOneWidget);
     expect(find.textContaining('disk full'), findsNothing);
+  });
+
+  for (final (status, said) in [
+    (ShareResultStatus.success, 'CSV shared'),
+    (ShareResultStatus.unavailable, 'Sent to the share menu'),
+    (ShareResultStatus.dismissed, null),
+  ]) {
+    testWidgets('exporting results says ${said ?? 'nothing'} when the share menu ends $status', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false)]);
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: [
+        shareCsvProvider.overrideWithValue((csv, name) async => status),
+      ]);
+      await tester.tap(find.byTooltip('Export results'));
+      await settle(tester);
+      expect(find.byType(SnackBar), said == null ? findsNothing : findsOneWidget);
+      if (said != null) expect(find.text(said), findsOneWidget);
+      expect(find.text('Saved as CSV'), findsNothing);
+    });
+  }
+
+  testWidgets('a student shows last name first, sorted by last name', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 18, false), ('2', 'Juan Dela Cruz', 12, false), ('3', 'Cruz, Ben', 15, false)]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.text('Reyes, Ana'), findsOneWidget);
+    expect(find.text('Ana Reyes'), findsNothing);
+    final y = [for (final n in ['Cruz, Ben', 'Dela Cruz, Juan', 'Reyes, Ana']) tester.getTopLeft(find.text(n)).dy];
+    expect(y, [...y]..sort());
   });
 }
 

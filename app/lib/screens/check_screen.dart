@@ -56,7 +56,7 @@ String flagWhat(Flag f, Question q) {
 
 /// [flagWhat] and the question, e.g. "C looks erased. Which did Ben mean?"
 String flagSentence(Flag f, Question q, String? studentName) =>
-    '${flagWhat(f, q)} Which did ${studentName?.split(' ').first ?? 'the student'} mean?';
+    '${flagWhat(f, q)} Which did ${studentName == null ? 'the student' : (studentName.contains(',') ? studentName.split(',').last : studentName).trim().split(' ').first} mean?';
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {
@@ -102,7 +102,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         .toList();
     if (others.isNotEmpty) {
       if (!mounted) return;
-      final replace = await askReplace(context, student.name);
+      final replace = await askReplace(context, lastFirst(student.name));
       if (replace == null) return;
       // Keep the first: this sheet goes. Replace: the earlier one goes.
       await _db.transaction(() async {
@@ -223,7 +223,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         };
     return TitledPage(
       title: 'Check ${f.questionId.toUpperCase()}',
-      subtitle: s.student == null ? progress : '${s.student!.name}, $progress',
+      subtitle: s.student == null ? progress : '${lastFirst(s.student!.name)}, $progress',
       body: ListView(
         children: [
           _photo(s.crops[f.questionId], 'Close-up of the marks'),
@@ -328,7 +328,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             for (final st in shown)
               RuledRow(
                 icon: Icons.person_outline,
-                title: Text(st.name),
+                title: Text(lastFirst(st.name)),
                 subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
                 onTap: () => _pick(s, st),
               ),
