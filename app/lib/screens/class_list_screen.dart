@@ -15,6 +15,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
+import '../data/class_dashboard.dart' show classNumbers;
 import 'class_dashboard/load.dart';
 import 'class_dashboard/parts.dart';
 import 'class_dashboard/quizzes_hard_tabs.dart';
@@ -138,10 +139,22 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   final _search = TextEditingController(); // the field is rebuilt with its tab: the text and the filter live here
   bool? _scores; // "Show scores" lasts this visit only; null follows the Setting
   var _toCheckOnly = false, _missingOnly = false;
+  // The quiz columns of the pinned header follow those of the rows.
+  final _rows = ScrollController(), _headRow = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _rows.addListener(() {
+      if (_headRow.hasClients && _headRow.offset != _rows.offset) _headRow.jumpTo(_rows.offset.clamp(0, _headRow.position.maxScrollExtent));
+    });
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _rows.dispose();
+    _headRow.dispose();
     super.dispose();
   }
 
@@ -264,13 +277,14 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
       ),
       SliverPersistentHeader(
         pinned: true,
-        delegate: PinnedBar(extent: StudentColumns.extent(context), child: StudentColumns(data.quizzes)),
+        delegate: PinnedBar(extent: StudentColumns.extent(context), child: StudentColumns(data.quizzes, controller: _headRow)),
       ),
       SliverList.list(children: [
         ...studentRows(context,
             shown: shown,
-            quizzes: data.quizzes,
+            numbers: classNumbers(data.reports),
             scores: scores,
+            controller: _rows,
             onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id))),
         StudentLegend(scores: scores),
       ]),

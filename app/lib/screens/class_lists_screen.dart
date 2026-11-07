@@ -67,11 +67,16 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (lists.isEmpty)
                 const EmptyNote("No classes yet. Add one with your students' IDs and names.")
-              else ...[
+              else
                 Padding(
                   padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 8),
                   child: SearchField(hint: 'Search', label: 'Search classes', onChanged: (v) => setState(() => _query = v)),
                 ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(gutter, lists.isEmpty ? 16 : 0, gutter, lists.isEmpty ? 16 : 10),
+                child: OutlinedButton.icon(onPressed: _importClass, icon: BoardIcons.export(size: 20), label: const Text('Import Excel')),
+              ),
+              if (lists.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
                   child: Row(spacing: 6, children: [
@@ -111,10 +116,6 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
                       ),
                   ]),
               ],
-              Padding(
-                padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 16),
-                child: OutlinedButton.icon(onPressed: _importClass, icon: BoardIcons.export(size: 20), label: const Text('Import Excel')),
-              ),
             ]),
           ),
         );

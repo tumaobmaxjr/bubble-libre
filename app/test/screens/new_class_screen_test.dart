@@ -237,6 +237,31 @@ void main() {
       await expectGuidelines(tester); // the edit sheet too
     });
 
+    testWidgets('Add student and Import Excel come before the first row of 40, which is numbered', (tester) async {
+      final db = testDb(tester);
+      final c = (await tester.runAsync(() async {
+        final id = await db.addClassList('Big');
+        for (var i = 1; i <= 40; i++) {
+          await db.addStudent(classListId: id, studentId: '${100000 + i}', name: 'Sam S${i.toString().padLeft(2, '0')}');
+        }
+        return db.getClassList(id);
+      }))!;
+      await pumpScreen(tester, db, NewClassScreen(editing: c), height: 1600, width: 390); // the name and colour come first
+      final label = tester.getTopLeft(find.text('Students · 40 · by last name')).dy;
+      final add = tester.getTopLeft(find.text('Add student')).dy, import = tester.getTopLeft(find.text('Import Excel')).dy;
+      final search = tester.getTopLeft(find.byKey(const ValueKey('student-search'))).dy;
+      final first = tester.getTopLeft(find.text('S01, Sam')).dy;
+      expect([label, add, search, first], orderedEquals([label, add, search, first]..sort()));
+      expect(add, import);
+      expect(find.text('No.'), findsOneWidget);
+      expect(find.text('Edit · Remove'), findsOneWidget);
+      expect(find.text('40 students · scroll to see all'), findsOneWidget);
+      expect(find.text('A'), findsNothing); // no letter headers
+      await expectLater(find.byType(NewClassScreen), matchesGoldenFile('goldens/edit_class_40_students.png'));
+      await tester.scrollUntilVisible(find.text('S40, Sam'), 100, scrollable: find.descendant(of: find.byWidgetPredicate((w) => w is ListView && w.shrinkWrap), matching: find.byType(Scrollable)));
+      expect(find.text('40'), findsOneWidget);
+    });
+
     testWidgets('edit_student_changes_name_and_id', (tester) async {
       final db = testDb(tester);
       final (c, ana, _) = await seedEdit(tester, db);

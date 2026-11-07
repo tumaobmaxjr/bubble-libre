@@ -13,6 +13,7 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/search_field.dart';
 import 'check_screen.dart';
+import 'key_screen.dart';
 import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
@@ -97,6 +98,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final checking = [for (final s in byLastName(sheets)) if (s.toCheck > 0) s];
         return Scaffold(
           appBar: AppBar(actions: [
+            IconButton(
+              tooltip: 'Answer key and print',
+              icon: BoardIcons.key(),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: widget.quizId))),
+            ),
             IconButton(
               tooltip: 'Export results',
               icon: BoardIcons.export(),

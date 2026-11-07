@@ -253,7 +253,7 @@ void main() {
       expect(find.text('18'), findsNothing); // Ana's score
       expect(find.text('10'), findsNothing);
       expect(find.byType(ToCheckTile), findsOneWidget); // Ben's sheet is still marked
-      expect(find.bySemanticsLabel(RegExp('Q1 .*, to check')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Math Quiz 3, to check')), findsOneWidget);
       handle.dispose();
     });
 

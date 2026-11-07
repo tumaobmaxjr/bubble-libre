@@ -24,7 +24,7 @@ List<Widget> quizzesTab(BuildContext context, DashboardData data, {required Void
       padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 0),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
       child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
-        Text('Newest first · class results only', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
+        Text('Newest first · all quizzes, scroll for older', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
         // 48 to tap
         InkWell(
           onTap: onNew,

@@ -7,9 +7,6 @@ import 'quiz_data.dart' show QuizSummary, SheetView;
 import 'report.dart';
 import 'stats.dart';
 
-/// How many quizzes the table and "Passed, by quiz" show: the newest ones. The Quizzes tab shows all.
-const shownQuizzes = 3;
-
 /// By last name, then by the whole name, then by id (List.sort is not stable).
 List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
   ..sort((a, b) {
@@ -19,11 +16,17 @@ List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
     return n != 0 ? n : a.student.id.compareTo(b.student.id);
   });
 
-/// The newest [shownQuizzes] rows of a student, oldest of those first.
-List<ReportRow> shownRows(StudentReport r) => r.rows.length <= shownQuizzes ? r.rows : r.rows.sublist(r.rows.length - shownQuizzes);
+/// The No. column: each student's 1-based place in the class by last name, whatever a search shows.
+Map<int, int> classNumbers(Iterable<StudentReport> reports) => {for (final (i, r) in byLastName(reports).indexed) r.student.id: i + 1};
 
-/// The 1-based place in the class of each shown quiz: Q8 Q9 Q10 when the class has 10 quizzes.
-List<int> shownNumbers(int quizCount) => [for (var i = quizCount > shownQuizzes ? quizCount - shownQuizzes : 0; i < quizCount; i++) i + 1];
+/// A column header for a quiz: "Math Quiz 3" is "Quiz 3", "Intro Quiz" is "Intro". The full name goes in the tooltip.
+String shortQuizName(String name) {
+  final n = name.trim();
+  final numbered = RegExp(r'(\S+\s+\d+)$').firstMatch(n);
+  if (numbered != null) return numbered.group(1)!;
+  final generic = RegExp(r'^(.+?)\s+(quiz|test|exam)$', caseSensitive: false).firstMatch(n);
+  return generic?.group(1) ?? n;
+}
 
 /// What a table cell draws.
 enum Cell {
@@ -56,11 +59,11 @@ CellView cellOf(ReportResult r, {required bool scores}) => switch (r) {
       ReportResult.notScanned => (cell: Cell.dash, below: false),
     };
 
-/// To check: a to-check or not-matched result among the shown quizzes.
-bool needsCheck(StudentReport r) => shownRows(r).any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);
+/// To check: a to-check or not-matched result among the class's quizzes.
+bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);
 
-/// Missing: a Missed result among the shown quizzes.
-bool isMissing(StudentReport r) => shownRows(r).any((x) => x.result == ReportResult.missed);
+/// Missing: a Missed result among the class's quizzes.
+bool isMissing(StudentReport r) => r.rows.any((x) => x.result == ReportResult.missed);
 
 /// How far one class has got on one quiz, from counts alone.
 class ClassQuizSummary {

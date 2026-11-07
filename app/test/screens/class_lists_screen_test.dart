@@ -104,6 +104,10 @@ void main() {
     expect(find.byTooltip('0 students'), findsOneWidget);
     expect(find.byTooltip('1 quiz'), findsOneWidget);
     expect(find.text('Import Excel'), findsOneWidget);
+    final at = tester.getTopLeft(find.text('Import Excel')).dy; // under the search, above the swipe hint and the list
+    expect(at, greaterThan(tester.getTopLeft(find.byType(TextField)).dy));
+    expect(at, lessThan(tester.getTopLeft(find.text('Swipe left to edit')).dy));
+    expect(at, lessThan(tester.getTopLeft(find.text('Grade 8 Rizal')).dy));
     await expectLater(find.byType(ClassListsScreen), matchesGoldenFile('goldens/classes_screen.png'));
     await expectGuidelines(tester);
 

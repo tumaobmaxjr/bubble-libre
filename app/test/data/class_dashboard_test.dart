@@ -53,15 +53,18 @@ void main() {
     });
   });
 
-  group('shown quizzes', () {
-    test('the newest 3, numbered by place in the class', () {
-      expect(shownNumbers(2), [1, 2]);
-      expect(shownNumbers(3), [1, 2, 3]);
-      expect(shownNumbers(10), [8, 9, 10]);
-      expect(shownNumbers(0), isEmpty);
+  group('table columns', () {
+    test('every quiz is a column, so a Missed on the first one counts', () {
       final r = _report('A', List.filled(5, ReportResult.passed)..[0] = ReportResult.missed);
-      expect(shownRows(r), hasLength(3));
-      expect(isMissing(r), isFalse); // the Missed is on Q1, which is not shown
+      expect(isMissing(r), isTrue);
+    });
+
+    test('short names come from the quiz name', () {
+      expect(shortQuizName('Math Quiz 3'), 'Quiz 3');
+      expect(shortQuizName('Quiz 12'), 'Quiz 12');
+      expect(shortQuizName('Intro Quiz'), 'Intro');
+      expect(shortQuizName('Long Division'), 'Long Division');
+      expect(shortQuizName('  Unit 2 Test  '), 'Unit 2');
     });
   });
 

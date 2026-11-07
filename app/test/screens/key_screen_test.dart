@@ -219,8 +219,7 @@ void main() {
     expect(find.textContaining('Changing a letter'), findsNothing);
     expect(find.textContaining('\nright'), findsNothing);
     expect(find.text('Hard items'), findsNothing);
-    expect(find.text('Re-scores'), findsOneWidget);
-    expect(find.text('0'), findsOneWidget);
+    expect(find.text('Re-scores'), findsNothing); // nothing scanned, nothing to re-score
   });
 
   testWidgets('the note and Re-scores count the sheets; one sheet reads in the singular', (tester) async {
@@ -251,6 +250,84 @@ void main() {
     await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
     expect(find.text('Changing a letter re-scores the 1 sheet already scanned.'), findsOneWidget);
     expect(find.text('Hard items'), findsNothing);
+  });
+
+  group('saving a changed key', () {
+    Future<void> change(WidgetTester tester) async {
+      final c = inRow('q2', find.text('C'));
+      await tester.scrollUntilVisible(c, 100, scrollable: find.byType(Scrollable).first);
+      await tester.tap(c);
+      await settle(tester);
+      await tester.tap(find.text('Save key'));
+      await settle(tester);
+    }
+
+    testWidgets('with scanned sheets, Save these changes? comes first; Keep editing saves nothing', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
+      await scanned(tester, db, quiz, ['AB-', 'AAA']);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+      await change(tester);
+      expect(find.text('Save these changes?'), findsOneWidget);
+      expect(find.textContaining('Q2 A', findRichText: true), findsOneWidget);
+      expect(find.text('This re-scores 2 sheets and changes their summaries.'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await settle(tester);
+      expect(find.byType(KeyScreen), findsOneWidget);
+      expect(jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!)['questions']['q2']['answer'], 'A');
+      await tester.tap(find.text('Save key'));
+      await settle(tester);
+      await tester.tap(find.text('Save and re-score'));
+      await settle(tester);
+      expect(jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!)['questions']['q2']['answer'], 'C');
+    });
+
+    testWidgets('with no scanned sheets it saves at once, and says nothing of re-scoring', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+      expect(find.textContaining('re-score'), findsNothing);
+      await change(tester);
+      expect(find.text('Save these changes?'), findsNothing);
+      expect(jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!)['questions']['q2']['answer'], 'C');
+    });
+
+    testWidgets('saving a key nobody changed does not ask', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
+      await scanned(tester, db, quiz, ['AAA']);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+      await tester.tap(find.text('Save key'));
+      await settle(tester);
+      expect(find.text('Save these changes?'), findsNothing);
+    });
+  });
+
+  group('Print answer key', () {
+    testWidgets('is hidden until a key is saved', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}]);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
+      expect(find.byTooltip('Print answer key'), findsNothing);
+    });
+
+    testWidgets('opens the print dialog with a PDF of the key', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('ABC'));
+      final printed = <(Uint8List, String)>[];
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async {
+          printed.add((pdf, name));
+          return true;
+        }),
+      ]);
+      await tester.tap(find.byTooltip('Print answer key'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+      await settle(tester);
+      expect(printed, hasLength(1));
+      expect(String.fromCharCodes(printed.single.$1.sublist(0, 5)), '%PDF-');
+      expect(printed.single.$2, 'Quiz answer key');
+    });
   });
 
   testWidgets('Hard items opens the item analysis of the class', (tester) async {

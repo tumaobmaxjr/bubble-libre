@@ -11,7 +11,11 @@ import '../../widgets/search_field.dart';
 import '../../widgets/status_pill.dart';
 import 'parts.dart';
 
-const _cellWidth = 50.0;
+/// The No. column: 28 wide, wider with big text so "No." stays whole.
+double numWidth(BuildContext context) => 28 * (MediaQuery.textScalerOf(context).scale(12) / 12).clamp(1, double.infinity);
+
+// The board's table: No. and Student stay put, the quiz columns scroll sideways.
+const _nameWidth = 150.0, _cellWidth = 60.0, _tailWidth = 22.0;
 
 /// A sliver that stays under the tabs while the page scrolls.
 class PinnedBar extends SliverPersistentHeaderDelegate {
@@ -79,39 +83,52 @@ class StudentControls extends StatelessWidget {
   }
 }
 
-/// The table's header: Student, then Q-number of each shown quiz.
+/// The table's header: No., Student, then a short name for each quiz. [controller] is the body's, followed so both scroll together.
 class StudentColumns extends StatelessWidget {
   /// The pinned height: 6 above the 30 high header, more when the text is big.
   static double extent(BuildContext context) => 6 + (MediaQuery.textScalerOf(context).scale(12) * 1.3 + 6).clamp(30, double.infinity);
 
-  const StudentColumns(this.quizzes, {super.key});
+  const StudentColumns(this.quizzes, {super.key, required this.controller});
 
   final List<QuizEntry> quizzes;
+  final ScrollController controller;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final shown = quizzes.length > shownQuizzes ? quizzes.sublist(quizzes.length - shownQuizzes) : quizzes;
     final style = sheetText(12, weight: FontWeight.w700, color: p.muted);
     return Container(
       color: p.paper,
       padding: const EdgeInsets.only(top: 6),
       child: Container(
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.only(left: gutter, right: 12),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.ink))),
         child: Row(children: [
-          Expanded(child: Text('Student', style: style)),
-          for (final q in shown)
-            SizedBox(
-              width: _cellWidth,
-              // Long press says which quiz it is: the columns have no room for names.
-              child: Tooltip(
-                message: 'Q${q.number}: ${q.quiz.name}',
-                child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text('Q${q.number}', style: style))),
-              ),
+          SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style))),
+          SizedBox(width: _nameWidth, child: Padding(padding: const EdgeInsets.only(left: 4), child: Text('Student', style: style))),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(), // follows the rows below
+              child: Row(children: [
+                for (final q in quizzes)
+                  SizedBox(
+                    width: _cellWidth,
+                    // Long press says which quiz it is in full; a screen reader gets the full name too.
+                    child: Semantics(
+                      label: q.quiz.name,
+                      excludeSemantics: true,
+                      child: Tooltip(
+                        message: q.quiz.name,
+                        child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(shortQuizName(q.quiz.name), style: style))),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: _tailWidth),
+              ]),
             ),
-          const SizedBox(width: 22),
+          ),
         ]),
       ),
     );
@@ -150,7 +167,7 @@ class StudentCell extends StatelessWidget {
   }
 
   /// In words, for a screen reader.
-  String say(int number) {
+  String say() {
     final v = cellOf(row.result, scores: scores);
     final what = switch (v.cell) {
       Cell.check => 'scanned',
@@ -159,43 +176,55 @@ class StudentCell extends StatelessWidget {
       Cell.missed => 'missed',
       Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : 'not scanned yet',
     };
-    return 'Q$number ${row.quiz.name}, $what';
+    return '${row.quiz.name}, $what';
   }
 }
 
-/// A student: name and ID, a cell for each shown quiz, and the way to their summary.
+/// The height of a student's row: 50, more when the text is big.
+double studentRowHeight(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return (scaler.scale(15) * 1.35 + scaler.scale(12) * 1.35 + 6).clamp(50, double.infinity);
+}
+
+/// The fixed part of a student's row: number, name and ID, and the way to their summary.
 class StudentTableRow extends StatelessWidget {
-  const StudentTableRow(this.report, {super.key, required this.scores, required this.numbers, required this.onTap});
+  const StudentTableRow(this.report, {super.key, required this.number, required this.cells, required this.onTap});
 
   final StudentReport report;
-  final bool scores;
-  final List<int> numbers;
+  final int number;
+  final List<StudentCell> cells;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final cells = [for (final r in shownRows(report)) StudentCell(r, scores: scores)];
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: '${lastFirst(report.student.name)}, ID ${report.student.studentId}. '
-          '${[for (final (i, c) in cells.indexed) c.say(numbers[i])].join('. ')}',
+      label: '$number. ${lastFirst(report.student.name)}, ID ${report.student.studentId}. ${[for (final c in cells) c.say()].join('. ')}',
       child: InkWell(
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 50),
-          padding: const EdgeInsets.only(left: gutter, right: 12),
+          height: studentRowHeight(context),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
           child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(lastFirst(report.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                Text(report.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
-              ]),
+            SizedBox(
+              width: numWidth(context),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text('$number', textAlign: TextAlign.right, style: sheetText(12, weight: FontWeight.w700, color: p.muted, tabular: true)),
+              ),
             ),
-            ...cells,
-            SizedBox(width: 22, child: Align(alignment: Alignment.centerRight, child: BoardIcons.chevronRight(size: 15, color: p.muted, stroke: 2.2))),
+            SizedBox(
+              width: _nameWidth,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(lastFirst(report.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                  Text(report.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
+                ]),
+              ),
+            ),
           ]),
         ),
       ),
@@ -238,18 +267,51 @@ class StudentLegend extends StatelessWidget {
   }
 }
 
-/// The Students tab: its rows, or what to do when there are none to show.
+/// The Students tab: every student shown, numbered, with the quiz columns scrolling sideways beside the fixed names.
 List<Widget> studentRows(
   BuildContext context, {
   required List<StudentReport> shown,
-  required List<QuizEntry> quizzes,
+  required Map<int, int> numbers,
   required bool scores,
+  required ScrollController controller,
   required ValueChanged<StudentReport> onOpen,
 }) {
-  final numbers = shownNumbers(quizzes.length);
+  if (shown.isEmpty) return const [EmptyNote('No student matches.')];
+  final p = context.palette;
+  final height = studentRowHeight(context);
+  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores)]};
   return [
-    if (shown.isEmpty) const EmptyNote('No student matches.'),
-    for (final r in shown) StudentTableRow(r, scores: scores, numbers: numbers, onTap: () => onOpen(r)),
+    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Column(children: [
+        for (final r in shown) StudentTableRow(r, number: numbers[r.student.id]!, cells: cells[r]!, onTap: () => onOpen(r)),
+      ]),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            child: Column(children: [
+              for (final r in shown)
+                ExcludeSemantics(
+                  child: InkWell(
+                    onTap: () => onOpen(r),
+                    child: Container(
+                      width: (cells[r]!.length * _cellWidth + _tailWidth).clamp(box.maxWidth, double.infinity),
+                      height: height,
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+                      child: Row(children: [
+                        ...cells[r]!,
+                        const Spacer(),
+                        SizedBox(width: _tailWidth, child: Align(alignment: Alignment.centerRight, child: BoardIcons.chevronRight(size: 15, color: p.muted, stroke: 2.2))),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    ]),
   ];
 }
 
