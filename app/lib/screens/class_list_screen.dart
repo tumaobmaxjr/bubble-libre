@@ -166,6 +166,12 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   @override
   Widget build(BuildContext context) {
     final setting = ref.watch(showScoresProvider);
+    // The rows' scroll view is gone while no student shows and comes back at 0: the header must come back with it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_headRow.hasClients) return;
+      final to = _rows.hasClients ? _rows.offset : 0.0;
+      if (_headRow.offset != to) _headRow.jumpTo(to.clamp(0, _headRow.position.maxScrollExtent));
+    });
     return Live(
       load: (db) => loadDashboard(db, classListId),
       builder: (context, DashboardData data) {
@@ -277,7 +283,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
       ),
       SliverPersistentHeader(
         pinned: true,
-        delegate: PinnedBar(extent: StudentColumns.extent(context), child: StudentColumns(data.quizzes, controller: _headRow)),
+        delegate: PinnedBar(extent: StudentColumns.extent(context, data.quizzes), child: StudentColumns(data.quizzes, controller: _headRow)),
       ),
       SliverList.list(children: [
         ...studentRows(context,

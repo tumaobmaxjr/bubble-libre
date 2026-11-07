@@ -161,8 +161,13 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
   var _printing = false; // a double tap must not open the print menu twice
 
   /// A one-page PDF of the key on screen, opened in the system print dialog.
-  Future<void> _print(Quiz quiz, List<Question> questions, Map<String, Object?> answers) async {
+  Future<void> _print(Quiz quiz, Template t, List<Question> questions, Map<String, Object?> answers) async {
     if (_printing) return;
+    // Only the saved key is printed: letters changed, scanned or left to fix on screen are not the key yet.
+    if (_toFix.isNotEmpty || _changes(quiz, t) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Save the key first, then print it.')));
+      return;
+    }
     _printing = true;
     final messenger = ScaffoldMessenger.of(context);
     final db = ref.read(dbProvider);
@@ -272,7 +277,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 tooltip: 'Print answer key',
                 icon: BoardIcons.printer(size: 18),
                 style: IconButton.styleFrom(side: BorderSide(color: p.outline), minimumSize: const Size(44, 44), tapTargetSize: MaterialTapTargetSize.padded),
-                onPressed: () => _print(quiz, questions, answers),
+                onPressed: () => _print(quiz, t, questions, answers),
               ),
             const SizedBox(width: 8),
             if (finished.isNotEmpty)

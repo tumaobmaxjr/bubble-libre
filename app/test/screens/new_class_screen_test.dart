@@ -262,6 +262,55 @@ void main() {
       expect(find.text('40'), findsOneWidget);
     });
 
+    testWidgets('the scroll line is only there when the list scrolls; an empty class says so', (tester) async {
+      final db = testDb(tester);
+      final (empty, three) = (await tester.runAsync(() async {
+        final e = await db.addClassList('Empty');
+        final t = await db.addClassList('Three');
+        for (var i = 1; i <= 3; i++) {
+          await db.addStudent(classListId: t, studentId: '10000$i', name: 'Sam S0$i');
+        }
+        return (await db.getClassList(e), await db.getClassList(t));
+      }))!;
+      await pumpScreen(tester, db, NewClassScreen(editing: empty), height: 1600);
+      expect(find.text('No students yet.'), findsOneWidget);
+      expect(find.textContaining('scroll to see all'), findsNothing);
+      await pumpScreen(tester, db, NewClassScreen(editing: three), height: 1600);
+      expect(find.textContaining('scroll to see all'), findsNothing);
+    });
+
+    testWidgets('a search with no hit says No student matches, and no scroll line', (tester) async {
+      final db = testDb(tester);
+      final c = (await tester.runAsync(() async {
+        final id = await db.addClassList('Three');
+        await db.addStudent(classListId: id, studentId: '100001', name: 'Sam S01');
+        return db.getClassList(id);
+      }))!;
+      await pumpScreen(tester, db, NewClassScreen(editing: c), height: 1600);
+      await tester.enterText(find.byKey(const ValueKey('student-search')), 'zzz');
+      await settle(tester);
+      expect(find.text('No student matches.'), findsOneWidget);
+      expect(find.textContaining('scroll to see all'), findsNothing);
+    });
+
+    testWidgets('on a 640 phone the list leaves room for the page to scroll', (tester) async {
+      final db = testDb(tester);
+      final c = (await tester.runAsync(() async {
+        final id = await db.addClassList('Big');
+        for (var i = 1; i <= 40; i++) {
+          await db.addStudent(classListId: id, studentId: '${100000 + i}', name: 'Sam S${i.toString().padLeft(2, '0')}');
+        }
+        return db.getClassList(id);
+      }))!;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300); // the keyboard
+      addTearDown(tester.view.resetViewInsets);
+      await pumpScreen(tester, db, NewClassScreen(editing: c), height: 640);
+      final list = find.byWidgetPredicate((w) => w is ListView && w.shrinkWrap);
+      await tester.scrollUntilVisible(find.text('S01, Sam'), 200, scrollable: find.byType(Scrollable).first);
+      expect(tester.getSize(list).height, lessThan(400));
+      expect(tester.getSize(list).height, greaterThanOrEqualTo(200));
+    });
+
     testWidgets('edit_student_changes_name_and_id', (tester) async {
       final db = testDb(tester);
       final (c, ana, _) = await seedEdit(tester, db);

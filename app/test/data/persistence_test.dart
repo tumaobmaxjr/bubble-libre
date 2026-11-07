@@ -973,7 +973,9 @@ void main() {
 
       final copyId = await db.duplicateQuiz(id, name: 'Quiz (copy)');
       expect(copyId, isNot(id));
-      expect([copyId ~/ 250, copyId % 250], everyElement(isNot(anyOf(id ~/ 250, id % 250))));
+      // A marker's block and place are checked each against their own kind: a high may equal the original's low.
+      expect(copyId ~/ 250, isNot(id ~/ 250));
+      expect(copyId % 250, isNot(id % 250));
       final copy = (await db.getQuiz(copyId))!;
       expect(copy.name, 'Quiz (copy)');
       expect(copy.passPercent, 60);

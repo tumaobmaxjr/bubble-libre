@@ -27,15 +27,18 @@ Future<Uint8List> answerKeyPdf({
 }) async {
   final font = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext.ttf'));
   final boldFont = pw.Font.ttf(await rootBundle.load('assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf'));
-  final format = (paper == 'letter' ? PdfPageFormat.letter : PdfPageFormat.a4).copyWith(marginLeft: 54, marginRight: 54, marginTop: 48, marginBottom: 48);
+  final format = (paper == 'letter' ? PdfPageFormat.letter : PdfPageFormat.a4).copyWith(marginLeft: 54, marginRight: 54, marginTop: 48, marginBottom: 16.5);
   final doc = pw.Document(title: '$quiz answer key');
 
   // Board px are 0.75 pt: 14 px = 10.5 pt, a 34 px row = 25.5 pt.
   pw.TextStyle style(double size, {bool bold = false}) => pw.TextStyle(font: bold ? boldFont : font, fontSize: size, color: _ink);
-  const rowHeight = 25.5, headerBlock = 120.0; // the title, the letters and the note, with room to spare
+  const rowHeight = 25.5, headerBlock = 150.0; // the title (two lines at most), the class line, the letters and the note, with room to spare
   final perColumn = ((format.availableHeight - headerBlock) / rowHeight).floor();
   final perPage = perColumn * 2;
   final date = '${months[day.month - 1]} ${day.day}, ${day.year}';
+  final shownClasses = classes.length > 200 ? '${classes.substring(0, 197)}…' : classes; // a page's header, not the class register
+  final classLine = shownClasses.isEmpty ? date : '$shownClasses · $date';
+  final longClasses = classLine.length > 36; // about 190 pt: more would crowd the title
 
   // One character is the board's 26 px circle; a longer answer ("A, C", "12.5") is a pill as wide as it needs.
   pw.Widget answer(String a) {
@@ -75,17 +78,22 @@ Future<Uint8List> answerKeyPdf({
                 child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
                   pw.Text('Answer key', style: style(16.5, bold: true)),
                   pw.SizedBox(width: 10.5),
-                  pw.Expanded(child: pw.Text('$quiz · ${lines.length} ${lines.length == 1 ? 'question' : 'questions'}${pages.length > 1 ? ' · page ${n + 1} of ${pages.length}' : ''}', style: style(10.5))),
+                  pw.Expanded(
+                      child: pw.Text('$quiz · ${lines.length} ${lines.length == 1 ? 'question' : 'questions'}${pages.length > 1 ? ' · page ${n + 1} of ${pages.length}' : ''}',
+                          maxLines: 2, style: style(10.5))),
                 ]),
               ),
-              pw.Text(classes.isEmpty ? date : '$classes · $date', style: style(10.5)),
+              // beside the title as the board draws it, while it is short enough not to cover it
+              if (!longClasses) pw.Padding(padding: const pw.EdgeInsets.only(left: 10.5), child: pw.Text(classLine, style: style(10.5))),
             ]),
           ),
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 9),
-            child: pw.RichText(
-                text: pw.TextSpan(style: style(10.5), children: [pw.TextSpan(text: 'Letters: '), pw.TextSpan(text: spread, style: style(10.5, bold: true))])),
-          ),
+          if (longClasses) pw.Padding(padding: const pw.EdgeInsets.only(top: 6), child: pw.Text(classLine, maxLines: 3, style: style(10.5))),
+          if (spread != '—')
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 9),
+              child: pw.RichText(
+                  text: pw.TextSpan(style: style(10.5), children: [pw.TextSpan(text: 'Letters: '), pw.TextSpan(text: spread, style: style(10.5, bold: true))])),
+            ),
           pw.Padding(padding: const pw.EdgeInsets.only(top: 3), child: pw.Text('This page shows the answers. Share it only with school staff.', style: style(8.25))),
           pw.SizedBox(height: 13.5),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [

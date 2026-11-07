@@ -514,6 +514,56 @@ void main() {
       expect(scoreSeven, findsNWidgets(10));
     });
 
+    testWidgets('the headers come back over their cells after a search with no match', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);
+      final quiz1 = tester.getTopLeft(find.text('Quiz 1')).dx;
+      await tester.dragFrom(const Offset(300, 530), const Offset(-180, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Quiz 1')).dx, lessThan(quiz1));
+      await tester.enterText(find.byType(TextField), 'zzzz');
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), '');
+      await settle(tester);
+      expect(tester.getTopLeft(find.text('Quiz 1')).dx, quiz1); // rows and header are both back at 0
+    });
+
+    testWidgets('quizzes with the same short name keep their full names; a long name is not shrunk to nothing', (tester) async {
+      final db = testDb(tester);
+      final c = await tester.runAsync(() async {
+        final c = await db.addClassList('Two subjects');
+        await db.addStudent(classListId: c, studentId: '100001', name: 'Sam One');
+        for (final (i, name) in ['Math Quiz 3', 'Science Quiz 3', 'Photosynthesis Chapter Review'].indexed) {
+          final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, i + 1));
+          await db.setQuizClasses(id, [c]);
+        }
+        return c;
+      });
+      await pumpDashboard(tester, db, c!, height: 640);
+      final columns = find.byType(StudentColumns);
+      expect(find.descendant(of: columns, matching: find.text('Math Quiz 3')), findsOneWidget);
+      expect(find.descendant(of: columns, matching: find.text('Science Quiz 3')), findsOneWidget);
+      final long = find.descendant(of: columns, matching: find.textContaining('Photosynthesis'));
+      expect(tester.widget<Text>(long).maxLines, 2); // wraps or ends in an ellipsis, at the header's own size
+      expect(find.descendant(of: long, matching: find.byType(FittedBox)), findsNothing);
+    });
+
+    testWidgets('a 12-digit ID stays on one line at 2x text', (tester) async {
+      TestWidgetsFlutterBinding.instance.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(TestWidgetsFlutterBinding.instance.platformDispatcher.clearTextScaleFactorTestValue);
+      final db = testDb(tester);
+      final c = await tester.runAsync(() async {
+        final c = await db.addClassList('LRN');
+        await db.addStudent(classListId: c, studentId: '202600123456', name: 'Ana Reyes');
+        final id = await createQuiz(db, {'name': 'Quiz 1', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{..._abcd, 'count': 10}]}, quizDate: DateTime(2026, 9, 1));
+        await db.setQuizClasses(id, [c]);
+        return c;
+      });
+      await pumpDashboard(tester, db, c!, height: 3000);
+      expect(tester.takeException(), isNull);
+      expect(find.text('202600123456'), findsOneWidget);
+    });
+
     testWidgets('the Quizzes tab lists all 10, newest first', (tester) async {
       final db = testDb(tester);
       await pumpDashboard(tester, db, await seedBig(tester, db), height: 640);

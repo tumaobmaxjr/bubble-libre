@@ -158,6 +158,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           final ordered = byLastName(reports), numbers = {for (final (i, r) in ordered.indexed) r.student.id: i + 1};
           final shown = [for (final r in ordered) if (matchesStudent(r.student, _query)) r];
           final head = sheetText(12, weight: FontWeight.w700, color: p.muted);
+          // The board's 400, less on a short phone or with the keyboard up, so the page still has room to scroll around the list.
+          final view = View.of(context); // the Scaffold has taken the keyboard out of MediaQuery's insets
+          final listHeight = (MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio - 240).clamp(200.0, 400.0);
+          final scrolls = shown.length * 49 > listHeight;
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -185,7 +189,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
               ),
               // The list scrolls inside its own 400 box, as the board draws it; the page scrolls around it.
               ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 400),
+                constraints: BoxConstraints(maxHeight: listHeight),
                 child: DecoratedBox(
                   decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
                   child: Semantics(
@@ -227,11 +231,12 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                   ),
                 ),
               ),
-              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('No student matches.', style: sheetText(15, color: p.muted))),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text('${plural(reports.length, 'student')} · scroll to see all', style: sheetText(12, color: p.muted)),
-              ),
+              if (shown.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text(reports.isEmpty ? 'No students yet.' : 'No student matches.', style: sheetText(15, color: p.muted))),
+              if (scrolls)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${plural(reports.length, 'student')} · scroll to see all', style: sheetText(12, color: p.muted)),
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text('Removing a student keeps their past scores in reports.', style: sheetText(12, color: p.muted).copyWith(height: 1.4)),

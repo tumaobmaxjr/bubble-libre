@@ -85,8 +85,19 @@ class StudentControls extends StatelessWidget {
 
 /// The table's header: No., Student, then a short name for each quiz. [controller] is the body's, followed so both scroll together.
 class StudentColumns extends StatelessWidget {
-  /// The pinned height: 6 above the 30 high header, more when the text is big.
-  static double extent(BuildContext context) => 6 + (MediaQuery.textScalerOf(context).scale(12) * 1.3 + 6).clamp(30, double.infinity);
+  /// A quiz's header text: its short name, or its full name when another quiz of the class has the same short name.
+  static List<String> labels(List<QuizEntry> quizzes) {
+    final shorts = [for (final q in quizzes) shortQuizName(q.quiz.name)];
+    return [for (final (i, q) in quizzes.indexed) shorts.where((s) => s == shorts[i]).length > 1 ? q.quiz.name.trim() : shorts[i]];
+  }
+
+  /// The pinned height: 6 above the header, which is 30 high, or two lines when a name is too long for one.
+  static double extent(BuildContext context, List<QuizEntry> quizzes) {
+    final scale = MediaQuery.textScalerOf(context).scale(12);
+    final perLine = (_cellWidth - 4) / (scale * .6); // about how many characters of 12/700 fit
+    final lines = labels(quizzes).any((l) => l.length > perLine) ? 2 : 1;
+    return 6 + (scale * 1.3 * lines + 6).clamp(30, double.infinity);
+  }
 
   const StudentColumns(this.quizzes, {super.key, required this.controller});
 
@@ -97,6 +108,7 @@ class StudentColumns extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final style = sheetText(12, weight: FontWeight.w700, color: p.muted);
+    final labels = StudentColumns.labels(quizzes);
     return Container(
       color: p.paper,
       padding: const EdgeInsets.only(top: 6),
@@ -112,7 +124,7 @@ class StudentColumns extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               physics: const NeverScrollableScrollPhysics(), // follows the rows below
               child: Row(children: [
-                for (final q in quizzes)
+                for (final (i, q) in quizzes.indexed)
                   SizedBox(
                     width: _cellWidth,
                     // Long press says which quiz it is in full; a screen reader gets the full name too.
@@ -121,7 +133,10 @@ class StudentColumns extends StatelessWidget {
                       excludeSemantics: true,
                       child: Tooltip(
                         message: q.quiz.name,
-                        child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(shortQuizName(q.quiz.name), style: style))),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Center(child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                        ),
                       ),
                     ),
                   ),
@@ -221,7 +236,7 @@ class StudentTableRow extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 4),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(lastFirst(report.student.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                  Text(report.student.studentId, style: sheetText(12, color: p.muted, tabular: true)),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(report.student.studentId, style: sheetText(12, color: p.muted, tabular: true))),
                 ]),
               ),
             ),
@@ -277,6 +292,7 @@ List<Widget> studentRows(
   required ValueChanged<StudentReport> onOpen,
 }) {
   if (shown.isEmpty) return const [EmptyNote('No student matches.')];
+  // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);
   final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores)]};
@@ -302,7 +318,7 @@ List<Widget> studentRows(
                       child: Row(children: [
                         ...cells[r]!,
                         const Spacer(),
-                        SizedBox(width: _tailWidth, child: Align(alignment: Alignment.centerRight, child: BoardIcons.chevronRight(size: 15, color: p.muted, stroke: 2.2))),
+                        const SizedBox(width: _tailWidth), // as the board: no chevron, the whole row opens the summary
                       ]),
                     ),
                   ),

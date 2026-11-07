@@ -38,6 +38,24 @@ void main() {
     });
   }
 
+  test('many classes never cover the quiz name, and no letter line is printed for a quiz with no letters', () async {
+    final pdf = await answerKeyPdf(
+        quiz: 'Math Quiz 3',
+        classes: [for (var i = 1; i <= 7; i++) 'Grade 8 Section $i'].join(', '),
+        day: DateTime(2026, 11, 4),
+        spread: '—',
+        lines: letters(20),
+        paper: 'a4');
+    final file = File('build/test-key-classes.pdf')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(pdf);
+    final text = (await Process.run('pdftotext', ['-layout', file.path, '-'])).stdout as String;
+    expect(text, contains('Math Quiz 3 · 20 questions'));
+    expect(text, contains('Section 7'));
+    expect(text, isNot(contains('Letters:')));
+    expect(RegExp('Q20').hasMatch(text), isTrue);
+  });
+
   test('true/false, numeric, multi-select and ranking answers print in full', () async {
     final (text, _) = await render('test-key-mixed', [
       (number: '1', answer: 'A'),

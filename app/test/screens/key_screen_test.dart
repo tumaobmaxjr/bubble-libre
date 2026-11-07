@@ -311,6 +311,40 @@ void main() {
       expect(find.byTooltip('Print answer key'), findsNothing);
     });
 
+    testWidgets('unsaved letters are not printed as the key: it asks to save first', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('ABC'));
+      final printed = <String>[];
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async {
+          printed.add(name);
+          return true;
+        }),
+      ]);
+      await tester.tap(inRow('q1', find.text('D')));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Print answer key'));
+      await settle(tester);
+      expect(find.text('Save the key first, then print it.'), findsOneWidget);
+      expect(printed, isEmpty);
+    });
+
+    testWidgets('a key with a letter still to fix is not printed either', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AB')); // Q3 has no answer
+      final printed = <String>[];
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async {
+          printed.add(name);
+          return true;
+        }),
+      ]);
+      await tester.tap(find.byTooltip('Print answer key'));
+      await settle(tester);
+      expect(find.text('Save the key first, then print it.'), findsOneWidget);
+      expect(printed, isEmpty);
+    });
+
     testWidgets('opens the print dialog with a PDF of the key', (tester) async {
       final db = testDb(tester);
       final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('ABC'));
