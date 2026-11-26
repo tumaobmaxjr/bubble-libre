@@ -116,5 +116,6 @@ white by a glare spot read as blank 10 times. Questions on a clipped highlight a
 set (more glare retakes). The real corpus (900 frames) is unchanged: 51.8% read, 0 silent errors.
 The ceiling is the brightest colour channel's (robust to white balance), and a sheet counts as evenly white, with
 nothing flagged, only when its markers stay black and its margins are clipped too: glare over the whole sheet or
-centred on the questions is refused, not read. 0 silent errors on the 3,000 photos and on 1,600 warm- and
-cool-tinted ones.
+centred on the questions is refused, not read. The ceiling is the clipped plateau (not JPEG overshoot above it), and
+an overexposed photo (a gain: markers stay black, margins clip) is not a white sheet either, because its outlines'
+grey edges are lifted. 0 silent errors on the 3,000 photos, 1,600 warm- and cool-tinted ones and 600 overexposed ones.

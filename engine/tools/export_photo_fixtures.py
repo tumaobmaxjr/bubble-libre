@@ -208,19 +208,23 @@ def glare(sheets: dict) -> None:
     for a retake and used to read the mark as a confident blank. The tools/letters_ab.py photo stream at 200 dpi."""
     half = json.loads((OUT.parent / "sheet_half-20abcd.json").read_text())["template"]
     # the last one in colour with a warm white balance: the grey clipped plateau sits ~10 levels under JPEG
-    # overshoot, the red channel stays at the ceiling (the brightest-channel ceiling)
-    for name, doc, k, q, tint in (("half-20abcd", half, 187, "q2", None), ("50-abcd", sheets["50-abcd"], 183, "q25", None),
-                                  ("half-20abcd", half, 187, "q2", (0.75, 0.95, 1.0))):
+    # overshoot, the red channel stays at the ceiling (the brightest-channel ceiling); then overexposed x2: black
+    # markers and clipped margins like a white sheet, but the outlines' grey edges are lifted (MID_TONE)
+    for name, doc, k, q, tint, gain in (("half-20abcd", half, 187, "q2", None, 1.0),
+                                        ("50-abcd", sheets["50-abcd"], 183, "q25", None, 1.0),
+                                        ("half-20abcd", half, 187, "q2", (0.75, 0.95, 1.0), 1.0),
+                                        ("half-20abcd", half, 187, "q2", None, 2.0)):
         t = from_dict(doc)
         rng = np.random.default_rng([1, k])
         f = fill(t, rng, dpi=200, hard=True)
-        photo = photograph(f.image, rng, size=(2000, 1500), realism="hard", dpi=200, **({"tint": tint} if tint else {}))
+        photo = photograph(f.image, rng, size=(2000, 1500), realism="hard", dpi=200, exposure=gain,
+                           **({"tint": tint} if tint else {}))
         jpeg = (cv2.imencode(".jpg", photo, [cv2.IMWRITE_JPEG_QUALITY, GLARE_QUALITY])[1].tobytes() if tint
                 else encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), GLARE_QUALITY))
         ref = reference(jpeg, doc)
         if not ref.get("error", "").startswith("photo too unclear"):
             raise SystemExit(f"glare {name} {q}: the reference does not refuse it")
-        write(f"synth-1-{k}-{name}-glare{'-warm' if tint else ''}", jpeg, {**ref, "template": name, "label": {
+        write(f"synth-1-{k}-{name}-glare{'-warm' if tint else ''}{'-x2' if gain != 1.0 else ''}", jpeg, {**ref, "template": name, "label": {
             "responses": f.labels, "expect_flags": sorted(f.expect_flags), "faint_in_glare": q}})
 
 

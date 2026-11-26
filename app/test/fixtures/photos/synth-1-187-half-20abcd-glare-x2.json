@@ -1,0 +1,34 @@
+{
+ "error": "photo too unclear to read reliably (most marks unclear): retake it with even light and the sheet filling the frame",
+ "template": "half-20abcd",
+ "label": {
+  "responses": {
+   "student_id": "125363",
+   "q1": "B",
+   "q2": "D",
+   "q3": "D",
+   "q4": "B",
+   "q5": "C",
+   "q6": "C",
+   "q7": "C",
+   "q8": "A",
+   "q9": "C",
+   "q10": "D",
+   "q11": "D",
+   "q12": "B",
+   "q13": "B",
+   "q14": "B",
+   "q15": "A",
+   "q16": "B",
+   "q17": "C",
+   "q18": "B",
+   "q19": "C",
+   "q20": "A"
+  },
+  "expect_flags": [
+   "q13",
+   "q2"
+  ],
+  "faint_in_glare": "q2"
+ }
+}

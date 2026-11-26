@@ -13,10 +13,17 @@ Template _template(String name) => Template.fromJson(
     (jsonDecode(File('test/fixtures/sheet_$name.json').readAsStringSync()) as Map<String, dynamic>)['template']
         as Map<String, dynamic>);
 
-/// An aligned sheet at [value] with black corner squares; [paint] edits it in place (row-major bytes).
-cv.Mat _aligned(Template t, int value, [void Function(List<int> px, int w, int h)? paint]) {
+/// An aligned sheet at [value] with corner squares at [ink] and bubble outlines at [outline], like
+/// test_distortions.py `_aligned`; [paint] edits it in place (row-major bytes).
+cv.Mat _aligned(Template t, int value, [void Function(List<int> px, int w, int h)? paint, int ink = 0, int outline = 0]) {
   final w = (t.widthMm * pxPerMm).toInt(), h = (t.heightMm * pxPerMm).toInt();
   final m = cv.Mat.zeros(h, w, cv.MatType.CV_8UC1)..setTo(cv.Scalar.all(value.toDouble()));
+  for (final q in t.questions) {
+    for (final c in q.centers.expand((row) => row)) {
+      cv.circle(m, cv.Point((c.dx * pxPerMm).toInt(), (c.dy * pxPerMm).toInt()),
+          (t.bubbleDiameterMm / 2 * pxPerMm).toInt(), cv.Scalar.all(outline.toDouble()), thickness: 2);
+    }
+  }
   final px = m.data;
   void square(int ink) {
     for (final sq in t.markerSquaresMm().values) {
@@ -28,7 +35,7 @@ cv.Mat _aligned(Template t, int value, [void Function(List<int> px, int w, int h
     }
   }
 
-  square(0);
+  square(ink);
   paint?.call(px, w, h);
   return m;
 }
@@ -62,6 +69,34 @@ void main() {
     });
     expect(whiteSheet(spot, 255, t), isFalse);
     expect(clipped(spot, 255, t, {}).values, contains(isTrue));
+  });
+
+  for (final (ink, white) in [(20, true), (50, false)]) {
+    test('markers at $ink: ${white ? '' : 'not '}a white sheet (blackInk 40 sits between)', () {
+      expect(whiteSheet(_aligned(t, 255, null, ink), 255, t), white);
+    });
+  }
+
+  for (final (dimmed, white) in [(1, true), (3, false)]) {
+    test('${dimmed * 5}% of the paper under the band: ${white ? '' : 'not '}a white sheet (whiteMargin 0.9)', () {
+      final a = _aligned(t, 255, (px, w, h) {
+        for (var i = 0; i < px.length; i++) {
+          if (i % 20 < dimmed && px[i] == 255) px[i] = 230;
+        }
+      });
+      expect(whiteSheet(a, 255, t), white);
+    });
+  }
+
+  test('overexposure keeps markers black and clips the paper but lifts the outlines: not a white sheet', () {
+    final gained = _aligned(t, 255, null, 0, 220);
+    expect(whiteSheet(gained, 255, t), isFalse);
+    expect(clipped(gained, 255, t, {}).values, everyElement(isTrue));
+  });
+
+  test('the ceiling is the clipped plateau, not JPEG overshoot above it', () {
+    final m = cv.Mat.fromList(1, 10, cv.MatType.CV_8UC1, [240, 248, 250, 250, 250, 250, 252, 255, 255, 120]);
+    expect(plateau(m), 250);
   });
 
   test('the band sits under the brightest channel, not the grey: a warm tint keeps red at the ceiling', () {

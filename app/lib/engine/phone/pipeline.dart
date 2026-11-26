@@ -13,7 +13,7 @@ import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import '../../sheet/template.dart';
 import '../engine.dart';
-import 'read.dart' show blackInk, clipLevels, maxClipped, pxPerMm, whiteMargin;
+import 'read.dart' show blackInk, clipLevels, maxClipped, midTone, overshoot, pxPerMm, whiteMargin;
 
 const int detectMaxSide = 2400;
 const double searchMm = 3.0;
@@ -291,6 +291,23 @@ cv.Mat brightestChannel(cv.Mat color) {
   return out;
 }
 
+/// The clipped level: the most common of the photo's top [overshoot] + 1 values. A blown highlight piles up at
+/// one level; JPEG overshoot scatters a few pixels above it (grey of a tinted photo: plateau 250, max 255).
+int plateau(cv.Mat bright) {
+  final hist = List<int>.filled(256, 0);
+  var top = 0;
+  for (final v in bright.data) {
+    hist[v]++;
+    if (v > top) top = v;
+  }
+  final lo = math.max(top - overshoot, 0);
+  var best = lo;
+  for (var v = lo + 1; v <= top; v++) {
+    if (hist[v] > hist[best]) best = v;
+  }
+  return best;
+}
+
 /// numpy's default (linear) percentile of [v], 0 <= [q] <= 100.
 double _percentile(List<int> v, double q) {
   final s = [...v]..sort();
@@ -299,7 +316,8 @@ double _percentile(List<int> v, double q) {
 }
 
 /// Paper at the ceiling all over with black markers (a scan, a clean render): marks keep their darkness, so the
-/// ceiling is not a glare highlight. Glare over the whole sheet lifts the markers; a spot leaves the margins.
+/// ceiling is not a glare highlight. Glare over the whole sheet lifts the markers; a spot leaves the margins;
+/// overexposure (a gain: black stays black) lifts the outlines' grey edges toward the clip.
 bool whiteSheet(cv.Mat bright, int ceiling, Template t) {
   const p = pxPerMm;
   final w = bright.cols, h = bright.rows, px = bright.data;
@@ -325,6 +343,20 @@ bool whiteSheet(cv.Mat bright, int ceiling, Template t) {
     final x1 = pts.map((o) => o.dx).reduce(math.max) * p + r, y1 = pts.map((o) => o.dy).reduce(math.max) * p + r;
     clear(x0.toInt(), y0.toInt(), x1.toInt(), y1.toInt());
   }
+  final rb = t.bubbleDiameterMm / 2 * p;
+  final ring = _offsets((rb + 0.4 * p).ceil(), (x, y) => (math.sqrt(x * x + y * y) - rb).abs() <= 0.25 * p);
+  final tones = <double>[];
+  for (final q in t.questions) {
+    for (final c in q.centers.expand((row) => row)) {
+      final cx = (c.dx * p).toInt(), cy = (c.dy * p).toInt();
+      var sum = 0;
+      for (final (x, y) in ring) {
+        sum += px[(cy + y) * w + cx + x];
+      }
+      tones.add(sum / ring.length);
+    }
+  }
+  if (_median(tones) > midTone) return false;
   var n = 0, hits = 0;
   for (var i = 0; i < w * h; i++) {
     if (paper[i] == 1) {
@@ -336,7 +368,7 @@ bool whiteSheet(cv.Mat bright, int ceiling, Template t) {
 }
 
 /// Questions on a highlight blown to the photo's ceiling ([bright] = the aligned brightest channel, [ceiling] =
-/// its photo max): over [maxClipped] of the bubble-inside pixels at [clipLevels] or less below it. A faint mark
+/// its clipped [plateau]): over [maxClipped] of the bubble-inside pixels at [clipLevels] or less below it. A faint mark
 /// there is clipped to paper white while the black outlines keep their contrast (ADR-0005).
 Map<String, bool> clipped(cv.Mat bright, int ceiling, Template t, Map<String, (double, double)> shifts) {
   if (whiteSheet(bright, ceiling, t)) return {for (final q in t.questions) q.id: false};

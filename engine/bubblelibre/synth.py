@@ -168,12 +168,13 @@ def bend_sheet(sheet: np.ndarray, d: Distortion, dpi: int) -> np.ndarray:
 def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), rotate180: bool | None = None,
                shadow: bool = True, cover_corner: bool = False, *, realism: str = "basic",
                distortion: Distortion | None = None, dpi: int | None = None,
-               tint: tuple[float, float, float] = (0.92, 0.98, 1.0)) -> np.ndarray:
+               tint: tuple[float, float, float] = (0.92, 0.98, 1.0), exposure: float = 1.0) -> np.ndarray:
     """Place the sheet in a fake phone photo (BGR).
 
     realism="basic" (default) keeps the original planar photo. realism="hard" adds the distortions from
     sample_distortion(); pass `distortion` to set them explicitly. A curl needs `dpi`, the resolution the
-    sheet was rendered at, to convert its size to pixels. `tint` scales B, G, R after clipping (white balance).
+    sheet was rendered at, to convert its size to pixels. `tint` scales B, G, R after clipping (white balance);
+    `exposure` is a gain before the sensor clips (overexposure keeps black black).
     """
     W, H = size
     h, w = sheet.shape
@@ -244,7 +245,7 @@ def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), r
         gcx, gcy = rng.uniform(0.25, 0.75) * W, rng.uniform(0.25, 0.75) * H
         sig = rng.uniform(0.08, 0.16) * min(W, H)
         img += d.glare * np.exp(-((xx - gcx) ** 2 + (yy - gcy) ** 2) / (2 * sig * sig))
-
+    img *= exposure
     sigma = rng.uniform(0.3, 1.6)
     img = cv2.GaussianBlur(img, (0, 0), sigma)
     img += rng.normal(0, 3.5, img.shape).astype(np.float32)

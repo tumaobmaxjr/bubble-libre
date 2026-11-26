@@ -31,7 +31,7 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   cluster and the uncertain band) with no other mark on the question is now flagged `ambiguous`,
   not read as blank. Shading that is not a mark is still read as blank. The per-sheet thresholds
   themselves are unchanged.
-- **2026-11-03:** glare and overexposure add light on top of the paper, so they lower contrast
+- **2026-11-03:** glare adds light on top of the paper (overexposure is a gain instead: see the 2026-11-26 notes), so it lowers contrast
   locally and per-sheet thresholds alone cannot compensate. Every printed bubble outline is a
   local contrast reference: each question's fill scores are scaled up by the sheet's typical
   outline darkness divided by that question's outline darkness (boost only, at most 2.5×, so it
@@ -71,6 +71,20 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   half 90.0→85.7 and 50q 78.7→73.7, silent 1+2→0 (600 photos). Real corpus unchanged: 51.8% read, flag 5.19%, 0
   silent. Open: the synth tint is applied after clipping (a real camera's white balance runs before its tone curve);
   the corpus has no glare frames; `--realism hard` does not randomise the tint.
+  Second review fixes (2026-11-27): (1) with a 6-level band under red at 255, paper bright but never clipped
+  (pre-tint 249-254, around a glare spot) counted as clipped, and 2 multi-up tests lost reads (hard-5 read 4 of 5,
+  the sloppy cut 65 of 80). The ceiling is now the clipped plateau (`plateau`: the most common of the photo's top 7
+  values, since JPEG overshoot scatters pixels up to ~5 levels above a grey plateau at 250) and the band is 3 levels
+  (`CLIP_LEVELS`). (2) Overexposure is a gain, not light on top: black markers stay black and the margins clip, so
+  `white_sheet` certified overexposed photos (×1.3-3) and their clipped faint marks read silently (half ×2.0 with
+  glare: 11 silent; 50q ×3.0: 42). A white sheet now also needs the bubble outlines' median ring grey ≤ 180
+  (`MID_TONE`): renders measure ≤ 163, app PDFs ~129, gained photos ≥ 189. Exposure sweep (seed 5, 60 photos per
+  cell, gain before blur), silent at ×1.0/1.3/1.6/2.0/2.5: half 0/0/5/55/121 → 0 everywhere, 50q 0/0/14/36/102 → 0
+  everywhere (a gained photo is refused). Synth sweep (read %, 0dc027f → now, all 0 silent): std half 84.4→85.0 and
+  86.1→86.9, 50q 74.6→75.2, 20q 79.0→79.8; warm half 84.8→85.2, 50q 74.6→75.0; cool half 85.7→86.0, 50q 73.7→74.7.
+  Real corpus unchanged: 51.8% read, flag 5.19%, 0 silent (largest clipped share of a question 0.040). Open: a real
+  phone photo whose paper clips at 255 with soft outlines (ring grey > 180) is refused for a retake even when its
+  faint marks survived; no real frame in the corpus does this.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

@@ -219,6 +219,7 @@ void main() {
       ('synth-1-187-half-20abcd-glare', 'half-20abcd'),
       ('synth-1-183-50-abcd-glare', '50-abcd'),
       ('synth-1-187-half-20abcd-glare-warm', 'half-20abcd'), // colour, B x0.75: the brightest-channel ceiling
+      ('synth-1-187-half-20abcd-glare-x2', 'half-20abcd'), // overexposed x2: black markers, clipped margins (midTone)
     ]) {
       expect(refOf(name)['error'], startsWith('photo too unclear'), reason: name);
       expect(() => engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), _templates([template])),

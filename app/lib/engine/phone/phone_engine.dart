@@ -48,7 +48,7 @@ class PhoneEngine implements Engine {
       }
       final contrast = outlineContrast(dark, t, shifts);
       alignedBright = align(bright, t, markers);
-      final blown = clipped(alignedBright, cv.minMaxLoc(bright).$2.toInt(), t, shifts);
+      final blown = clipped(alignedBright, plateau(bright), t, shifts);
       final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
 

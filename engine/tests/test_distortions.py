@@ -3,6 +3,7 @@
 Small DPI and photo size, like test_engine.py, to keep the suite fast.
 """
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -185,6 +186,20 @@ def test_glare_over_every_question_never_reads_a_clipped_faint_mark_as_blank(spe
     _never_silent(photo, t, filled)
 
 
+@pytest.mark.parametrize("spec, k, qid, gain, glare", [(HALF_20, 187, "q2", 2.0, True),
+                                                       (json.loads((SHEETS / "50-abcd.json").read_text()), 183, "q25", 3.0, False)])
+def test_an_overexposed_photo_never_reads_a_clipped_faint_mark_as_blank(spec, k, qid, gain, glare):
+    """Exposure is a gain, not light on top: the markers stay black and the margins clip, like a white sheet,
+    but faint marks clip to paper white too. The outlines' grey edges are lifted, so it is not a white sheet."""
+    t, filled, rng = _faint_glare_case(spec, k, qid)
+    rd = np.random.default_rng()
+    rd.bit_generator.state = rng.bit_generator.state
+    rd.random()  # the photo's own distortions, without its glare spot
+    d = None if glare else dataclasses.replace(sample_distortion(rd, "hard"), glare=0.0)
+    photo = photograph(filled.image, rng, size=(2000, 1500), realism="hard", distortion=d, dpi=200, exposure=gain)
+    _never_silent(photo, t, filled)
+
+
 @pytest.mark.parametrize("spec, k, qid", [(HALF_20, 187, "q2"), (json.loads((SHEETS / "50-abcd.json").read_text()), 183, "q25")])
 def test_a_warm_white_balance_does_not_hide_the_clipped_plateau(spec, k, qid):
     """Blue x0.75 drops the grey clipped plateau ~10 levels under JPEG overshoot; red stays at the ceiling."""
@@ -194,12 +209,16 @@ def test_a_warm_white_balance_does_not_hide_the_clipped_plateau(spec, k, qid):
         scan(photo, t)
 
 
-def _aligned(t, value):
+def _aligned(t, value, ink=0, outline=0):
+    """An aligned sheet at `value` with corner squares at `ink` and bubble outlines at `outline`."""
     from bubblelibre.scan import PX_PER_MM
     a = np.full((int(t.height_mm * PX_PER_MM), int(t.width_mm * PX_PER_MM)), value, np.uint8)
-    for sq in t.marker_squares_mm().values():  # black corner squares
+    for q in t.questions:
+        for x, y in (q.centers.reshape(-1, 2) * PX_PER_MM).astype(int):
+            cv2.circle(a, (int(x), int(y)), int(t.bubble_d_mm / 2 * PX_PER_MM), outline, 2)
+    for sq in t.marker_squares_mm().values():  # corner squares
         (x0, y0), (x1, y1) = (sq.min(0) * PX_PER_MM).astype(int), (sq.max(0) * PX_PER_MM).astype(int)
-        a[y0:y1, x0:x1] = 0
+        a[y0:y1, x0:x1] = ink
     return a
 
 
@@ -209,10 +228,15 @@ def test_clipped_flags_only_questions_on_the_blown_highlight(t):
     q = next(q for q in t.questions if q.shape == (1, 4))
     x, y = q.centers[0, 0] * PX_PER_MM
     r = int(t.bubble_d_mm * PX_PER_MM)
-    aligned[int(y) - r : int(y) + r, int(x) - r : int(x) + r] = 249  # one bubble clipped (JPEG max 254)
+    aligned[int(y) - r : int(y) + r, int(x) - r : int(x) + r] = 252  # one bubble clipped (JPEG max 254)
     out = clipped(aligned, 254, t, {})  # 1 bubble of 4 = 25% of the question's inside pixels
     assert out[q.id] and not any(v for k, v in out.items() if k != q.id)
-    assert not any(clipped(aligned, 256, t, {}).values())  # 249 < 256 - 6: below the ceiling band
+    assert not any(clipped(aligned, 256, t, {}).values())  # 252 < 256 - 3: below the ceiling band
+
+
+def test_the_ceiling_is_the_clipped_plateau_not_jpeg_overshoot_above_it():
+    from bubblelibre.scan import plateau
+    assert plateau(np.array([240, 248, 250, 250, 250, 250, 252, 255, 255, 120], np.uint8)) == 250
 
 
 def test_white_sheet_exception_needs_white_margins_and_black_markers(t):
@@ -226,3 +250,25 @@ def test_white_sheet_exception_needs_white_margins_and_black_markers(t):
     spot[:, : spot.shape[1] // 2] = 230  # half the paper below the clip band: a highlight, not white paper,
     spot[white == 0] = 0                 # so the clipped half's questions are flagged
     assert any(clipped(spot, 255, t, {}).values())
+
+
+@pytest.mark.parametrize("ink, white", [(20, True), (50, False)])
+def test_white_sheet_needs_markers_darker_than_black_ink(t, ink, white):
+    from bubblelibre.scan import white_sheet
+    assert white_sheet(_aligned(t, 255, ink=ink), 255, t) is white  # BLACK_INK = 40 sits between
+
+
+@pytest.mark.parametrize("dimmed, white", [(1, True), (3, False)])
+def test_white_sheet_needs_nine_tenths_of_the_margins_clipped(t, dimmed, white):
+    from bubblelibre.scan import white_sheet
+    a = _aligned(t, 255)
+    a.ravel()[(np.arange(a.size) % 20 < dimmed) & (a.ravel() == 255)] = 230  # 5% or 15% of the paper below the band
+    assert white_sheet(a, 255, t) is white  # WHITE_MARGIN = 0.9 sits between 0.85 and 0.95
+
+
+def test_overexposure_is_not_a_white_sheet(t):
+    """A gain keeps black markers black and clips the paper, but lifts the outlines' grey: faint marks are gone."""
+    from bubblelibre.scan import clipped, white_sheet
+    gained = _aligned(t, 255, outline=220)
+    assert not white_sheet(gained, 255, t)
+    assert all(clipped(gained, 255, t, {}).values())
