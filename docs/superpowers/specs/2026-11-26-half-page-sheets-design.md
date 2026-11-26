@@ -357,3 +357,10 @@ exact panel text sizes within the stated bounds, and how the kit names its files
 2. Once 2 per page passes, should it be the default for quizzes that fit?
 3. Which phones film the gate (the corpus used one)? A second, cheaper Android would make the result stronger.
 4. Letters on full-page sheets too, if B wins? (This design applies them to 2 and 4 per page only.)
+
+## Owner's answers (2026-11-26)
+
+1. A4 only for now. Letter and long bond come after the gate passes.
+2. Yes: once 2 per page passes its gate, it is the default for quizzes that fit.
+3. The owner's Realme RMX3393 films the gate; a second, cheaper Android is welcome if one is available.
+4. No letters on full-page sheets in this phase, even if B wins; that needs its own paper test.
