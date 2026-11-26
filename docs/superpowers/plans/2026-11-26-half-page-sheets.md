@@ -249,7 +249,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 - Modify: `docs/adr/0009-multi-up-sheets.md` (Accepted, with the numbers), `docs/adr/0005-per-sheet-adaptive-classification.md` (note: gate replay on half sheets), `engine/bubblelibre/layout.py` and `app/lib/sheet/layout.dart` (`LETTERS_IN_BUBBLES` / `lettersInBubbles` per the A/B rule), `app/lib/widgets/quiz_form.dart` (`multiUpSheets = true`, default per the owner's answer)
 
 - [ ] **Step 1:** Owner prints, cuts and films per the spec's procedure (39 videos, 12 in-app scans). Builder runs `bubblelibre frames` on each video into `corpus/half/frames/`.
-- [ ] **Step 2:** `bubblelibre eval corpus/half/frames corpus/half/template-A.json corpus/half/template-B.json` → pass items 1, 2, 6 of the spec (0 silent errors per variant; `uncut_read == 0`; every constructed mix refused; the fit distribution recorded and at most 2% of otherwise-readable frames refused as `marker_fit`).
+- [ ] **Step 2:** `bubblelibre eval corpus/half/frames corpus/half/template.json (one variant: letters are out per Task 4)` → pass items 1, 2, 6 of the spec (0 silent errors per variant; `uncut_read == 0`; every constructed mix refused; the fit distribution recorded and at most 2% of otherwise-readable frames refused as `marker_fit`).
 - [ ] **Step 3:** Export ≥ 300 frames plus all uncut frames as phone fixtures; `flutter test test/engine/photo_parity_test.dart` → pass item 3.
 - [ ] **Step 4:** Export the half videos as gate fixtures at preview size; `flutter test test/engine/capture_gate_test.dart` with them added → pass item 4 (no fire on a wrongly read frame; fires in ≥ half the videos).
 - [ ] **Step 5:** Check the owner's 12 in-app scans against the labels → pass item 5.
@@ -265,6 +265,8 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 **Interfaces:** `per_page: 4` lays out a 105 × 148.5 cut sheet (ID block x 19, first row y 57, titles y 45, name field y 22 h 8, panel y 31 to 40, bubble centres x ≤ 97), at most **10** questions; quarter header per the spec. `const quarterSheets = false` hides option 4 until Task 12.
 
 - [ ] Tests: `test_quarter_capacity`: 10 items for T/F and A to C up to 7 digits, A to D up to 6, A to E up to 5; 11 questions raise `LayoutError`. `test_quarter_uncut_page_refused_cut_into_4` and the every-mix test on real quarter layouts. Dart parity for both. PDF: four copies, two cut lines, 7 mm rule, note limit for 4 per page pinned. UI: `4 is disabled with "4 per page holds IDs up to 6 digits"`. Kit: `--per-page 4`. Red, implement, green, commit `feat: four answer sheets per A4 (behind a flag)`.
+
+- From the Task 7 review (/tmp/claude-1000/-home-max-orca-workspaces-bubble-libre-hp-t7/3e196359-20f6-42e0-94bf-5e58c2c2bfab/scratchpad/task7-review.md): the 4-per-page PDF code is untested and wrong today: panelX lies past the right edge at 105 mm wide, the header is full-width, and the "Cut here" label sits on the vertical cut. Fix and test all three, both cut lines, and 7 mm clearance on all four copies.
 
 ### Task 12: The 4-per-page paper gate — owner prints and films; Opus evaluates
 
