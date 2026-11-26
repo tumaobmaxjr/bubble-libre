@@ -140,14 +140,15 @@ def cmd_eval(a) -> int:
         return 1
     report = evaluate_dir(a.corpus, templates).to_dict()
     print(json.dumps(report, indent=2))
-    glare = report.get("glare", {"photos": 0, "silent_errors": 0})
-    if not report["photos"] + glare["photos"]:
+    groups = [report, *(report[g] for g in ("glare", "uncut") if g in report)]
+    photos = sum(g["photos"] for g in groups)
+    if not photos:
         print(f"{a.corpus}: no labelled photos found", file=sys.stderr)
     if report["unlabelled"]:
         print(f"{a.corpus}: {len(report['unlabelled'])} photos have no label file (first: {report['unlabelled'][0]}); "
               "name photos sNN-... or add <photo>.json", file=sys.stderr)
-    bad = (not report["photos"] + glare["photos"] or report["unlabelled"] or report["silent_errors"]
-           or glare["silent_errors"] or report["unreadable"])
+    bad = (not photos or report["unlabelled"] or report["unreadable"]
+           or any(g["silent_errors"] or g["uncut_read"] for g in groups))
     return 1 if bad else 0
 
 

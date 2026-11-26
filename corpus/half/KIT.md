@@ -46,8 +46,8 @@ seconds close on the top half only, 10 seconds close on the bottom half only. Na
 ## 5. Glare
 
 Glare is bright light that makes the paper shine. Print `glare.pdf`. Cut the 3 half sheets (g01 to
-g03) on the dashed line. The other 3 sheets (g04 to g06) are full pages: do not cut them. They
-have a few very faint marks on purpose. Film each sheet once, 30 seconds, as in part 3, in the light below:
+g03) on the dashed line. The other 3 sheets (g04 to g06) are full pages: do not cut them. Each
+has one very faint mark on purpose. The bottom half of the last half-sheet page is a blank spare. Set it aside; do not film it. Film each sheet once, 30 seconds, as in part 3, in the light below:
 
 - **shine**: under a ceiling light or lamp, tilted until you see a bright shine on the paper.
 - **window**: near a window, with the sun falling straight on the sheet.
@@ -61,8 +61,15 @@ Name them `gNN-realme-<light>.mp4`, for example `g01-realme-shine.mp4`.
 
 ## 6. Scan in the app
 
-Open the app, turn on auto-capture and scan all 12 half sheets one after another, as a stack, once.
-Write down what the screen said for each sheet (saved, needs a check, or a card asking you to cut).
+Use the test build of the app that shows "Sheets per A4 page" (ask the developer for it). The sheets above
+are not used here: print new ones from the app.
+
+- Make a new quiz: 20 questions, A to D, 6-digit student IDs, **2 per page**.
+- Print it from the app at Actual size, 6 pages, and cut each page in half.
+- Fill in the 12 halves with pencil (any answers, any 6-digit ID). Number each half on the Name line and
+  write its answers on paper.
+- Turn on auto-capture and scan the 12 halves one after another, as a stack, once.
+- Write down what the screen said for each half (saved, needs a check, or a card asking you to cut).
 
 ## How many videos
 

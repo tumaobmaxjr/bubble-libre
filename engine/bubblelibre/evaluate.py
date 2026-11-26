@@ -8,7 +8,8 @@ live in `frames/`, labels beside it):
 
 A label with `"copies": [label, label]` (an uncut page: the filled top copy and the blank bottom one)
 counts a photo as correct when it matches either copy. A label with `"light"` ("shine", "window",
-"yellow") puts the photo in the glare group, reported apart under `glare`.
+"yellow") puts the photo in the glare group, reported apart under `glare`. `copies` frames (uncut pages) are
+likewise reported apart under `uncut`, so they never count in the half-sheet marker-fit share.
 
 Metrics:
 - read rate:         photos the engine could read at all
@@ -59,6 +60,7 @@ class Report:
     marker_fit_otherwise_readable: int = 0  # refused only for marker fit
     shadow: "Report | None" = None  # those frames, graded as if they had been read
     glare: "Report | None" = None  # photos whose label has a "light"
+    uncut: "Report | None" = None  # photos whose label has "copies"
 
     def to_dict(self) -> dict:
         q = max(self.questions, 1)
@@ -93,6 +95,8 @@ class Report:
                                         if k in ("photos", "questions", "silent_errors", "silent_error_details")}
         if self.glare:
             out["glare"] = self.glare.to_dict()
+        if self.uncut:
+            out["uncut"] = self.uncut.to_dict()
         return out
 
 
@@ -182,5 +186,7 @@ def evaluate_dir(corpus: str | Path, templates: Mapping[int, Template]) -> Repor
         target = report
         if "light" in label:
             target = report.glare = report.glare or Report()
+        elif "copies" in label:
+            target = report.uncut = report.uncut or Report()
         _evaluate_photo(target, photo, label, templates)
     return report

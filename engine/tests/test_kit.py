@@ -1,3 +1,4 @@
+import importlib
 import json
 import shutil
 import subprocess
@@ -91,6 +92,7 @@ def test_video_frames_become_labelled_photos(tmp_path):
 # Half-page kit (2 per A4), the eval changes that go with it
 # ---------------------------------------------------------------------------
 
+scan_module = importlib.import_module("bubblelibre.scan")  # `bubblelibre.scan` the name is the function
 HALF_SPEC = Path(__file__).parent.parent / "sheets" / "half-20-abcd.json"
 HALF_ARGS = ["--count", "12", "--uncut", "3", "--glare", "3", "--seed", "7"]
 
@@ -196,10 +198,10 @@ def test_eval_copies_label_accepts_either_copy(tmp_path):
     top = {"responses": labels, "expect_flags": sorted(expect)}
     blank = {"responses": {q: None for q in labels}, "expect_flags": []}
     (tmp_path / "u01.json").write_text(json.dumps({"copies": [blank, top]}))
-    report = evaluate_dir(tmp_path, {t.id: t})
+    report = evaluate_dir(tmp_path, {t.id: t}).uncut  # uncut frames are their own group
     assert report.photos == 1 and not report.unreadable and not report.silent_errors
     (tmp_path / "u01.json").write_text(json.dumps({"copies": [blank]}))
-    assert evaluate_dir(tmp_path, {t.id: t}).silent_errors  # a wrong copy is still a silent error
+    assert evaluate_dir(tmp_path, {t.id: t}).uncut.silent_errors  # a wrong copy is still a silent error
 
 
 def test_eval_finds_labels_one_folder_up(tmp_path):
@@ -212,29 +214,63 @@ def test_eval_finds_labels_one_folder_up(tmp_path):
 
 
 def test_eval_refuses_zero_photos(tmp_path, capsys):
-    t = _half_t()
     (tmp_path / "template.json").write_text(json.dumps(layout_sheet(json.loads(HALF_SPEC.read_text()))))
     assert main(["eval", str(tmp_path), str(tmp_path / "template.json")]) != 0
     assert "no labelled photos" in capsys.readouterr().err
-    cv2.imwrite(str(tmp_path / "s09-pixel-lamp.jpg"), _half_photo(1)[3])  # a photo with no label file
-    assert main(["eval", str(tmp_path), str(tmp_path / "template.json")]) != 0
-    assert "no label" in capsys.readouterr().err
+
+
+def test_eval_exit_rules(tmp_path, capsys, monkeypatch):
+    t, labels, expect, img = _half_photo(2)
+    tpl = tmp_path / "template.json"
+    tpl.write_text(json.dumps(layout_sheet(json.loads(HALF_SPEC.read_text()))))
+    corpus = tmp_path / "c"
+    corpus.mkdir()
+    cv2.imwrite(str(corpus / "s02-pixel-lamp.jpg"), img)
+    (corpus / "s02.json").write_text(json.dumps({"responses": labels, "expect_flags": sorted(expect)}))
+    run = lambda: main(["eval", str(corpus), str(tpl)])  # noqa: E731
+    assert run() == 0                                   # the baseline passes
+    cv2.imwrite(str(corpus / "s09-pixel-lamp.jpg"), img)  # a photo with no label file next to a good one
+    assert run() != 0 and "no label" in capsys.readouterr().err
+    (corpus / "s09-pixel-lamp.jpg").unlink()
+    assert run() == 0
+    monkeypatch.setattr(evaluate, "detect_markers", lambda gray: [(1, None)] * 2)  # markers repeat, yet it read
+    assert run() != 0
+
+
+def _bad_fit(monkeypatch, mm=3.0):
+    """Every aligned photo now has a real-looking marker fit over the 2.0 mm bound, yet still reads."""
+    monkeypatch.setattr(scan_module, "marker_fit_mm", lambda *a: mm)
 
 
 def test_eval_shadow_counts_otherwise_readable_marker_fit(tmp_path, monkeypatch):
     t, labels, expect, img = _half_photo(5)
-    for i in (1, 2):
-        cv2.imwrite(str(tmp_path / f"s05-pixel-lamp-f{i:03d}.jpg"), img)
-    (tmp_path / "s05.json").write_text(json.dumps({"responses": labels, "expect_flags": sorted(expect)}))
+    cv2.imwrite(str(tmp_path / "s05-pixel-lamp-f001.jpg"), img)
+    wrong = next(q for q in labels if q != "student_id" and q not in expect)
+    (tmp_path / "s05.json").write_text(json.dumps({"responses": {**labels, wrong: "Z"},
+                                                   "expect_flags": sorted(expect)}))
     ok = evaluate_dir(tmp_path, {t.id: t}).to_dict()
-    assert ok["refusals"] == {} and ok["marker_fit_otherwise_readable"] == 0 and ok["marker_fit_refused_share"] == 0
-    monkeypatch.setattr(evaluate, "MAX_MARKER_FIT_MM", 0.0)  # every photo now counts as over the bound
+    assert ok["refusals"] == {} and ok["marker_fit_otherwise_readable"] == 0 and ok["silent_errors"] == 1
+    _bad_fit(monkeypatch)
     d = evaluate_dir(tmp_path, {t.id: t}).to_dict()
-    assert d["refusals"] == {"marker_fit": 2} and d["read_rate"] == 0
-    assert d["marker_fit_otherwise_readable"] == 2 and d["marker_fit_refused_share"] == 1.0
-    assert d["marker_fit_shadow"]["photos"] == 2 and d["marker_fit_shadow"]["silent_errors"] == 0
-    fit = d["marker_fit_mm"]
-    assert 0 < fit["median"] <= fit["p95"] <= fit["p99"] <= fit["max"]
+    assert d["refusals"] == {"marker_fit": 1} and d["read_rate"] == 0 and d["silent_errors"] == 0
+    assert d["marker_fit_otherwise_readable"] == 1 and d["marker_fit_refused_share"] == 1.0
+    # graded as if read: the planted wrong answer is what the refusal saved us from
+    assert d["marker_fit_shadow"]["photos"] == 1 and d["marker_fit_shadow"]["questions"] == len(labels)
+    assert d["marker_fit_shadow"]["silent_errors"] == 1
+    assert d["marker_fit_mm"] == {"median": 3.0, "p95": 3.0, "p99": 3.0, "max": 3.0}
+
+
+def test_uncut_frames_stay_out_of_the_marker_fit_share(tmp_path, monkeypatch):
+    t, labels, expect, img = _half_photo(5)
+    for name in ("s05-pixel-lamp", "u01-pixel-lamp-f001", "u01-pixel-lamp-f002"):
+        cv2.imwrite(str(tmp_path / f"{name}.jpg"), img)
+    top = {"responses": labels, "expect_flags": sorted(expect)}
+    (tmp_path / "s05.json").write_text(json.dumps(top))
+    (tmp_path / "u01.json").write_text(json.dumps({"copies": [top]}))
+    _bad_fit(monkeypatch)
+    d = evaluate_dir(tmp_path, {t.id: t}).to_dict()
+    assert d["photos"] == 1 and d["marker_fit_otherwise_readable"] == 1 and d["marker_fit_refused_share"] == 1.0
+    assert d["uncut"]["photos"] == 2 and d["uncut"]["marker_fit_otherwise_readable"] == 2
 
 
 def test_eval_reports_glare_group(tmp_path):
