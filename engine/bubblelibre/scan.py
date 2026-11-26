@@ -245,8 +245,9 @@ def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]
     return shifts
 
 
-def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, np.ndarray]:
-    """Mean darkness inside each bubble, ignoring the printed outline."""
+def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
+                stat=np.mean) -> dict[str, np.ndarray]:
+    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels)."""
     inner = t.bubble_d_mm / 2 * 0.6 * PX_PER_MM
     R = int(np.ceil(inner))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
@@ -262,7 +263,7 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
                 x, y = q.centers[r, c] * PX_PER_MM
                 cx, cy = int(round(x + dx)), int(round(y + dy))
                 if R <= cx < w - R and R <= cy < h - R:
-                    scores[r, c] = float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask].mean())
+                    scores[r, c] = float(stat(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask]))
         out[q.id] = scores
     return out
 
@@ -311,6 +312,66 @@ def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[floa
         raw[q.id] = float(np.median(vals)) if vals else 0.0
     typical = float(np.median(list(raw.values()))) or 1e-6
     return {qid: v / typical for qid, v in raw.items()}
+
+
+CLIP_LEVELS = 3     # levels under the clipped plateau that still count as clipped (JPEG noise)
+OVERSHOOT = 6       # JPEG overshoot can put the photo's brightest value this far above the clipped plateau
+MAX_CLIPPED = 0.2   # share of a question's bubble-inside pixels that may sit there before it is flagged
+WHITE_MARGIN = 0.9  # paper outside the questions this clipped, with black markers: white all over, not glare
+BLACK_INK = 40      # markers' darkest tenth at or below this grey: no light was added on top of the ink
+MID_TONE = 180      # bubble outlines' median ring grey at or below this: no exposure gain lifted mid-tones to the clip
+
+
+def brightest_channel(image: np.ndarray) -> np.ndarray:
+    """Per pixel, the brightest colour channel: a clipped highlight pins at least one channel at the sensor's
+    ceiling whatever the white balance does to the others (grey: the image itself)."""
+    return image.max(axis=2) if image.ndim == 3 else image
+
+
+def plateau(bright: np.ndarray) -> int:
+    """The clipped level: the most common of the photo's top OVERSHOOT + 1 values. A blown highlight piles up
+    at one level; JPEG overshoot scatters a few pixels above it (grey of a tinted photo: plateau 250, max 255)."""
+    top = int(bright.max())
+    lo = max(top - OVERSHOOT, 0)
+    return lo + int(np.argmax(np.bincount(bright.ravel(), minlength=256)[lo : top + 1]))
+
+
+def white_sheet(bright: np.ndarray, ceiling: int, t: Template) -> bool:
+    """Paper at the ceiling all over with black markers (a scan, a clean render): marks keep their darkness, so
+    the ceiling is not a glare highlight. Glare over the whole sheet lifts the markers; a spot leaves margins;
+    overexposure (a gain: black stays black) lifts the outlines' grey edges toward the clip."""
+    P = PX_PER_MM
+    inks = []
+    paper = np.ones(bright.shape, bool)
+    for sq in t.marker_squares_mm().values():
+        (x0, y0), (x1, y1) = (sq.min(0) * P).astype(int), (sq.max(0) * P).astype(int)
+        inks.append(np.percentile(bright[y0:y1, x0:x1], 10))
+        (x0, y0), (x1, y1) = (sq.min(0) * P - 5).astype(int), (sq.max(0) * P + 5).astype(int)
+        paper[max(y0, 0):y1, max(x0, 0):x1] = False
+    r = t.bubble_d_mm * P
+    for q in t.questions:
+        pts = q.centers.reshape(-1, 2) * P
+        (x0, y0), (x1, y1) = (pts.min(0) - r).astype(int), (pts.max(0) + r).astype(int)
+        paper[max(y0, 0):y1, max(x0, 0):x1] = False
+    rb = t.bubble_d_mm / 2 * P
+    R = int(np.ceil(rb + 0.4 * P))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    ring = np.abs(np.sqrt(xx**2 + yy**2) - rb) <= 0.25 * P
+    tones = [float(bright[cy - R : cy + R + 1, cx - R : cx + R + 1][ring].mean())
+             for q in t.questions for cx, cy in (q.centers.reshape(-1, 2) * P).astype(int)]
+    if float(np.median(tones)) > MID_TONE:
+        return False
+    return float(np.median(inks)) <= BLACK_INK and float((bright[paper] >= ceiling - CLIP_LEVELS).mean()) >= WHITE_MARGIN
+
+
+def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, bool]:
+    """Questions on a highlight blown to the photo's ceiling: a faint mark there is clipped to paper white
+    while the black outlines keep their contrast (ADR-0005). `bright` is the aligned brightest channel and
+    `ceiling` its clipped plateau (`plateau`): a warm white balance lowers the blue plateau, not the red."""
+    if white_sheet(bright, ceiling, t):
+        return {q.id: False for q in t.questions}
+    share = fill_scores(bright, t, shifts, stat=lambda px: (px >= ceiling - CLIP_LEVELS).mean())
+    return {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
 
 
 def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
@@ -485,6 +546,8 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
     contrast = outline_contrast(dark, t, shifts)
+    bright = brightest_channel(image)
+    blown = clipped(align(bright, t, markers)[0], plateau(bright), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
 
@@ -492,7 +555,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
-        if contrast[q.id] < LOW_CONTRAST and not fl:
+        if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         flags += fl
     # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a

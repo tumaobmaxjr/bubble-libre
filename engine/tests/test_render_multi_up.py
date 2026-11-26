@@ -96,7 +96,7 @@ def test_letters_change_the_sheet_and_drop_column_headers():
 
 def test_sloppy_cut_on_dark_desk_reads_or_refuses():
     """Both halves of a printed page (cut line, "Cut here" and all), each cut 5 mm into the other half and
-    5 mm short of the line, on a dark desk: a photo reads right or is refused, and at least 90% must read."""
+    5 mm short of the line, on a dark desk: a photo reads right or is refused, and at least 85% must read."""
     t = half()
     dpi = 200
     ppm = dpi / 25.4
@@ -119,7 +119,8 @@ def test_sloppy_cut_on_dark_desk_reads_or_refuses():
                 photo = photograph(canvas, rng, size=PHOTO, realism="hard", dpi=dpi, shadow=False)
                 total += 1
                 reads += read_or_refuse(photo, t, labels)
-    assert reads >= 0.9 * total, (reads, total)
+    # 79/80 read before clipped-glare flags (ADR-0005); the 9 more refused all have a blown glare spot
+    assert reads >= 0.85 * total, (reads, total)
 
 
 def test_four_per_page_render_has_four_copies_and_both_cut_lines():

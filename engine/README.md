@@ -108,3 +108,14 @@ Engine v1 additions (2026-11-03), `--realism hard`, `--hard` marks, mixed ink: s
 (40 photos, seeds 1000–1039) 0 silent errors, flag rate 7.1%; laid-out 50-question sheet (40 photos,
 seeds 3000–3039) 0 silent errors, flag rate 9.9%, 1 photo refused for a retake (synth-3012: glare 135
 on a 1,209 px sheet). Known open case: an evenly washed-out sheet (see ADR-0005 notes).
+
+Clipped glare (2026-11-26): those 40-photo sets were too small to see a rate of about 1 silent error in 300
+hard photos. On 3,000 `--realism hard` photos at 200 dpi (half sheet and format 1) a faint mark clipped to paper
+white by a glare spot read as blank 10 times. Questions on a clipped highlight are now flagged `low_contrast`
+(ADR-0005 notes): 0 silent errors on the same 3,000 photos, at a cost of 4-7 points of read rate on that hard
+set (more glare retakes). The real corpus (900 frames) is unchanged: 51.8% read, 0 silent errors.
+The ceiling is the brightest colour channel's (robust to white balance), and a sheet counts as evenly white, with
+nothing flagged, only when its markers stay black and its margins are clipped too: glare over the whole sheet or
+centred on the questions is refused, not read. The ceiling is the clipped plateau (not JPEG overshoot above it), and
+an overexposed photo (a gain: markers stay black, margins clip) is not a white sheet either, because its outlines'
+grey edges are lifted. 0 silent errors on the 3,000 photos, 1,600 warm- and cool-tinted ones and 600 overexposed ones.

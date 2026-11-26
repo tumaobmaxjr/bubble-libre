@@ -31,7 +31,7 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   cluster and the uncertain band) with no other mark on the question is now flagged `ambiguous`,
   not read as blank. Shading that is not a mark is still read as blank. The per-sheet thresholds
   themselves are unchanged.
-- **2026-11-03:** glare and overexposure add light on top of the paper, so they lower contrast
+- **2026-11-03:** glare adds light on top of the paper (overexposure is a gain instead: see the 2026-11-26 notes), so it lowers contrast
   locally and per-sheet thresholds alone cannot compensate. Every printed bubble outline is a
   local contrast reference: each question's fill scores are scaled up by the sheet's typical
   outline darkness divided by that question's outline darkness (boost only, at most 2.5×, so it
@@ -45,6 +45,46 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   22% flagged. Known open case: a sheet washed out *evenly* has no local contrast reference and can
   still read a faded mark as blank (`test_evenly_washed_out_sheet_never_silently_blank`, strict
   xfail); calibrating this needs real photocopies and overexposed photos (ADR-0007).
+- **2026-11-26: clipped glare highlights.** Strong glare can clip a faint pencil mark to paper white: its pixels
+  equal an empty bubble's, while the black outlines keep their contrast (0.84, above `LOW_CONTRAST`), so neither the
+  outline boost nor the retake rule saw it, and the mark read as a confident blank. On `--realism hard` synth at 200 dpi
+  (2000×1500, 3,000 photos: half sheet seeds 1 and 2, format 1 50q seed 1 and 20q seed 2) this gave 10 silent errors,
+  every one a planted faint mark at glare above 120. A question is now also flagged `low_contrast`, so it counts
+  toward the retake rule, when more than 20% (`MAX_CLIPPED`) of its bubble-inside pixels are within 6 grey levels
+  (`CLIP_LEVELS`) of the photo's brightest pixel. The ceiling is relative, not 255: synth clips at ~249 grey under its
+  warm tint, with JPEG overshoot to 254, and a phone may expose white paper near 250. The 10 failing questions had
+  61-99% of pixels there; on the 900 real corpus frames no question had more than 1.4%. After: 0 silent errors on the
+  synth sets; read rate 89.2→85.2% and 92.3→87.2% (half), 80.0→75.8% (50q), 86.8→80.2% (20q): photos with a blown spot
+  over many questions are now retakes. The real corpus is unchanged: 51.8% read, flag rate 5.19%, 0 silent errors.
+  Review fixes (same day): the brightest pixel is taken on the brightest colour channel (`brightest_channel`), not
+  grey, and the share is measured there too. Under a warm white balance (synth B ×0.75) the grey of clipped paper falls
+  to ~230 while red stays at 255, so a grey ceiling missed the plateau and the 10 silent errors came back; the red
+  channel is clipped whatever the tint (a cool tint keeps blue or green at the top instead). The old exception "every
+  question clipped: white sheet, flag nothing" also read glare over the whole sheet, or a spot centred on the
+  questions, silently. It is replaced by `white_sheet`: nothing is flagged only when the markers stay black (median over
+  the 4 markers of their darkest tenth ≤ 40, `BLACK_INK`: light added over ink lifts it) and at least 90%
+  (`WHITE_MARGIN`) of the paper outside the questions and markers is also within the clip band (a spot leaves the
+  margins darker). Clean renders and app PDFs still read. Attacks (half and 50q, uniform lift +80..150, centred spot
+  σ 0.2-0.3 of the sheet, tints B ×0.92/0.85/0.75 and cool): 0 silent, all refused; the previous rule had 1-39 silent
+  per photo. Synth sweep after (read %, silent): std tint half 84.4 (seed 1) and 86.1 (seed 2), 50q 74.6, 20q 79.0,
+  0 silent on 3,000 photos; warm B ×0.75 half 89.0→84.8 and 50q 80.0→74.6, silent 1+3→0 (1,000 photos); cool B ×0.88
+  half 90.0→85.7 and 50q 78.7→73.7, silent 1+2→0 (600 photos). Real corpus unchanged: 51.8% read, flag 5.19%, 0
+  silent. Open: the synth tint is applied after clipping (a real camera's white balance runs before its tone curve);
+  the corpus has no glare frames; `--realism hard` does not randomise the tint.
+  Second review fixes (2026-11-27): (1) with a 6-level band under red at 255, paper bright but never clipped
+  (pre-tint 249-254, around a glare spot) counted as clipped, and 2 multi-up tests lost reads (hard-5 read 4 of 5,
+  the sloppy cut 65 of 80). The ceiling is now the clipped plateau (`plateau`: the most common of the photo's top 7
+  values, since JPEG overshoot scatters pixels up to ~5 levels above a grey plateau at 250) and the band is 3 levels
+  (`CLIP_LEVELS`). (2) Overexposure is a gain, not light on top: black markers stay black and the margins clip, so
+  `white_sheet` certified overexposed photos (×1.3-3) and their clipped faint marks read silently (half ×2.0 with
+  glare: 11 silent; 50q ×3.0: 42). A white sheet now also needs the bubble outlines' median ring grey ≤ 180
+  (`MID_TONE`): renders measure ≤ 163, app PDFs ~129, gained photos ≥ 189. Exposure sweep (seed 5, 60 photos per
+  cell, gain before blur), silent at ×1.0/1.3/1.6/2.0/2.5: half 0/0/5/55/121 → 0 everywhere, 50q 0/0/14/36/102 → 0
+  everywhere (a gained photo is refused). Synth sweep (read %, 0dc027f → now, all 0 silent): std half 84.4→85.0 and
+  86.1→86.9, 50q 74.6→75.2, 20q 79.0→79.8; warm half 84.8→85.2, 50q 74.6→75.0; cool half 85.7→86.0, 50q 73.7→74.7.
+  Real corpus unchanged: 51.8% read, flag 5.19%, 0 silent (largest clipped share of a question 0.040). Open: a real
+  phone photo whose paper clips at 255 with soft outlines (ring grey > 180) is refused for a retake even when its
+  faint marks survived; no real frame in the corpus does this.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

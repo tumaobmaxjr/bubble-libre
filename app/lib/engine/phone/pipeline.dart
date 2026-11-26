@@ -13,7 +13,7 @@ import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import '../../sheet/template.dart';
 import '../engine.dart';
-import 'read.dart' show pxPerMm;
+import 'read.dart' show blackInk, clipLevels, maxClipped, midTone, overshoot, pxPerMm, whiteMargin;
 
 const int detectMaxSide = 2400;
 const double searchMm = 3.0;
@@ -278,6 +278,121 @@ Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, 
           ]
       ]
   };
+}
+
+/// Per pixel, the brightest of B, G, R: a clipped highlight pins at least one channel at the sensor's ceiling
+/// whatever the white balance does to the others. A CV_8UC1 Mat.
+cv.Mat brightestChannel(cv.Mat color) {
+  final ch = cv.split(color);
+  final bg = cv.max(ch[0], ch[1]);
+  final out = cv.max(bg, ch[2]);
+  bg.dispose();
+  ch.dispose();
+  return out;
+}
+
+/// The clipped level: the most common of the photo's top [overshoot] + 1 values. A blown highlight piles up at
+/// one level; JPEG overshoot scatters a few pixels above it (grey of a tinted photo: plateau 250, max 255).
+int plateau(cv.Mat bright) {
+  final hist = List<int>.filled(256, 0);
+  var top = 0;
+  for (final v in bright.data) {
+    hist[v]++;
+    if (v > top) top = v;
+  }
+  final lo = math.max(top - overshoot, 0);
+  var best = lo;
+  for (var v = lo + 1; v <= top; v++) {
+    if (hist[v] > hist[best]) best = v;
+  }
+  return best;
+}
+
+/// numpy's default (linear) percentile of [v], 0 <= [q] <= 100.
+double _percentile(List<int> v, double q) {
+  final s = [...v]..sort();
+  final pos = q / 100 * (s.length - 1), lo = pos.floor(), hi = math.min(lo + 1, s.length - 1);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+
+/// Paper at the ceiling all over with black markers (a scan, a clean render): marks keep their darkness, so the
+/// ceiling is not a glare highlight. Glare over the whole sheet lifts the markers; a spot leaves the margins;
+/// overexposure (a gain: black stays black) lifts the outlines' grey edges toward the clip.
+bool whiteSheet(cv.Mat bright, int ceiling, Template t) {
+  const p = pxPerMm;
+  final w = bright.cols, h = bright.rows, px = bright.data;
+  final paper = Uint8List(w * h)..fillRange(0, w * h, 1);
+  void clear(int x0, int y0, int x1, int y1) {
+    for (var y = math.max(y0, 0); y < math.min(y1, h); y++) {
+      paper.fillRange(y * w + math.max(x0, 0), y * w + math.max(math.min(x1, w), math.max(x0, 0)), 0);
+    }
+  }
+
+  final inks = <double>[];
+  for (final sq in t.markerSquaresMm().values) {
+    final x0 = sq.map((o) => o.dx).reduce(math.min), y0 = sq.map((o) => o.dy).reduce(math.min);
+    final x1 = sq.map((o) => o.dx).reduce(math.max), y1 = sq.map((o) => o.dy).reduce(math.max);
+    final (ax, ay, bx, by) = ((x0 * p).toInt(), (y0 * p).toInt(), (x1 * p).toInt(), (y1 * p).toInt());
+    inks.add(_percentile([for (var y = ay; y < by; y++) for (var x = ax; x < bx; x++) px[y * w + x]], 10));
+    clear((x0 * p - 5).toInt(), (y0 * p - 5).toInt(), (x1 * p + 5).toInt(), (y1 * p + 5).toInt());
+  }
+  final r = t.bubbleDiameterMm * p;
+  for (final q in t.questions) {
+    final pts = q.centers.expand((row) => row);
+    final x0 = pts.map((o) => o.dx).reduce(math.min) * p - r, y0 = pts.map((o) => o.dy).reduce(math.min) * p - r;
+    final x1 = pts.map((o) => o.dx).reduce(math.max) * p + r, y1 = pts.map((o) => o.dy).reduce(math.max) * p + r;
+    clear(x0.toInt(), y0.toInt(), x1.toInt(), y1.toInt());
+  }
+  final rb = t.bubbleDiameterMm / 2 * p;
+  final ring = _offsets((rb + 0.4 * p).ceil(), (x, y) => (math.sqrt(x * x + y * y) - rb).abs() <= 0.25 * p);
+  final tones = <double>[];
+  for (final q in t.questions) {
+    for (final c in q.centers.expand((row) => row)) {
+      final cx = (c.dx * p).toInt(), cy = (c.dy * p).toInt();
+      var sum = 0;
+      for (final (x, y) in ring) {
+        sum += px[(cy + y) * w + cx + x];
+      }
+      tones.add(sum / ring.length);
+    }
+  }
+  if (_median(tones) > midTone) return false;
+  var n = 0, hits = 0;
+  for (var i = 0; i < w * h; i++) {
+    if (paper[i] == 1) {
+      n++;
+      if (px[i] >= ceiling - clipLevels) hits++;
+    }
+  }
+  return _median(inks) <= blackInk && hits / n >= whiteMargin;
+}
+
+/// Questions on a highlight blown to the photo's ceiling ([bright] = the aligned brightest channel, [ceiling] =
+/// its clipped [plateau]): over [maxClipped] of the bubble-inside pixels at [clipLevels] or less below it. A faint mark
+/// there is clipped to paper white while the black outlines keep their contrast (ADR-0005).
+Map<String, bool> clipped(cv.Mat bright, int ceiling, Template t, Map<String, (double, double)> shifts) {
+  if (whiteSheet(bright, ceiling, t)) return {for (final q in t.questions) q.id: false};
+  final inner = t.bubbleDiameterMm / 2 * 0.6 * pxPerMm;
+  final big = inner.ceil();
+  final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner);
+  final w = bright.cols, h = bright.rows, px = bright.data; // CV_8UC1, continuous (warpPerspective output)
+  final out = <String, bool>{};
+  for (final q in t.questions) {
+    final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);
+    var sum = 0.0, n = 0;
+    for (final p in q.centers.expand((row) => row)) {
+      n++;
+      final cx = pyRound(p.dx * pxPerMm + dx), cy = pyRound(p.dy * pxPerMm + dy);
+      if (!(big <= cx && cx < w - big && big <= cy && cy < h - big)) continue;
+      var hits = 0;
+      for (final (x, y) in mask) {
+        if (px[(cy + y) * w + cx + x] >= ceiling - clipLevels) hits++;
+      }
+      sum += hits / mask.length;
+    }
+    out[q.id] = sum / n > maxClipped;
+  }
+  return out;
 }
 
 double _median(List<double> v) {
