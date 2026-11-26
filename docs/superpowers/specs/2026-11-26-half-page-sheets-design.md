@@ -376,3 +376,28 @@ exact panel text sizes within the stated bounds, and how the kit names its files
 2. Yes: once 2 per page passes its gate, it is the default for quizzes that fit.
 3. The owner's Realme RMX3393 films the gate; a second, cheaper Android is welcome if one is available.
 4. No letters on full-page sheets in this phase, even if B wins; that needs its own paper test.
+
+## A/B synthetic results (2026-11-26)
+
+`engine/tools/letters_ab.py --n 300 --seed 1`: the plan's half-page quiz (20 A to D items + student ID, 2 per page),
+rendered at 200 dpi, 300 `--realism hard` photos (2000 × 1500) per variant, `fill(..., hard=True)` (about 10% of
+items get a faint, double or erased mark the engine must flag). Every variant uses the same fill plans and the same
+photo distortions. `empty_spread` is the std of the fill scores of untouched bubbles over the photos that read.
+
+| variant | silent_errors | flag_rate | read_rate | empty_spread | empty mean |
+|---------|--------------:|----------:|----------:|-------------:|-----------:|
+| A       | 1             | 0.0988    | 0.8867    | 0.0126       | 0.032      |
+| B0.35   | 2             | 0.1011    | 0.8867    | 0.0198       | 0.079      |
+| B0.55   | 2             | 0.1033    | 0.8867    | 0.0249       | 0.107      |
+
+**Result: no grey survives, so B is out and A goes to paper alone.** `LETTERS_IN_BUBBLES` stays false, and
+`LETTER_DARKNESS` stays at 0.55, unused while it is false. The owner is to be told with these numbers.
+
+Every silent error is a planted *faint* mark that was read as a confident blank:
+- Photo 259, q14 (B only, at both greys): in A, the faint D scores 0.112, above the ghost line (0.103), so it is
+  flagged as ambiguous. With letters, the empty bubbles score 2.5 to 3.3 times higher, which lifts the ghost line to
+  0.144 at 0.35 and 0.169 at 0.55. The same mark (0.117 / 0.139) now falls below it and reads as blank. This is the
+  failure "Why it is a risk" predicted.
+- Photo 187, q2 (all three variants, A too): the faint mark scores 0.044, under the ghost line (0.101) even with no
+  letters. This is a limit of hard synthetic realism on faint marks that predates letters. It is not a letters effect,
+  and it is open for its own look before the paper gate.
