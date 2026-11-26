@@ -106,13 +106,15 @@ def render_page(t: Template, dpi: int = 300) -> np.ndarray:
             e = min(d + dash, n)
             cv2.line(page, (round(x0 + ux * d), round(y0 + uy * d)), (round(x0 + ux * e), round(y0 + uy * e)), grey, w)
 
-    for k in range(1, 297 // int(t.height_mm) if t.height_mm else 1):
-        y = px(k * t.height_mm)
+    rows = int(297 // t.height_mm)
+    cuts = [px(k * t.height_mm) for k in range(1, rows)]
+    for y in cuts:
         dashed(0, y, page.shape[1], y)
+    if cols == 2:
+        dashed(px(t.width_mm), 0, px(t.width_mm), px(rows * t.height_mm))
+    for y in cuts:  # labels last, so no line runs through them
         cv2.rectangle(page, (px(105) - px(12), y - px(2)), (px(105) + px(12), y + px(2)), 255, -1)
         _put(page, "Cut here", px(105), y, 2.2 * ppm, "center", grey)
-    if cols == 2:
-        dashed(px(t.width_mm), 0, px(t.width_mm), px(2 * t.height_mm))
     return page
 
 

@@ -26,19 +26,26 @@ def silent_errors(res, labels):
     return [q for q, v in labels.items() if res.responses[q] != v and q not in res.flagged()]
 
 
-@pytest.mark.parametrize("realism", ["basic", "hard"])
-@pytest.mark.parametrize("seed", range(5))
-def test_half_sheet_scans_back(seed, realism):
-    t = half()
-    rng = np.random.default_rng(seed)
-    filled = fill(t, rng, dpi=DPI)
-    photo = photograph(filled.image, rng, size=PHOTO, realism=realism, dpi=DPI)
+def read_or_refuse(photo, t, labels):
+    """True if the photo read (every unflagged answer correct), False if refused; a wrong read fails."""
     try:
         res = scan(photo, t)
     except ScanError:
-        return  # a refusal is allowed; a wrong read is not
-    assert silent_errors(res, filled.labels) == []
+        return False
+    assert silent_errors(res, labels) == []
     assert res.markers_found == 4
+    return True
+
+
+@pytest.mark.parametrize("realism, at_least", [("basic", 10), ("hard", 5)])
+def test_half_sheet_scans_back(realism, at_least):
+    t = half()
+    reads = 0
+    for seed in range(10):
+        rng = np.random.default_rng(seed)
+        filled = fill(t, rng, dpi=DPI)
+        reads += read_or_refuse(photograph(filled.image, rng, size=PHOTO, realism=realism, dpi=DPI), t, filled.labels)
+    assert reads >= at_least
 
 
 @pytest.mark.parametrize("dpi", [100, 200, 300])
@@ -87,29 +94,52 @@ def test_letters_change_the_sheet_and_drop_column_headers():
     assert (lettered[hy - 8 : hy + 8, cx - 20 : cx + 20] == 255).all()
 
 
-@pytest.mark.parametrize("seed", range(20))
-def test_sloppy_cut_on_dark_desk_reads_or_refuses(seed):
+def test_sloppy_cut_on_dark_desk_reads_or_refuses():
+    """Both halves of a printed page (cut line, "Cut here" and all), each cut 5 mm into the other half and
+    5 mm short of the line, on a dark desk: a photo reads right or is refused, and at least 90% must read."""
     t = half()
     dpi = 200
     ppm = dpi / 25.4
-    rng = np.random.default_rng(seed)
-    filled = fill(t, rng, dpi=dpi)
-    # the page this half came from: its own half on top, the other half (blank) below
-    page = np.vstack([filled.image, render(t, dpi)])
     cut = round(148.5 * ppm)
-    for off_mm in (5, -5):  # 5 mm into the other half, then 5 mm short of the line
-        y1 = cut + round(off_mm * ppm)
-        sheet = page[:y1]
-        h, w = sheet.shape
-        pad = 60
-        canvas = np.full((h + 2 * pad, w + 2 * pad), 40, np.uint8)
-        canvas[pad : pad + h, pad : pad + w] = sheet
-        photo = photograph(canvas, rng, size=PHOTO, realism="hard", dpi=dpi, shadow=False)
-        try:
-            res = scan(photo, t)
-        except ScanError:
-            continue
-        assert silent_errors(res, filled.labels) == [], (seed, off_mm)
+    reads = total = 0
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        top, bottom = fill(t, rng, dpi=dpi), fill(t, rng, dpi=dpi)
+        page = render_page(t, dpi)
+        for img, y0 in ((top.image, 0), (bottom.image, cut)):  # min keeps the cut-line ink
+            region = page[y0 : y0 + img.shape[0]]
+            region[:] = np.minimum(region, img[: region.shape[0]])
+        for half_, labels in (("top", top.labels), ("bottom", bottom.labels)):
+            for off_mm in (5, -5):
+                y = cut + round(off_mm * ppm)
+                sheet = page[:y] if half_ == "top" else page[y:]
+                pad = 60
+                canvas = np.full((sheet.shape[0] + 2 * pad, sheet.shape[1] + 2 * pad), 40, np.uint8)
+                canvas[pad:-pad, pad:-pad] = sheet
+                photo = photograph(canvas, rng, size=PHOTO, realism="hard", dpi=dpi, shadow=False)
+                total += 1
+                reads += read_or_refuse(photo, t, labels)
+    assert reads >= 0.9 * total, (reads, total)
+
+
+def test_four_per_page_render_has_four_copies_and_both_cut_lines():
+    # layout refuses 4 per page until Task 11: build the quarter template by hand from a half
+    doc = layout_sheet(SPEC)
+    sid = doc["blocks"][0]
+    doc.update(page={"width_mm": 105, "height_mm": 148.5}, print={"paper": "a4", "per_page": 4},
+               name_field={**doc["name_field"], "w_mm": 75}, blocks=[{**sid, "x_mm": 19}])
+    t = from_dict(doc)
+    dpi = 200
+    page = render_page(t, dpi)
+    ids = sorted(i for i, _ in detect_markers(page))
+    assert ids == sorted(list(t.marker_ids().values()) * 4)
+    ppm = dpi / 25.4
+    px = lambda v: round(v * ppm)  # noqa: E731
+    x, y = px(105), px(148.5)
+    col = page[:, x - 1 : x + 2].min(axis=1)
+    assert (col[: y - px(3)] < 200).any() and (col[y + px(3) :] < 200).any()  # the vertical cut is drawn
+    assert (col[y - px(2) : y - px(1.2)] >= 200).all()  # but not through the label box
+    assert (page[y - px(1) : y + px(1), x - px(8) : x + px(8)] < 200).any()  # and the label is there
 
 
 @pytest.mark.parametrize("seed", range(3))
