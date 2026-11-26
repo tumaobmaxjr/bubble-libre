@@ -250,7 +250,7 @@ fallback and needs no redesign. **(my call: the 2 and 5 point margins)**
 - The PDF page is A4. The template's cut sheet is drawn `per_page` times: 2 per page at y 0 and 148.5; 4 per page at
   (0, 0), (105, 0), (0, 148.5), (105, 148.5). Every copy is identical.
 - **Cut line:** a dashed 0.4 mm grey (#5A5F65) line along each cut, with a scissors icon and "Cut here" centred on it
-  (board). It lies 20 mm from the nearest marker edge and 27 mm or more from the nearest bubble centre. A test
+  (board). It lies 8 mm from the nearest marker edge and 26.25 mm or more from the nearest bubble centre (marker edge at 140.5 and last bubble centre at 122.25, against a cut at 148.5). A test
   renders the page and asserts the detector finds exactly 4 markers per copy, never a false one from the scissors.
 - **Header** on the half page: the same header the full page has today (mark, meta line "20 items · A–D · date",
   quiz name scaled to fit, class with colour square or a write-on line for several classes, rule at y 22), at the

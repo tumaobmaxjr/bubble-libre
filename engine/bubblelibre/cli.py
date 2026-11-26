@@ -21,7 +21,10 @@ from .template import load
 
 def cmd_render(a) -> int:
     t = load(a.template)
-    rendering.save(rendering.render(t, a.dpi), a.out, a.dpi)
+    if a.page and t.per_page == 1:
+        print("--page needs a multi-up (per_page 2 or 4) template", file=sys.stderr)
+        return 1
+    rendering.save((rendering.render_page if a.page else rendering.render)(t, a.dpi), a.out, a.dpi)
     print(f"wrote {a.out} ({len(t.questions)} questions, {len(t.all_centers())} bubbles)")
     return 0
 
@@ -155,6 +158,7 @@ def main(argv=None) -> int:
     r.add_argument("template")
     r.add_argument("out")
     r.add_argument("--dpi", type=int, default=300)
+    r.add_argument("--page", action="store_true", help="write the A4 page with every copy and the cut lines")
     r.set_defaults(fn=cmd_render)
 
     s = sub.add_parser("scan", help="read photos of filled sheets")
