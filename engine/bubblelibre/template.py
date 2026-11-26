@@ -49,6 +49,7 @@ class Text:
     text: str
     size: float = 3.0  # cap height in mm
     align: str = "left"  # left | right | center
+    header: bool = False  # a column letter or ID digit label; letters sheets print it inside the bubbles instead
 
 
 @dataclass
@@ -198,7 +199,7 @@ def _expand_block(t: Template, b: dict, pitch_x: float, pitch_y: float) -> None:
         if b.get("title"):
             t.texts.append(Text(x0 - label_gap, y0 - 2 * py, b["title"], 3.0, "left"))
         for c, lab in enumerate(cols):  # column headers
-            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center"))
+            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center", header=True))
         for r in range(count):
             n = first + r
             centers = _grid(x0, y0 + r * py, 1, len(cols), px, py)
@@ -216,7 +217,7 @@ def _expand_block(t: Template, b: dict, pitch_x: float, pitch_y: float) -> None:
         for c in range(digits):
             t.boxes.append(Box(x0 + c * px - px / 2 + 0.4, y0 - py * 1.9, px - 0.8, py * 1.2))
         for r, ch in enumerate(alphabet):
-            t.texts.append(Text(x0 - label_gap, y0 + r * py, ch, 2.6, "right"))
+            t.texts.append(Text(x0 - label_gap, y0 + r * py, ch, 2.6, "right", header=True))
         t.texts.append(Text(x0 - px / 2, y0 - py * 2.6, label, 3.0, "left"))
 
     elif kind == "matrix":
@@ -225,7 +226,7 @@ def _expand_block(t: Template, b: dict, pitch_x: float, pitch_y: float) -> None:
         centers = _grid(x0, y0, len(rows), len(cols), px, py)
         t.questions.append(Question(qid, b.get("label", qid), kind, "single", rows, cols, centers, required))
         for c, lab in enumerate(cols):
-            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center"))
+            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center", header=True))
         for r, lab in enumerate(rows):
             t.texts.append(Text(x0 - label_gap, y0 + r * py, lab, 2.8, "right"))
         if b.get("label"):
@@ -238,7 +239,7 @@ def _expand_block(t: Template, b: dict, pitch_x: float, pitch_y: float) -> None:
         centers = _grid(x0, y0, len(items), len(cols), px, py)
         t.questions.append(Question(qid, b.get("label", qid), kind, "ranking", items, cols, centers, required))
         for c, lab in enumerate(cols):
-            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center"))
+            t.texts.append(Text(x0 + c * px, y0 - py * 0.85, lab, 2.6, "center", header=True))
         for r, lab in enumerate(items):
             t.texts.append(Text(x0 - label_gap, y0 + r * py, lab, 2.8, "right"))
         if b.get("label"):
