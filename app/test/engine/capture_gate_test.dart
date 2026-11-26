@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:ui' show Offset, Size;
 
 import 'package:bubblelibre/engine/phone/capture_gate.dart';
+import 'package:bubblelibre/sheet/template.dart' show markerBlock;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
@@ -126,16 +127,43 @@ void main() {
     for (final (id, c) in steady.markers) (id, [for (final p in c) p.translate(0, 200)])
   ], steady.sharpness, steady.size);
 
+  // the quiz the steady frame's markers name
+  final quizId = () {
+    final ids = [for (final (id, _) in steady.markers) id];
+    return ids.firstWhere((id) => id ~/ markerBlock < 2) % markerBlock * markerBlock +
+        ids.firstWhere((id) => id ~/ markerBlock >= 2) % markerBlock;
+  }();
+
   test('a frame with the same marker id twice never fires and hints cutFirst', () {
     expect(uncut.markers, hasLength(8));
-    final gate = CaptureGate();
+    final gate = CaptureGate()..multiUpIds = {quizId};
     expect([for (var i = 0; i < 5; i++) gate.feed(uncut)].where((f) => f), isEmpty);
     expect(gate.hint, CaptureGate.cutFirst);
     expect(CaptureGate.cutFirst, 'Cut the sheet in half first');
   });
 
+  test('repeated markers of a full-page or unknown quiz never fire and hint one sheet at a time', () {
+    for (final ids in [<int>{}, {quizId + 1}]) {
+      final gate = CaptureGate()..multiUpIds = ids;
+      expect([for (var i = 0; i < 5; i++) gate.feed(uncut)].where((f) => f), isEmpty);
+      expect(gate.hint, CaptureGate.oneAtATime);
+    }
+    expect(CaptureGate.oneAtATime, 'Show one sheet at a time');
+  });
+
+  test('a disarmed gate still says cut first or one sheet at a time, not "Got it"', () {
+    for (final (ids, hint) in [({quizId}, CaptureGate.cutFirst), (<int>{}, CaptureGate.oneAtATime)]) {
+      final gate = CaptureGate()..multiUpIds = ids;
+      expect([steady, steady, steady].map(gate.feed).toList(), [false, false, true]);
+      expect(gate.feed(uncut), isFalse);
+      expect(gate.hint, hint);
+      expect(gate.feed(steady), isFalse);
+      expect(gate.hint, 'Got it, show the next sheet');
+    }
+  });
+
   test('after the uncut page is cut, the half fires normally', () {
-    final gate = CaptureGate();
+    final gate = CaptureGate()..multiUpIds = {quizId};
     expect([uncut, uncut, steady, uncut, steady, steady, steady].map(gate.feed).toList(),
         [false, false, false, false, false, false, true]); // a repeated-id frame breaks the steady run
   });

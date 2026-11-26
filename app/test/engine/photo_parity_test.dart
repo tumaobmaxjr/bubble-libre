@@ -254,4 +254,18 @@ void main() {
     }
     expect(maxMarkerFitMm, 2.0);
   });
+
+  test('format 1 never runs the marker-fit check; a half sheet with the same bad marker is refused', () {
+    // one marker 10 mm off its place (5 mm is absorbed as perspective): only the marker-fit check sees it
+    List<(int, List<ui.Offset>)> markers(Template t) => [
+          for (final MapEntry(key: c, value: id) in t.markerIds().entries)
+            (id, [for (final p in t.markerSquaresMm()[c]!) (p + ui.Offset(c == 3 ? 10 : 0, 0)) * 10])
+        ];
+    final gray = cv.Mat.zeros(2000, 2200, cv.MatType.CV_8UC1);
+    final full = _template('50-abcd'), half = _template('half-20abcd');
+    expect(full.perPage, 1);
+    align(gray, full, markers(full)).dispose(); // read, not refused
+    expect(() => align(gray, half, markers(half)), throwsA(isA<MarkerFit>()));
+    gray.dispose();
+  });
 }
