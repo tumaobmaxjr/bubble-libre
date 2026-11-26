@@ -7,12 +7,12 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/sheet/layout.dart';
-import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
@@ -132,7 +132,7 @@ void main() {
       expect(find.text('Set'), findsOneWidget);
       expect(find.text('3/7'), findsOneWidget);
       expect(find.bySemanticsLabel('3 of 7 sheets scanned, 4 still to scan'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+      expect(find.text('3'), findsNWidgets(2)); // the strip and the class that has them
       expect(find.bySemanticsLabel('3 sheets to check'), findsOneWidget); // a bare number keeps its full label
       handle.dispose();
     });
@@ -172,41 +172,31 @@ void main() {
   });
 
   group('classes taking it', () {
-    testWidgets('a scanned class shows scanned of size, to check and average, and opens Results', (tester) async {
+    testWidgets('a scanned class shows scanned of size and to check, and opens Results', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Grade 8 Malunggay': [20, 15]}, flagged: 1, absent: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       expect(find.text('Classes'), findsOneWidget);
       expect(find.text('2/4'), findsNWidgets(2)); // the strip and the class
-      expect(find.text('88%'), findsOneWidget); // (100 + 75) / 2, the sheet to check not counted
+      expect(find.textContaining('%'), findsNothing); // the class row says status, not an average
+      expect(find.byTooltip('1 sheet to check'), findsOneWidget);
       await tester.tap(find.text('Grade 8 Malunggay').first); // the card below names it too
       await settle(tester);
       expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
 
-    testWidgets('an average below the mark is red and never rounds up to it', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [14, 13]}); // 67.5 at a 70 mark, but 68 would read as passing at 68
-      await tester.runAsync(() => db.setPassPercent(id, 68));
-      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      final text = tester.widget<Text>(find.text('67%'));
-      expect(text.style!.color, Palette.light.red);
-      expect(find.bySemanticsLabel(RegExp('Average 67 percent, below the pass mark')), findsOneWidget);
-    });
-
-    testWidgets('a class with no sheets says so and its row opens Scan for it', (tester) async {
+    testWidgets('a class with no sheets says so, and its row is no link', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Malunggay': [20]});
-      final kamagong = await tester.runAsync(() async {
+      await tester.runAsync(() async {
         final c = await db.addClassList('Kamagong');
         await db.setQuizClasses(id, [...await db.classesOf(id), c]);
-        return c;
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Not started'), findsOneWidget);
       await tester.tap(find.text('Kamagong'));
       await settle(tester);
-      expect(tester.widget<ScanScreen>(find.byType(ScanScreen)).classListId, kamagong);
+      expect(find.byType(ScanScreen), findsNothing); // the row is no link: Scan for it is the footer's class picker
     });
 
     testWidgets('Add (a class) opens Edit quiz', (tester) async {
@@ -396,7 +386,7 @@ void main() {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'One': [20], 'Two': [20]}, absent: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      await tester.tap(find.text('Scanning'));
+      await tester.tap(find.text('Scanning').last); // the footer's label: the first is the meta row's pill
       await settle(tester);
       await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('One')));
       await settle(tester);
@@ -500,86 +490,49 @@ void main() {
       expect(find.byType(QuizOptionsSheet), findsNothing);
     });
 
-    testWidgets('Duplicate opens Edit for an unprinted copy named "<name> (copy)"; saving lands on the copy', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20]});
-      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      await _options(tester);
-      await _tap(tester, 'Duplicate');
-
-      final copyId = tester.widget<EditQuizScreen>(find.byType(EditQuizScreen)).quizId;
-      expect(copyId, isNot(id));
-      final copy = (await tester.runAsync(() => db.getQuiz(copyId)))!;
-      expect(copy.name, 'Stats (copy)');
-      expect(copy.printedAt, isNull);
-      expect(copy.keyJson, isNotNull);
-      expect(await tester.runAsync(() => db.sheetsFor(copyId)), isEmpty);
-      expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
-
-      await _tap(tester, 'Save changes');
-      expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, copyId);
-    });
-
-    for (final (way, leave) in <(String, Future<void> Function(WidgetTester))>[
-      ('Cancel', (tester) => _tap(tester, 'Cancel')),
-      ('the close button', (tester) async {
-        await tester.tap(find.byTooltip('Close without saving'));
-        await settle(tester);
-      }),
-      ('the phone\'s back', (tester) async {
-        await tester.binding.handlePopRoute();
-        await settle(tester);
-      }),
-    ]) {
-      testWidgets('leaving a new duplicate by $way deletes it and returns to the original', (tester) async {
-        final db = testDb(tester);
-        final id = await statsQuiz(tester, db, {'A': [20]});
-        await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
-          child: const Text('Home'),
-        )), height: 1000);
-        await tester.tap(find.text('Home'));
-        await settle(tester);
-        await _options(tester);
-        await _tap(tester, 'Duplicate');
-        expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
-
-        await leave(tester);
-        expect(find.byType(EditQuizScreen), findsNothing);
-        expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, id);
-        expect(find.text('Stats'), findsOneWidget);
-        expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
-        expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
-      });
-    }
-
-    testWidgets('saving a duplicate replaces the original page: back from the copy goes to the page before it', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20]});
-      await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(quizId: id))),
-        child: const Text('Home'),
-      )), height: 1000);
-      await tester.tap(find.text('Home'));
-      await settle(tester);
-      await _options(tester);
-      await _tap(tester, 'Duplicate');
-      await _tap(tester, 'Save changes');
-      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(2));
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      expect(find.text('Home'), findsOneWidget);
-    });
-
-    testWidgets('deleting a new duplicate from its form leaves the original alone', (tester) async {
+    testWidgets('Duplicate opens New quiz filled in as "<name> (copy)"; nothing exists until it is saved', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
       await _options(tester);
       await _tap(tester, 'Duplicate');
-      await _tap(tester, 'Delete this quiz');
-      await _tap(tester, 'Delete quiz');
-      expect(tester.takeException(), isNull);
+
+      expect(find.byType(NewQuizScreen), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('quiz-name'))).controller!.text, 'Stats (copy)');
+      expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
+
+      await _tap(tester, 'Save draft');
+      final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
+      expect(copy.name, 'Stats (copy)');
+      expect(copy.printedAt, isNull);
+      expect(copy.keyJson, isNotNull); // the key comes with it
+      expect(await tester.runAsync(() => db.sheetsFor(copy.id)), isEmpty);
+      expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
+    });
+
+    testWidgets('a duplicate whose questions change does not keep the old key', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate');
+      await _tap(tester, 'T / F');
+      await _tap(tester, 'Save draft');
+      final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
+      expect(templateOf(copy).question('q1').answerType, 'true_false');
+      expect(copy.keyJson, isNull); // a key for A to D would mark every True / False answer wrong
+    });
+
+    testWidgets('closing a duplicate makes nothing and returns to the original', (tester) async {
+      final db = testDb(tester);
+      final id = await statsQuiz(tester, db, {'A': [20]});
+      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1800);
+      await _options(tester);
+      await _tap(tester, 'Duplicate');
+      await tester.tap(find.byTooltip('Close and discard'));
+      await settle(tester);
+      expect(find.byType(NewQuizScreen), findsNothing);
+      expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).quizId, id);
       expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
     });
 
@@ -650,7 +603,7 @@ void main() {
       Finder value(String label) => find.descendant(
           of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first, matching: find.byType(Text));
       expect(tester.widget<Text>(value('Scanned sheets').last).data, '3');
-      expect(tester.widget<Text>(value('Report cards to redo').last).data, '3');
+      expect(tester.widget<Text>(value('Student summaries to redo').last).data, '3');
       expect(tester.widget<Text>(value('Classes affected').last).data, 'Malunggay, Kamagong');
       expect(find.text('Kamagong has not been scanned yet. Deleting now also cancels the quiz for them.'), findsOneWidget);
       expect(find.text('Export the results first if you might need the scores later.'), findsOneWidget);
@@ -714,7 +667,7 @@ void main() {
 
     testWidgets('Delete quiz and N sheets removes it and returns Home', (tester) async {
       final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20, 18]});
+      final id = await statsQuiz(tester, db, {'A': [20, 18], 'B': []}); // two classes: the row opens the quiz, not Results
       final other = await seedQuiz(tester, db, 'Other', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 5)), height: 1000);
       await _tap(tester, 'Stats');
@@ -730,13 +683,11 @@ void main() {
     });
   });
 
-  testWidgets('changing the pass mark in Edit updates the class row, Results and Home together', (tester) async {
+  testWidgets('changing the pass mark in Edit updates Results', (tester) async {
     final db = testDb(tester);
-    await statsQuiz(tester, db, {'Malunggay': [15, 14]}); // 72.5: passes at 70, below at 75
+    await statsQuiz(tester, db, {'Malunggay': [15, 14], 'Other': []}); // 72.5: passes at 70, below at 75
     await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 5)), height: 1000);
-    expect(find.text('73%'), findsOneWidget);
     await _tap(tester, 'Stats');
-    expect(find.text('73%'), findsOneWidget);
     await _tapRow(tester, 'Malunggay');
     expect(find.text('2/2', findRichText: true), findsNWidgets(2));
     await tester.pageBack();
@@ -744,26 +695,27 @@ void main() {
 
     await _options(tester);
     await _tap(tester, 'Edit quiz');
-    await _tap(tester, '75%');
+    await _tap(tester, 'Custom');
+    await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
+    await settle(tester);
     await _tap(tester, 'Save changes');
+    await _tap(tester, 'Save and re-score');
 
-    expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // the class row
     await _tapRow(tester, 'Malunggay');
     expect(find.text('1/2', findRichText: true), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
-    expect(tester.widget<Text>(find.text('72%')).style!.color, Palette.light.red); // Home
   });
 
-  testWidgets('a new key re-scores the class row', (tester) async {
+  testWidgets('a new key re-scores the class on Results', (tester) async {
     final db = testDb(tester);
     final id = await statsQuiz(tester, db, {'A': [20]});
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-    expect(find.text('100%'), findsOneWidget);
     await tester.runAsync(() => db.setKey(id, jsonEncode({'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': q <= 10 ? 'A' : 'B'}}})));
     await settle(tester);
+    await _tapRow(tester, 'A');
     expect(find.text('50%'), findsOneWidget);
   });
 

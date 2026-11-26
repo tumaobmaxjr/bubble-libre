@@ -10,10 +10,13 @@ import '../data/backup_xlsx.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
 import '../theme.dart';
+import '../widgets/backup_sheet.dart';
+import '../widgets/board_icons.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/page.dart';
-import '../widgets/quiz_form.dart';
 import '../widgets/ruled.dart';
+import '../widgets/paper_switch.dart';
+import '../widgets/app_bottom_bar.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -55,16 +58,23 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _backUp(BuildContext context, WidgetRef ref) => _once(() async {
         final messenger = ScaffoldMessenger.of(context);
         final navigator = Navigator.of(context, rootNavigator: true);
+        final db = ref.read(dbProvider);
+        final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
+        if (!context.mounted) return;
+        final asked = await showBackupSheet(context, school: school, teacher: teacher);
+        if (asked == null) return;
         Directory? dir;
         var keep = false;
         try {
+          await db.setPref('backup_school', asked.school);
+          await db.setPref('backup_teacher', asked.teacher);
           await _withProgress(navigator, 'Making the backup…', () async {
             dir = Directory('${(await ref.read(tempDirProvider)()).path}/shared-backup');
             // Earlier backups are deleted first, so at most one copy is ever left on the phone.
             if (await dir!.exists()) await dir!.delete(recursive: true);
             await dir!.create(recursive: true);
             final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
-            await writeBackupXlsx(ref.read(dbProvider), path);
+            await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
             await ref.read(shareBackupProvider)(path);
             // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
             // one and may still be reading it, so it stays until the next launch clears it.
@@ -141,22 +151,16 @@ class SettingsScreen extends ConsumerWidget {
           }
           if (!context.mounted) return;
           final (:quizzes, :sheets) = held;
-          final yes = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Replace everything on this phone?'),
-              content: Text('This backup holds $quizzes ${quizzes == 1 ? 'quiz' : 'quizzes'} and '
-                  '$sheets ${sheets == 1 ? 'sheet' : 'sheets'}. The quizzes, classes and scanned sheets on '
-                  'this phone are replaced by the ones in the backup. This cannot be undone.'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
-              ],
-            ),
+          final yes = await showPaperSheet<bool>(
+            context,
+            (context) => _ReplaceSheet('This backup holds $quizzes ${quizzes == 1 ? 'quiz' : 'quizzes'} and '
+                '$sheets ${sheets == 1 ? 'sheet' : 'sheets'}. The quizzes, classes and scanned sheets on '
+                'this phone are replaced by the ones in the backup. This cannot be undone.'),
           );
           if (yes != true) return;
           try {
             await _withProgress(navigator, 'Restoring…', () => restore(path));
+            navigator.popUntil((r) => r.isFirst); // Settings is pushed: Home restarts on the database, so go back to it
             say('Restored from the backup');
           } on RestoreRollbackFailed {
             say('Could not restore that file. Your data is kept: close the app and open it again to bring it back.');
@@ -174,13 +178,19 @@ class SettingsScreen extends ConsumerWidget {
       });
 
   Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
-    final paper = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(title: const Text('Paper size'), children: [
-        for (final (value, label) in _papers)
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, value), child: Text(label)),
-      ]),
-    );
+    final paper = await showPaperSheet<String>(context, (context) {
+      final p = context.palette;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 26),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12), child: Text('Paper size', style: sheetTitle(p.ink))),
+          RuledList(rows: [
+            for (final (value, label) in _papers)
+              RuledRow(title: Text(label, style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, value)),
+          ]),
+        ]),
+      );
+    });
     if (paper != null) await ref.read(dbProvider).setPref('paper', paper);
   }
 
@@ -190,11 +200,14 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final theme = ref.watch(themeModeProvider);
+    final showScores = ref.watch(showScoresProvider);
     Text title(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(17, color: p.ink));
-    Text small(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(12, color: p.muted));
+    Text small(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(13, color: p.muted));
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
+    Widget chevron() => BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
     return TitledPage(
       title: 'Settings',
+      bottomBar: const AppBottomBar(),
       body: Live(
         load: (db) async => (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper')),
         builder: (context, (FeedbackMode, String?) data) {
@@ -204,84 +217,163 @@ class SettingsScreen extends ConsumerWidget {
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
           void setVibrate(bool on) => setMode(FeedbackMode.of(beeps: mode.beeps, vibrates: on));
           return ListView(children: [
-            const Eyebrow('Appearance', padding: EdgeInsets.fromLTRB(18, 0, 18, 8)),
+            const Eyebrow('Appearance', padding: _eyebrow),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: PillChoice<ThemeMode>(
-                options: const [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark'), (ThemeMode.system, 'System')],
-                current: theme,
-                icons: const {
-                  ThemeMode.light: Icons.light_mode_outlined,
-                  ThemeMode.dark: Icons.dark_mode_outlined,
-                  ThemeMode.system: Icons.smartphone,
-                },
-                onPick: ref.read(themeModeProvider.notifier).set,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              child: _Appearance(current: theme, onPick: ref.read(themeModeProvider.notifier).set),
             ),
-            const Eyebrow('After each scan'),
+            const Eyebrow('After each scan', padding: _eyebrow),
             RuledList(rows: [
               RuledRow(
-                icon: Icons.volume_up_outlined,
+                gap: 14,
+                leading: IconTile(BoardIcons.speaker),
                 title: title('Beep', say: 'Beep, a short tone confirms a saved sheet'),
-                trailing: Switch(value: mode.beeps, onChanged: setBeep),
+                trailing: PaperSwitch(value: mode.beeps, onChanged: setBeep),
                 onTap: () => setBeep(!mode.beeps),
               ),
               RuledRow(
-                icon: Icons.vibration,
+                gap: 14,
+                leading: IconTile(BoardIcons.vibrate),
                 title: title('Vibrate', say: 'Vibrate, useful in a noisy classroom'),
-                trailing: Switch(value: mode.vibrates, onChanged: setVibrate),
+                trailing: PaperSwitch(value: mode.vibrates, onChanged: setVibrate),
                 onTap: () => setVibrate(!mode.vibrates),
               ),
             ]),
-            const Eyebrow('Printing'),
+            const Eyebrow('Privacy', padding: _eyebrow),
             RuledList(rows: [
               RuledRow(
-                icon: Icons.print_outlined,
-                title: title('Paper size', say: 'Paper size, used for answer sheets and report cards'),
+                gap: 14,
+                leading: IconTile(BoardIcons.eyeOff),
+                title: Text('Show scores in lists', style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
+                subtitleGap: 2,
+                subtitle: small('Off: scores show only when you open a student'),
+                trailing: PaperSwitch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
+                onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
+              ),
+            ]),
+            const Eyebrow('Printing', padding: _eyebrow),
+            RuledList(rows: [
+              RuledRow(
+                gap: 14,
+                leading: IconTile(BoardIcons.paper),
+                title: title('Paper size', say: 'Paper size, used for answer sheets and student summaries'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                   value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
-                  Icon(Icons.chevron_right, size: 20, color: p.muted),
+                  chevron(),
                 ]),
                 onTap: () => _pickPaper(context, ref),
               ),
             ]),
-            const Eyebrow('Your data'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+            const Eyebrow('Your data', padding: _eyebrow),
+            Container(
+              margin: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
               child: Row(spacing: 10, children: [
-                Icon(Icons.lock_outline, size: 20, color: p.ink),
+                BoardIcons.lock(size: 18, color: p.ink),
                 Expanded(
                   child: Text('Stays on this phone. Works offline.',
                       semanticsLabel: 'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
-                      style: sheetText(15, color: p.ink).copyWith(height: 1.5)),
+                      style: sheetText(14, color: p.ink)),
+                ),
+              ]),
+            ),
+            RuledList(rows: [
+              RuledRow(gap: 14, leading: IconTile(BoardIcons.export), title: title('Back up to a file'), trailing: chevron(), onTap: () => _backUp(context, ref)),
+              RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore from a file'), trailing: chevron(), onTap: () => _restore(context, ref)),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+              // The canvas has this warning; the backup holds every name.
+              child: Row(spacing: 8, children: [
+                BoardIcons.shield(size: 16, color: p.muted),
+                Expanded(
+                  child: small('Exports show names and IDs. Staff only.',
+                      say: 'Exports include full student names and IDs. Share them only with school staff.'),
                 ),
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-                OutlinedButton.icon(
-                    onPressed: () => _backUp(context, ref), icon: const Icon(Icons.file_upload_outlined), label: const Text('Back up to a file')),
-                OutlinedButton.icon(
-                    onPressed: () => _restore(context, ref), icon: const Icon(Icons.settings_backup_restore), label: const Text('Restore from a file')),
-                // The canvas dropped this warning; the backup holds every name, so a short form stays.
-                small('Exports show names and IDs. Staff only.',
-                    say: 'Exports include full student names and IDs. Share them only with school staff.'),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(spacing: 10, children: [
-                    const BrandMark(),
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('BubbleLibre', style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                      small('Version 1.0'),
-                    ]),
-                  ]),
-                ),
+              padding: const EdgeInsets.fromLTRB(gutter, 26, gutter, 18),
+              child: Row(spacing: 12, children: [
+                const BrandMark(size: 40),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
+                  Text('Version 1.0', style: sheetText(12, color: p.muted)),
+                ]),
               ]),
             ),
           ]);
         },
       ),
+    );
+  }
+}
+
+const _eyebrow = EdgeInsets.fromLTRB(gutter, 24, gutter, 8);
+
+/// Light, Dark or System: a soft pill with 48 high choices, 14/700 with an icon.
+class _Appearance extends StatelessWidget {
+  const _Appearance({required this.current, required this.onPick});
+  final ThemeMode current;
+  final ValueChanged<ThemeMode> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final options = [(ThemeMode.light, 'Light', BoardIcons.sun), (ThemeMode.dark, 'Dark', BoardIcons.moon), (ThemeMode.system, 'System', BoardIcons.halfCircle)];
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder()),
+      child: Row(spacing: 4, children: [
+        for (final (mode, label, icon) in options)
+          Expanded(
+            child: Semantics(
+              inMutuallyExclusiveGroup: true,
+              checked: mode == current,
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPick(mode),
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(color: mode == current ? p.ink : null, shape: const StadiumBorder()),
+                  child: ExcludeSemantics(
+                    child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                      icon(size: 18, color: mode == current ? p.paper : p.ink),
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: sheetText(14, weight: FontWeight.w700, color: mode == current ? p.paper : p.ink)))),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Asks before a restore replaces what is on the phone. Pops true to go ahead.
+class _ReplaceSheet extends StatelessWidget {
+  const _ReplaceSheet(this.body);
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
+        Row(spacing: 10, children: [
+          Icon(Icons.error_outline, size: 22, color: p.red),
+          Expanded(child: Text('Replace everything on this phone?', style: sheetTitle(p.ink))),
+        ]),
+        Text(body, style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
+        // the safe choice is the filled one; the one that cannot be undone is outlined in red, as on Delete class
+        FilledButton(style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)), onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        DangerButton('Replace', onPressed: () => Navigator.pop(context, true)),
+      ]),
     );
   }
 }

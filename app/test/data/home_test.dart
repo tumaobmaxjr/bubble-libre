@@ -35,6 +35,18 @@ void main() {
     expect(s.done.map((x) => x.quiz.id), [7, 6, 5]);
   });
 
+  test('same-day quizzes keep the order they were made in, whatever their random ids', () {
+    final day = DateTime(2026, 11, 4), t0 = DateTime(2026, 11, 4, 10);
+    // made 1 to 4, with ids that do not run that way
+    QuizSummary made(int n, int id, {bool scanned = false}) =>
+        q(id, date: day, created: t0.add(Duration(minutes: n)), sheets: scanned ? [sheet(id)] : const []);
+    List<int> order(Iterable<QuizSummary> l) => [for (final s in l) s.quiz.id];
+    final all = [made(1, 40000), made(2, 300), made(3, 21000), made(4, 9000)];
+    expect(order(homeSections(all).comingUp), [40000, 300, 21000, 9000]); // oldest first
+    final scanned = [made(1, 40000, scanned: true), made(2, 300, scanned: true), made(3, 21000, scanned: true), made(4, 9000, scanned: true)];
+    expect(order(homeSections(scanned).done), [9000, 21000, 300, 40000]); // newest first
+  });
+
   test('day falls back to createdAt, date only', () {
     expect(q(1, created: DateTime(2026, 3, 2, 17)).day, DateTime(2026, 3, 2));
     expect(q(1).day, isNull);
@@ -71,6 +83,34 @@ void main() {
     final s = (await quizSummaries(db)).single;
     expect(s.latestClass, (name: 'P', scanned: 38, total: 40));
     expect(todo(s), '38 of 40 scanned');
+  });
+
+  test('a removed student leaves both numbers of the scanned count, and their sheet stays on the quiz', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final id = await createQuiz(db, {'name': 'Quiz', 'sections': [{'type': 'options', 'options': 4, 'count': 2}]});
+    await db.markPrinted(id);
+    await db.setKey(id, '{"questions":{}}');
+    final list = await db.addClassList('P');
+    final other = await db.addClassList('Q');
+    final ana = await db.addStudent(classListId: list, studentId: '1', name: 'Ana');
+    final ben = await db.addStudent(classListId: list, studentId: '2', name: 'Ben');
+    await db.addStudent(classListId: list, studentId: '3', name: 'Cy');
+    await db.addStudent(classListId: other, studentId: '4', name: 'Di');
+    for (final s in [ana, ben]) {
+      await db.addSheet(quizId: id, classListId: list, studentRowId: s, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    }
+    await db.setQuizClasses(id, [list, other]);
+    await db.removeStudent(ben);
+    final s = (await quizSummaries(db)).single;
+    expect(s.latestClass, (name: 'P', scanned: 1, total: 2));
+    expect(s.sheets, hasLength(2));
+    final p = s.classes.firstWhere((c) => c.list.id == list);
+    final q = s.classes.firstWhere((c) => c.list.id == other);
+    expect((p.scanned, p.total), (1, 2));
+    expect(q.total, 1); // sizes are per class
+    expect(p.unfinished, isTrue); // Cy is still to scan
+    expect(todo(s), '1 of 2 scanned');
   });
 
   group('inProgress', () {

@@ -4,13 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../theme.dart';
+import 'board_icons.dart';
+import 'quiz_form.dart' show FieldWithLabel;
 
 /// System text big enough that two things side by side no longer fit on a small phone.
 bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13;
 
-/// A screen with a big title, an optional line under it, and buttons pinned to the bottom.
+/// A screen with a big title, an optional line under it, and buttons pinned to the bottom. On a pushed
+/// screen the app bar holds only the back button and the actions, and the title sits below it at the gutter.
 class TitledPage extends StatelessWidget {
-  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.actions, required this.body, this.bottom});
+  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.actions, required this.body, this.bottom, this.bottomBar});
 
   final String title;
   final String? subtitle;
@@ -21,41 +24,45 @@ class TitledPage extends StatelessWidget {
   final Widget body;
   final Widget? bottom;
 
+  /// The app's bottom bar, for a pushed screen that keeps it.
+  final Widget? bottomBar;
+
   @override
   Widget build(BuildContext context) {
+    final pushed = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
+        if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
+        ?subtitleWidget,
+      ],
+    );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: subtitle == null && subtitleWidget == null ? 72 : 88,
-        titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal ?? false ? 0 : 18,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sheetText(30, weight: FontWeight.w800, color: context.palette.ink).copyWith(letterSpacing: -0.3)),
-            if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
-            ?subtitleWidget,
-          ],
-        ),
-        actions: [...?actions, const SizedBox(width: 6)],
+        toolbarHeight: pushed ? 48 : (subtitle == null && subtitleWidget == null ? 72 : 88),
+        titleSpacing: gutter,
+        title: pushed ? null : heading,
+        actions: [...?actions, const SizedBox(width: 12)],
       ),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (pushed) Padding(padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 8), child: heading),
             Expanded(child: body),
-            if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: bottom),
+            if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26), child: bottom),
           ],
         ),
       ),
+      bottomNavigationBar: bottomBar,
     );
   }
 }
 
 /// The small tracked heading above a group of rows.
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(18, 26, 18, 8)});
+  const Eyebrow(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(gutter, 26, gutter, 8)});
   final String text;
   final EdgeInsets padding;
 
@@ -78,7 +85,7 @@ class EmptyNote extends StatelessWidget {
   Widget build(BuildContext context) => Align(
         alignment: AlignmentDirectional.topStart,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
+          padding: const EdgeInsets.fromLTRB(gutter, 24, gutter, 0),
           child: Text(text, style: sheetText(15, color: context.palette.muted)),
         ),
       );
@@ -112,12 +119,25 @@ class _LiveState<T> extends ConsumerState<Live<T>> {
 }
 
 /// A bottom sheet that scrolls when its content does not fit: large text on a small phone.
-Future<void> showPaperSheet(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<void>(
+Future<T?> showPaperSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => SingleChildScrollView(child: builder(context)),
+      builder: (context) => SingleChildScrollView(child: Column(children: [const SheetHandle(), builder(context)])),
     );
+
+/// The sheet's grab handle: 40×4, 12 above and 14 below.
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 14),
+        child: Center(
+          child: Container(width: 40, height: 4, decoration: BoxDecoration(color: context.palette.outline, borderRadius: BorderRadius.circular(2))),
+        ),
+      );
+}
 
 /// The yellow-edged note that says what a change will do.
 class NoteBox extends StatelessWidget {
@@ -133,16 +153,19 @@ class NoteBox extends StatelessWidget {
       margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(color: p.note, border: Border(left: BorderSide(color: p.needsYou, width: 3))),
-      child: Text(text, style: sheetText(size, color: p.ink)),
+      child: Text(text, style: sheetText(size, weight: FontWeight.w500, color: p.ink)),
     );
   }
 }
 
 /// A red-outlined pill for what cannot be undone.
 class DangerButton extends StatelessWidget {
-  const DangerButton(this.label, {super.key, required this.onPressed});
+  const DangerButton(this.label, {super.key, required this.onPressed, this.icon});
   final String label;
   final VoidCallback onPressed;
+
+  /// Before the words, such as the trash on Delete this class.
+  final BoardIcon? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +173,9 @@ class DangerButton extends StatelessWidget {
     return OutlinedButton(
       style: OutlinedButton.styleFrom(foregroundColor: red, side: BorderSide(color: red), minimumSize: const Size(48, 52)),
       onPressed: onPressed,
-      child: Text(label),
+      child: icon == null
+          ? Text(label)
+          : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [icon!(size: 18, color: red), Flexible(child: Text(label))]),
     );
   }
 }
@@ -168,12 +193,14 @@ Future<String?> askText(BuildContext context,
 
       return AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(labelText: label),
-          onSubmitted: (_) => done(),
+        content: FieldWithLabel(
+          label,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            onSubmitted: (_) => done(),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),

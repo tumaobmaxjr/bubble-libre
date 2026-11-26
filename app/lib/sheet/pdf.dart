@@ -4,8 +4,11 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 
@@ -13,17 +16,44 @@ import 'layout.dart' show textMm;
 import 'template.dart';
 import 'text_widths.dart';
 
+import '../data/dates.dart' show months;
+
 const _fontAsset = 'assets/fonts/AtkinsonHyperlegibleNext.ttf';
+const _boldAsset = 'assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf';
 const _arucoAsset = 'assets/aruco_5x5_1000.json';
 
 List<String>? _arucoBits;
 
+/// What the sheet shows besides the template: the quiz date, its class and the teacher's instructions.
+class SheetInfo {
+  const SheetInfo({this.date, this.classes = const [], this.instructions = ''});
+  final DateTime? date;
+
+  /// Name and 0xRRGGBB colour of each class taking the quiz; one is printed, several leave a line to write on.
+  final List<(String, int)> classes;
+  final String instructions;
+}
+
+/// Left edge (mm) of the side panel right of the ID block. New ink stays at least 7 mm from any bubble centre
+/// (the engine reads up to about 6 mm out), so the panel starts 8 mm past the last ID bubble.
+double panelX(Template t) {
+  final id = t.questions.where((q) => q.id == 'student_id');
+  final last = id.isEmpty ? 0.0 : id.first.centers.expand((r) => r).map((c) => c.dx).reduce(math.max);
+  return math.max(86.0, last + 8);
+}
+
+/// Boxes (mm) of the ink added by the last [sheetPdf] call, so a test can check they keep clear of the bubbles.
+@visibleForTesting
+final newInkMm = <Rect>[];
+
 /// The sheet for [t] as PDF bytes, page size = the template's (A4 or Letter).
-Future<Uint8List> sheetPdf(Template t) async {
+Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) async {
+  newInkMm.clear();
   // DICT_5X5_1000 inner bits per marker id, row by row, '1' = white (engine/tools/export_app_fixtures.py).
   final bits = _arucoBits ??= (jsonDecode(await rootBundle.loadString(_arucoAsset)) as List).cast<String>();
   final doc = PdfDocument();
   final font = PdfTtfFont(doc, await rootBundle.load(_fontAsset));
+  final bold = PdfTtfFont(doc, await rootBundle.load(_boldAsset));
   final page = PdfPage(doc, pageFormat: PdfPageFormat(t.widthMm * PdfPageFormat.mm, t.heightMm * PdfPageFormat.mm));
   final g = page.getGraphics();
 
@@ -80,28 +110,324 @@ Future<Uint8List> sheetPdf(Template t) async {
   if (nb != null) {
     g.drawLine(px(nb.x), py(nb.y + nb.h), px(nb.x + nb.w), py(nb.y + nb.h));
     g.strokePath();
-    texts.add(SheetText(nb.x, nb.y + nb.h - 2.5, 'Name:', 3.2));
   }
 
   // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
   final capPerPt = font.stringMetrics('H').height;
+  const grey = PdfColor.fromInt(0xFF5A5F65);
   for (final txt in texts) {
-    final size = textSizePt(font, txt);
-    final w = font.stringMetrics(txt.text).advanceWidth * size;
+    if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
+    var size = textSizePt(font, txt);
+    var w = font.stringMetrics(txt.text).advanceWidth * size;
+    final caption = txt.text == 'Student ID' && txt.align == 'left';
+    if (caption) {
+      size = 9; // the board's 12 px caps caption, letter-spaced
+      w = _spacedWidth(bold, 'STUDENT ID', size);
+      newInkMm.add(Rect.fromLTWH(txt.x, txt.y - 1.5, w / PdfPageFormat.mm, 3));
+    }
+    g.setFillColor(caption || txt.size == 2.6 ? grey : PdfColors.black); // column heads and digit labels are grey
     var x = px(txt.x);
     if (txt.align == 'right') {
       x -= w;
     } else if (txt.align == 'center') {
       x -= w / 2;
     }
-    g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+    if (caption) {
+      _spaced(g, bold, size, 'STUDENT ID', x, py(txt.y) - px(txt.size) / 2);
+    } else {
+      g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+    }
   }
+  g.setFillColor(PdfColors.black);
+  for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
+    g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
+    g.fillPath();
+    newInkMm.add(r);
+  }
+  if (nb != null) {
+    g.setFillColor(grey);
+    _spaced(g, bold, 9, 'NAME', px(nb.x), py(nb.y + 3.4));
+    g.setFillColor(PdfColors.black);
+    newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
+  }
+  _header(g, t, info, font, bold, px, py, capPerPt);
+  _panel(g, t, info, font, bold, px, py);
 
   // small footer so a printed sheet can be traced back to its template
   g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
   g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
       py(t.heightMm - t.markerMarginMm - 2));
   return doc.save();
+}
+
+/// AS11: a short bar left of every question number (mm). The longest bar of 2 mm or 1.2 mm that keeps every bar 7 mm
+/// from every bubble centre, the same on every row; if none does, none, so a sheet never looks half done.
+List<Rect> sheetTicks(Template t, double Function(String number) widthMm) {
+  final rows = [
+    for (final txt in t.texts)
+      if (txt.size == 2.8 && txt.align == 'right' && t.questions.any((q) => q.answerType != 'code' && q.label == txt.text && (q.centers.first.first.dy - txt.y).abs() < .01))
+        (txt.x - widthMm(txt.text) - 1, txt.y)
+  ];
+  final centers = t.allCenters().toList();
+  bool clear(Rect r) => centers.every((c) {
+        final dx = math.max(math.max(r.left - c.dx, c.dx - r.right), 0), dy = math.max(math.max(r.top - c.dy, c.dy - r.bottom), 0);
+        return math.sqrt(dx * dx + dy * dy) >= 7;
+      });
+  for (final len in [2.0, 1.2]) {
+    final ticks = [for (final (right, y) in rows) Rect.fromLTWH(right - len, y - .4, len, .8)];
+    if (ticks.every(clear)) return ticks;
+  }
+  return [];
+}
+
+/// [s] without the characters the font has no glyph for, which would print as other letters.
+String _printable(PdfFont f, String s) => String.fromCharCodes(s.runes.where(f.isRuneSupported));
+
+/// Caps captions have 0.08 em between letters; the pdf package has no character spacing, so each letter is placed.
+double _spacedWidth(PdfFont f, String s, double size) => _width(f, s, size) + size * .08 * s.length;
+
+void _spaced(PdfGraphics g, PdfFont f, double size, String s, double x, double y) {
+  for (final ch in s.split('')) {
+    g.drawString(f, size, ch, x, y);
+    x += _width(f, ch, size) + size * .08;
+  }
+}
+
+/// The line under the mark: "20 items · A–D · Nov 4, 2026". A–D shows only if every question has the same choices.
+String sheetMeta(Template t, SheetInfo info) {
+  final qs = t.questions.where((q) => q.answerType != 'code').toList();
+  final sets = {for (final q in qs) q.colLabels.join(',')};
+  final cols = qs.isEmpty ? <String>[] : qs.first.colLabels;
+  final d = info.date;
+  return [
+    '${qs.length} ${qs.length == 1 ? 'item' : 'items'}',
+    if (sets.length == 1 && cols.length > 1) '${cols.first}–${cols.last}',
+    if (d != null) '${months[d.month - 1]} ${d.day}, ${d.year}',
+  ].join(' · ');
+}
+
+double _width(PdfFont f, String s, double size) => f.stringMetrics(s).advanceWidth * size;
+
+/// [s] cut with "…" so that it is at most [room] points wide.
+String _fit(PdfFont f, String s, double size, double room) {
+  if (_width(f, s, size) <= room) return s;
+  var n = s.length;
+  while (n > 1 && _width(f, '${s.substring(0, n)}…', size) > room) {
+    n--;
+  }
+  return '${s.substring(0, n)}…';
+}
+
+/// The board's header (AS2 to AS5, AS7): mark and meta line, quiz name, class, and the rule under them.
+void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py,
+    double capPerPt) {
+  const grey = PdfColor.fromInt(0xFF5A5F65);
+  final right = t.widthMm - 22;
+  double baseline(double centre, double size) => py(centre) - size * capPerPt / 2;
+
+  // the mark, small geometry (4.2 mm is under 32 px): graphite tile, a yellow and a paper bubble, two paper rings
+  const x0 = 22.0, y0 = 8.9, tile = 4.2, k = tile / 44;
+  double mx(double u) => px(x0 + u * k);
+  double my(double v) => py(y0 + v * k);
+  g.setFillColor(const PdfColor.fromInt(0xFF1B1E21));
+  g.drawRRect(mx(0), my(44), px(tile), px(tile), px(11 * k), px(11 * k));
+  g.fillPath();
+  g.setFillColor(const PdfColor.fromInt(0xFFFFE14D));
+  g.drawEllipse(mx(14), my(15), px(4.9 * k), px(4.9 * k));
+  g.fillPath();
+  g.setFillColor(const PdfColor.fromInt(0xFFFBFBF8));
+  g.drawEllipse(mx(30), my(30), px(4.9 * k), px(4.9 * k));
+  g.fillPath();
+  g.setStrokeColor(const PdfColor.fromInt(0xFFFBFBF8));
+  g.setLineWidth(px(3 * k));
+  for (final (cx, cy) in [(30.0, 15.0), (14.0, 30.0)]) {
+    g.drawEllipse(mx(cx), my(cy), px(4.8 * k - 1.5 * k), px(4.8 * k - 1.5 * k));
+    g.strokePath();
+  }
+  newInkMm.add(Rect.fromLTWH(x0, y0, tile, tile));
+
+  final meta = sheetMeta(t, info);
+  g.setFillColor(grey);
+  g.drawString(font, 9, meta, px(x0 + tile + 1.6), baseline(y0 + tile / 2, 9));
+  newInkMm.add(Rect.fromLTWH(x0, y0, tile + 1.6 + _width(font, meta, 9) / PdfPageFormat.mm, tile));
+
+  // class at the right, quiz name left of it, both on the line y = 17
+  var classLeft = right;
+  g.setFillColor(PdfColors.black);
+  final name = _printable(bold, t.name);
+  final nameW = _width(bold, name, 16.5) / PdfPageFormat.mm;
+  if (info.classes.isNotEmpty) {
+    final one = info.classes.length == 1;
+    final cls = one ? _printable(bold, info.classes.first.$1) : 'Class';
+    var label = _fit(bold, cls, 9.75, px(62));
+    // a long name takes the room first: the class gets 40 mm, not 62, so the name stays readable
+    if (22 + nameW + 4 + _width(bold, label, 9.75) / PdfPageFormat.mm + 4.45 > right) label = _fit(bold, cls, 9.75, px(40));
+    final w = _width(bold, label, 9.75) / PdfPageFormat.mm;
+    final lineW = one ? 0.0 : 32.0;
+    final swatch = one ? 2.6 + 1.85 : 0.0;
+    classLeft = right - w - swatch - lineW - (one ? 0 : 1.5);
+    g.drawString(bold, 9.75, label, px(right - w - lineW), baseline(17, 9.75));
+    if (one) {
+      final c = info.classes.first.$2;
+      g.setFillColor(PdfColor.fromInt(0xFF000000 | c));
+      g.drawRect(px(classLeft), py(17 + 1.3), px(2.6), px(2.6));
+      g.fillPath();
+    } else {
+      g.setStrokeColor(PdfColors.black);
+      g.setLineWidth(px(0.25));
+      g.drawLine(px(right - lineW), py(18.4), px(right), py(18.4));
+      g.strokePath();
+    }
+    newInkMm.add(Rect.fromLTRB(classLeft, 14.5, right, 19.5));
+  }
+  var size = 16.5;
+  final room = px(classLeft - 4 - 22);
+  if (_width(bold, name, size) > room) size *= room / _width(bold, name, size);
+  g.setFillColor(PdfColors.black);
+  g.drawString(bold, size, name, px(22), baseline(17, size));
+  newInkMm.add(Rect.fromLTWH(22, 14.5, _width(bold, name, size) / PdfPageFormat.mm, 5));
+
+  g.setStrokeColor(PdfColors.black);
+  g.setLineWidth(px(0.4));
+  g.drawLine(px(20), py(22), px(t.widthMm - 20), py(22));
+  g.strokePath();
+  newInkMm.add(Rect.fromLTRB(20, 21.8, t.widthMm - 20, 22.2));
+}
+
+/// The side panel right of the ID block (AS6, AS10): the teacher's note, then how to mark.
+void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py) {
+  const grey = PdfColor.fromInt(0xFF5A5F65), green = PdfColor.fromInt(0xFF3E8E5E), red = PdfColor.fromInt(0xFFB3261E);
+  final x0 = panelX(t), right = t.widthMm - 20;
+  var y = 42.0; // top of the panel; the questions start at 124
+  double cap(double size) => size * font.stringMetrics('H').height / PdfPageFormat.mm;
+
+  void label(String s, double x, double yTop) {
+    g.setFillColor(grey);
+    _spaced(g, bold, 9, s, px(x), py(yTop + cap(9)));
+  }
+
+  // icon strokes live on a 24-unit grid of [size] mm at (ox, oy)
+  void strokes(double ox, double oy, double size, PdfColor c, double w, void Function(double Function(double), double Function(double)) draw) {
+    g.setStrokeColor(c);
+    g.setLineWidth(px(w * size / 24));
+    g.setLineCap(PdfLineCap.round);
+    g.setLineJoin(PdfLineJoin.round);
+    draw((u) => px(ox + u * size / 24), (v) => py(oy + v * size / 24));
+    g.strokePath();
+  }
+
+  void check(double ox, double oy, double size, PdfColor c, double w) => strokes(ox, oy, size, c, w, (X, Y) {
+        g.moveTo(X(8), Y(12.5));
+        g.lineTo(X(10.8), Y(15.3));
+        g.lineTo(X(16.5), Y(9.5));
+      });
+  void cross(double ox, double oy, double size, PdfColor c, double w, {double a = 6, double b = 18}) => strokes(ox, oy, size, c, w, (X, Y) {
+        g.moveTo(X(a), Y(a));
+        g.lineTo(X(b), Y(b));
+        g.moveTo(X(b), Y(a));
+        g.lineTo(X(a), Y(b));
+      });
+  void badge(double ox, double oy, PdfColor c, bool ok) {
+    const s = 3.7;
+    strokes(ox, oy, s, c, 2.2, (X, Y) => g.drawEllipse(X(12), Y(12), px(9 * s / 24), px(9 * s / 24)));
+    if (ok) {
+      check(ox, oy, s, c, 2.2);
+    } else {
+      cross(ox, oy, s, c, 2.2, a: 9, b: 15);
+    }
+  }
+
+  final note = _printable(font, info.instructions).replaceAll(RegExp(r'\s+'), ' ').trim(); // line breaks would push the legend onto the bubbles
+  if (note.isNotEmpty) {
+    const inset = 2.65, textSize = 9.75, lineH = textSize * 1.4 / PdfPageFormat.mm;
+    final room = px(right - x0 - inset);
+    final lines = <String>[];
+    for (final para in note.split('\n')) {
+      var line = '';
+      for (var word in para.split(' ')) {
+        while (_width(font, word, textSize) > room) {
+          var n = word.length - 1; // a word wider than the panel breaks where it fits
+          while (n > 1 && _width(font, word.substring(0, n), textSize) > room) {
+            n--;
+          }
+          if (line.isNotEmpty) lines.add(line);
+          lines.add(word.substring(0, n));
+          line = '';
+          word = word.substring(n);
+        }
+        final next = line.isEmpty ? word : '$line $word';
+        if (line.isNotEmpty && _width(font, next, textSize) > room) {
+          lines.add(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      lines.add(line);
+    }
+    final h = 5.2 + lines.length * lineH;
+    g.setFillColor(PdfColors.black);
+    g.drawRect(px(x0), py(y + h), px(.53), px(h));
+    g.fillPath();
+    strokes(x0 + inset, y + .8, 3.4, grey, 2, (X, Y) {
+      g.drawEllipse(X(12), Y(8), px(3.6 * 3.4 / 24), px(3.6 * 3.4 / 24));
+      g.strokePath();
+      g.moveTo(X(5), Y(20));
+      g.curveTo(X(5), Y(16.2), X(8.1), Y(13.7), X(12), Y(13.7));
+      g.curveTo(X(15.9), Y(13.7), X(19), Y(16.2), X(19), Y(20));
+    });
+    label('FROM YOUR TEACHER', x0 + inset + 3.4 + 1.3, y + .9);
+    g.setFillColor(PdfColors.black);
+    for (final (i, l) in lines.indexed) {
+      g.drawString(font, textSize, l, px(x0 + inset), py(y + 5.2 + i * lineH + lineH / 2 + cap(textSize) / 2));
+    }
+    newInkMm.add(Rect.fromLTRB(x0, y, right, y + h));
+    y += h + 3.5;
+  }
+
+  // legend: MARK, five examples, then the words
+  label('MARK', x0, y + .9);
+  newInkMm.add(Rect.fromLTWH(x0, y, 9, 4));
+  const d = 4.5, r = d / 2;
+  var x = x0 + 12.2;
+  final cy = y + 2.5;
+  g.setLineWidth(px(.25));
+  for (var i = 0; i < 5; i++) {
+    final cx = x + r;
+    g.setStrokeColor(PdfColors.black);
+    g.setLineWidth(px(.25));
+    g.setLineCap(PdfLineCap.butt);
+    g.drawEllipse(px(cx), py(cy), px(r), px(r));
+    g.strokePath(close: true);
+    g.setFillColor(PdfColors.black);
+    switch (i) {
+      case 0:
+        g.drawEllipse(px(cx), py(cy), px(r - .26), px(r - .26));
+        g.fillPath();
+      case 1:
+        check(cx - r, cy - r, d, PdfColors.black, 2.6);
+      case 2:
+        cross(cx - r, cy - r, d, PdfColors.black, 2.6);
+      case 3:
+        g.saveContext();
+        g.drawEllipse(px(cx), py(cy), px(r), px(r));
+        g.clipPath();
+        g.drawRect(px(cx - r), py(cy + r), px(d), px(d * .45));
+        g.fillPath();
+        g.restoreContext();
+      case 4:
+        g.drawEllipse(px(cx), py(cy), px(.65), px(.65));
+        g.fillPath();
+    }
+    badge(x + d + .8, cy - 3.7 / 2, i == 0 ? green : red, i == 0);
+    x += d + .8 + 3.7 + 3.2;
+  }
+  newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + 5));
+  final multi = t.questions.any((q) => q.readRule == 'multi');
+  g.setFillColor(grey);
+  g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
+  newInkMm.add(Rect.fromLTWH(x0, y + 5.4, 40, 3));
+  g.setFillColor(PdfColors.black);
 }
 
 /// Font size in points for [txt]: its cap height, shrunk when Atkinson's width would pass the width

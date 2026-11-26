@@ -1,0 +1,148 @@
+/// The rules behind the class dashboard: cell states, Done, absent, Missing and the summary bar.
+/// Plain Dart, no Flutter: each rule is tested on its own.
+library;
+
+import 'db.dart' show compareMade, foldName, lastNameKey;
+import 'quiz_data.dart' show QuizSummary, SheetView;
+import 'report.dart';
+import 'stats.dart';
+
+/// By last name, then by the whole name, then by id (List.sort is not stable).
+List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
+  ..sort((a, b) {
+    final c = lastNameKey(a.student.name).compareTo(lastNameKey(b.student.name));
+    if (c != 0) return c;
+    final n = foldName(a.student.name).compareTo(foldName(b.student.name));
+    return n != 0 ? n : a.student.id.compareTo(b.student.id);
+  });
+
+/// The No. column: each student's 1-based place in the class by last name, whatever a search shows.
+Map<int, int> classNumbers(Iterable<StudentReport> reports) => {for (final (i, r) in byLastName(reports).indexed) r.student.id: i + 1};
+
+/// A column header for a quiz: "Math Quiz 3" is "Quiz 3", "Intro Quiz" is "Intro". The full name goes in the tooltip.
+String shortQuizName(String name) {
+  final n = name.trim();
+  final numbered = RegExp(r'(\S+\s+\d+)$').firstMatch(n);
+  if (numbered != null) return numbered.group(1)!;
+  final generic = RegExp(r'^(.+?)\s+(quiz|test|exam)$', caseSensitive: false).firstMatch(n);
+  return generic?.group(1) ?? n;
+}
+
+/// What a table cell draws.
+enum Cell {
+  /// A check: there is a sheet, scores are hidden.
+  check,
+
+  /// The score, red when [CellView.below].
+  score,
+
+  /// The yellow flag tile: something on the sheet is left to check, or it is not matched.
+  tile,
+
+  /// "Missed": no sheet.
+  missed,
+
+  /// A muted dash: nothing to show.
+  dash,
+}
+
+typedef CellView = ({Cell cell, bool below});
+
+/// The cell for a result. Not scanned (nobody in the class yet) is a dash. No key is a check when scores are
+/// hidden and a dash when shown. Not matched is the yellow tile.
+CellView cellOf(ReportResult r, {required bool scores}) => switch (r) {
+      ReportResult.passed => (cell: scores ? Cell.score : Cell.check, below: false),
+      ReportResult.below => (cell: scores ? Cell.score : Cell.check, below: scores),
+      ReportResult.toCheck || ReportResult.notMatched => (cell: Cell.tile, below: false),
+      ReportResult.missed => (cell: Cell.missed, below: false),
+      ReportResult.noKey => (cell: scores ? Cell.dash : Cell.check, below: false),
+      ReportResult.notScanned => (cell: Cell.dash, below: false),
+    };
+
+/// To check: a to-check or not-matched result among the class's quizzes.
+bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);
+
+/// Missing: a Missed result among the class's quizzes.
+bool isMissing(StudentReport r) => r.rows.any((x) => x.result == ReportResult.missed);
+
+/// How far one class has got on one quiz, from counts alone.
+class ClassQuizSummary {
+  const ClassQuizSummary({
+    required this.total,
+    required this.scanned,
+    required this.toCheck,
+    required this.counted,
+    required this.passed,
+    required this.unscored,
+    this.onlyMoved = false,
+    this.average,
+  });
+
+  /// Students on the class list.
+  final int total;
+
+  /// Sheets matched to a student on the list.
+  final int scanned;
+
+  /// Sheets with something left to check, which have no score yet.
+  final int toCheck;
+
+  /// Sheets with a final score, and the ones at the pass mark or above.
+  final int counted, passed;
+
+  /// Matched sheets with nothing to check and no score: the quiz has no key.
+  final int unscored;
+
+  /// Every sheet of the class on this quiz was moved in from another quiz or class: the class is not on it, so it is not Done.
+  final bool onlyMoved;
+
+  /// Mean percent of the scored sheets.
+  final double? average;
+
+  int get below => counted - passed;
+
+  int get notScanned => total > scanned ? total - scanned : 0;
+
+  /// Done: nothing left to check, nothing waiting for a key, a sheet from someone, and either every student has
+  /// a sheet or a newer quiz with a sheet from the class exists, so the rest are absent.
+  bool done({required bool newerQuizExists}) =>
+      !onlyMoved && toCheck == 0 && unscored == 0 && scanned > 0 && (notScanned == 0 || newerQuizExists);
+
+  /// "Absent" is only said of a Done quiz.
+  int absent({required bool newerQuizExists}) => done(newerQuizExists: newerQuizExists) ? notScanned : 0;
+
+  /// "40 of 40 scanned", or "38 scanned, 2 absent" once Done.
+  String scannedText({required bool newerQuizExists}) {
+    final gone = absent(newerQuizExists: newerQuizExists);
+    return gone > 0 ? '$scanned scanned, $gone absent' : '$scanned of $total scanned';
+  }
+}
+
+/// The summary of a class's [sheets] for a quiz with [passPercent], among [total] students.
+ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent) {
+  final st = classStats(sheets, passPercent);
+  return ClassQuizSummary(
+    total: total,
+    scanned: sheets.where((s) => s.onList).length,
+    toCheck: sheets.where((s) => s.toCheck > 0).length,
+    counted: st.counted,
+    passed: st.passed,
+    unscored: sheets.where((s) => s.onList && s.toCheck == 0 && s.percent == null).length,
+    onlyMoved: sheets.isNotEmpty && sheets.every((s) => s.row.movedFrom != null),
+    average: st.mps,
+  );
+}
+
+/// Done on Home: every class on the quiz is finished by the dashboard's rule. [all] are the quizzes, for the
+/// "newer quiz with a sheet from that class" part; a quiz with no sheet at all is not done.
+bool doneOnHome(QuizSummary q, List<QuizSummary> all) {
+  if (q.classes.isEmpty) return false;
+  bool later(QuizSummary o) => o.day != null && q.day != null ? o.day!.isAfter(q.day!) : compareMade(o.quiz, q.quiz) > 0;
+  for (final c in q.classes) {
+    final mine = q.sheets.where((s) => s.row.classListId == c.id).toList();
+    final newer = all.any((o) => o.quiz.id != q.quiz.id && later(o) && o.sheets.any((s) => s.row.classListId == c.id));
+    final s = summarize(mine, c.total, q.quiz.passPercent);
+    if (!s.done(newerQuizExists: newer)) return false;
+  }
+  return true;
+}

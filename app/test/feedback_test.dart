@@ -105,4 +105,27 @@ void main() {
     throwing = true;
     await ScanFeedback(db).signal(ScanSignal.saved);
   });
+
+  test('moved_signal_differs_from_saved_and_check', () async {
+    await ScanFeedback(db).signal(ScanSignal.moved);
+    expect(beeps, ['moved']);
+    expect(vibes, ['moved']);
+    expect(beeps.first, isNot(anyOf('saved', 'check')));
+  });
+
+  test('moved signal respects the sound and vibrate switches', () async {
+    final f = ScanFeedback(db);
+    await f.setMode(FeedbackMode.sound);
+    await f.signal(ScanSignal.moved);
+    expect(beeps, ['moved']);
+    expect(vibes, isEmpty);
+    await f.setMode(FeedbackMode.vibrate);
+    await f.signal(ScanSignal.moved);
+    expect(beeps, ['moved']);
+    expect(vibes, ['moved']);
+    await f.setMode(FeedbackMode.off);
+    await f.signal(ScanSignal.moved);
+    expect(beeps, hasLength(1));
+    expect(vibes, hasLength(1));
+  });
 }

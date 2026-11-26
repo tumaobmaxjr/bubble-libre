@@ -30,13 +30,11 @@ flutter run              # on a connected Android or iOS phone
 
 ```sh
 flutter analyze
-flutter test                                               # unit, widget and golden tests
-flutter test -d flutter-tester integration_test/flow_test.dart   # the whole flow, headless
+flutter test                                               # unit, widget and golden tests, and test/flow_test.dart: the whole flow
 ```
 
 The flow test runs as a widget test with the real `PhoneEngine` reading fixture photos, and fakes
-for the printer, camera, file picker and share menu; `-d flutter-tester` keeps it off a real
-device. The first test run in a fresh checkout compiles OpenCV, which takes about 25 minutes and
+for the printer, camera, file picker and share menu; it is part of the normal run. The first test run in a fresh checkout compiles OpenCV, which takes about 25 minutes and
 needs CMake on `PATH` (`$HOME/Android/Sdk/cmake/3.22.1/bin`). Widget tests also check
 `textContrastGuideline` and `androidTapTargetGuideline`.
 

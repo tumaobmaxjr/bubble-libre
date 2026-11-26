@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data/quiz_data.dart';
 import '../screens/results_screen.dart';
 import '../theme.dart';
+import 'class_dot.dart';
 import 'page.dart';
 
 /// Asks before deleting the quiz; deleting returns Home. [context] stays open under the sheet for Export.
@@ -60,23 +61,23 @@ class DeleteQuizSheet extends ConsumerWidget {
         }
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 10, children: [
               Icon(Icons.error_outline, size: 22, color: p.red),
               Expanded(
-                child: Text('Delete ${q.quiz.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink)),
+                child: Text('Delete ${q.quiz.name}?', style: sheetTitle(p.ink)),
               ),
             ]),
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 14),
               child: Text('This cannot be undone. The quiz, its answer key and every sheet scanned for it are deleted.',
-                  style: sheetText(16, color: p.ink)),
+                  style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
             ),
             Divider(height: 1, thickness: 1, color: p.hairline),
             count('Scanned sheets', '$n'),
-            count('Report cards to redo', '$n'),
-            count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => c.name).join(', ')),
+            count('Student summaries to redo', '$n'),
+            count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => shortClassName(c.name)).join(', ')),
             if (notScanned.isNotEmpty)
               NoteBox(
                 '${joinNames(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
@@ -85,7 +86,7 @@ class DeleteQuizSheet extends ConsumerWidget {
             if (n > 0) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 14),
-                child: Text('Export the results first if you might need the scores later.', style: sheetText(14, color: p.muted)),
+                child: Text('Export the results first if you might need the scores later.', style: sheetText(14, color: p.muted).copyWith(height: 1.45)),
               ),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 52)),
@@ -97,7 +98,10 @@ class DeleteQuizSheet extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 10),
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this quiz')),
+            FilledButton(
+                style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Keep this quiz')),
             const SizedBox(height: 8),
             DangerButton(n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}', onPressed: () => _delete(context, ref)),
           ]),

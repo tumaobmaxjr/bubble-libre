@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanning a stack</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1012}
+a{color:#FBFBF8;text-decoration:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1012; color: #FBFBF8; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+
+  <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 152px; background: #3A3D40"></div>
+
+  <div style="position: absolute; left: 62px; top: 158px; width: 266px; height: 330px; background: #ECEBE6; transform: rotate(-3deg)">
+    <div style="position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; background: #111"></div>
+    <div style="position: absolute; right: 10px; top: 10px; width: 20px; height: 20px; background: #111"></div>
+    <div style="position: absolute; left: 10px; bottom: 10px; width: 20px; height: 20px; background: #111"></div>
+    <div style="position: absolute; right: 10px; bottom: 10px; width: 20px; height: 20px; background: #111"></div>
+    <div style="position: absolute; left: 44px; top: 50px; width: 178px; height: 4px; background: #9A9A96"></div>
+    <div style="position: absolute; left: 44px; top: 64px; width: 110px; height: 4px; background: #BFBFBA"></div>
+    <div style="position: absolute; left: 44px; top: 90px; width: 120px; display: grid; grid-template-columns: repeat(4, 14px); gap: 9px">
+      <div style="width: 14px; height: 14px; border-radius: 50%; background: #333"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div>
+      <div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; background: #333"></div>
+      <div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; background: #333"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div>
+      <div style="width: 14px; height: 14px; border-radius: 50%; background: #333"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div>
+      <div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; background: #333"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div><div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #888; box-sizing: border-box"></div>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 44px; right: 44px; top: 140px; bottom: 300px; border: 2px solid rgba(251,251,248,.5); border-radius: 6px"></div>
+
+  <div style="position: absolute; left: 12px; right: 12px; top: 46px; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+    <a href="Quiz.dc.html" aria-label="Stop scanning" style="width: 48px; height: 48px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; background: rgba(14,16,18,.72); border-radius: 50%"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+    <div style="flex: 1; background: rgba(14,16,18,.72); border-radius: 14px; padding: 8px 14px">
+      <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 700"><span style="display: inline-flex; align-items: center; gap: 7px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #3E8E5E"></span>Grade 8 Malunggay</span><span>32 / 40</span></div>
+      <div style="height: 6px; border-radius: 3px; background: rgba(251,251,248,.28); margin-top: 6px" role="img" aria-label="32 of 40 sheets scanned"><div style="width: 80%; height: 6px; border-radius: 3px; background: #FBFBF8"></div></div>
+    </div>
+    <button aria-label="Sound and vibration are on" style="width: 48px; height: 48px; flex: 0 0 auto; border: 0; background: rgba(14,16,18,.72); color: #FBFBF8; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"></path><path d="M16.5 8.5a5 5 0 0 1 0 7"></path></svg></button>
+  </div>
+
+  <div style="position: absolute; left: 16px; right: 16px; bottom: 176px; background: #FBFBF8; color: #1B1E21; border-radius: 18px; padding: 14px 16px; display: flex; align-items: center; gap: 12px">
+    <div style="width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; background: #1B1E21; color: #FBFBF8; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+    <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 800">Reyes, Ana</div><div style="font-size: 12px; color: #5A5F65">260104 · Saved</div></div>
+    <div style="text-align: right"><div style="font-size: 22px; font-weight: 800; line-height: 1.1">20/20</div><div style="font-size: 12px; color: #5A5F65">answers read</div></div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 152px; background: #0E1012; display: flex; align-items: center; justify-content: space-between; padding: 0 24px 20px; box-sizing: border-box">
+    <button aria-label="Turn the torch on" style="width: 52px; height: 52px; border: 0; background: #23262A; color: #FBFBF8; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l-1 6h-6L8 3z"></path><path d="M9 9v11h6V9"></path></svg></button>
+    <button aria-label="Take the photo now" style="width: 76px; height: 76px; border-radius: 50%; background: #FBFBF8; border: 5px solid #0E1012; box-shadow: 0 0 0 4px #FBFBF8"></button>
+    <a href="Results.dc.html" aria-label="3 sheets to check" style="height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 18px; background: #FFE14D; color: #1B1E21; border-radius: 999px; font-size: 16px; font-weight: 800"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B1E21" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>3 to check</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

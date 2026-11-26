@@ -11,6 +11,7 @@ import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
 
@@ -46,8 +47,8 @@ void main() {
     final db = testDb(tester);
     final (_, ana, _, _) = await seedAna(tester, db);
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
-    expect(find.text('REPORT CARD'), findsOneWidget);
-    expect(find.text('Ana Reyes'), findsOneWidget);
+    expect(find.text('STUDENT SUMMARY'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('ID 004217 · Grade 8 Malunggay'), findsOneWidget);
     expect(find.text('Average'), findsOneWidget);
     expect(find.text('85%'), findsOneWidget);
@@ -55,9 +56,10 @@ void main() {
     expect(find.text('2 of 3'), findsOneWidget);
     expect(find.text('Pass mark'), findsOneWidget);
     expect(find.text('70%'), findsOneWidget);
-    expect(find.text('Sep 19 · 16 of 20 right'), findsOneWidget);
-    expect(find.text('80%'), findsOneWidget);
-    expect(find.text('Passed'), findsNWidgets(2));
+    expect(find.text('Sep 19'), findsOneWidget);
+    expect(find.text('16/20', findRichText: true), findsOneWidget);
+    expect(find.text('80% · Passed'), findsOneWidget);
+    expect(find.text('90% · Passed'), findsOneWidget);
     expect(find.text('Oct 24 · no sheet scanned'), findsOneWidget);
     expect(find.text('Missed'), findsOneWidget);
     expect(find.text('A missed quiz has no score and is left out of the average.'), findsOneWidget);
@@ -74,7 +76,8 @@ void main() {
     expect(find.text('To check'), findsOneWidget);
     expect(find.text('Nov 4 · sheet needs a check'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
-    expect(find.text('80%'), findsNWidgets(2)); // Quiz 1 and the average: the sheet to check does not count
+    expect(find.text('80%'), findsOneWidget); // the average: the sheet to check does not count
+    expect(find.text('80% · Passed'), findsOneWidget);
     expect(find.text('A quiz still to check is left out of the average.'), findsOneWidget);
     await expectGuidelines(tester);
   });
@@ -91,13 +94,27 @@ void main() {
       return ana;
     }))!;
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
-    expect(find.text('Below pass'), findsOneWidget);
-    expect(find.text('Sep 19 · 39 of 56 right'), findsOneWidget);
-    expect(find.text('69%'), findsNWidgets(2)); // the row and the average
+    expect(find.text('69% · Below pass'), findsOneWidget);
+    expect(find.text('Sep 19'), findsOneWidget);
+    expect(find.text('39/56', findRichText: true), findsOneWidget);
+    expect(find.text('69%'), findsOneWidget); // the average
     expect(find.text('70%'), findsOneWidget); // only the pass mark
-    for (final e in find.text('69%').evaluate()) {
-      expect((e.widget as Text).style!.color, Palette.light.red);
-    }
+    expect((find.text('69%').evaluate().single.widget as Text).style!.color, Palette.light.red);
+    expect((find.text('69% · Below pass').evaluate().single.widget as Text).style!.color, Palette.light.red);
+  });
+
+  testWidgets('removed_student_report_has_no_missed_rows', (tester) async {
+    final db = testDb(tester);
+    final (_, ana, _, _) = await seedAna(tester, db);
+    final ben = (await tester.runAsync(() async => (await db.studentsIn((await db.allClassLists()).single.id)).firstWhere((s) => s.name == 'Ben Cruz').id))!;
+    await tester.runAsync(() async {
+      await db.removeStudent(ana);
+      await db.removeStudent(ben);
+    });
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
+    expect(find.text('Missed'), findsNothing); // Quiz 2 was not theirs to take
+    expect(find.textContaining('Passed'), findsNWidgets(2)); // Quizzes 1 and 3
+    expect(find.textContaining('Math Quiz 2'), findsNothing);
   });
 
   testWidgets('another class scanned the quiz and this one has not: Not scanned yet, not Missed', (tester) async {
@@ -122,8 +139,8 @@ void main() {
     await tester.runAsync(() => db.setPassPercent(q1, 85));
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
     expect(find.text('Varies'), findsOneWidget);
-    expect(find.text('Below pass (85%)'), findsOneWidget);
-    expect(find.text('Passed (70%)'), findsOneWidget);
+    expect(find.text('80% · Below pass (85%)'), findsOneWidget);
+    expect(find.text('90% · Passed (70%)'), findsOneWidget);
     expect(find.text('Missed'), findsOneWidget);
     await expectGuidelines(tester);
   });
@@ -154,7 +171,7 @@ void main() {
     await tester.tap(find.text('Math Quiz 1'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget);
-    expect(find.text('16/20'), findsOneWidget);
+    expect(find.text('Right'), findsOneWidget);
   });
 
   testWidgets('Print uses the printer, Share PDF the share menu, on the paper from Settings', (tester) async {
@@ -167,17 +184,20 @@ void main() {
         printed.add((pdf, name));
         return true;
       }),
-      sharePdfProvider.overrideWithValue((pdf, name) async => shared.add((pdf, name))),
+      sharePdfProvider.overrideWithValue((pdf, name) async {
+        shared.add((pdf, name));
+        return ShareResultStatus.success;
+      }),
     ]);
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(printed.single.$2, 'Ana Reyes report card');
+    expect(printed.single.$2, 'Reyes, Ana student summary');
     expect(latin1.decode(printed.single.$1), contains('612 792'));
     await tester.tap(find.text('Share PDF'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await settle(tester);
-    expect(shared.single.$2, 'Ana Reyes report card.pdf');
+    expect(shared.single.$2, 'Reyes, Ana student summary.pdf');
   });
 
   testWidgets('a failed Print and a failed Share each say so; a double tap sends once', (tester) async {
@@ -236,7 +256,7 @@ void main() {
     final (cls, _, q1, _) = await seedAna(tester, db);
     await tester.runAsync(() => db.addSheet(quizId: q1, classListId: cls, responsesJson: '{"student_id":"777"}', flagsJson: '[]', resolvedJson: '{}'));
     await pumpScreen(tester, db, ResultsScreen(quizId: q1, classListId: cls), height: 1000);
-    await tester.tap(find.text('Ana Reyes'));
+    await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
     await tester.pageBack();
@@ -248,9 +268,9 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('1 missing'));
+    await tester.tap(find.text('Missing 1'));
     await settle(tester);
-    await tester.tap(find.text('Ben Cruz'));
+    await tester.tap(find.text('Cruz, Ben'));
     await settle(tester);
     expect(find.byType(StudentReportScreen), findsOneWidget);
   });

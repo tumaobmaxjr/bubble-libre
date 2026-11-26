@@ -48,7 +48,7 @@ void main() {
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     final text = await textOf(bytes, 'test-report-card');
     for (final s in [
-      'Report card', 'Ana Reyes', '004217', 'Grade 8 Malunggay', 'Issued November 4, 2026',
+      'Student summary', 'Reyes, Ana', '004217', 'Grade 8 Malunggay', 'S.Y. 2026–2027 · Issued Nov 4, 2026', 'Generated with BubbleLibre', 'Quizzes',
       'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
       'Math Quiz 2', 'Oct 24, 2026', 'Missed',
       'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
@@ -58,13 +58,22 @@ void main() {
       expect(text, contains(s));
     }
     expect(text.toLowerCase(), isNot(contains('class average')));
-    for (final other in ['Ben Cruz', '004218', '7 / 20', '35%', '1 / 20']) {
+    for (final other in ['Cruz, Ben', '004218', '7 / 20', '35%', '1 / 20']) {
       expect(text, isNot(contains(other)));
     }
-    // Written on by hand: lines, not bracketed placeholders or a guessed year.
+    // Written on by hand: lines, not bracketed placeholders.
     expect(text, isNot(contains('[')));
-    expect(text, contains('School year'));
-    expect(text, isNot(contains('2026–2027')));
+    // The bold weight is embedded, so headings are not the regular face.
+    expect((await Process.run('pdffonts', ['build/test-report-card.pdf'])).stdout as String, contains('ExtraBold'));
+  });
+
+  test('the school from Settings prints in the header, and the school year starts in June', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final r = await sample(db);
+    final text = await textOf(await reportCardPdf(r, paper: 'a4', issued: DateTime(2027, 3, 2), school: 'Rizal High'), 'test-report-card-school');
+    expect(text, contains('Rizal High'));
+    expect(text, contains('S.Y. 2026–2027 · Issued Mar 2, 2027'));
   });
 
   test('Letter from Settings makes a Letter page, A4 an A4 page', () async {
@@ -135,7 +144,7 @@ void main() {
     final bytes = await reportCardPdf(await studentReport(db, s), paper: 'a4', issued: DateTime(2026, 11, 4));
     final text = await textOf(bytes, 'test-report-card-long-name');
     expect(text, contains('Peña'));
-    expect(text, contains('Wolfeschlegelsteinhausenb')); // the first of the lines it breaks onto
+    expect(text, contains('Wolfeschlegelsteinhausen')); // the first of the lines it breaks onto
     expect(text, contains('004217'));
   });
 
@@ -157,6 +166,6 @@ void main() {
     expect(text, contains('Quiz 39'));
     expect(text, contains("Parent or guardian's signature"));
     final info = await Process.run('pdfinfo', ['build/test-report-card-long.pdf']);
-    expect(info.stdout as String, matches(RegExp(r'Pages:\s+3\b')));
+    expect(info.stdout as String, matches(RegExp(r'Pages:\s+2\b')));
   });
 }

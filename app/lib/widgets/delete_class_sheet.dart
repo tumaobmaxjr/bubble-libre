@@ -87,11 +87,11 @@ class _DeleteClassSheetState extends ConsumerState<DeleteClassSheet> {
             );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 10, children: [
               Icon(Icons.error_outline, size: 22, color: p.red),
-              Expanded(child: Text('Delete ${i.name}?', style: sheetText(23, weight: FontWeight.w800, color: p.ink))),
+              Expanded(child: Text('Delete ${i.name}?', style: sheetTitle(p.ink))),
             ]),
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 14),
@@ -125,7 +125,10 @@ class _DeleteClassSheetState extends ConsumerState<DeleteClassSheet> {
               ),
             ],
             const SizedBox(height: 10),
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Keep this class')),
+            FilledButton(
+                style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Keep this class')),
             const SizedBox(height: 8),
             DangerButton(n == 0 ? 'Delete class' : 'Delete class and ${plural(n, 'sheet')}', onPressed: _delete),
           ]),

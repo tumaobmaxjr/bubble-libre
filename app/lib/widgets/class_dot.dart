@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
+import '../theme.dart';
 
 const classPalette = {
   'Moss': '#3E8E5E',
   'Sky': '#3A7BD5',
-  'Clay': '#D0663B',
-  'Amber': '#C99A1E',
+  'Violet': '#6E5BD0',
+  'Cyan': '#2A9FC0',
   'Plum': '#8E57B5',
   'Teal': '#1F8F8F',
-  'Rose': '#CC4F7A',
+  'Brown': '#7B5A43',
   'Olive': '#7A8B2E',
   'Navy': '#2E4A7A',
   'Slate': '#6B7480',
@@ -33,11 +34,16 @@ class ClassDot extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: classColor(c), shape: BoxShape.circle),
-      );
+  Widget build(BuildContext context) {
+    final color = classColor(c);
+    // a dark dot on the dark page (Navy, Brown) gets a 1 px ring, so it doesn't vanish
+    final ring = Theme.of(context).brightness == Brightness.dark && color.computeLuminance() < .13;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: ring ? Border.all(color: context.palette.outline) : null),
+    );
+  }
 }
 
 /// A class name without its leading "Grade 8 ", for rows where the dot and a short name are enough.
@@ -52,8 +58,10 @@ class ClassDots extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (final c in classes)
-            Padding(
-              padding: const EdgeInsets.only(right: 2),
+            // a 2 px ring in the page colour, each dot 2 over the one before it (8 apart)
+            Align(
+              widthFactor: 8 / 14,
+              alignment: Alignment.centerLeft,
               child: DecoratedBox(
                 decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2)),
                 child: ClassDot(c),

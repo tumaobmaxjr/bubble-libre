@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:math';
 
+import 'package:archive/archive.dart';
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +32,15 @@ Future<String> quizIn(File file) async {
   final db = AppDb.open(file);
   try {
     return (await db.allQuizzes()).single.name;
+  } finally {
+    await db.close();
+  }
+}
+
+Future<List<int>> _quizIds(File file) async {
+  final db = AppDb.open(file);
+  try {
+    return [for (final q in await db.allQuizzes()) q.id];
   } finally {
     await db.close();
   }
@@ -96,46 +108,121 @@ void main() {
       expect(incoming.existsSync(), isFalse);
     });
 
-    group('template ids do not rewind: sheets printed since the backup are still out there', () {
-      Future<void> onFile(File file, Future<void> Function(AppDb db) change) async {
-        final db = AppDb.open(file);
-        await change(db);
+    group('an old backup', () {
+      /// A v5 file, as the last version wrote it: a student, her sheet, and none of the v6 columns.
+      Future<File> v5File(String path) async {
+        final db = AppDb.open(File(path));
+        final cls = await db.addClassList('A');
+        final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+        final quiz = await createQuiz(db, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+        await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        for (final s in ['ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5']) {
+          await db.customStatement(s);
+        }
         await db.close();
+        return File(path);
       }
 
-      Future<void> addQuizzes(AppDb db, int upTo) async {
-        while (await db.nextTemplateId() <= upTo) {
-          await createQuiz(db, {'name': 'Quiz', 'sections': [_abcd]});
+      Future<void> expectKept(ProviderContainer phone) async {
+        final db = phone.read(dbProvider);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
+        expect((await db.allQuizzes()).single.name, 'Old');
+        final students = await db.allStudents(includeRemoved: true);
+        expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);
+        final sheet = (await db.sheetsFor((await db.allQuizzes()).single.id)).single;
+        expect((sheet.studentRowId, sheet.movedFrom), (students.single.id, null));
+      }
+
+      test('restoring_old_backup_upgrades: .sqlite', () async {
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)((await v5File('${tmp.path}/v5.sqlite')).path);
+        await expectKept(phone);
+      });
+
+      test('restoring_old_backup_upgrades: .xlsx', () async {
+        final v5 = await v5File('${tmp.path}/v5.sqlite');
+        // A workbook as the last version wrote it: the same package with the v5 database inside.
+        final current = AppDb.open(File('${tmp.path}/blank.sqlite'));
+        await writeBackupXlsx(current, '${tmp.path}/blank.xlsx');
+        await current.close();
+        final archive = Archive();
+        for (final f in ZipDecoder().decodeBytes(File('${tmp.path}/blank.xlsx').readAsBytesSync())) {
+          archive.add(ArchiveFile.bytes(f.name, f.name == backupPart ? v5.readAsBytesSync() : f.readBytes()!));
+        }
+        File('${tmp.path}/v5.xlsx').writeAsBytesSync(ZipEncoder().encode(archive));
+
+        final extracted = '${tmp.path}/extracted.sqlite';
+        expect(await extractBackupDb('${tmp.path}/v5.xlsx', extracted), isTrue);
+        final phone = phoneWith();
+        expect(await phone.read(dbProvider).backupContents(extracted), (quizzes: 1, sheets: 1));
+        await phone.read(restoreDbProvider)(extracted);
+        await expectKept(phone);
+      });
+    });
+
+    group('template ids do not rewind: sheets printed since the backup are still out there', () {
+      Future<T> onFile<T>(File file, Future<T> Function(AppDb db) change) async {
+        final db = AppDb.open(file);
+        try {
+          return await change(db);
+        } finally {
+          await db.close();
         }
       }
 
+      /// 400 ids the phone would hand out next, from different seeds.
+      Future<Set<int>> nextIds(AppDb db) async {
+        final out = <int>{};
+        for (var seed = 0; seed < 400; seed++) {
+          db.random = Random(seed);
+          out.add(await db.nextTemplateId());
+        }
+        return out;
+      }
+
       test('a quiz made after the backup', () async {
-        await onFile(live, (db) => addQuizzes(db, 6));
+        final made = await onFile(live, (db) async => [await createQuiz(db, {'name': 'Q', 'sections': [_abcd]})]);
         final phone = phoneWith();
         await phone.read(restoreDbProvider)(backup.path);
-        expect((await phone.read(dbProvider).allQuizzes()).single.name, 'From the old phone');
-        expect(await phone.read(dbProvider).nextTemplateId(), 7);
+        final db = phone.read(dbProvider);
+        expect((await db.allQuizzes()).single.name, 'From the old phone');
+        expect((await db.usedTemplateIds()).$2, containsAll(made));
+        expect(await nextIds(db), isNot(anyElement(isIn(made))));
       });
 
-      test('a quiz deleted on the phone before the restore', () async {
-        await onFile(live, (db) async {
-          await addQuizzes(db, 6);
-          await db.deleteQuiz(6);
+      test('a quiz deleted on the phone before the restore, and the phone\'s live quizzes', () async {
+        final (gone, kept) = await onFile(live, (db) async {
+          final gone = await createQuiz(db, {'name': 'Gone', 'sections': [_abcd]});
+          await db.deleteQuiz(gone);
+          return (gone, (await db.allQuizzes()).single.id);
         });
         final phone = phoneWith();
         await phone.read(restoreDbProvider)(backup.path);
-        expect(await phone.read(dbProvider).nextTemplateId(), 7);
+        final db = phone.read(dbProvider);
+        expect((await db.usedTemplateIds()).$2, containsAll([gone, kept]));
+        expect(await nextIds(db), isNot(anyElement(isIn([gone, kept]))));
       });
 
-      test('a backup ahead of the phone keeps its own ids and its mark', () async {
-        await onFile(backup, (db) async {
-          await addQuizzes(db, 9);
-          await db.deleteQuiz(9);
+      test('a backup ahead of the phone keeps its own deleted ids and its frozen floor', () async {
+        final gone = await onFile(backup, (db) async {
+          final gone = await createQuiz(db, {'name': 'Gone', 'sections': [_abcd]});
+          await db.deleteQuiz(gone);
+          await db.setPref('highest_deleted_template_id', '9000');
+          return gone;
         });
         final phone = phoneWith();
         await phone.read(restoreDbProvider)(backup.path);
-        expect(await phone.read(dbProvider).getPref('highest_deleted_template_id'), '9');
-        expect(await phone.read(dbProvider).nextTemplateId(), 10);
+        final db = phone.read(dbProvider);
+        expect(await db.getPref('highest_deleted_template_id'), '9000');
+        expect((await db.usedTemplateIds()).$2, contains(gone));
+        expect(await nextIds(db), everyElement(greaterThan(9000)));
+      });
+
+      test('a phone with a higher floor than the backup keeps it', () async {
+        await onFile(live, (db) => db.setPref('highest_deleted_template_id', '500'));
+        final phone = phoneWith();
+        await phone.read(restoreDbProvider)(backup.path);
+        expect(await phone.read(dbProvider).getPref('highest_deleted_template_id'), '500');
       });
 
       test('a phone too damaged to say its ids can still be restored: it is the way back', () async {
@@ -196,6 +283,7 @@ void main() {
     });
 
     test('.old that cannot be deleted after a good swap is not reported as a failure', () async {
+      await tamper(live, ['DELETE FROM quizzes']); // nothing to carry over: the restored file needs no write
       final container = phoneWith(onOpen: () {
         if (old.existsSync()) setWritable(phone, writable: false);
       });
@@ -215,6 +303,22 @@ void main() {
       await recoverDbFiles(live, cache);
       expect(old.existsSync(), isFalse);
       expect(await quizIn(live), 'Restored');
+    });
+
+    test('a kill after the swap hands .old\'s used quiz numbers to the live file before .old goes', () async {
+      await quizFile(live.path, 'Restored');
+      await tamper(old, ["INSERT OR REPLACE INTO prefs (key, value) VALUES ('highest_deleted_template_id', '777'), ('used_template_ids', '[900]')"]);
+      final oldQuiz = (await _quizIds(old)).single;
+      await recoverDbFiles(live, cache);
+      expect(old.existsSync(), isFalse);
+      final db = AppDb.open(live);
+      try {
+        final (floor, used) = await db.usedTemplateIds();
+        expect(floor, 777);
+        expect(used, {900, oldQuiz});
+      } finally {
+        await db.close();
+      }
     });
 
     Future<void> putsBack() async {

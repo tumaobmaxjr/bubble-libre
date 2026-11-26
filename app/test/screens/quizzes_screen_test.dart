@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Brightness, Color, Container, Icons, LinearProgressIndicator, Text, TextField;
+import 'package:flutter/material.dart' show Icons, Brightness, Color, Container, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -9,6 +9,7 @@ import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -68,7 +69,7 @@ void main() {
     expect(find.text('Math Quiz 3'), findsOneWidget); // in the card, not again in a list
     expect(find.text('Marked'), findsNothing);
     expect(find.text('Grade 8 Malunggay'), findsOneWidget);
-    expect(find.descendant(of: find.byTooltip('2 sheets to check'), matching: find.text('2')), findsOneWidget); // sheets, not their 4 flags
+    expect(find.descendant(of: find.byTooltip('2 sheets to check'), matching: find.text('2 to check')), findsOneWidget); // sheets, not their 4 flags
     expect(find.text('5 / 8 scanned'), findsOneWidget);
     expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 5 / 8);
     await expectGuidelines(tester);
@@ -106,7 +107,7 @@ void main() {
     expect(find.text('Nothing scanned'), findsOneWidget);
   });
 
-  testWidgets('Marked shows each quiz\'s average, red below its own pass mark', (tester) async {
+  testWidgets('Marked says Done, never a score, and newest first', (tester) async {
     final db = testDb(tester);
     final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'Grade 8 Malunggay', rights: [8, 8, 7], classSize: 3);
     final (high, _) = await scanned(tester, db, 'High', DateTime(2026, 10, 30), 'P', rights: [8, 8, 7], classSize: 3);
@@ -116,22 +117,11 @@ void main() {
     });
     await pumpScreen(tester, db, QuizzesScreen(today: today));
 
-    final p = Palette.light;
-    expect(tester.widget<Text>(find.text('76%')).style!.color, p.red); // floored: never rounds up to a mark
-    expect(tester.widget<Text>(find.text('77%')).style!.color, p.ink);
+    expect(find.text('Done'), findsNWidgets(2));
+    expect(find.textContaining('%'), findsNothing);
     expect(tester.getTopLeft(find.text('High')).dy, lessThan(tester.getTopLeft(find.text('Low')).dy)); // newest first
     expect(find.text('Malunggay'), findsOneWidget); // the class name without its grade
     expect(find.byTooltip('3 sheets'), findsNWidgets(2));
-  });
-
-  testWidgets('below the mark is said to a screen reader too, not only in red', (tester) async {
-    final handle = tester.ensureSemantics();
-    final db = testDb(tester);
-    final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'P', rights: [5], classSize: 1);
-    await tester.runAsync(() => db.setPassPercent(low, 80));
-    await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(find.bySemanticsLabel(RegExp('Average 50 percent, below the pass mark')), findsOneWidget);
-    handle.dispose();
   });
 
   testWidgets('home: the card, Coming up and Marked, with dates and secondary lines', (tester) async {
@@ -154,9 +144,8 @@ void main() {
     expect(find.text('Fri'), findsOneWidget); // Nov 6
     expect(find.text('Oct'), findsNWidgets(2));
     expect(find.byTooltip('50 questions'), findsOneWidget);
-    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('No key'), findsNWidgets(2)); // printed or not: Science long test and Unit test
     expect(find.text('Not printed'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
     expect(find.byTooltip('Class lists'), findsNothing); // it moved to the Classes tab
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen.png'));
@@ -176,7 +165,7 @@ void main() {
     expect(find.byType(QuizScreen), findsOneWidget);
   });
 
-  testWidgets('a quiz scanned today is under Marked with its average; a past one not scanned is under Coming up', (tester) async {
+  testWidgets('a quiz scanned today is under Marked; a past one not scanned is under Coming up', (tester) async {
     final db = testDb(tester);
     await scanned(tester, db, 'Scanned today', today, 'P', rights: [8], classSize: 1);
     final past = await seedQuiz(tester, db, 'Past, not scanned', [{...abcd, 'count': 10}]);
@@ -187,7 +176,8 @@ void main() {
     expect(y('Coming up'), lessThan(y('Past, not scanned')));
     expect(y('Past, not scanned'), lessThan(y('Marked')));
     expect(y('Marked'), lessThan(y('Scanned today')));
-    expect(find.text('80%'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
     expect(find.byTooltip('10 questions'), findsOneWidget);
   });
 
@@ -228,7 +218,7 @@ void main() {
     final db = testDb(tester);
     await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 10}]);
     await pumpScreen(tester, db, QuizzesScreen(today: today));
-    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, gutter);
     await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     await seedQuiz(tester, db, 'Another', [{...abcd, 'count': 10}]); // Home reloads under the form
@@ -236,7 +226,7 @@ void main() {
     await tester.tap(find.byTooltip('Close and discard'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsNothing);
-    expect(tester.getTopLeft(find.text('Quizzes')).dx, 18);
+    expect(tester.getTopLeft(find.text('Quizzes')).dx, gutter);
   });
 
   testWidgets('the count pill on the card opens that class\'s results', (tester) async {
@@ -269,5 +259,67 @@ void main() {
     await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsOneWidget);
+  });
+
+  testWidgets('a marked quiz with no answer key says No key, not Done (review finding 9)', (tester) async {
+    final db = testDb(tester);
+    final (keyless, _) = await scanned(tester, db, 'Keyless', DateTime(2026, 10, 30), 'P', rights: [8, 8], classSize: 2);
+    await scanned(tester, db, 'Keyed', DateTime(2026, 10, 29), 'Q', rights: [8, 8], classSize: 2);
+    await tester.runAsync(() => db.customStatement('UPDATE quizzes SET key_json = NULL WHERE id = ?', [keyless]));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('No key'), findsOneWidget);
+  });
+
+  testWidgets('a marked quiz opens Results with one class and the quiz with several (exam D4)', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Solo', DateTime(2026, 10, 30), 'P', rights: [8, 8], classSize: 2);
+    final (duo, _) = await scanned(tester, db, 'Duo', DateTime(2026, 10, 29), 'Q', rights: [8, 8], classSize: 2);
+    await tester.runAsync(() async => db.setQuizClasses(duo, [...await db.classesOf(duo), await db.addClassList('R')]));
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    await tester.tap(find.text('Solo'));
+    await settle(tester);
+    expect(find.byType(ResultsScreen), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget); // the quiz page is under Results, so it can still be reached
+    await tester.pageBack();
+    await settle(tester);
+    await tester.tap(find.text('Duo'));
+    await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget);
+  });
+
+  testWidgets('a quiz with no key says so whether or not it is printed', (tester) async {
+    final db = testDb(tester);
+    await seedQuiz(tester, db, 'Unprinted', [{...abcd, 'count': 10}]);
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('Not printed'), findsOneWidget);
+  });
+
+  testWidgets('every row has one progress pill, and No key is only ever inline red text', (tester) async {
+    final db = testDb(tester);
+    await scanned(tester, db, 'Half', DateTime(2026, 10, 31), 'E', rights: [8], classSize: 2); // 1 of 2 scanned
+    await scanned(tester, db, 'Checking', DateTime(2026, 10, 30), 'A', rights: [8, 8], classSize: 2, flagged: 1);
+    await scanned(tester, db, 'Partial', DateTime(2026, 10, 29), 'B', rights: [8, 8], classSize: 4);
+    await scanned(tester, db, 'Complete', DateTime(2026, 10, 28), 'C', rights: [8, 8], classSize: 2);
+    final (keyless, _) = await scanned(tester, db, 'Keyless', DateTime(2026, 10, 27), 'D', rights: [8, 8, 8], classSize: 3);
+    final waiting = await seedQuiz(tester, db, 'Waiting', [{...abcd, 'count': 10}]);
+    await seedQuiz(tester, db, 'Unprinted', [{...abcd, 'count': 10}]);
+    await tester.runAsync(() async {
+      await db.customStatement('UPDATE quizzes SET key_json = NULL WHERE id = ?', [keyless]);
+      await db.markPrinted(waiting);
+    });
+    await pumpScreen(tester, db, QuizzesScreen(today: today));
+
+    final pills = ['1 to check', '1/2', 'Done', '3/3', 'Not started', 'Not printed'];
+    for (final t in pills) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    // Keyless is not Done; its row, like the unprinted one, says No key in the meta line, with no red pill
+    expect(find.text('No key'), findsNWidgets(3)); // Keyless, Waiting, Unprinted
+    expect(find.descendant(of: find.byType(StatusPill), matching: find.text('No key')), findsNothing);
   });
 }

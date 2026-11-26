@@ -42,7 +42,7 @@ void main() {
     await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
 
     expect(find.text('Check Q7'), findsOneWidget);
-    expect(find.text('Ben Cruz, 1 of 2 to check'), findsOneWidget);
+    expect(find.text('Cruz, Ben, 1 of 2 to check'), findsOneWidget);
     expect(find.text('C looks erased. Which did Ben mean?'), findsOneWidget);
     expect(find.text('Next (1 left)'), findsOneWidget);
     await settleImages(tester);
@@ -63,8 +63,8 @@ void main() {
     await expectGuidelines(tester);
     await tester.enterText(find.byType(TextField), 'ana');
     await settle(tester);
-    expect(find.text('Ben Cruz'), findsNothing);
-    await tester.tap(find.text('Ana Reyes'));
+    expect(find.text('Cruz, Ben'), findsNothing);
+    await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
     sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect(sheets.last.studentRowId, isNotNull);

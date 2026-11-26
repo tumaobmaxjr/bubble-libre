@@ -36,6 +36,36 @@ Future<int> sheetFor(AppDb db, int quiz, int classId, int? student, int right, {
     resolvedJson: '{}');
 
 void main() {
+  test('lastNameKey: before a comma, else the last word, without accents or case', () {
+    expect(lastNameKey('Cruz, Ben'), 'cruz');
+    expect(lastNameKey('Ben Cruz'), 'cruz');
+    expect(lastNameKey('Juan Dela Cruz'), 'dela cruz');
+    expect(lastNameKey('Maria De Los Santos'), 'de los santos');
+    expect(lastNameKey('Dela Cruz, Juan'), 'dela cruz');
+    expect(lastNameKey('Nuñez'), 'nunez');
+    expect(lastNameKey('  '), '');
+  });
+
+  test('lastFirst: last word first, particles stay with the surname, a comma stays as stored', () {
+    expect(lastFirst('Ana Reyes'), 'Reyes, Ana');
+    expect(lastFirst('Reyes, Ana'), 'Reyes, Ana');
+    expect(lastFirst('Juan Dela Cruz'), 'Dela Cruz, Juan');
+    expect(lastFirst('Maria De Los Santos'), 'De Los Santos, Maria');
+    expect(lastFirst('Jose del Rosario'), 'del Rosario, Jose');
+    expect(lastFirst('Ben san Pedro'), 'san Pedro, Ben');
+    expect(lastFirst('Liza STA. Maria'), 'STA. Maria, Liza');
+    expect(lastFirst('Ana Maria Santa Cruz'), 'Santa Cruz, Ana Maria');
+    expect(lastFirst('Madonna'), 'Madonna');
+    expect(lastFirst('  Ana   Reyes '), 'Reyes, Ana');
+    expect(lastFirst(''), '');
+  });
+
+  test('names sort by the surname lastFirst shows', () {
+    final names = ['Juan Dela Cruz', 'Ana Reyes', 'Ben Cruz', 'Dela Rosa, Al'];
+    names.sort((a, b) => lastNameKey(a).compareTo(lastNameKey(b)));
+    expect(names, ['Ben Cruz', 'Juan Dela Cruz', 'Dela Rosa, Al', 'Ana Reyes']);
+  });
+
   late AppDb db;
   late int cls, ana, ben;
   setUp(() async {
@@ -188,11 +218,14 @@ void main() {
       expect(r.taken, 1);
     });
 
-    test('a removed student added back gets their sheets back', () async {
+    test('a removed student keeps their scores, and added back is the same student', () async {
       final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
       await sheetFor(db, q1, cls, ana, 16);
-      await db.deleteStudent(ana);
+      await db.removeStudent(ana);
+      expect((await studentReport(db, ana)).rows.single.percent, 80);
+      expect((await classReports(db, cls)).map((r) => r.student.id), isNot(contains(ana)));
       final back = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+      expect(back, ana);
       expect((await studentReport(db, back)).rows.single.percent, 80);
     });
 
@@ -338,7 +371,7 @@ void main() {
     }
     final quiz = (await db.getQuiz(q))!;
     expect(byName(await sheetViews(db, quiz)).map((s) => s.name), sorted);
-    expect(byScore(await sheetViews(db, quiz)).map((s) => s.name), sorted); // tied scores
+    expect(byLastName(await sheetViews(db, quiz)).map((s) => s.name), sorted); // one word each: the last name is the name
   });
 
   test('classImpact counts a class\'s students, its sheets on every quiz, and names the quizzes', () async {
@@ -354,8 +387,8 @@ void main() {
     expect(i.name, 'Grade 8 Malunggay');
     expect(i.students, 2);
     expect(i.sheets, 3);
-    expect(i.quizzes.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2', 'Math Quiz 3']);
-    expect(i.scanned.map((q) => q.name), ['Math Quiz 1', 'Math Quiz 2']);
+    expect(i.quizzes.map((q) => q.name), unorderedEquals(['Math Quiz 1', 'Math Quiz 2', 'Math Quiz 3'])); // ids are random
+    expect(i.scanned.map((q) => q.name), unorderedEquals(['Math Quiz 1', 'Math Quiz 2']));
     expect(await classImpact(db, 999), isNull);
   });
 

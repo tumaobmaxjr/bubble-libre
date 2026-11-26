@@ -1,14 +1,20 @@
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
+import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
+import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'class_dashboard_test.dart' show seedDashboard;
 import 'harness.dart';
 
 /// No overflow, no word broken across lines, no line clipped. Ellipsized text (a set maxLines) is meant to be cut.
@@ -49,10 +55,63 @@ void main() {
         await _open(tester, db, height, const NewQuizScreen());
         expectTextWhole(tester);
         if (height > 640) {
-          await tester.tap(find.text('Custom'));
+          await tester.tap(find.text('Custom').first);
+          await settle(tester);
+          expectTextWhole(tester);
+          for (final box in ['Classes', 'Answer key', 'More options']) {
+            await tester.tap(find.text(box));
+            await settle(tester);
+          }
+          expectTextWhole(tester);
+        }
+      });
+
+      testWidgets('Class dashboard, on each tab', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        await pumpScreen(tester, db, ClassListScreen(classListId: c), height: height);
+        expectTextWhole(tester);
+        // on a small phone at 2x the tabs start below the fold: the page scrolls to them
+        if (height < 1000) await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await settle(tester);
+        for (final tab in ['Quizzes', 'Hard questions']) {
+          await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text(tab)));
           await settle(tester);
           expectTextWhole(tester);
         }
+      });
+
+      testWidgets('Edit class, with students', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        final list = (await tester.runAsync(() => db.getClassList(c)))!;
+        await _open(tester, db, height, NewClassScreen(editing: list));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Settings, with Appearance on one line', (tester) async {
+        final db = testDb(tester);
+        await pumpScreen(tester, db, const SettingsScreen(), height: height);
+        expect(tester.takeException(), isNull);
+        expect(find.text('System'), findsOneWidget);
+        final system = tester.renderObject<RenderParagraph>(find.text('System'));
+        expect(system.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(system.size.width + 0.5));
+      });
+
+      testWidgets('Student report', (tester) async {
+        final db = testDb(tester);
+        final c = await seedDashboard(tester, db);
+        final student = (await tester.runAsync(() => db.studentsIn(c)))!.first.id;
+        await _open(tester, db, height, StudentReportScreen(studentRowId: student));
+        expectTextWhole(tester);
+      });
+
+      testWidgets('Import check', (tester) async {
+        final db = testDb(tester);
+        await _open(tester, db, height, ImportCheckScreen(fileName: 'Malunggay list.xlsx', tabs: const {
+          'Section': [['ID No.', 'Surname', 'Given name'], ['260107', 'Cruz', 'Ben'], ['260112', 'Dela Cruz', 'Juan']],
+        }, existingIdKeys: {studentIdKey('260107')}));
+        expectTextWhole(tester);
       });
 
       testWidgets('New class', (tester) async {
@@ -115,7 +174,7 @@ void main() {
         )), height: height);
         await tester.tap(find.text('Open'));
         await settle(tester);
-        expect(find.text('Report cards to redo'), findsOneWidget);
+        expect(find.text('Student summaries to redo'), findsOneWidget);
         expectTextWhole(tester);
       });
     });

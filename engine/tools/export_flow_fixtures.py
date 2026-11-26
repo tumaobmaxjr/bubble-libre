@@ -1,8 +1,8 @@
-"""Write the flow test's photos: app/integration_test/fixtures/flow-<student>.jpg + flow.json.
+"""Write the flow test's photos: app/test/fixtures/flow/flow-<student>.jpg + flow.json.
 
 Run from engine/: .venv/bin/python tools/export_flow_fixtures.py
 
-The flow test (app/integration_test/flow_test.dart) makes "Math Quiz 3" with New quiz's defaults
+The flow test (app/test/flow_test.dart) makes "Math Quiz 3" with New quiz's defaults
 (20 questions, A to D) as the first quiz of an empty database (template id 1, letter paper in the
 test's en_US locale), then scans three sheets with the real phone engine. This lays out the same sheet,
 fills it like the test's story and checks the reference engine reads each photo exactly as the test
@@ -25,7 +25,7 @@ from bubblelibre.render import render
 from bubblelibre.template import from_dict
 
 ENGINE = Path(__file__).resolve().parent.parent
-OUT = ENGINE.parent / "app" / "integration_test" / "fixtures"
+OUT = ENGINE.parent / "app" / "test" / "fixtures" / "flow"
 SEED, DPI, SIZE, QUALITY = 3000, 200, (1125, 1500), 85
 MAX_BYTES = 1536 * 1024
 KEY = "ABCD"  # q1 A, q2 B, q3 C, q4 D, q5 A ...

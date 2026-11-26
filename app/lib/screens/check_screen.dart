@@ -23,22 +23,27 @@ typedef _Item = (SheetView, Flag?);
 String _join(List<String> xs) =>
     xs.length < 2 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} and ${xs.last}';
 
-/// The engine's reason in plain words, e.g. "C looks erased. Which did Ben mean?"
-String flagSentence(Flag f, Question q, String? studentName) {
-  final who = studentName?.split(' ').first ?? 'the student';
+/// The marks the engine flagged, as the question's own labels.
+List<String> flagMarks(Flag f, Question q) {
   // A number's bubbles are digits (rows) in columns: the mark is the digit, not the column.
   final digits = q.readRule == 'digit_columns';
-  final marks = [
+  return [
     for (final (r, c) in f.cells)
       if (digits ? r < q.rowLabels.length : c < q.colLabels.length) digits ? q.rowLabels[r] : q.colLabels[c]
   ];
+}
+
+/// The engine's reason in plain words, e.g. "C looks erased."
+String flagWhat(Flag f, Question q) {
+  final digits = q.readRule == 'digit_columns';
+  final marks = flagMarks(f, q);
   final suggested = switch (f.suggestion) {
     List l => l.map((s) => '$s').toSet(),
     String s when digits => s.split('').toSet(),
     final s => {'$s'},
   };
   final erased = marks.where((m) => !suggested.contains(m)).toList();
-  final what = switch (f.reason) {
+  return switch (f.reason) {
     'erased' when erased.isNotEmpty => '${_join(erased)} ${erased.length == 1 ? 'looks' : 'look'} erased.',
     'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
     'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
@@ -47,8 +52,11 @@ String flagSentence(Flag f, Question q, String? studentName) {
     'low_contrast' => 'Glare makes this hard to read.',
     _ => 'This mark is unclear.',
   };
-  return '$what Which did $who mean?';
 }
+
+/// [flagWhat] and the question, e.g. "C looks erased. Which did Ben mean?"
+String flagSentence(Flag f, Question q, String? studentName) =>
+    '${flagWhat(f, q)} Which did ${studentName == null ? 'the student' : (studentName.contains(',') ? studentName.split(',').last : studentName).trim().split(' ').first} mean?';
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {
@@ -94,7 +102,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         .toList();
     if (others.isNotEmpty) {
       if (!mounted) return;
-      final replace = await askReplace(context, student.name);
+      final replace = await askReplace(context, lastFirst(student.name));
       if (replace == null) return;
       // Keep the first: this sheet goes. Replace: the earlier one goes.
       await _db.transaction(() async {
@@ -135,7 +143,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         final quiz = (await db.getQuiz(widget.quizId))!;
         return (
           templateOf(quiz),
-          await sheetViews(db, quiz, classListId: widget.classListId),
+          await sheetViews(db, quiz, classListId: widget.classListId, withCrop: true), // the name photo shows on the match page
           await db.getClassList(widget.classListId),
           await db.studentsIn(widget.classListId),
         );
@@ -175,7 +183,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Widget _photo(Uint8List? png, String label, {double height = 96}) => Container(
-        margin: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+        margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 6),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           // White on purpose: the photo is of a real paper sheet.
@@ -215,12 +223,12 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         };
     return TitledPage(
       title: 'Check ${f.questionId.toUpperCase()}',
-      subtitle: s.student == null ? progress : '${s.student!.name}, $progress',
+      subtitle: s.student == null ? progress : '${lastFirst(s.student!.name)}, $progress',
       body: ListView(
         children: [
           _photo(s.crops[f.questionId], 'Close-up of the marks'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
               Icon(Icons.flag_outlined, size: 20, color: context.palette.ink),
               Expanded(child: Text(flagSentence(f, q, s.student?.name), style: sheetText(15))),
@@ -300,7 +308,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         children: [
           _photo(s.row.nameCrop, 'Photo of the name the student wrote', height: 56),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
             child: Text(
               read is String && read.isNotEmpty
                   ? 'Student ID $read is not on ${list.name}.'
@@ -309,7 +317,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
             child: TextField(
               controller: _search,
               decoration: const InputDecoration(labelText: 'Find a student', prefixIcon: Icon(Icons.search)),
@@ -320,7 +328,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             for (final st in shown)
               RuledRow(
                 icon: Icons.person_outline,
-                title: Text(st.name),
+                title: Text(lastFirst(st.name)),
                 subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
                 onTap: () => _pick(s, st),
               ),

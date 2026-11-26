@@ -129,4 +129,49 @@ void main() {
     expect(gate.feed(FrameInfo(moved, steady.sharpness, steady.size)), isFalse);
     expect(gate.hint, 'Hold still');
   });
+
+  group('sameSheet: a refusal of another sheet must signal again (review of fa7a0e1, finding 4)', () {
+    FrameInfo frame({int id = 7, double shift = 0}) => FrameInfo([
+          for (final (k, o) in const [Offset(10, 10), Offset(300, 10), Offset(10, 600), Offset(300, 600)].indexed)
+            (id + k, [for (final d in const [Offset(0, 0), Offset(20, 0), Offset(20, 20), Offset(0, 20)]) o + d + Offset(shift, 0)])
+        ], 500.0, const Size(360, 640));
+
+    /// Feeds [f] until the gate fires; its sameSheet is read straight after.
+    bool fires(CaptureGate g, FrameInfo f) {
+      for (var i = 0; i < 20; i++) {
+        if (g.feed(f)) return true;
+      }
+      return false;
+    }
+
+    test('the first fire is a new sheet; the same sheet retaken is the same', () {
+      final g = CaptureGate();
+      expect(fires(g, frame()), isTrue);
+      expect(g.sameSheet, isFalse);
+      g.reset(armed: true); // refused: retake
+      expect(fires(g, frame()), isTrue);
+      expect(g.sameSheet, isTrue);
+    });
+
+    test('a different sheet swapped in under 2.5 s is another sheet, even after a retake reset', () {
+      final g = CaptureGate();
+      fires(g, frame());
+      g.reset(armed: true);
+      expect(fires(g, frame(id: 20)), isTrue); // other quiz, markers differ
+      expect(g.sameSheet, isFalse);
+      g.reset(armed: true);
+      expect(fires(g, frame(id: 20, shift: 80)), isTrue); // same layout, put down somewhere else
+      expect(g.sameSheet, isFalse);
+    });
+
+    test('a sheet that left the frame and came back counts as another', () {
+      final g = CaptureGate();
+      fires(g, frame());
+      for (var i = 0; i < CaptureGate.leftFrames; i++) {
+        g.feed(FrameInfo(const [], 0, const Size(360, 640)));
+      }
+      expect(fires(g, frame()), isTrue);
+      expect(g.sameSheet, isFalse);
+    });
+  });
 }

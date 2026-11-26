@@ -86,7 +86,7 @@ void main() {
       final c = id.centers[id.rowLabels.indexOf(digit)][col];
       cv.circle(image, cv.Point((c.dx * pxPerMm).round(), (c.dy * pxPerMm).round()), (t.bubbleDiameterMm * pxPerMm * .42).round(), cv.Scalar.black, thickness: -1);
     }
-    final got = PhoneEngine().scanSync(cv.imencode('.jpg', image).$2, t);
+    final got = PhoneEngine().scanSync(cv.imencode('.jpg', image).$2, {t.id: t});
 
     expect(got.responses['student_id'], written);
     expect(got.flags.where((f) => f.questionId == 'student_id'), isEmpty);

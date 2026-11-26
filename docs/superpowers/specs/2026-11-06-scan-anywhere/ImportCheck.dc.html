@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check your class list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:#1B1E21;text-decoration:none}
+select{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden">
+  <div style="display: flex; align-items: center; padding: 48px 12px 0">
+    <a href="ImportGuide.dc.html" aria-label="Back to the import guide" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+  </div>
+  <div style="padding: 2px 20px 0">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15">Check your list</h1>
+    <div style="font-size: 14px; color: #5A5F65; margin-top: 4px">Malunggay list.xlsx has 40 rows and 4 columns</div>
+  </div>
+
+  <div style="padding: 16px 20px 0; font-size: 14px; font-weight: 700; color: #5A5F65">Which column is which?</div>
+  <div style="padding: 8px 20px 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; align-items: center">
+    <label for="c-sheet" style="font-size: 15px; font-weight: 700">Excel tab</label>
+    <select id="c-sheet" style="height: 44px; padding: 0 10px; border: 1px solid #5A5F65; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-size: 15px"><option>Section Malunggay</option></select>
+    <label for="c-id" style="font-size: 15px; font-weight: 700">Student ID</label>
+    <select id="c-id" style="height: 44px; padding: 0 10px; border: 1px solid #5A5F65; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-size: 15px"><option>ID No.</option></select>
+    <label for="c-last" style="font-size: 15px; font-weight: 700">Last name</label>
+    <select id="c-last" style="height: 44px; padding: 0 10px; border: 1px solid #5A5F65; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-size: 15px"><option>Surname</option></select>
+    <label for="c-first" style="font-size: 15px; font-weight: 700">First name</label>
+    <select id="c-first" style="height: 44px; padding: 0 10px; border: 1px solid #5A5F65; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-size: 15px"><option>Given name</option></select>
+  </div>
+
+  <div style="padding: 16px 20px 6px; font-size: 14px; font-weight: 700; color: #5A5F65">How it will look</div>
+  <div style="border-top: 1px solid #E3E5E1">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 20px; border-bottom: 1px solid #E3E5E1"><span style="font-size: 16px; font-weight: 700">Cruz, Ben</span><span style="font-size: 13px; color: #5A5F65">Already on the class · 260107</span></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 20px; border-bottom: 1px solid #E3E5E1"><span style="font-size: 16px; font-weight: 700">Dela Cruz, Juan</span><span style="font-size: 13px; color: #5A5F65">260112</span></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 20px; border-bottom: 1px solid #E3E5E1"><span style="font-size: 16px; font-weight: 700">Reyes, Ana</span><span style="font-size: 13px; color: #5A5F65">260104</span></div>
+  </div>
+  <div style="padding: 6px 20px 0; font-size: 13px; color: #5A5F65">and 35 more</div>
+
+  <div style="margin: 12px 20px 0; padding: 10px 12px; background: #FFE14D; border-radius: 12px">
+    <div style="font-size: 14px; font-weight: 800">2 rows will be left out</div>
+    <div style="font-size: 13px; line-height: 1.4; margin-top: 2px">Row 14 has no ID. Row 27 has the same ID as row 3.</div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 26px; background: #FBFBF8; border-top: 1px solid #E3E5E1">
+    <button style="width: 100%; height: 54px; border: 0; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-family: inherit; font-size: 17px; font-weight: 800">Add 37 students</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

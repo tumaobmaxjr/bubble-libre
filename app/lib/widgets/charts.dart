@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'board_icons.dart';
 
 import '../data/quiz_data.dart' show plural;
 import '../theme.dart';
@@ -20,7 +21,7 @@ class AverageText extends StatelessWidget {
     final shown = shownPercent(average, passPercent);
     return Text('$shown%',
         semanticsLabel: 'Average $shown percent${below ? ', below the pass mark' : ''}',
-        style: sheetText(size, weight: FontWeight.w800, color: below ? context.palette.red : context.palette.ink));
+        style: sheetText(size, weight: FontWeight.w800, tabular: true, color: below ? context.palette.red : context.palette.ink));
   }
 }
 
@@ -43,16 +44,10 @@ class ScoreBands extends StatelessWidget {
   /// The band holding the pass mark, which carries the ▲.
   int get _markBand => _edges.lastIndexWhere((e) => e <= passPercent).clamp(0, _labels.length - 1);
 
-  /// Where [passPercent] falls across the chart, 0 to 1: each band is a fifth of it.
-  double get _line {
-    final i = _markBand;
-    return (i + (passPercent - _edges[i]) / (_edges[i + 1] - _edges[i])) / _labels.length;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    const height = 74.0;
+    const height = 64.0;
     final most = bands.fold(1, (a, b) => b > a ? b : a);
     return Semantics(
       label: _label,
@@ -63,41 +58,38 @@ class ScoreBands extends StatelessWidget {
         children: [
           SizedBox(
             height: height,
-            child: Stack(children: [
-              Row(
-                spacing: 8,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < bands.length; i++)
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-                        child: Container(
-                          // An empty band keeps a thin base mark so the scale stays readable.
-                          height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                          color: bands[i] == 0 ? p.hairline : (i < 4 && _edges[i + 1] <= passPercent ? p.red : p.ink),
-                        ),
+            child: Row(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < bands.length; i++)
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                      child: Container(
+                        // An empty band keeps a thin base mark so the scale stays readable.
+                        height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
+                        color: bands[i] == 0 ? p.hairline : (i < 4 && _edges[i + 1] <= passPercent ? p.red : p.ink),
                       ),
                     ),
-                ],
-              ),
-              Positioned.fill(
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: _line,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Container(key: const ValueKey('pass-line'), width: 1.5, color: p.muted),
                   ),
-                ),
-              ),
-            ]),
+              ],
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Row(spacing: 8, children: [
             for (var i = 0; i < bands.length; i++)
               Expanded(
-                child: Text('${_labels[i]}${i == _markBand ? ' ▲ pass' : ''}\n${bands[i]}', textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
+                child: i == _markBand
+                    ? Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: '${_labels[i]} '),
+                          WidgetSpan(alignment: PlaceholderAlignment.middle, child: BoardIcons.passMark(size: 11, color: p.ink)),
+                          const TextSpan(text: ' pass'),
+                        ]),
+                        textAlign: TextAlign.center,
+                        style: sheetText(11, weight: FontWeight.w800, color: p.ink))
+                    : Text(_labels[i], textAlign: TextAlign.center, style: sheetText(11, color: p.muted)),
               ),
           ]),
         ],

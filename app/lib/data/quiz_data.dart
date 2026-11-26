@@ -35,6 +35,25 @@ Map<String, dynamic>? specOf(Quiz q) => (jsonDecode(q.templateJson) as Map<Strin
 
 Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as Map<String, dynamic>);
 
+final _parsedTemplates = <String, Template>{};
+
+/// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
+/// re-parse them all; one that changed or was deleted drops out of the cache here. A quiz whose template
+/// can't be read is left out.
+Future<Map<int, Template>> allTemplates(AppDb db) async {
+  final fresh = <String, Template>{};
+  final all = <int, Template>{};
+  for (final q in await db.allQuizzes()) {
+    try {
+      all[q.id] = fresh[q.templateJson] = _parsedTemplates[q.templateJson] ?? templateOf(q);
+    } catch (_) {
+      // one unreadable quiz row (TemplateError, or not even JSON) must not stop the others being scanned
+    }
+  }
+  _parsedTemplates..clear()..addAll(fresh);
+  return all;
+}
+
 /// How many digits the sheet has for the Student ID.
 int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;
 
@@ -103,6 +122,9 @@ class SheetView {
   };
   late final Grade? grade;
 
+  /// Matched to a student still on the class list: what the scanned count counts.
+  bool get onList => student != null && student!.removedAt == null;
+
   int get toCheck => openFlags.length + (student == null ? 1 : 0);
 
   /// Null while anything is left to check or there is no key: never a score that may be wrong.
@@ -115,7 +137,7 @@ class SheetView {
 
   String get status => score == null ? 'needs review' : 'ok';
 
-  String get name => student?.name ?? 'Unknown student';
+  String get name => student == null ? 'Unknown student' : lastFirst(student!.name);
 
   /// The class list's ID, or what the engine read when the sheet is unmatched.
   String get studentId => student?.studentId ?? (responses['student_id'] as String? ?? '');
@@ -130,18 +152,12 @@ int _nameOrder(SheetView a, SheetView b) {
 List<SheetView> byName(List<SheetView> sheets) =>
     [...sheets]..sort((a, b) => (a.student == null) != (b.student == null) ? (a.student == null ? 1 : -1) : _nameOrder(a, b));
 
-/// High to low, ties by name; sheets with no score yet last, by name.
-List<SheetView> byScore(List<SheetView> sheets) {
-  final named = byName(sheets);
-  return [
-    ...[for (final s in named) if (s.percent != null) s]
-      ..sort((a, b) {
-        final c = b.percent!.compareTo(a.percent!);
-        return c != 0 ? c : _nameOrder(a, b);
-      }),
-    for (final s in named) if (s.percent == null) s,
-  ];
-}
+/// By last name (see [lastNameKey]), then by name; unknown students last. The names themselves are shown as stored.
+List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
+      if ((a.student == null) != (b.student == null)) return a.student == null ? 1 : -1;
+      final c = lastNameKey(a.name).compareTo(lastNameKey(b.name));
+      return c != 0 ? c : _nameOrder(a, b);
+    });
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
@@ -172,11 +188,11 @@ SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? k
 
 /// [students] by row id, when the caller has them already. With [onBad], a sheet that can't be read is left out.
 Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
-    {int? classListId, Map<int, Student>? students, void Function(String)? onBad}) async {
-  final byId = students ?? {for (final s in await db.allStudents()) s.id: s};
+    {int? classListId, Map<int, Student>? students, void Function(String)? onBad, bool withCrop = false}) async {
+  final byId = students ?? {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
   final key = keyOf(quiz);
   return [
-    for (final r in await db.sheetsFor(quiz.id))
+    for (final r in await db.sheetsFor(quiz.id, withCrop: withCrop))
       if (classListId == null || r.classListId == classListId)
         ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
   ];
@@ -240,9 +256,9 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c};
-  final students = {for (final s in await db.allStudents()) s.id: s};
+  final students = {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
   final sizes = <int, int>{};
-  for (final s in students.values) {
+  for (final s in students.values.where((s) => s.removedAt == null)) {
     sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
   }
   final out = <QuizSummary>[];
@@ -258,7 +274,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId]?.name ?? '',
-        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.student != null).length,
+        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.onList).length,
         total: (await db.studentsIn(last.classListId)).length,
       );
     }
@@ -267,7 +283,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         if (lists[id] case final list?)
           ClassProgress(
             list: list,
-            scanned: sheets.where((s) => s.row.classListId == id && s.student != null).length,
+            scanned: sheets.where((s) => s.row.classListId == id && s.onList).length,
             total: sizes[id] ?? 0,
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
           )
@@ -313,15 +329,15 @@ String homeLine(QuizSummary q) {
 
 /// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
 ({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
-  // ties broken by id: List.sort is not stable, and the list must not reshuffle between rebuilds
+  // ties broken by the order the quizzes were made (ids are random): List.sort is not stable, and the list must not reshuffle
   int undatedLast(QuizSummary a, QuizSummary b) => (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0);
   int soonestFirst(QuizSummary a, QuizSummary b) {
     final byDay = a.day == null || b.day == null ? undatedLast(a, b) : a.day!.compareTo(b.day!);
-    return byDay != 0 ? byDay : a.quiz.id.compareTo(b.quiz.id);
+    return byDay != 0 ? byDay : compareMade(a.quiz, b.quiz);
   }
   int newestFirst(QuizSummary a, QuizSummary b) {
     final byDay = a.day == null || b.day == null ? undatedLast(a, b) : b.day!.compareTo(a.day!);
-    return byDay != 0 ? byDay : b.quiz.id.compareTo(a.quiz.id);
+    return byDay != 0 ? byDay : compareMade(b.quiz, a.quiz);
   }
   return (
     comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(soonestFirst),

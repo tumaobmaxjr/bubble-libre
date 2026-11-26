@@ -16,7 +16,7 @@ String resultsCsv(List<SheetView> sheets, Template t) {
     ['name', 'student_id', 'score', 'max_score', 'percent', 'status', ...questions],
     for (final s in byName(sheets))
       [
-        _text(s.student?.name ?? ''),
+        _text(s.student == null ? '' : s.name),
         _text(s.studentId),
         s.score == null ? '' : fmtNum(s.score!),
         s.grade == null ? '' : fmtNum(s.grade!.maxScore),

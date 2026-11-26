@@ -8,9 +8,9 @@ import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/feedback.dart';
-import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -59,7 +59,7 @@ void main() {
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
     expect(find.text('12 / 20'), findsOneWidget);
     expect(find.bySemanticsLabel('12 of 20 sheets scanned'), findsOneWidget);
-    expect(find.text('Ben Cruz'), findsOneWidget);
+    expect(find.textContaining('Cruz, Ben'), findsOneWidget);
     expect(find.text('Check Q7'), findsOneWidget);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     expect(fb.signals, [ScanSignal.saved, ScanSignal.needsCheck]);
@@ -90,7 +90,74 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget); // two flags, one sheet
-    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1 to check')), findsOneWidget);
+  });
+
+  testWidgets('the to check button is hidden while a card waits for an answer (review finding 2)', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {'q1': 'A'}, flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0)])]),
+          () => outcome('999999', {'q1': 'A'}),
+        ]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.byTooltip('1 sheet to check'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Unknown ID 999999'), findsOneWidget);
+    expect(find.byTooltip(RegExp('to check')).hitTestable(), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
+    expect(find.byTooltip('2 sheets to check'), findsOneWidget); // the unmatched sheet needs a check too
+  });
+
+  testWidgets('Can\'t read signals once for a sheet the gate keeps retaking, and again for a new sheet or a tap on Retake', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    final camera = _ManualCamera();
+    ScanOutcome refuse() => throw ScanFailure('Only 3 markers found; retake it, please');
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(fb),
+      engineProvider.overrideWithValue(StubEngine([for (var i = 0; i < 4; i++) refuse])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    Future<void> photo() async {
+      camera.photos.removeAt(0).complete(Uint8List.fromList([1]));
+      await settle(tester);
+    }
+
+    await settle(tester);
+    await photo();
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    await photo(); // the gate retakes the same sheet: still one card
+    expect(camera.retakes.last, isTrue);
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    camera.sameSheet = false; // a different sheet came into view
+    await photo();
+    expect(fb.signals, [ScanSignal.needsCheck, ScanSignal.needsCheck]);
+    camera.sameSheet = true;
+    await tester.tap(find.text('Retake'));
+    await settle(tester);
+    await photo();
+    expect(fb.signals.length, 3);
+    expect(find.text("Can't read this sheet"), findsOneWidget);
+  });
+
+  testWidgets('a removed student is left out of both numbers of the counter', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db, students: [('000001', 'Ana Reyes'), ('000002', 'Ben Cruz'), ('000003', 'Cy Lim')]);
+    await tester.runAsync(() async {
+      for (final s in (await db.studentsIn(list)).take(2)) {
+        await db.addSheet(quizId: quiz, classListId: list, studentRowId: s.id, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      }
+      await db.removeStudent((await db.studentsIn(list)).first.id);
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([]));
+    expect(find.text('1 / 2'), findsOneWidget);
   });
 
   testWidgets('an unmatched sheet is not counted as scanned, and a class with no students does not divide by 0', (tester) async {
@@ -133,13 +200,13 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
+    expect(find.textContaining('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Tap to fix now'), findsNothing);
-    expect(find.text('Ben Cruz'), findsNothing);
+    expect(find.textContaining('Tap to fix now'), findsNothing);
+    expect(find.text('Cruz, Ben'), findsNothing);
   });
 
-  testWidgets('a clean sheet gets a saved card with its ID, score and percent for about 1.5 s', (tester) async {
+  testWidgets('a clean sheet gets a saved card with its ID and answers read, never a score, for about 1.5 s', (tester) async {
     final db = testDb(tester);
     final handle = tester.ensureSemantics();
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -149,11 +216,12 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Ana Reyes'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('ID 004217, saved')), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217 · Saved'), findsOneWidget);
-    expect(find.text('18/20'), findsOneWidget);
-    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('20/20'), findsOneWidget);
+    expect(find.text('answers read'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing); // 18 right would be 90%: a score is never shown here
+    expect(find.text('18/20'), findsNothing);
     await tester.pump(const Duration(milliseconds: 500)); // settle() already used a little of the 1.5 s
     expect(find.text('004217 · Saved'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1500));
@@ -171,12 +239,14 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    await tester.tap(find.text('Tap to fix now'));
+    await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsOneWidget);
-    await tester.tap(find.text('Leave blank'));
+    expect(find.byType(StudentSheetScreen), findsOneWidget); // the Scanned sheet, as the board links it
+    expect(find.text('Rescan'), findsNothing); // a second camera over the live one could kill its preview
+    await tester.tap(find.text('Leave blank (no point)'));
+    await tester.tap(find.text('Save and re-score'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsNothing);
+    expect(find.byType(StudentSheetScreen), findsNothing);
     expect(find.byType(ScanScreen), findsOneWidget);
   });
 
@@ -196,14 +266,15 @@ void main() {
     ]);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    await tester.tap(find.text('Tap to fix now'));
+    await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
-    expect(find.byType(CheckScreen), findsOneWidget);
+    expect(find.byType(StudentSheetScreen), findsOneWidget);
     camera.next.complete(Uint8List.fromList([9]));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(1)); // not read behind the check screen
     expect(fb.signals, [ScanSignal.needsCheck]);
-    await tester.tap(find.text('Leave blank'));
+    await tester.tap(find.text('Leave blank (no point)'));
+    await tester.tap(find.text('Save and re-score'));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
   });
@@ -231,7 +302,7 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Tap to fix now'), findsOneWidget);
+    expect(find.textContaining('Tap to fix now'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -300,8 +371,8 @@ void main() {
         overrides: scanOverrides([() => outcome('777777', {'q1': 'A'})]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('Unknown student'), findsOneWidget);
-    expect(find.text('Student ID not on the list'), findsOneWidget);
+    expect(find.text('Unknown ID 777777'), findsOneWidget);
+    expect(find.text('Add to class'), findsOneWidget);
     final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect(sheets.single.studentRowId, isNull);
   });
@@ -317,10 +388,14 @@ void main() {
         ]));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
+    await tester.tap(find.byTooltip('Close')); // the Unknown ID card waits; closing leaves the sheet unmatched
+    await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('ID 777777 is already scanned'), findsOneWidget);
+    expect(find.text('Already scanned: ID 777777'), findsOneWidget);
     await tester.tap(find.text('Replace'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Close')); // the replacement is unmatched too: its Unknown ID card waits
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet')); // a different unmatched ID is a different sheet
     await settle(tester);
@@ -363,7 +438,7 @@ void main() {
 
   for (final (button, responses, photos) in [
     ('Replace', ['B'], [[2]]),
-    ('Keep the first', ['A'], [[1]]),
+    ('Keep first', ['A'], [[1]]),
   ]) {
     testWidgets('$button on a second sheet of a student leaves one sheet with its own photo', (tester) async {
       final db = testDb(tester);
@@ -384,16 +459,17 @@ void main() {
     });
   }
 
-  testWidgets('a refused auto-capture shows the reason and re-arms the camera for the same sheet', (tester) async {
+  testWidgets('a refused auto-capture shows the Can\'t read card and re-arms the camera for the same sheet', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     final camera = FakeCaptureSource(Uint8List(0), auto: [Uint8List.fromList([1])]);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
-      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('Only 3 markers found; retake it, please')])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
     await settle(tester);
-    expect(find.text('retake it, please'), findsOneWidget);
+    expect(find.text("Can't read this sheet"), findsOneWidget);
+    expect(find.textContaining('markers'), findsNothing);
     expect(camera.retakes, [false, true]);
   });
 
@@ -402,13 +478,14 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     final camera = FakeCaptureSource(Uint8List(0));
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
-      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('Only 3 markers found; retake it, please')])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    expect(find.text('retake it, please'), findsOneWidget);
+    expect(find.text("Can't read this sheet"), findsOneWidget);
+    expect(find.textContaining('markers'), findsNothing);
     expect(camera.rearms, 1);
   });
 
@@ -438,5 +515,16 @@ class _GatedCamera extends FakeCaptureSource {
     if (!_first) return Completer<Uint8List>().future; // later captures wait for the next sheet
     _first = false;
     return next.future;
+  }
+}
+
+/// An auto-capturing camera whose photos arrive when the test completes them, with [sameSheet] set by the test.
+class _ManualCamera extends FakeCaptureSource {
+  _ManualCamera() : super(Uint8List(0));
+  final photos = <Completer<Uint8List>>[];
+  @override
+  Future<Uint8List> capture({bool retake = false}) {
+    retakes.add(retake);
+    return (photos..add(Completer<Uint8List>())).last.future;
   }
 }

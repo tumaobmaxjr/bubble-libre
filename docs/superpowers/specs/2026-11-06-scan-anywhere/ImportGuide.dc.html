@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import your class list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:#1B1E21;text-decoration:none}
+td,th{border:1px solid #C9CCD0;padding:7px 9px;font-size:14px;text-align:left;white-space:nowrap}
+th{background:#F2F3F0;font-weight:800}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden">
+  <div style="display: flex; align-items: center; padding: 48px 12px 0">
+    <a href="NewClass.dc.html" aria-label="Back to new class" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+  </div>
+  <div style="padding: 2px 20px 0">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15">Import your class list</h1>
+    <div style="font-size: 16px; line-height: 1.4; margin-top: 8px">Use the Excel file you already have. Each student needs an ID and a name.</div>
+  </div>
+
+  <ol style="margin: 16px 0 0; padding: 0 20px 0 40px; font-size: 16px; line-height: 1.4">
+    <li style="margin-bottom: 9px">Put each student on one row.</li>
+    <li style="margin-bottom: 9px">Keep a column for the student ID, using numbers only. School-wide IDs or numbers that restart in each class both work.</li>
+    <li>Keep one column for the full name, or one each for last and first name.</li>
+  </ol>
+
+  <div style="padding: 16px 20px 0; font-size: 14px; font-weight: 700; color: #5A5F65">For example</div>
+  <div style="padding: 8px 20px 0">
+    <table style="border-collapse: collapse; width: 100%">
+      <thead><tr><th>ID No.</th><th>Surname</th><th>Given name</th></tr></thead>
+      <tbody>
+        <tr><td>260107</td><td>Cruz</td><td>Ben</td></tr>
+        <tr><td>260112</td><td>Dela Cruz</td><td>Juan</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div style="padding: 10px 20px 0; font-size: 14px; color: #5A5F65; line-height: 1.4">Your columns can have any order or heading. You'll check them on the next screen before anything is saved.</div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 22px; background: #FBFBF8; border-top: 1px solid #E3E5E1">
+    <a href="ImportCheck.dc.html" style="height: 54px; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-size: 17px; font-weight: 800; display: flex; align-items: center; justify-content: center">Choose Excel file</a>
+    <button style="width: 100%; height: 44px; margin-top: 6px; border: 0; background: transparent; color: #1B1E21; font-family: inherit; font-size: 15px; font-weight: 700; text-decoration: underline">Get a blank template</button>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 4px; text-align: center">CSV works too. For an old .xls file, save it as .xlsx first.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

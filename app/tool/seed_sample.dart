@@ -108,13 +108,13 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   DateTime day(int offset) => DateTime(today.year, today.month, today.day + offset);
 
   // --- classes and students
-  final names = <String>{'Ana Reyes', 'Ben Cruz', 'Carla Santos', 'Jonah Bautista'};
+  final names = <String>{'Reyes, Ana', 'Cruz, Ben', 'Santos, Carla', 'Bautista, Jonah'};
   String name(bool long) {
     String pick(List<String> l) => l[rng.nextInt(l.length)];
     while (true) {
       final n = long
-          ? '${pick(_first)} ${pick(_first)} ${pick(_first)} de los Santos-${pick(_last)} ${pick(_last)}'
-          : '${pick(_first)} ${pick(_last)}';
+          ? 'de los Santos-${pick(_last)} ${pick(_last)}, ${pick(_first)} ${pick(_first)} ${pick(_first)}'
+          : '${pick(_last)}, ${pick(_first)}';
       if (names.add(n)) return n;
     }
   }
@@ -126,7 +126,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
     classIds.add(cid);
     for (var i = 0; i < count; i++) {
       var n = name(k == 8);
-      if (k == 0) n = const {17: 'Ana Reyes', 18: 'Ben Cruz', 19: 'Carla Santos'}[i] ?? n;
+      if (k == 0) n = const {17: 'Reyes, Ana', 18: 'Cruz, Ben', 19: 'Santos, Carla'}[i] ?? n;
       final id = k == 5 ? '13601234${(5000 + i).toString().padLeft(4, '0')}' : (4200 + k * 100 + i).toString().padLeft(6, '0');
       await db.addStudent(classListId: cid, studentId: id, name: n);
     }
@@ -199,7 +199,7 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
       await makeQuiz('Reading Quiz ${i + 1}', [_options(20)], -30 + 7 * i, pass: pass, classes: [0]),
   ];
   for (final (i, q) in reading.indexed) {
-    await scanClass(q, 0, 0.7, skip: {'004205', '004231'}, exact: {'Ana Reyes': 14}); // Ana: 70% on each, with three pass marks
+    await scanClass(q, 0, 0.7, skip: {'004205', '004231'}, exact: {'Reyes, Ana': 14}); // Ana: 70% on each, with three pass marks
     await dateSheets(q, -30 + 7 * i);
   }
 
@@ -210,11 +210,11 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   await dateSheets(periodic, -17);
 
   final science1 = await makeQuiz('Science Quiz 1', [{'type': 'true_false', 'count': 10}, _options(10)], -13, classes: [4]);
-  await scanClass(science1, 4, 0.8);
+  await scanClass(science1, 4, 0.8, skip: {roster[4][3].studentId});
   await dateSheets(science1, -13);
 
   final araling = await makeQuiz('Araling Panlipunan Quiz 2', [_options(25)], -9, classes: [6]);
-  await scanClass(araling, 6, 0.52);
+  await scanClass(araling, 6, 0.52, skip: {roster[6][5].studentId});
   await dateSheets(araling, -9);
 
   final english = await makeQuiz('English Quiz 1', [_options(30)], -6, classes: [1]);
@@ -223,14 +223,36 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
 
   final survey = await makeQuiz('Reading Survey 66', [_options(66, 5)], -4, classes: [3]);
   await scanClass(survey, 3, 0.7);
+  await db.removeStudent(roster[3][7].id); // off the list, scores kept
   await dateSheets(survey, -4);
 
   final lrn = await makeQuiz('LRN Quiz', [_options(10)], -2, digits: 12, classes: [5]);
   await scanClass(lrn, 5, 0.8);
   await dateSheets(lrn, -2);
 
+  // Scanned while another quiz, or another class, was selected: the app routed them here and says so.
+  Future<void> moved(_Quiz q, int k, int i, String from) => db.addSheet(
+      quizId: q.id,
+      classListId: classIds[k],
+      studentRowId: roster[k][i].id,
+      responsesJson: jsonEncode(answers(q, roster[k][i].studentId, p: 0.7)),
+      flagsJson: '[]',
+      resolvedJson: '{}',
+      movedFrom: from);
+  await moved(science1, 4, 3, 'quiz');
+  await moved(araling, 6, 5, 'class');
+  await dateSheets(science1, -13);
+  await dateSheets(araling, -9);
+
+  // An ID that is on no class list, and a quiz that was scanned before its answer key was set.
+  await sheet(survey, 3, null, answers(survey, '007777'));
+  await dateSheets(survey, -4);
+  final filipino = await makeQuiz('Filipino Quiz 3', [_options(15)], -8, key: false, classes: [7]);
+  await scanClass(filipino, 7, 0.7);
+  await dateSheets(filipino, -8);
+
   // A late enrollee: added after the scan, whose sheet's ID the app could not read.
-  await db.addStudent(classListId: classIds[2], studentId: '004999', name: 'Jonah Bautista');
+  await db.addStudent(classListId: classIds[2], studentId: '004999', name: 'Bautista, Jonah');
   final lateSheet = {...answers(periodic, '', p: 0.7), 'student_id': null};
   await sheet(periodic, 2, null, lateSheet, flags: [
     {'question': 'student_id', 'reason': 'ambiguous', 'cells': [[4, 5], [9, 5]], 'suggestion': '004999'}
@@ -250,9 +272,9 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   final doubleMark = (4200 + 4).toString().padLeft(6, '0');
   for (final s in roster[0]) {
     if (missing.contains(s.studentId)) continue;
-    if (s.name == 'Ana Reyes') {
+    if (s.name == 'Reyes, Ana') {
       await sheet(math, 0, s, pattern('004217'), photo: photos['ana']);
-    } else if (s.name == 'Ben Cruz') {
+    } else if (s.name == 'Cruz, Ben') {
       // q1 wrong, q7 unclear: the A was erased next to C, the right answer
       await sheet(math, 0, s, pattern('004218', change: {'q1': 'B', 'q7': null}),
           flags: [flag('q7', 'erased', [(0, 2), (0, 0)], 'C')], photo: photos['ben']);
@@ -272,10 +294,10 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
 
 /// Writes the sample backup to [path].
 Future<void> writeSample(String path, {required DateTime today}) async {
-  final db = AppDb.memory();
+  final db = AppDb.memory()..random = Random(2026); // the same ids every run
   try {
     await seedSample(db, today: today);
-    await writeBackupXlsx(db, path);
+    await writeBackupXlsx(db, path, school: 'Bagong Pag-asa Integrated School', teacher: 'Ms. Lourdes Aquino');
   } finally {
     await db.close();
   }
@@ -286,6 +308,12 @@ void main() {
     final out = Platform.environment['BL_SAMPLE_OUT'] ?? '${Platform.environment['HOME']}/Downloads/bubblelibre-sample.xlsx';
     final now = DateTime.now();
     await writeSample(out, today: DateTime(now.year, now.month, now.day));
+    // ignore: avoid_print
+    // A class list to import, with IDs of mixed length (Excel drops leading zeros): Import shows its warning.
+    final mixed = '${File(out).parent.path}/bubblelibre-mixed-ids.csv';
+    File(mixed).writeAsStringSync('\u{FEFF}ID,Name\n4217,Ana Reyes\n004218,Ben Cruz\n4219,Carla Santos\n12345678,Dino Lopez\n');
+    // ignore: avoid_print
+    print('Wrote $mixed');
     // ignore: avoid_print
     print('Wrote $out (${(File(out).lengthSync() / 1024).round()} KB)');
   });

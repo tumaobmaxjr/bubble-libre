@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
-import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -46,68 +46,15 @@ void main() {
     final (quiz, sheet) = await _seed(tester, db);
     final semantics = tester.ensureSemantics();
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    expect(find.text('Ana Reyes'), findsOneWidget);
-    expect(find.text('2/3'), findsOneWidget);
-    expect(find.text('Q2'), findsOneWidget);
-    expect(find.text('C'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('wrong')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('right')), findsWidgets);
-    expect(find.textContaining('Key: A'), findsOneWidget);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
+    expect(find.text('SCANNED SHEET · QUIZ'), findsOneWidget);
+    expect(find.text('Right'), findsOneWidget);
+    expect(find.bySemanticsLabel('Question 2: wrong'), findsOneWidget);
+    expect(find.bySemanticsLabel('Question 1: right'), findsOneWidget);
+    expect(find.text('key A'), findsOneWidget);
     expect(find.text('Fix'), findsNothing);
     await expectGuidelines(tester);
     semantics.dispose();
-  });
-
-  testWidgets('the percent is red below this quiz\'s own pass mark', (tester) async {
-    final db = testDb(tester);
-    final (quiz, sheet) = await _seed(tester, db); // 2/3, 66.67%
-    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    Color? color() => tester.widget<Text>(find.textContaining('%')).style!.color;
-    final p = tester.element(find.byType(StudentSheetScreen)).palette;
-    expect(color(), p.red); // the default, 70
-    await tester.runAsync(() => db.setPassPercent(quiz, 60));
-    await settle(tester);
-    expect(color(), p.ink);
-    await tester.runAsync(() => db.setPassPercent(quiz, 90));
-    await settle(tester);
-    expect(color(), p.red);
-  });
-
-  group('the percent never looks like a pass when the score is below the mark', () {
-    Future<Text> shown(WidgetTester tester, int right, int total) async {
-      final db = testDb(tester);
-      final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': total}], key: {
-        'questions': {for (var i = 1; i <= total; i++) 'q$i': {'answer': 'A'}}
-      });
-      final sheet = (await tester.runAsync(() async {
-        final l = await db.addClassList('P');
-        return db.addSheet(
-            quizId: quiz,
-            classListId: l,
-            studentRowId: await db.addStudent(classListId: l, studentId: '1', name: 'S'),
-            responsesJson: jsonEncode({for (var i = 1; i <= total; i++) 'q$i': i <= right ? 'A' : 'B'}),
-            flagsJson: '[]',
-            resolvedJson: '{}');
-      }))!;
-      await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-      return tester.widget<Text>(find.textContaining('%'));
-    }
-
-    testWidgets('16/23 at a 70 mark is 69%, in red', (tester) async {
-      final t = await shown(tester, 16, 23); // 69.57
-      expect(t.data, '69%');
-      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.red);
-    });
-
-    testWidgets('14/20 at a 70 mark is 70%, not red', (tester) async {
-      final t = await shown(tester, 14, 20);
-      expect(t.data, '70%');
-      expect(t.style!.color, tester.element(find.byType(StudentSheetScreen)).palette.ink);
-    });
-
-    testWidgets('a score above the mark still rounds', (tester) async {
-      expect((await shown(tester, 17, 23)).data, '74%'); // 73.9
-    });
   });
 
   for (final b in Brightness.values) {
@@ -139,7 +86,7 @@ void main() {
     expect(find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(Image)), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
-    expect(find.text('2/3'), findsOneWidget);
+    expect(find.text('Photo of the sheet'), findsOneWidget);
   });
 
   testWidgets('sheet: an old sheet without a photo shows nothing in its place', (tester) async {
@@ -150,12 +97,29 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
-  testWidgets('sheet: Fix opens the check', (tester) async {
+  testWidgets('sheet: fixing an answer waits for Save and re-score, and leaving first changes nothing', (tester) async {
     final db = testDb(tester);
     final (quiz, sheet) = await _seed(tester, db, flagged: true);
     await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
-    expect(find.text('needs review'), findsNWidgets(2)); // score status and the question pill
-    await tester.tap(find.text('Fix'));
+    expect(find.textContaining('Question 3'), findsOneWidget);
+    final save = find.widgetWithText(FilledButton, 'Save and re-score');
+    await tester.tap(find.text('A').first);
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}'); // nothing written yet
+    await tester.tap(save);
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, jsonEncode({'q3': 'A'}));
+  });
+
+  testWidgets('sheet: an unmatched sheet offers Choose student, which opens the check', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await _seed(tester, db);
+    final sheet = (await tester.runAsync(() async {
+      final l = (await db.allClassLists()).single.id;
+      return db.addSheet(quizId: quiz, classListId: l, responsesJson: jsonEncode({'q1': 'A'}), flagsJson: '[]', resolvedJson: '{}');
+    }))!;
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    await tester.tap(find.text('Choose student'));
     await settle(tester);
     expect(find.byType(CheckScreen), findsOneWidget);
   });
@@ -176,7 +140,93 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), brightness: b);
       expect(tester.takeException(), isNull);
-      expect(find.text('Fix'), findsOneWidget);
+      expect(find.text('Save and re-score'), findsOneWidget);
     });
   }
+
+  testWidgets('sheet: leaving without saving changes nothing, and the choice is gone on reopening', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db, flagged: true);
+    await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: quiz, sheetId: sheet))),
+      child: const Text('Open'),
+    )));
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    await tester.tap(find.text('A').first);
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}');
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    expect(find.text('Leave blank (no point)'), findsOneWidget); // nothing chosen yet
+  });
+
+  testWidgets('sheet: with nothing to check there is no Save and re-score', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('Save and re-score'), findsNothing);
+  });
+
+  testWidgets('sheet: an old sheet without a photo still offers Rescan', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.text('Rescan'), findsOneWidget);
+    expect(find.text('View'), findsNothing);
+  });
+
+  testWidgets('sheet: ticking then unticking a select-all answer does not clear the check', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'multi_select', 'options': 4, 'count': 2}], key: {
+      'questions': {'q1': {'answer': ['A']}, 'q2': {'answer': ['B']}}
+    });
+    final sheet = (await tester.runAsync(() async {
+      final l = await db.addClassList('G');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana');
+      return db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: s,
+          responsesJson: jsonEncode({'q1': ['A'], 'q2': ['B']}),
+          flagsJson: jsonEncode([{'question': 'q2', 'reason': 'ambiguous', 'cells': [[0, 1]], 'suggestion': ['B']}]),
+          resolvedJson: '{}');
+    }))!;
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 900);
+    await tester.tap(find.text('C').first);
+    await settle(tester);
+    await tester.tap(find.text('C').first);
+    await settle(tester);
+    await tester.tap(find.text('Save and re-score'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}');
+  });
+
+  testWidgets('sheet: at 2x text 12 questions keep their numbers and letters whole', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 12}], key: {
+      'questions': {for (var i = 1; i <= 12; i++) 'q$i': {'answer': 'A'}}
+    });
+    final sheet = (await tester.runAsync(() async {
+      final l = await db.addClassList('G');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana');
+      return db.addSheet(
+          quizId: quiz,
+          classListId: l,
+          studentRowId: s,
+          responsesJson: jsonEncode({for (var i = 1; i <= 12; i++) 'q$i': i.isEven ? 'B' : 'A'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+    }))!;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 3000);
+    for (final label in ['10', '11', '12']) {
+      final t = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(t.size.height, lessThan(t.text.style!.fontSize! * 2 * 1.6), reason: 'question $label is on one line');
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

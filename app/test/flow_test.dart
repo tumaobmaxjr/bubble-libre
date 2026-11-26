@@ -1,6 +1,6 @@
 // The whole v2 flow through the real screens and the real phone engine, with fakes for the printer,
 // camera (photos from engine/tools/export_flow_fixtures.py), file picker and share menu.
-// Runs as a widget test: flutter test integration_test/flow_test.dart
+// A widget test, so it runs with the rest of `flutter test` on this machine (no phone needed).
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,19 +13,30 @@ import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
-import '../test/screens/harness.dart';
+import 'screens/harness.dart';
+import 'screens/import_helpers.dart';
 
 const key = {1: 'A', 2: 'B', 3: 'C', 4: 'D'}; // q1 A, q2 B, q3 C, q4 D, q5 A ...
 String answer(int q) => key[(q - 1) % 4 + 1]!;
 
-const _fixtures = 'integration_test/fixtures';
+const _fixtures = 'test/fixtures/flow';
 
 Future<void> tapText(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).first);
   await tester.pump(); // the scroll takes effect at the next layout
   await tester.tap(find.text(text).first);
   await settle(tester);
+}
+
+/// The photos are of the sheet Python lays out for quiz 1: the markers on them say 1. New quizzes get random
+/// ids, so this phone's first quiz is given that one.
+class _FirstQuizIsId1 extends AppDb {
+  _FirstQuizIsId1() : super.memory();
+
+  @override
+  Future<int> nextTemplateId() async => 1;
 }
 
 void main() {
@@ -35,7 +46,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final db = AppDb.memory();
+    final db = _FirstQuizIsId1();
     final printed = <String>[];
     final shared = <String>[];
     await tester.pumpWidget(ProviderScope(
@@ -45,14 +56,16 @@ void main() {
           printed.add(name);
           return true;
         }),
-        pickCsvProvider.overrideWithValue(
-            () async => 'id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n004219,Carla Santos\r\n'),
+        pickedCsv('student_id,name\r\n004217,Ana Reyes\r\n004218,Ben Cruz\r\n004219,Carla Santos\r\n'),
         // The camera captures three sheets by itself, read by the real engine: Ana all right; Ben q1
         // wrong and q7 unclear (A erased next to C, the right answer); Carla wrote her ID wrong (004291)
         // and has 5 wrong answers.
         captureProvider.overrideWithValue(() async => FakeCaptureSource(File('$_fixtures/flow-ana.jpg').readAsBytesSync(),
             auto: [for (final s in ['ana', 'ben', 'carla']) File('$_fixtures/flow-$s.jpg').readAsBytesSync()])),
-        shareCsvProvider.overrideWithValue((csv, name) async => shared.add(csv)),
+        shareCsvProvider.overrideWithValue((csv, name) async {
+          shared.add(csv);
+          return ShareResultStatus.success;
+        }),
       ],
       child: const BubbleLibreApp(),
     ));
@@ -68,7 +81,8 @@ void main() {
     await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('class-name')), 'Period 3');
     await settle(tester);
-    await tapText(tester, 'Import CSV');
+    await tapText(tester, 'Import Excel');
+    await chooseAndAdd(tester);
     expect(find.text('Imported 3 students'), findsOneWidget);
     await tapText(tester, 'OK');
     await tester.pageBack();
@@ -81,6 +95,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 3');
     await settle(tester);
     expect(find.text('14 of 20 right to pass'), findsOneWidget);
+    await tapText(tester, 'Classes');
     await tapText(tester, 'Period 3');
     expect(find.text('20 questions · 1 class · 3 students · prints 1 sheet on Letter'), findsOneWidget);
     await tapText(tester, 'Create and print');
@@ -107,11 +122,13 @@ void main() {
     // 4. Scan 3 sheets: one with a flag, one unmatched.
     await tester.tap(find.byTooltip('Scan Period 3 sheets'));
     await settle(tester);
-    await waitFor(tester, find.text('Unknown student'), seconds: 60); // Carla's, the last sheet
+    await waitFor(tester, find.text('Unknown ID 004291'), seconds: 60); // Carla's, the last sheet
     await settle(tester);
     expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.byTooltip('2 sheets to check').hitTestable(), findsNothing); // Carla's card waits for an answer first
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
     expect(find.byTooltip('2 sheets to check'), findsOneWidget);
-    expect(find.text('Student ID not on the list'), findsOneWidget); // Carla's card
 
     // 5. To check opens Results; its strip opens Check for both: Ben's unclear q7 (he meant C), and who the unmatched sheet is.
     await tester.tap(find.byTooltip('2 sheets to check'));
@@ -125,7 +142,7 @@ void main() {
     await settle(tester);
     await tapText(tester, 'Next (1 left)');
     expect(find.text('Student ID 004291 is not on Period 3.'), findsOneWidget);
-    await tapText(tester, 'Carla Santos');
+    await tapText(tester, 'Santos, Carla');
     expect(find.text('Nothing left to check.'), findsOneWidget);
     await tapText(tester, 'Done');
 
@@ -133,22 +150,23 @@ void main() {
     expect(find.text('Period 3'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
     expect(find.text('3/3', findRichText: true), findsNWidgets(2)); // sheets scanned, and passed at 70%
+    await tapText(tester, 'Show scores'); // scores are hidden in lists by default
     expect(find.text('20/20', skipOffstage: false), findsOneWidget);
     expect(find.text('19/20', skipOffstage: false), findsOneWidget);
     expect(find.text('15/20', skipOffstage: false), findsOneWidget);
     expect(find.textContaining('needs a check', skipOffstage: false), findsNothing);
     await tester.tap(find.byTooltip('Export results'));
     await settle(tester);
-    expect(find.text('Saved as CSV'), findsOneWidget);
+    expect(find.text('CSV shared'), findsOneWidget);
 
     final rows = Csv().decode(shared.single);
     expect(rows, hasLength(4));
     expect([for (final r in rows.skip(1)) r.sublist(0, 6)], [
-      ['Ana Reyes', '004217', '20', '20', '100', 'ok'],
-      ['Ben Cruz', '004218', '19', '20', '95', 'ok'],
-      ['Carla Santos', '004219', '15', '20', '75', 'ok'],
+      ['Cruz, Ben', '004218', '19', '20', '95', 'ok'],
+      ['Reyes, Ana', '004217', '20', '20', '100', 'ok'],
+      ['Santos, Carla', '004219', '15', '20', '75', 'ok'],
     ]);
-    expect(rows[2][6 + 6], 'C'); // Ben's q7, as checked
+    expect(rows[1][6 + 6], 'C'); // Ben's q7, as checked
 
     // 7. Each sheet kept the photo the real engine made.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
@@ -158,14 +176,14 @@ void main() {
     }
 
     // 8. Ben's report: his own 19 of 20 and the quiz's pass mark, never the class's 90%. Its row opens his sheet, which opens the photo.
-    await tapText(tester, 'Ben Cruz');
-    expect(find.text('REPORT CARD'), findsOneWidget);
+    await tapText(tester, 'Cruz, Ben');
+    expect(find.text('STUDENT SUMMARY'), findsOneWidget);
     expect(find.text('ID 004218 · Period 3'), findsOneWidget);
-    expect(find.text('95%'), findsNWidgets(2)); // his average and the quiz's row
+    expect(find.text('95%'), findsOneWidget); // his average
     expect(find.text('1 of 1'), findsOneWidget);
     expect(find.text('70%'), findsOneWidget);
-    expect(find.textContaining('19 of 20 right'), findsOneWidget);
-    expect(find.text('Passed'), findsOneWidget);
+    expect(find.text('19/20', findRichText: true), findsOneWidget);
+    expect(find.text('95% · Passed'), findsOneWidget);
     expect(find.text('90%'), findsNothing);
     await tapText(tester, 'Math Quiz 3');
     await tester.tap(find.byTooltip('View the photo of this sheet'));

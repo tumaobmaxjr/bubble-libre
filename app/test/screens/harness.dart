@@ -5,6 +5,7 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,8 +24,8 @@ Future<void> loadBundledFont() async {
 
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
-    {double height = 640, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
-  tester.view.physicalSize = Size(360, height);
+    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
@@ -84,3 +85,10 @@ Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String
     }))!;
 
 const abcd = {'type': 'options', 'options': 4};
+
+/// The text field under the label [text]: fields carry their label above them, not inside.
+Finder labelled(String text) => find.descendant(of: find.widgetWithText(FieldWithLabel, text), matching: find.byType(TextField));
+
+/// A Save sheet title: its arrow is drawn as an icon, so it reads as a placeholder in the text.
+Finder changeTitle(String text) => find.byWidgetPredicate(
+    (w) => w is RichText && w.text.toPlainText() == text.replaceAll(' → ', '\uFFFC'));
