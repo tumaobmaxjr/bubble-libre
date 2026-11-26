@@ -11,6 +11,9 @@ Metrics:
                      label expects a flag
 - flag rate:         flagged questions / all questions
 - silent errors:     wrong responses that were NOT flagged (target: 0)
+- refusals:          unreadable photos by reason ("uncut": repeated markers, "marker_fit": markers fit no one copy)
+- max marker fit:    largest marker-corner residual of a read multi-up photo, in mm (recorded; the gate is at most
+                     2% of otherwise-readable frames over MAX_MARKER_FIT_MM)
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from typing import Mapping
 
 import cv2
 
-from .scan import ScanError, scan
+from .scan import MarkerFit, ScanError, UncutSheet, scan
 from .template import Template
 
 PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png"}
@@ -37,6 +40,8 @@ class Report:
     flagged: int = 0
     silent_errors: list[tuple[str, str, object, object]] = field(default_factory=list)  # photo, qid, got, want
     missed_flags: list[tuple[str, str]] = field(default_factory=list)  # expected a flag, got a confident answer
+    refusals: dict[str, int] = field(default_factory=dict)  # reason -> unreadable photos
+    max_marker_fit_mm: float | None = None  # over read multi-up photos
 
     def to_dict(self) -> dict:
         q = max(self.questions, 1)
@@ -50,6 +55,8 @@ class Report:
             "silent_error_rate": round(len(self.silent_errors) / q, 5),
             "missed_flags": len(self.missed_flags),
             "unreadable": self.unreadable,
+            "refusals": self.refusals,
+            "max_marker_fit_mm": None if self.max_marker_fit_mm is None else round(self.max_marker_fit_mm, 3),
             "silent_error_details": [
                 {"photo": p, "question": qid, "got": got, "want": want} for p, qid, got, want in self.silent_errors
             ],
@@ -93,8 +100,13 @@ def evaluate_dir(corpus: str | Path, templates: Mapping[int, Template]) -> Repor
         img = cv2.imread(str(photo))
         try:
             result = scan(img, templates)
-        except ScanError:
+        except ScanError as e:
             report.unreadable.append(photo.name)
+            reason = ("uncut" if isinstance(e, UncutSheet) else "marker_fit" if isinstance(e, MarkerFit)
+                      else str(e).split(":")[0].split(";")[0])
+            report.refusals[reason] = report.refusals.get(reason, 0) + 1
             continue
+        if result.marker_fit_mm is not None:
+            report.max_marker_fit_mm = max(report.max_marker_fit_mm or 0.0, result.marker_fit_mm)
         evaluate_one(report, photo.name, result, label)
     return report

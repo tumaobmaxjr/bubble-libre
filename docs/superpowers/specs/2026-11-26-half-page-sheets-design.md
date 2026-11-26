@@ -176,7 +176,9 @@ Every copy on the page carries the same quiz number, so the same four marker ids
    the image the engine sees is the same as a cut half's. Nothing from the other copy can enter the reading.
 3. **Four markers from different copies, one of each corner, with the others missed** (for example the middle
    markers lost to glare or a fold, leaving the page's outer four corners): no id repeats, so the duplicate check
-   passes and the ids decode to the right quiz. Today nothing would stop this: alignment would squash the A4 page
+   passes and the ids decode to the right quiz. The marker-fit check below refuses it as `MarkerFit`, with the
+   can't-read wording ("retake with all four corner squares in view"), not "Cut first": without a repeated marker
+   the engine can't tell this from a cut half with one badly detected marker (coordinator's call, 2026-11-26). Today nothing would stop this: alignment would squash the A4 page
    onto the half-page template, the outline-based checks would see no outlines anywhere (so no relative low contrast),
    and blank readings could come out unflagged (reasoned from the code, not measured). **This is the case a new check must catch.**
 
@@ -184,7 +186,8 @@ Every copy on the page carries the same quiz number, so the same four marker ids
 
 Alignment fits one homography to the 16 corners of the four markers (`findHomography`, RANSAC, as today). New: map
 all 16 detected corners through it into template space and measure how far each lands from where the template
-puts it. If the largest distance is over **2.0 mm**, refuse: `UncutSheet` when `per_page` > 1.
+puts it. If the largest distance is over **2.0 mm**, refuse as `MarkerFit` (format 2 only), counted apart from
+`UncutSheet`.
 
 **Why it is reliable:** a real cut sheet is one flat plane, so one homography maps all 16 corners almost exactly,
 whatever the tilt. Copies on a page are offset by a whole copy's width or height, so four markers from two or more
@@ -193,8 +196,16 @@ corners are twice as far apart as the markers' size allows, and a sideways mix i
 RANSAC may fit three of the markers and drop the fourth, but the check measures all 16 corners, so the dropped marker
 still shows. Measured on synthetic marker corners (flat and strongly tilted, 0.05 mm of corner noise, every
 combination of copies for 2 and 4 per page): one copy 0.12 mm at most, any mix **6.35 mm at least**. The 2.0 mm bound
-sits more than 3× from both. The plan measures the real spread on the existing corpus frames and the half-page gate
-videos and requires every read frame to stay at or below 0.7 mm.
+sits more than 3× from both.
+
+**Measured in Task 3 (why the first draft's 0.7 mm bound on read frames was dropped).** Synthetic: one cut half at
+`hard` realism (40 seeds) median 0.38, max 0.72 mm; one copy of a curled uncut page in view, up to 1.2 mm; photos of
+all 14 two-per-page mixes at least 6.42 mm, 40 sampled four-per-page mixes at least 6.99 mm. Real paper, the full-page
+corpus (format 1, measured only, 900 frames, 466 read): median 0.88, p95 1.54, p99 4.65, max 12.24 mm; 332 read
+frames are over 0.7 mm, 6 (1.3%) over 2.0. The large ones are tilted 720p frames with 25 to 45 px markers, where RANSAC
+fits three markers and the fourth lands 4 to 12 mm off. So 0.7 mm is not reachable on real paper; 2.0 mm stays,
+because every mix measured is over 6 mm (refusing more is safe) and it costs about 1% of readable frames. The real
+spread overlaps the mix range at the extreme, which is why the refusal says "retake", not "cut".
 
 A simpler ratio check (marker spacing against marker size) was worked through and rejected: it misses a sheared mix
 on 4 per page (two copies' tops and bottoms side by side), where every side changes by less than 1.4×.
@@ -307,7 +318,8 @@ That is 39 videos, about 2,300 frames at 2 per second, and 12 in-app scans.
 4. **Gate replay:** the half-page videos, downscaled to preview size, never make the gate fire on a frame Python reads
    with a silent error (there should be none), and it fires in at least half of the videos.
 5. **In-app stack:** every one of the 12 halves is saved to the right student with the right answers or a flag.
-6. **Marker fit:** the largest marker-corner residual on every read frame is at most 0.7 mm.
+6. **Marker fit:** every constructed mix (outer corners of an uncut page) is refused; on the half-page videos the fit
+   distribution is recorded, and at most 2% of otherwise-readable frames are refused by the fit check (`marker_fit`).
 
 **Reported, not pass/fail:** read rate (the full-page corpus read 51%; below 36% the owner decides whether to ship),
 flag rate, refusals by reason, fire count. Then the A/B rule picks A or B. If variant A itself fails, 2 per page doesn't
