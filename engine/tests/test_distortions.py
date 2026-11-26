@@ -3,6 +3,7 @@
 Small DPI and photo size, like test_engine.py, to keep the suite fast.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,8 @@ from bubblelibre import ScanError, load, scan
 from bubblelibre.scan import Thresholds, read_question
 from bubblelibre.render import render
 from bubblelibre.synth import Distortion, bend_sheet, fill, photograph, sample_distortion
-from bubblelibre.template import Question
+from bubblelibre.layout import layout_sheet
+from bubblelibre.template import Question, from_dict
 
 TEMPLATES = Path(__file__).parent.parent / "templates"
 DPI = 200
@@ -125,3 +127,39 @@ def test_clean_blank_row_still_reads_blank():
     th = Thresholds(empty=0.05, filled=0.4, ghost=0.10, low=0.20, high=0.30)
     value, flags = read_question(q, np.array([[0.02, 0.03, 0.04, 0.02]]), th)
     assert value is None and flags == []
+
+
+SHEETS = Path(__file__).parent.parent / "sheets"
+HALF_20 = {"id": 11, "name": "A/B", "per_page": 2, "letters": False,
+           "sections": [{"type": "options", "options": 4, "count": 20}]}
+
+
+@pytest.mark.parametrize("spec, seed, k, qid, want", [
+    (HALF_20, 1, 187, "q2", "D"),                                           # half sheet, glare 136
+    (json.loads((SHEETS / "50-abcd.json").read_text()), 1, 183, "q25", "B"),  # format 1, glare 126
+])
+def test_faint_mark_in_clipped_glare_is_never_read_as_blank(spec, seed, k, qid, want):
+    """Glare clipped a faint mark to paper white (pixels equal an empty bubble's); outlines stay dark,
+    so outline contrast can't see it. The clipped highlight flags its questions low_contrast; here the
+    spot covers so many that the photo is refused (it read the mark as a confident blank before)."""
+    t = from_dict(layout_sheet(spec))
+    rng = np.random.default_rng([seed, k])  # the tools/letters_ab.py photo stream
+    filled = fill(t, rng, dpi=200, hard=True)
+    photo = photograph(filled.image, rng, size=(2000, 1500), realism="hard", dpi=200)
+    assert filled.labels[qid] == want
+    with pytest.raises(ScanError, match="too unclear"):
+        scan(photo, t)
+
+
+def test_clipped_flags_only_questions_on_the_blown_highlight(t):
+    from bubblelibre.scan import PX_PER_MM, clipped
+    aligned = np.full((int(t.height_mm * PX_PER_MM), int(t.width_mm * PX_PER_MM)), 200, np.uint8)
+    q = next(q for q in t.questions if q.shape == (1, 4))
+    x, y = q.centers[0, 0] * PX_PER_MM
+    r = int(t.bubble_d_mm * PX_PER_MM)
+    aligned[int(y) - r : int(y) + r, int(x) - r : int(x) + r] = 249  # one bubble clipped (JPEG max 254)
+    out = clipped(aligned, 254, t, {})  # 1 bubble of 4 = 25% of the question's inside pixels
+    assert out[q.id] and not any(v for k, v in out.items() if k != q.id)
+    assert not any(clipped(aligned, 256, t, {}).values())  # 249 < 256 - 6: below the ceiling band
+    aligned[:] = 255  # paper white all over (a scan or a clean render): no local highlight, nothing flagged
+    assert not any(clipped(aligned, 255, t, {}).values())

@@ -18,6 +18,8 @@ const double farShiftMm = 2.0;
 const double maxFarFraction = 0.1;
 const double lowContrast = 0.4;
 const double maxBoost = 2.5;
+const int clipLevels = 6;
+const double maxClipped = 0.2;
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});

@@ -45,6 +45,23 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   22% flagged. Known open case: a sheet washed out *evenly* has no local contrast reference and can
   still read a faded mark as blank (`test_evenly_washed_out_sheet_never_silently_blank`, strict
   xfail); calibrating this needs real photocopies and overexposed photos (ADR-0007).
+- **2026-11-26: clipped glare highlights.** Strong glare can clip a faint pencil mark to paper white: its pixels
+  equal an empty bubble's, while the black outlines keep their contrast (0.84, above `LOW_CONTRAST`), so neither the
+  outline boost nor the retake rule saw it, and the mark read as a confident blank. On `--realism hard` synth at 200 dpi
+  (2000×1500, 3,000 photos: half sheet seeds 1 and 2, format 1 50q seed 1 and 20q seed 2) this gave 10 silent errors,
+  every one a planted faint mark at glare above 120. A question is now also flagged `low_contrast`, so it counts
+  toward the retake rule, when more than 20% (`MAX_CLIPPED`) of its bubble-inside pixels are within 6 grey levels
+  (`CLIP_LEVELS`) of the photo's brightest pixel. The ceiling is relative, not 255: synth clips at ~249 grey under its
+  warm tint, with JPEG overshoot to 254, and a phone may expose white paper near 250. The 10 failing questions had
+  61-99% of pixels there; on the 900 real corpus frames no question had more than 1.4%. After: 0 silent errors on the
+  synth sets; read rate 89.2→85.2% and 92.3→87.2% (half), 80.0→75.8% (50q), 86.8→80.2% (20q): photos with a blown spot
+  over many questions are now retakes. The real corpus is unchanged: 51.8% read, flag rate 5.19%, 0 silent errors.
+  When every question is at the ceiling the sheet is white all over (a flatbed scan, a clean render), not under a
+  local highlight, and marks there keep their darkness, so nothing is flagged; without this, clean renders were
+  refused. Synth glare covered up to 95% of a sheet's questions, never all (0 of 3,000), but a highlight over every
+  question would now go unflagged: it joins the evenly washed-out sheet as a known open case. The rule also does not
+  fire when something outside the sheet is brighter than the clipped paper (a lamp at 255 over paper clipped to a
+  tinted 249): such a photo is no worse than before.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

@@ -13,7 +13,7 @@ import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import '../../sheet/template.dart';
 import '../engine.dart';
-import 'read.dart' show pxPerMm;
+import 'read.dart' show clipLevels, maxClipped, pxPerMm;
 
 const int detectMaxSide = 2400;
 const double searchMm = 3.0;
@@ -278,6 +278,34 @@ Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, 
           ]
       ]
   };
+}
+
+/// Questions on a highlight blown to the photo's ceiling ([ceiling] = the photo's brightest gray): over
+/// [maxClipped] of the bubble-inside pixels at [clipLevels] or less below it. A faint mark there is clipped
+/// to paper white while the black outlines keep their contrast (ADR-0005).
+Map<String, bool> clipped(cv.Mat aligned, int ceiling, Template t, Map<String, (double, double)> shifts) {
+  final inner = t.bubbleDiameterMm / 2 * 0.6 * pxPerMm;
+  final big = inner.ceil();
+  final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner);
+  final w = aligned.cols, h = aligned.rows, px = aligned.data; // CV_8UC1, continuous (warpPerspective output)
+  final out = <String, bool>{};
+  for (final q in t.questions) {
+    final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);
+    var sum = 0.0, n = 0;
+    for (final p in q.centers.expand((row) => row)) {
+      n++;
+      final cx = pyRound(p.dx * pxPerMm + dx), cy = pyRound(p.dy * pxPerMm + dy);
+      if (!(big <= cx && cx < w - big && big <= cy && cy < h - big)) continue;
+      var hits = 0;
+      for (final (x, y) in mask) {
+        if (px[(cy + y) * w + cx + x] >= ceiling - clipLevels) hits++;
+      }
+      sum += hits / mask.length;
+    }
+    out[q.id] = sum / n > maxClipped;
+  }
+  // every question at the ceiling: paper white all over (a scan, a clean render), not a local highlight
+  return out.values.every((b) => b) ? out.map((k, _) => MapEntry(k, false)) : out;
 }
 
 double _median(List<double> v) {

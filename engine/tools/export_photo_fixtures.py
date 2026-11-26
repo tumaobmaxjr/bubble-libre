@@ -36,6 +36,7 @@ SYNTH_DPI = 300
 # does not compress); the reference scans the stored file, so parity is unaffected.
 SYNTH_SIZE, SYNTH_QUALITY = (960, 1280), 70
 BIG_SIZE, BIG_QUALITY = (4000, 3000), 50
+GLARE_QUALITY = 50
 MAX_BYTES = 6 * 1024 * 1024
 
 
@@ -202,6 +203,23 @@ def half_pages() -> None:
     shot(seed + 8, "half-one-copy", crop, label, "read", size=landscape)
 
 
+def glare(sheets: dict) -> None:
+    """A faint mark clipped to paper white by glare (ADR-0005, clipped highlights): Python refuses these photos
+    for a retake and used to read the mark as a confident blank. The tools/letters_ab.py photo stream at 200 dpi."""
+    half = json.loads((OUT.parent / "sheet_half-20abcd.json").read_text())["template"]
+    for name, doc, k, q in (("half-20abcd", half, 187, "q2"), ("50-abcd", sheets["50-abcd"], 183, "q25")):
+        t = from_dict(doc)
+        rng = np.random.default_rng([1, k])
+        f = fill(t, rng, dpi=200, hard=True)
+        photo = photograph(f.image, rng, size=(2000, 1500), realism="hard", dpi=200)
+        jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), GLARE_QUALITY)
+        ref = reference(jpeg, doc)
+        if not ref.get("error", "").startswith("photo too unclear"):
+            raise SystemExit(f"glare {name} {q}: the reference does not refuse it")
+        write(f"synth-1-{k}-{name}-glare", jpeg, {**ref, "template": name, "label": {
+            "responses": f.labels, "expect_flags": sorted(f.expect_flags), "faint_in_glare": q}})
+
+
 def main() -> None:
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
@@ -215,6 +233,7 @@ def main() -> None:
     real_frames(frames, labels, sheets)
     synthetic(sheets)
     half_pages()
+    glare(sheets)
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:

@@ -46,6 +46,7 @@ class PhoneEngine implements Engine {
             'flatten the sheet, hold the phone still and retake it');
       }
       final contrast = outlineContrast(dark, t, shifts);
+      final blown = clipped(aligned, cv.minMaxLoc(gray).$2.toInt(), t, shifts);
       final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
 
@@ -54,7 +55,7 @@ class PhoneEngine implements Engine {
       for (final q in t.questions) {
         var (value, fl) = readQuestion(q, scores[q.id]!, th);
         responses[q.id] = value;
-        if (contrast[q.id]! < lowContrast && fl.isEmpty) {
+        if ((contrast[q.id]! < lowContrast || blown[q.id]!) && fl.isEmpty) {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
         }
         flags.addAll(fl);

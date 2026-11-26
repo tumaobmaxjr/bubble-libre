@@ -214,6 +214,15 @@ void main() {
     readsLikeReference(['synth-2100-half', 'synth-2101-half', 'synth-2102-half']);
   });
 
+  test('a faint mark clipped to paper white by glare: Python refuses the photo, the phone refuses it too', () {
+    for (final (name, template) in [('synth-1-187-half-20abcd-glare', 'half-20abcd'), ('synth-1-183-50-abcd-glare', '50-abcd')]) {
+      expect(refOf(name)['error'], startsWith('photo too unclear'), reason: name);
+      expect(() => engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), _templates([template])),
+          throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('photo too unclear'))),
+          reason: name);
+    }
+  });
+
   test('every photo Python refuses as UncutSheet the phone refuses as UncutSheet', () {
     for (final name in ['synth-2103-half-uncut', 'synth-2107-half-side-by-side']) {
       expect(refOf(name)['error'], 'Cut the sheet in half first', reason: name);

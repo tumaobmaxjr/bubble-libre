@@ -245,8 +245,9 @@ def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]
     return shifts
 
 
-def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, np.ndarray]:
-    """Mean darkness inside each bubble, ignoring the printed outline."""
+def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
+                stat=np.mean) -> dict[str, np.ndarray]:
+    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels)."""
     inner = t.bubble_d_mm / 2 * 0.6 * PX_PER_MM
     R = int(np.ceil(inner))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
@@ -262,7 +263,7 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
                 x, y = q.centers[r, c] * PX_PER_MM
                 cx, cy = int(round(x + dx)), int(round(y + dy))
                 if R <= cx < w - R and R <= cy < h - R:
-                    scores[r, c] = float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask].mean())
+                    scores[r, c] = float(stat(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask]))
         out[q.id] = scores
     return out
 
@@ -311,6 +312,21 @@ def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[floa
         raw[q.id] = float(np.median(vals)) if vals else 0.0
     typical = float(np.median(list(raw.values()))) or 1e-6
     return {qid: v / typical for qid, v in raw.items()}
+
+
+CLIP_LEVELS = 6     # grey levels below the photo's brightest pixel that count as a clipped highlight
+MAX_CLIPPED = 0.2   # share of a question's bubble-inside pixels that may sit there before it is flagged
+
+
+def clipped(aligned: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, bool]:
+    """Questions on a highlight blown to the photo's ceiling: a faint mark there is clipped to paper white
+    while the black outlines keep their contrast (ADR-0005). Relative to the photo's max, not 255: a
+    tinted or compressed photo clips below 255 (synth: ~249 with JPEG overshoot to 254)."""
+    share = fill_scores(aligned, t, shifts, stat=lambda px: (px >= ceiling - CLIP_LEVELS).mean())
+    out = {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
+    # every question at the ceiling is paper that is white all over (a scan, a clean render), not a local
+    # highlight: marks there keep their darkness. An evenly washed-out photo stays the known open case.
+    return {qid: False for qid in out} if all(out.values()) else out
 
 
 def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
@@ -485,6 +501,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
     contrast = outline_contrast(dark, t, shifts)
+    blown = clipped(aligned, int(gray.max()), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
 
@@ -492,7 +509,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
-        if contrast[q.id] < LOW_CONTRAST and not fl:
+        if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         flags += fl
     # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
