@@ -156,6 +156,8 @@ def write(path: Path, doc) -> None:
 def main() -> None:
     for f in sorted((ENGINE / "sheets").glob("*.json")):
         spec = json.loads(f.read_text())
+        if spec.get("per_page", 1) > 1:  # kit specs; the app's half-page fixtures come from HALF_SPECS
+            continue
         write(FIXTURES / f"sheet_{f.stem}.json", sheet_fixture(layout_sheet(spec), spec))
         scan_fixtures(layout_sheet(spec), f.stem, spec["id"])
     write(FIXTURES / "sheet_spec-example.json", sheet_fixture(layout_sheet(SPEC), SPEC))
