@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../sheet/layout.dart' show textMm;
-import '../sheet/pdf.dart' show SheetInfo, panelX, sheetMeta, sheetTicks;
+import '../sheet/pdf.dart' show SheetInfo, panelTop, panelX, sheetMeta, sheetTicks;
 import '../sheet/template.dart';
 import '../theme.dart';
 
@@ -93,8 +93,12 @@ class _SheetPainter extends CustomPainter {
     canvas.drawLine(Offset(20 * k, 22 * k), Offset((t.widthMm - 20) * k, 22 * k), line);
     // side panel: the teacher's note, then the mark legend
     final x0 = panelX(t), right = t.widthMm - 20;
-    var y = 42.0;
-    if (info.instructions.trim().isNotEmpty) {
+    var y = panelTop(t);
+    if (info.instructions.trim().isNotEmpty && t.perPage > 1) {
+      canvas.drawRect(Rect.fromLTWH(x0 * k, y * k, .53 * k, 4.2 * k), ink);
+      canvas.drawRect(Rect.fromLTWH((x0 + 2.65) * k, (y + 1) * k, (right - x0 - 2.65) * k, 2.2 * k), text);
+      y += 5.5;
+    } else if (info.instructions.trim().isNotEmpty) {
       final lines = (info.instructions.trim().length * 1.9 / (right - x0 - 2.65)).ceil();
       final h = 5.2 + lines * 4.8;
       canvas.drawRect(Rect.fromLTWH(x0 * k, y * k, .53 * k, h * k), ink);

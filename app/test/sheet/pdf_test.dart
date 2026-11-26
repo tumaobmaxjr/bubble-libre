@@ -65,6 +65,96 @@ void main() {
     }
   });
 
+  // --- two per A4 (format 2) ---
+  Map<String, dynamic> halfSpec([int digits = 6]) => {
+        'id': 11, 'name': 'Half', 'per_page': 2, 'student_id_digits': digits,
+        'sections': [{'type': 'options', 'options': 4, 'count': 20}],
+      };
+  // wide text: capitals and m's, the widest the font has in running words
+  String sample(int n) => 'Choose the BEST Answer. Show ALL your Solutions. WWW MMM '.padRight(n, 'M').substring(0, n);
+  final halfInfo = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: 'Choose the best answer.');
+
+  test('format-1 sheet PDF is unchanged', () async {
+    // golden saved from master before Task 7: the same bytes, so an old quiz prints as it always did
+    final info = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8 Malunggay', 0x3E8E5E)], instructions: 'Choose the best answer.');
+    final bytes = await sheet(spec50(), info);
+    // the trailer /ID is random per save; every other byte must match
+    String masked(List<int> b) => latin1.decode(b).replaceAll(RegExp(r'/ID\[<[0-9a-f]+><[0-9a-f]+>\]'), '/ID[]');
+    expect(masked(bytes), masked(File('test/sheet/golden/format1-50abcd.pdf').readAsBytesSync()));
+  });
+
+  test('half-page PDF is A4 with two identical copies and a dashed cut line at 148.5 mm', () async {
+    final t = Template.fromJson(layoutSheet(halfSpec()));
+    final bytes = await sheetPdf(t, info: halfInfo);
+    File('build/test-half.pdf')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes);
+    expect(latin1.decode(bytes), matches(RegExp(r'/MediaBox\s*\[\s*0\s+0\s+595\.2\d*\s+841\.8\d*\s*\]')));
+    // 254 dpi: 10 px per mm, so the cut is exactly at row 1485
+    final dir = Directory.systemTemp.createTempSync('half');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    await Process.run('pdftoppm', ['-r', '254', '-gray', '-singlefile', 'build/test-half.pdf', '${dir.path}/p']);
+    final pgm = File('${dir.path}/p.pgm').readAsBytesSync();
+    final head = latin1.decode(pgm.sublist(0, 20)).split('\n'); // P5 / w h / 255
+    final (w, h) = (int.parse(head[1].split(' ')[0]), int.parse(head[1].split(' ')[1]));
+    final px = pgm.sublist(pgm.length - w * h);
+    expect((w, h), (2100, 2970));
+    int at(int x, int y) => px[y * w + x];
+    // the top copy, from 4 mm below the top (the cut line shares the seam) to 4 mm above the cut, equals the one
+    // 148.5 mm lower; poppler snaps thin strokes to its pixel grid, so compare 10-px (1 mm) blocks, not pixels
+    for (var y = 40; y < 1440; y += 10) {
+      for (var x = 0; x < w; x += 10) {
+        var d = 0;
+        for (var j = 0; j < 10; j++) {
+          for (var i = 0; i < 10; i++) {
+            d += at(x + i, y + j) - at(x + i, y + j + 1485);
+          }
+        }
+        if (d.abs() / 100 > 25) fail('copies differ in the 1 mm block at ($x, $y)');
+      }
+    }
+    // the cut line: grey 0x5A..0x5F, dashed (some dark, some white along a row beside the label), under 0.4 mm thick
+    final grey = [for (var x = 0; x < 600; x++) at(x, 1485)];
+    expect(grey.any((v) => v >= 0x50 && v <= 0x70), isTrue);
+    expect(grey.any((v) => v == 255), isTrue, reason: 'dashed: gaps between the dashes');
+    expect(at(300, 1485 - 6) > 200 && at(300, 1485 + 6) > 200, isTrue, reason: 'a thin line, not a band');
+    // no other ink in the left margin around the seam
+    for (var y = 1445; y < 1525; y++) {
+      if ((y - 1485).abs() < 8) continue; // the cut line itself
+      for (var x = 0; x < 20; x++) {
+        if (at(x, y) < 250) fail('ink in the left margin at ($x, $y)');
+      }
+    }
+  });
+
+  test('half-page header, panel and legend keep 7 mm from every bubble centre, in both copies', () async {
+    for (final digits in [4, 12]) {
+      final t = Template.fromJson(layoutSheet(halfSpec(digits)));
+      await sheetPdf(t, info: SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: sample(halfNoteLimit)));
+      expect(newInkMm, isNotEmpty);
+      final centres = [for (final c in t.allCenters()) ...[c, c.translate(0, t.heightMm)]];
+      for (final Rect r in newInkMm) {
+        expect(r.right, lessThanOrEqualTo(t.widthMm - 20 + .01), reason: '$r');
+        for (final c in centres) {
+          final dx = [r.left - c.dx, c.dx - r.right, 0.0].reduce((a, b) => a > b ? a : b);
+          final dy = [r.top - c.dy, c.dy - r.bottom, 0.0].reduce((a, b) => a > b ? a : b);
+          expect(dx * dx + dy * dy, greaterThanOrEqualTo(49), reason: '$r is near the bubble at $c ($digits digits)');
+        }
+      }
+      expect(newInkMm.where((r) => r.top >= t.heightMm).length, newInkMm.where((r) => r.bottom <= t.heightMm).length,
+          reason: 'both copies are recorded');
+    }
+  });
+
+  test('a note of halfNoteLimit characters fits the half-page panel at 12 digits at 2.0 mm cap or more', () async {
+    // The panel is 14 mm tall and the legend takes most of it, so the counter for 2 per page is lower than 160.
+    // The limit is the longest note of wide text that still prints at 2.0 mm cap or more; the text is never cut.
+    final t = Template.fromJson(layoutSheet(halfSpec(12)));
+    await sheetPdf(t, info: SheetInfo(instructions: sample(halfNoteLimit)));
+    expect(halfNoteCapMm, greaterThanOrEqualTo(2.0));
+    expect(halfNoteLimit, lessThan(160));
+  });
+
   test('a quiz named A still prints the A column header', () async {
     final bytes = await sheet({...spec50(), 'name': 'A'}, const SheetInfo());
     final file = File('build/test-name-a.pdf')..writeAsBytesSync(bytes);

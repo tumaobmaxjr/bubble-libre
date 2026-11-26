@@ -9,7 +9,7 @@ import cv2
 import pytest
 
 from bubblelibre.layout import layout_sheet
-from bubblelibre.scan import detect_markers, scan
+from bubblelibre.scan import UncutSheet, detect_markers, scan
 from bubblelibre.template import from_dict
 
 ENGINE = Path(__file__).parent.parent
@@ -68,3 +68,35 @@ def test_header_and_panel_do_not_change_the_reading(tmp_path, name):
     res = scan(image, from_dict(layout_sheet(spec)))
     assert all(res.responses[f"q{n}"] is None for n in range(1, 51))
     assert [(f.question_id, f.reason) for f in res.flags] == [("student_id", "blank")]
+
+
+HALF_PDF = BUILD / "test-half.pdf"
+# the same quiz app/test/sheet/pdf_test.dart prints two per A4
+HALF_SPEC = {"id": 11, "name": "Half", "per_page": 2, "sections": [{"type": "options", "options": 4, "count": 20}]}
+
+
+@pytest.mark.skipif(not HALF_PDF.exists(), reason="run `flutter test test/sheet/pdf_test.dart` in app/ first")
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="needs pdftoppm (poppler)")
+@pytest.mark.parametrize("dpi", [100, 150, 200, 300])
+@pytest.mark.parametrize("half", [0, 1])
+def test_app_half_pdf_each_half_scans_blank(tmp_path, half, dpi):
+    subprocess.run(["pdftoppm", "-r", str(dpi), "-gray", "-singlefile", "-png", str(HALF_PDF), str(tmp_path / "page")],
+                   check=True)
+    page = cv2.imread(str(tmp_path / "page.png"), cv2.IMREAD_GRAYSCALE)
+    cut = round(148.5 / 25.4 * dpi)
+    image = page[:cut] if half == 0 else page[cut:]
+    assert len(detect_markers(image)) == 4  # none from the scissors or the cut line
+    res = scan(image, from_dict(layout_sheet(HALF_SPEC)))
+    assert res.template_id == 11
+    assert all(res.responses[f"q{n}"] is None for n in range(1, 21))
+    assert [(f.question_id, f.reason) for f in res.flags] == [("student_id", "blank")]
+
+
+@pytest.mark.skipif(not HALF_PDF.exists(), reason="run `flutter test test/sheet/pdf_test.dart` in app/ first")
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="needs pdftoppm (poppler)")
+def test_app_half_pdf_uncut_refused(tmp_path):
+    subprocess.run(["pdftoppm", "-r", "200", "-gray", "-singlefile", "-png", str(HALF_PDF), str(tmp_path / "page")],
+                   check=True)
+    page = cv2.imread(str(tmp_path / "page.png"), cv2.IMREAD_GRAYSCALE)
+    with pytest.raises(UncutSheet):
+        scan(page, from_dict(layout_sheet(HALF_SPEC)))
