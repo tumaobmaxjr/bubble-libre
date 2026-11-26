@@ -210,6 +210,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 - Produces: `const multiUpSheets = false` (top of `quiz_form.dart`); view model `int perPage` (stored as spec `per_page`, omitted when 1), `bool fitsPerPage(int n)`, `String perPageNote`; card `CutFirst` (title "Cut the sheet in half first", line "Show one sheet at a time"; 4 per page title "Cut the page into 4 first").
 
 - From Task 6: fill `CaptureGate.multiUpIds` with the quiz ids of the phone's per_page > 1 templates (with the `multiUpSheets` flag), so the gate says "Cut the sheet in half first" for those and "Show one sheet at a time" otherwise. Show the Cut card for `UncutSheet` (today it shows the generic Can't-read card). Test both.
+- From Task 7: for 2 per page the note counter uses `halfNoteLimit` (60) instead of 160, and the form refuses a note when `halfNoteFits(template, note)` is false (some glyphs like % are wider than W), with a plain message. Test both, including changing an existing quiz from 1 to 2 per page with a long note.
 - [ ] **Step 1: Failing tests** (run with `multiUpSheets` overridden to true in tests)
   - `per page shows 1 and 2, not 4`; `default is 1`.
   - `2 is disabled with the reason when 34 A to D questions are chosen` (note text from layout, e.g. "1 per page fits up to 88, 2 up to 30…").
