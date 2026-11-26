@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image
 
 from bubblelibre.layout import layout_sheet
-from bubblelibre.render import render
+from bubblelibre.render import render, render_page
 from bubblelibre.scan import ScanError, scan
 from bubblelibre.synth import draw_mark, fill, photograph
 from bubblelibre.template import from_dict
@@ -154,6 +154,54 @@ def synthetic(sheets: dict) -> None:
           {**reference(jpeg, sheets["20-abcd"]), "template": "20-abcd", "label": {"refuse": "two sheets"}})
 
 
+def half_pages() -> None:
+    """Half-page (format 2) photos: cut halves that read, and the uncut A4 page (render_page) and its mixes
+    the phone must refuse like the reference (half-page sheets spec, "Uncut photos")."""
+    name = "half-20abcd"
+    doc = json.loads((OUT.parent / f"sheet_{name}.json").read_text())["template"]
+    t = from_dict(doc)
+    ppm = SYNTH_DPI / 25.4
+    landscape = SYNTH_SIZE[::-1]
+
+    def shot(seed: int, case: str, img: np.ndarray, label: dict, want: str, **kw) -> None:
+        rng = np.random.default_rng(seed)
+        photo = photograph(img, rng, dpi=SYNTH_DPI, **{"size": SYNTH_SIZE, "rotate180": False, **kw})
+        jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), SYNTH_QUALITY)
+        ref = reference(jpeg, doc)
+        got = ref.get("error", "read")
+        if not got.startswith(want):
+            raise SystemExit(f"synth-{seed}-{case}: the reference says {got!r}, wanted {want!r}")
+        write(f"synth-{seed}-{case}", jpeg, {**ref, "template": name, "label": label})
+
+    def filled(seed: int):
+        rng = np.random.default_rng(seed)
+        ink = str(rng.choice(["pen", "pencil"]))
+        f = fill(t, rng, dpi=SYNTH_DPI, ink=ink, hard=True)
+        return f, {"responses": f.labels, "expect_flags": sorted(f.expect_flags), "ink": ink}
+
+    def page_with(top: np.ndarray) -> np.ndarray:
+        page = render_page(t, SYNTH_DPI)
+        page[:top.shape[0]] = top
+        return page
+
+    seed = SYNTH_SEED + 100
+    for i in range(3):  # cut halves; the last one upside down
+        f, label = filled(seed + i)
+        shot(seed + i, "half", f.image, label, "read", size=landscape, realism="hard", rotate180=i == 2)
+    f, _ = filled(seed + 3)
+    shot(seed + 3, "half-uncut", page_with(f.image), {"refuse": "uncut"}, "Cut the sheet in half first")
+    page = page_with(f.image)
+    for c, y_off in ((2, 0), (3, 0), (0, t.height_mm), (1, t.height_mm)):  # the middle markers lost to glare
+        (x0, y0), (x1, y1) = t.marker_squares_mm()[c][0], t.marker_squares_mm()[c][2]
+        page[int((y0 + y_off - 1) * ppm):int((y1 + y_off + 1) * ppm), int((x0 - 1) * ppm):int((x1 + 1) * ppm)] = 255
+    shot(seed + 4, "half-outer-corners", page, {"refuse": "marker_fit"}, "the corner squares don't fit one sheet")
+    pair = np.hstack([filled(seed + 5)[0].image, filled(seed + 6)[0].image])
+    shot(seed + 7, "half-side-by-side", pair, {"refuse": "uncut"}, "Cut the sheet in half first", size=landscape)
+    f, label = filled(seed + 8)
+    crop = page_with(f.image)[:int((t.height_mm + 10) * ppm)]  # the top copy and 10 mm of the bottom one
+    shot(seed + 8, "half-one-copy", crop, label, "read", size=landscape)
+
+
 def main() -> None:
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
@@ -166,6 +214,7 @@ def main() -> None:
     sheets = templates()
     real_frames(frames, labels, sheets)
     synthetic(sheets)
+    half_pages()
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:

@@ -25,6 +25,17 @@ class QuizNotOnPhone extends ScanFailure {
   QuizNotOnPhone(super.message);
 }
 
+/// A multi-up page photographed before cutting: two or more copies' markers in view ("Cut the sheet in half first").
+class UncutSheet extends ScanFailure {
+  UncutSheet(super.message);
+}
+
+/// On a multi-up sheet, the four markers don't fit one flat copy: mixed copies, or a bad marker. Shown as
+/// "Can't read this sheet", not the Cut card: without a repeated marker, "cut first" could be wrong.
+class MarkerFit extends ScanFailure {
+  MarkerFit(super.message);
+}
+
 /// What the engine read from one photo. The camera's original is never kept, only these images.
 class ScanOutcome {
   ScanOutcome({required this.templateId, required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp});

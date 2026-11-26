@@ -1,0 +1,93 @@
+{
+ "template_id": 201,
+ "responses": {
+  "student_id": "109244",
+  "q1": "B",
+  "q2": "C",
+  "q3": "B",
+  "q4": "A",
+  "q5": "A",
+  "q6": "B",
+  "q7": "D",
+  "q8": "B",
+  "q9": "C",
+  "q10": "C",
+  "q11": "C",
+  "q12": "D",
+  "q13": "C",
+  "q14": null,
+  "q15": "A",
+  "q16": "A",
+  "q17": "B",
+  "q18": null,
+  "q19": "A",
+  "q20": "C"
+ },
+ "flags": [
+  {
+   "question": "q14",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     0
+    ]
+   ],
+   "suggestion": "A"
+  },
+  {
+   "question": "q18",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": null
+  }
+ ],
+ "markers_found": 4,
+ "thresholds": {
+  "empty": 0.055,
+  "filled": 0.762,
+  "ghost": 0.161,
+  "low": 0.302,
+  "high": 0.515
+ },
+ "template": "half-20abcd",
+ "label": {
+  "responses": {
+   "student_id": "109244",
+   "q1": "B",
+   "q2": "C",
+   "q3": "B",
+   "q4": "A",
+   "q5": "A",
+   "q6": "B",
+   "q7": "D",
+   "q8": "B",
+   "q9": "C",
+   "q10": "C",
+   "q11": "C",
+   "q12": "D",
+   "q13": "C",
+   "q14": "A",
+   "q15": "A",
+   "q16": "A",
+   "q17": "B",
+   "q18": "C",
+   "q19": "A",
+   "q20": "C"
+  },
+  "expect_flags": [
+   "q14",
+   "q18"
+  ],
+  "ink": "pen"
+ }
+}

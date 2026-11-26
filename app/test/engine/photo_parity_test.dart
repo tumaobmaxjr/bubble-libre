@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/phone/phone_engine.dart';
+import 'package:bubblelibre/engine/phone/pipeline.dart';
 import 'package:bubblelibre/sheet/template.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
@@ -25,6 +26,36 @@ class _Tally {
   String toString() => '$photos photos, refused ref $refRefused / phone $phoneRefused, '
       'flags ref $refFlags / phone $phoneFlags ($extraFlags phone-only)';
 }
+
+/// Parity of a read: every reference flag is a phone flag, and every unflagged phone answer is the reference's.
+List<String> _readProblems(String name, Map<String, dynamic> ref, ScanOutcome got, Template t) {
+  final problems = <String>[];
+  final refFlagged = {for (final fl in (ref['flags'] as List)) (fl as Map)['question'] as String};
+  final phoneFlagged = {for (final fl in got.flags) fl.questionId};
+  for (final q in refFlagged.difference(phoneFlagged)) {
+    problems.add('$name: $q flagged by the reference, not by the phone');
+  }
+  final refResponses = ref['responses'] as Map<String, dynamic>;
+  for (final MapEntry(key: q, value: v) in got.responses.entries) {
+    if (phoneFlagged.contains(q)) continue;
+    if (jsonEncode(v) != jsonEncode(refResponses[q])) {
+      problems.add('$name: $q phone ${jsonEncode(v)}, reference ${jsonEncode(refResponses[q])}');
+    }
+  }
+  if (t.nameBox != null && got.nameCropPng == null) problems.add('$name: no name crop');
+  if ((got.flagCropsPng.keys.toList()..sort()).join() != (phoneFlagged.toList()..sort()).join()) {
+    problems.add('$name: flag crops ${got.flagCropsPng.keys} for flags $phoneFlagged');
+  }
+  return problems;
+}
+
+const _markerFit = "the corner squares don't fit one sheet";
+
+/// Where the reference refuses as MarkerFit, the phone may refuse as MarkerFit (its mm may differ) or UncutSheet.
+bool _refusesLikeMarkerFit(Map<String, dynamic> ref, String? error) =>
+    (ref['error'] as String).startsWith(_markerFit) &&
+    error != null &&
+    (error.startsWith(_markerFit) || error.startsWith('Cut the'));
 
 void main() {
   final cases = Directory(_dir).listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
@@ -53,7 +84,7 @@ void main() {
       }
       if (ref.containsKey('error')) {
         c.refRefused++;
-        if (error != ref['error']) problems.add('$name: reference refuses "${ref['error']}", phone ${error ?? 'reads'}');
+        if (error != ref['error'] && !_refusesLikeMarkerFit(ref, error)) problems.add('$name: reference refuses "${ref['error']}", phone ${error ?? 'reads'}');
         continue;
       }
       if (got == null) {
@@ -65,20 +96,7 @@ void main() {
       c.refFlags += refFlagged.length;
       c.phoneFlags += phoneFlagged.length;
       c.extraFlags += phoneFlagged.difference(refFlagged).length;
-      for (final q in refFlagged.difference(phoneFlagged)) {
-        problems.add('$name: $q flagged by the reference, not by the phone');
-      }
-      final refResponses = ref['responses'] as Map<String, dynamic>;
-      for (final MapEntry(key: q, value: v) in got.responses.entries) {
-        if (phoneFlagged.contains(q)) continue;
-        if (jsonEncode(v) != jsonEncode(refResponses[q])) {
-          problems.add('$name: $q phone ${jsonEncode(v)}, reference ${jsonEncode(refResponses[q])}');
-        }
-      }
-      if (t.nameBox != null && got.nameCropPng == null) problems.add('$name: no name crop');
-      if ((got.flagCropsPng.keys.toList()..sort()).join() != (phoneFlagged.toList()..sort()).join()) {
-        problems.add('$name: flag crops ${got.flagCropsPng.keys} for flags $phoneFlagged');
-      }
+      problems.addAll(_readProblems(name, ref, got, t));
     }
     // ignore: avoid_print
     print('parity: $tally; phone refused $safeRefusals photo(s) the reference reads');
@@ -175,5 +193,79 @@ void main() {
     final jpeg = File('$_dir/synth-2009-stacked.jpg').readAsBytesSync();
     expect(() => engine.scanSync(jpeg, _templates(['20-abcd', '50-abcd', 'sample-quiz'])),
         throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('markers disagree'))));
+  });
+
+  Map<String, dynamic> refOf(String name) =>
+      jsonDecode(File('$_dir/$name.json').readAsStringSync()) as Map<String, dynamic>;
+  ScanOutcome scanHalf(String name) =>
+      engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), _templates(['half-20abcd']));
+
+  void readsLikeReference(List<String> names) {
+    final problems = <String>[];
+    for (final name in names) {
+      final ref = refOf(name);
+      expect(ref.containsKey('error'), isFalse, reason: '$name: the reference reads it');
+      problems.addAll(_readProblems(name, ref, scanHalf(name), _template('half-20abcd')));
+    }
+    expect(problems, isEmpty);
+  }
+
+  test('half sheets read like the reference engine', () {
+    readsLikeReference(['synth-2100-half', 'synth-2101-half', 'synth-2102-half']);
+  });
+
+  test('every photo Python refuses as UncutSheet the phone refuses as UncutSheet', () {
+    for (final name in ['synth-2103-half-uncut', 'synth-2107-half-side-by-side']) {
+      expect(refOf(name)['error'], 'Cut the sheet in half first', reason: name);
+      expect(() => scanHalf(name),
+          throwsA(isA<UncutSheet>().having((e) => e.message, 'message', 'Cut the sheet in half first')),
+          reason: name);
+    }
+  });
+
+  test('every photo Python refuses as MarkerFit the phone refuses', () {
+    // the page's outer four corners only: the middle markers lost to glare
+    const name = 'synth-2104-half-outer-corners';
+    expect(refOf(name)['error'], startsWith(_markerFit));
+    expect(
+        () => scanHalf(name),
+        throwsA(anyOf(
+            isA<MarkerFit>().having((e) => e.message, 'message',
+                allOf(startsWith(_markerFit), endsWith('retake with all four corner squares in view'))),
+            isA<UncutSheet>())));
+  });
+
+  test('one copy in view reads like Python', () {
+    readsLikeReference(['synth-2108-half-one-copy']);
+  });
+
+  test('markerFitMm: one flat copy fits, the page\'s outer corners miss by far more than the bound', () {
+    final t = _template('half-20abcd');
+    final squares = t.markerSquaresMm(), ids = t.markerIds();
+    List<(int, List<ui.Offset>)> view(double yOffBottom) => [
+          for (final c in [0, 1, 2, 3])
+            (ids[c]!, [for (final p in squares[c]!) ui.Offset(p.dx * 10, (p.dy + (c < 2 ? 0 : yOffBottom)) * 10)])
+        ];
+    for (final (yOff, check) in [(0.0, lessThan(0.01)), (t.heightMm, greaterThan(3 * maxMarkerFitMm))]) {
+      final markers = view(yOff);
+      final h = markerHomography(t, markers).$1;
+      expect(markerFitMm(t, markers, h), check);
+      h.dispose();
+    }
+    expect(maxMarkerFitMm, 2.0);
+  });
+
+  test('format 1 never runs the marker-fit check; a half sheet with the same bad marker is refused', () {
+    // one marker 10 mm off its place (5 mm is absorbed as perspective): only the marker-fit check sees it
+    List<(int, List<ui.Offset>)> markers(Template t) => [
+          for (final MapEntry(key: c, value: id) in t.markerIds().entries)
+            (id, [for (final p in t.markerSquaresMm()[c]!) (p + ui.Offset(c == 3 ? 10 : 0, 0)) * 10])
+        ];
+    final gray = cv.Mat.zeros(2000, 2200, cv.MatType.CV_8UC1);
+    final full = _template('50-abcd'), half = _template('half-20abcd');
+    expect(full.perPage, 1);
+    align(gray, full, markers(full)).dispose(); // read, not refused
+    expect(() => align(gray, half, markers(half)), throwsA(isA<MarkerFit>()));
+    gray.dispose();
   });
 }

@@ -8,6 +8,7 @@ import 'dart:ui' show Offset, Size;
 
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
+import '../../sheet/template.dart' show markerBlock;
 import 'pipeline.dart';
 
 class FrameInfo {
@@ -42,6 +43,11 @@ class CaptureGate {
   int _gone = 0;
 
   static const _taken = 'Got it, show the next sheet';
+  static const cutFirst = 'Cut the sheet in half first';
+  static const oneAtATime = 'Show one sheet at a time';
+
+  /// Ids of the quizzes on this phone printed 2 or 4 per page: only their repeated markers mean "cut first".
+  Set<int> multiUpIds = {};
 
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
@@ -63,11 +69,17 @@ class CaptureGate {
       _left = true;
     }
     final fired = _feed(f, fire);
-    if (!_armed) hint = _taken;
+    if (!_armed && hint != cutFirst && hint != oneAtATime) hint = _taken;
     return fired;
   }
 
   bool _feed(FrameInfo f, bool fire) {
+    // the same marker twice: an uncut page (or two sheets); the photo would be refused, so never fire
+    if (f.markers.map((m) => m.$1).toSet().length != f.markers.length) {
+      hint = multiUpIds.contains(_templateId(f)) ? cutFirst : oneAtATime;
+      _steady.clear();
+      return false;
+    }
     if (f.markers.length < 4) {
       hint = 'Show all four corner squares';
       _steady.clear();
@@ -97,6 +109,15 @@ class CaptureGate {
     _steady.clear();
     _gone = 0;
     hint = armed ? null : _taken; // a re-armed gate must not keep saying "Got it"
+  }
+
+  /// The quiz id the markers name, like identifyTemplate, or null when they disagree or miss a pair.
+  static int? _templateId(FrameInfo f) {
+    final high = <int>{}, low = <int>{};
+    for (final (mid, _) in f.markers) {
+      (mid ~/ markerBlock < 2 ? high : low).add(mid % markerBlock);
+    }
+    return high.length == 1 && low.length == 1 ? high.single * markerBlock + low.single : null;
   }
 
   static bool _moved(FrameInfo a, FrameInfo b) {
