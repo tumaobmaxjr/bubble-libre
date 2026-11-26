@@ -146,13 +146,48 @@ void main() {
     }
   });
 
-  test('a note of halfNoteLimit characters fits the half-page panel at 12 digits at 2.0 mm cap or more', () async {
-    // The panel is 14 mm tall and the legend takes most of it, so the counter for 2 per page is lower than 160.
-    // The limit is the longest note of wide text that still prints at 2.0 mm cap or more; the text is never cut.
+  test('a note of halfNoteLimit characters never fails to print on a half page, in the worst cases at 12 digits', () async {
+    // two note lines at 2.0 mm cap or more; the panel ends at 51, clear of "Choose one" at 55
     final t = Template.fromJson(layoutSheet(halfSpec(12)));
-    await sheetPdf(t, info: SheetInfo(instructions: sample(halfNoteLimit)));
-    expect(halfNoteCapMm, greaterThanOrEqualTo(2.0));
-    expect(halfNoteLimit, lessThan(160));
+    final w16 = List.filled(3, 'W' * 16).join(' ');
+    final cases = {
+      'all W': 'W' * halfNoteLimit,
+      'all caps with spaces': 'MAKE SURE TO WRITE YOUR NAME AND SECTION CLEARLY AND NEATLY'.padRight(halfNoteLimit, 'M').substring(0, halfNoteLimit),
+      'three 16-W words': w16.padRight(halfNoteLimit, 'W').substring(0, halfNoteLimit),
+      'W and space': 'W ' * (halfNoteLimit ~/ 2),
+      'mixed': sample(halfNoteLimit),
+      'a typical note': 'Shade the circle of the correct answer. Use pencil only.',
+    };
+    for (final MapEntry(key: name, value: text) in cases.entries) {
+      expect(text.length, lessThanOrEqualTo(halfNoteLimit), reason: name);
+      await sheetPdf(t, info: SheetInfo(instructions: text));
+      expect(halfNoteCapMm, greaterThanOrEqualTo(2.0 - 1e-9), reason: name);
+      expect(halfPanelBottomMm, lessThanOrEqualTo(51.0), reason: name);
+    }
+    expect(halfNoteLimit, 60);
+  });
+
+  test('halfNoteFits: 60 of every letter, digit and plain punctuation fits at 12 digits; % and wider glyphs may not', () async {
+    final t = Template.fromJson(layoutSheet(halfSpec(12)));
+    for (var c = 33; c < 127; c++) {
+      final ch = String.fromCharCode(c);
+      if (ch == '%') continue;
+      expect(await halfNoteFits(t, ch * halfNoteLimit), isTrue, reason: ch);
+      expect(await halfNoteFits(t, List.filled(halfNoteLimit ~/ 2, '$ch ').join()), isTrue, reason: '$ch with spaces');
+    }
+    expect(await halfNoteFits(t, '%' * halfNoteLimit), isFalse); // 7% wider than W: the form must refuse it, not print
+    expect(await halfNoteFits(t, '‰' * 40), isFalse);
+    expect(await halfNoteFits(t, ''), isTrue);
+  });
+
+  test('the panel on a half page ends by 51 mm with and without a note', () async {
+    for (final digits in [4, 12]) {
+      final t = Template.fromJson(layoutSheet(halfSpec(digits)));
+      for (final text in ['', 'Choose the best answer.']) {
+        await sheetPdf(t, info: SheetInfo(instructions: text));
+        expect(halfPanelBottomMm, lessThanOrEqualTo(51.0));
+      }
+    }
   });
 
   test('a quiz named A still prints the A column header', () async {

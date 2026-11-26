@@ -9,9 +9,9 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
-import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'layout.dart' show textMm;
 import 'template.dart';
@@ -46,9 +46,13 @@ double panelX(Template t) {
 /// Top (mm) of the side panel: the half page has the Name field's rule at 36 and room down to 51 only.
 double panelTop(Template t) => t.perPage > 1 ? 37.0 : 42.0;
 
-/// Longest teacher's note (characters) that prints on a half page at 2.0 mm cap or more; the panel is 14 mm tall and the
-/// legend takes most of it. Measured with wide text at 12 digits; longer notes are refused, never cut off.
-const halfNoteLimit = 50;
+/// Longest teacher's note (characters) for 2 per page: two lines at 2.0 mm cap or more fit 60 W at 12 digits, and no letter,
+/// digit or plain punctuation but % is wider than W. Use [halfNoteFits] for the exact answer.
+const halfNoteLimit = 60;
+
+/// Bottom (mm) of the last panel drawn: a half page's must stay at or above 51, clear of the section title at y 55.
+@visibleForTesting
+double halfPanelBottomMm = 0;
 
 /// Cap height (mm) the last half-page note was printed at.
 @visibleForTesting
@@ -215,6 +219,71 @@ List<Rect> sheetTicks(Template t, double Function(String number) widthMm) {
   return [];
 }
 
+/// The half page's note as (font size in pt, at most two lines), or null when it cannot fit two lines at 2.0 mm cap.
+/// It shrinks from 2.2 mm cap to the floor; at the floor, a note word-wrapping cannot fit in two lines breaks at characters.
+(double, List<String>)? _halfNote(PdfFont f, String note, double room) {
+  final capPerPt = f.stringMetrics('H').height;
+  final big = 2.2 * PdfPageFormat.mm / capPerPt, floor = 2.0 * PdfPageFormat.mm / capPerPt;
+  var size = big;
+  var lines = _wrapWords(f, note, size, room);
+  while (lines.length > 2 && size > floor + 1e-9) {
+    size = math.max(floor, size - .25);
+    lines = _wrapWords(f, note, size, room);
+  }
+  if (lines.length > 2) lines = _wrapChars(f, note, size, room);
+  return lines.length > 2 ? null : (size, lines);
+}
+
+/// Whether [instructions] prints on [t]'s half page at 2.0 mm cap or more. The New quiz counter asks this (and stops at
+/// [halfNoteLimit]); a note that does not fit is refused in the form, never at print time. Wide glyphs such as % or ‰
+/// are wider than W, so a few notes of [halfNoteLimit] characters do not fit.
+Future<bool> halfNoteFits(Template t, String instructions) async {
+  final font = PdfTtfFont(PdfDocument(), await rootBundle.load(_fontAsset));
+  final note = _printable(font, instructions).replaceAll(RegExp(r'\s+'), ' ').trim();
+  return note.isEmpty || _halfNote(font, note, (t.widthMm - 20 - panelX(t) - 2.65) * PdfPageFormat.mm) != null;
+}
+
+/// [note] word-wrapped to [room] points; a word wider than a line breaks where it fits.
+List<String> _wrapWords(PdfFont f, String note, double size, double room) {
+  final lines = <String>[];
+  var line = '';
+  for (var word in note.split(' ')) {
+    while (_width(f, word, size) > room) {
+      var n = word.length - 1;
+      while (n > 1 && _width(f, word.substring(0, n), size) > room) {
+        n--;
+      }
+      if (line.isNotEmpty) lines.add(line);
+      lines.add(word.substring(0, n));
+      line = '';
+      word = word.substring(n);
+    }
+    final next = line.isEmpty ? word : '$line $word';
+    if (line.isNotEmpty && _width(f, next, size) > room) {
+      lines.add(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  return [...lines, line];
+}
+
+/// [note] filled line by line, breaking at any character: the fewest lines the note can take.
+List<String> _wrapChars(PdfFont f, String note, double size, double room) {
+  final lines = <String>[];
+  var line = '';
+  for (final ch in note.split('')) {
+    if (line.isNotEmpty && _width(f, line + ch, size) > room) {
+      lines.add(line.trimRight());
+      line = ch == ' ' ? '' : ch;
+    } else {
+      line += ch;
+    }
+  }
+  return [...lines, line];
+}
+
 /// [s] without the characters the font has no glyph for, which would print as other letters.
 String _printable(PdfFont f, String s) => String.fromCharCodes(s.runes.where(f.isRuneSupported));
 
@@ -375,18 +444,24 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
 
   final note = _printable(font, info.instructions).replaceAll(RegExp(r'\s+'), ' ').trim(); // line breaks would push the legend onto the bubbles
   if (note.isNotEmpty && half) {
-    // one line, no caption: 14 mm hold the note and the legend. It shrinks to fit but never below 2.0 mm cap.
-    const inset = 2.65, textSize = 9.75;
+    // 14 mm hold the caption, two note lines and the legend's mark row. The note shrinks to fit two lines, never below
+    // 2.0 mm cap; at the floor, a note that word-wrapping cannot fit in two lines breaks at characters instead.
+    const inset = 2.65, pitch = 2.9;
     final room = px(right - x0 - inset);
-    final size = math.min(textSize, textSize * room / _width(font, note, textSize));
-    if (cap(size) < 2.0 - 1e-9) throw ArgumentError('The note is too long for 2 per page ($halfNoteLimit characters at most)');
+    final fit = _halfNote(font, note, room);
+    if (fit == null) throw StateError('The note is too long for 2 per page: ask halfNoteFits first');
+    final (size, lines) = fit;
     halfNoteCapMm = cap(size);
     g.setFillColor(PdfColors.black);
-    g.drawRect(px(x0), py(y + 4.2), px(.53), px(4.2));
+    g.drawRect(px(x0), py(y + 9.0), px(.53), px(9.0));
     g.fillPath();
-    g.drawString(font, size, note, px(x0 + inset), py(y + 2.1 + cap(size) / 2));
-    newInkMm.add(Rect.fromLTRB(x0, y, right, y + 4.2));
-    y += 5.5;
+    label('FROM YOUR TEACHER', x0 + inset, y);
+    g.setFillColor(PdfColors.black);
+    for (final (i, l) in lines.indexed) {
+      g.drawString(font, size, l, px(x0 + inset), py(y + 3.0 + pitch * i + pitch / 2 + cap(size) / 2));
+    }
+    newInkMm.add(Rect.fromLTRB(x0, y, right, y + 9.0));
+    y += 9.2;
   } else if (note.isNotEmpty) {
     const inset = 2.65, textSize = 9.75, lineH = textSize * 1.4 / PdfPageFormat.mm;
     final room = px(right - x0 - inset);
@@ -471,12 +546,15 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
     badge(x + d + .8, cy - 3.7 / 2, i == 0 ? green : red, i == 0);
     x += d + .8 + 3.7 + 3.2;
   }
-  newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + 5));
+  newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + (half ? 4.8 : 5)));
   final multi = t.questions.any((q) => q.readRule == 'multi');
-  final wordsDy = half ? 2.4 : 3.4; // the half page's panel ends at 51
-  g.setFillColor(grey);
-  g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + wordsDy + cap(9) / 2));
-  newInkMm.add(Rect.fromLTWH(x0, y + 5 + wordsDy - 1.6, 40, 3.2));
+  if (!half) {
+    // the half page has no room for the words; the five examples carry the meaning
+    g.setFillColor(grey);
+    g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
+    newInkMm.add(Rect.fromLTWH(x0, y + 5 + 3.4 - 1.6, 40, 3.2));
+  }
+  halfPanelBottomMm = y + (half ? 4.8 : 5);
   g.setFillColor(PdfColors.black);
 }
 
@@ -513,14 +591,15 @@ void _cutLines(PdfGraphics g, Template t, PdfFont font, double Function(double) 
     g.fillPath();
     g.setFillColor(grey);
     final capPerPt = font.stringMetrics('H').height;
-    const size = 2.2;
+    const size = 2.2, icon = 4.3, gap = 1.0; // the scissors span cx-1.4 to cx+2.9
     final pt = size * PdfPageFormat.mm / capPerPt;
-    final w = font.stringMetrics('Cut here').advanceWidth * pt;
-    g.drawString(font, pt, 'Cut here', px(105) - w / 2 + px(2.5), py(y) - px(size) / 2);
+    final w = font.stringMetrics('Cut here').advanceWidth * pt / PdfPageFormat.mm;
+    final left = 105 - (icon + gap + w) / 2; // scissors and text together are centred in the white gap
+    g.drawString(font, pt, 'Cut here', px(left + icon + gap), py(y) - px(size) / 2);
     // scissors: two blades crossing, a ring at each handle
     g.setStrokeColor(grey);
     g.setLineWidth(px(0.3));
-    final cx = 105 - w / PdfPageFormat.mm / 2 - 1.0, cy = y;
+    final cx = left + 1.4, cy = y;
     g.drawLine(px(cx - 1.4), py(cy - 1.0), px(cx + 1.4), py(cy + 1.0));
     g.drawLine(px(cx - 1.4), py(cy + 1.0), px(cx + 1.4), py(cy - 1.0));
     g.strokePath();
