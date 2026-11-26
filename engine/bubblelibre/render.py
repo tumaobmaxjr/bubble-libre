@@ -84,17 +84,19 @@ def render(t: Template, dpi: int = 300) -> np.ndarray:
     return img
 
 
-def render_page(t: Template, dpi: int = 300) -> np.ndarray:
-    """The A4 page as printed: `t.per_page` copies of the cut sheet, with dashed cut lines and "Cut here"."""
+def render_page(t: Template, dpi: int = 300, sheets: list[np.ndarray] | None = None) -> np.ndarray:
+    """The A4 page as printed: `t.per_page` copies of the cut sheet, with dashed cut lines and "Cut here".
+    `sheets` replaces the first copies with filled-in renders of the same sheet."""
     ppm = dpi / 25.4
     px = lambda v: int(round(v * ppm))  # noqa: E731
-    sheet = render(t, dpi)
-    sh, sw = sheet.shape
+    blank = render(t, dpi)
+    sh, sw = blank.shape
     cols = 2 if t.per_page == 4 else 1
     page = np.full((px(297), px(210)), 255, np.uint8)
     for i in range(t.per_page):
         y, x = px(i // cols * t.height_mm), px(i % cols * t.width_mm)
         dst = page[y : y + sh, x : x + sw]  # the last copy may be a pixel short of the page
+        sheet = sheets[i] if sheets and i < len(sheets) else blank
         dst[:] = sheet[: dst.shape[0], : dst.shape[1]]
     dash, gap, w = px(3), px(2), max(1, px(0.4))
     grey = 0x5A

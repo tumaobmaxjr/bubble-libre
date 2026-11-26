@@ -26,3 +26,9 @@ corpus/*.pdf
 corpus/*.mp4
 corpus/*.mov
 corpus/frames/
+
+# half-page photo kit (regenerate: cd engine && .venv/bin/bubblelibre kit sheets/half-20-abcd.json ../corpus/half --count 12 --uncut 3 --glare 3 --seed 7)
+corpus/half/*.pdf
+corpus/half/*.mp4
+corpus/half/*.mov
+corpus/half/frames/

@@ -112,8 +112,12 @@ def cmd_synth(a) -> int:
 
 def cmd_kit(a) -> int:
     from .kit import write_kit
-    write_kit(a.spec, a.out_dir, a.count, a.seed)
-    print(f"wrote kit for {a.count} sheets to {a.out_dir}: read how-to.pdf, print sheet.pdf and filled.pdf")
+    try:
+        write_kit(a.spec, a.out_dir, a.count, a.seed, a.uncut, a.glare)
+    except ValueError as e:
+        print(f"kit: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote kit for {a.count} sheets to {a.out_dir}: read KIT.md and how-to.pdf, then print the other PDFs")
     return 0
 
 
@@ -131,9 +135,20 @@ def cmd_frames(a) -> int:
 
 def cmd_eval(a) -> int:
     templates = {t.id: t for t in map(load, a.templates)}
+    if not Path(a.corpus).is_dir():
+        print(f"{a.corpus}: no such folder, so no labelled photos found", file=sys.stderr)
+        return 1
     report = evaluate_dir(a.corpus, templates).to_dict()
     print(json.dumps(report, indent=2))
-    return 1 if report["silent_errors"] or report["unreadable"] else 0
+    glare = report.get("glare", {"photos": 0, "silent_errors": 0})
+    if not report["photos"] + glare["photos"]:
+        print(f"{a.corpus}: no labelled photos found", file=sys.stderr)
+    if report["unlabelled"]:
+        print(f"{a.corpus}: {len(report['unlabelled'])} photos have no label file (first: {report['unlabelled'][0]}); "
+              "name photos sNN-... or add <photo>.json", file=sys.stderr)
+    bad = (not report["photos"] + glare["photos"] or report["unlabelled"] or report["silent_errors"]
+           or glare["silent_errors"] or report["unreadable"])
+    return 1 if bad else 0
 
 
 def cmd_layout(a) -> int:
@@ -188,6 +203,9 @@ def main(argv=None) -> int:
     k.add_argument("out_dir")
     k.add_argument("--count", type=int, default=5)
     k.add_argument("--seed", type=int, default=1)
+    k.add_argument("--uncut", type=int, default=0, help="uncut A4 pages to print (multi-up specs; the half kit uses 3)")
+    k.add_argument("--glare", type=int, default=0,
+                   help="glare sheets per paper size (half and full page; multi-up specs; the half kit uses 3)")
     k.set_defaults(fn=cmd_kit)
 
     f = sub.add_parser("frames", help="turn kit videos (sNN-<phone>-<light>.mp4) into labelled photos")

@@ -180,15 +180,15 @@ def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndar
     return float(np.linalg.norm(mapped - dst, axis=1).max())
 
 
-def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]
-          ) -> tuple[np.ndarray, int, float | None]:
+def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]], *,
+          max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> tuple[np.ndarray, int, float | None]:
     """Warp the photo into template space at PX_PER_MM. On a multi-up sheet, refuse markers that no flat
     single copy could show (an uncut page with some markers lost); returns the marker fit there."""
     H, used = marker_homography(t, markers)
     fit = None
     if t.per_page > 1:
         fit = marker_fit_mm(t, used, H)
-        if fit > MAX_MARKER_FIT_MM:
+        if fit > max_marker_fit_mm:
             raise MarkerFit(f"the corner squares don't fit one sheet ({fit:.1f} mm off); "
                             "retake with all four corner squares in view")
     size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
@@ -531,7 +531,8 @@ def read_question(q, scores: np.ndarray, th: Thresholds) -> tuple[Any, list[Flag
 # entry point
 # ---------------------------------------------------------------------------
 
-def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False) -> ScanResult:
+def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False, *,
+         max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> ScanResult:
     if isinstance(templates, Template):
         templates = {templates.id: templates}
     gray = _to_gray(image)
@@ -539,7 +540,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     if not markers:
         raise ScanError("no markers found: is the whole sheet in the photo?")
     t = identify_template(markers, templates)
-    aligned, n_found, fit = align(gray, t, markers)
+    aligned, n_found, fit = align(gray, t, markers, max_marker_fit_mm=max_marker_fit_mm)
     dark = darkness_map(aligned, t.bubble_d_mm)
     shifts = local_shifts(dark, t)
     if misaligned(shifts):
@@ -547,7 +548,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
                         "flatten the sheet, hold the phone still and retake it")
     contrast = outline_contrast(dark, t, shifts)
     bright = brightest_channel(image)
-    blown = clipped(align(bright, t, markers)[0], plateau(bright), t, shifts)
+    blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
 
