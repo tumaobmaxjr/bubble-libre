@@ -584,6 +584,13 @@ void main() {
       expect(find.text('cut in 4'), findsNothing);
     });
 
+    testWidgets('the footer says 2 per A4 page when cut in half', (tester) async {
+      await open(tester);
+      expect(find.textContaining('prints 1 sheet on A4'), findsOneWidget);
+      await _tap(tester, 'cut in half');
+      expect(find.textContaining('prints 2 per A4 page'), findsOneWidget);
+    });
+
     testWidgets('with multiUpSheets false, New quiz shows no per page control', (tester) async {
       multiUpOverride = null;
       expect(multiUpSheets, isFalse);

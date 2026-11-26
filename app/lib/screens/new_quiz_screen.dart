@@ -175,7 +175,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     return [
       plural(totalQuestions(v.sections), 'question'),
       if (chosen.isEmpty) 'no class yet' else ...[plural(chosen.length, 'class', 'classes'), plural(students, 'student')],
-      'prints 1 sheet on ${paperName(v.base)}',
+      v.perPage == 1 ? 'prints 1 sheet on ${paperName(v.base)}' : 'prints ${v.perPage} per ${paperName(v.base)} page',
     ].join(' · ');
   }
 
