@@ -546,6 +546,21 @@ void main() {
     expect(flow.card, isNot(same(second)));
   });
 
+  test('UncutSheet shows the Cut card, saves nothing, does not pause, signals once per sheet', () async {
+    final flow = inMath();
+    flow.failed(UncutSheet('Cut the sheet in half first'));
+    expect((flow.card as CutFirst).title, 'Cut the sheet in half first');
+    expect(flow.waiting, isFalse);
+    expect(await sheetsOf(mathQuiz), isEmpty);
+    final first = flow.card;
+    flow.failed(UncutSheet('Cut the sheet in half first'), sameSheet: true);
+    expect(flow.card, same(first));
+    flow.failed(UncutSheet('Cut the page into 4 first'));
+    expect((flow.card as CutFirst).title, 'Cut the page into 4 first');
+    flow.failed(ScanFailure('x'), sameSheet: true); // another reason is a new card
+    expect(flow.card, isA<CantRead>());
+  });
+
   group('rule 2 asks when two classes share an ID with different names (review of fa7a0e1, owner\'s ID addition)', () {
     late Student zed;
     late ClassList mal;

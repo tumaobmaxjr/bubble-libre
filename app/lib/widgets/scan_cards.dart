@@ -183,6 +183,12 @@ class ScanCardView extends StatelessWidget {
           line: cantReadText,
           actions: [_Button('Retake', flow.setAside, filled: true)],
         ),
+        CutFirst c => _Shell(
+          leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
+          title: c.title,
+          line: 'Show one sheet at a time',
+          actions: [_Button('Retake', flow.setAside, filled: true)],
+        ),
         NotOnPhone() => _Shell(
           title: "This quiz isn't on this phone",
           line: 'It was deleted, or made on another phone. Nothing was saved.',

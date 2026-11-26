@@ -9,6 +9,7 @@ import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../engine/capture.dart';
 import '../engine/engine.dart';
+import '../widgets/quiz_form.dart' show multiUpIdsOf;
 import '../feedback.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
@@ -99,6 +100,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     ref.read(scanFeedbackProvider).signal(signal);
   }
 
+  /// The gate says "cut first" only for the quizzes printed 2 or 4 per page.
+  Future<void> _tellGate(CaptureSource source) async {
+    final all = await allTemplates(ref.read(dbProvider));
+    source.multiUpIds = multiUpIdsOf(all.values);
+  }
+
   /// Reads the sheets the camera captures by itself, one after another.
   void _autoScan(CaptureSource source) =>
       // while a card waits or the check screen is on top, a captured sheet waits and is read when the teacher comes back
@@ -141,7 +148,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget build(BuildContext context) {
     final classId = _classListId;
     if (widget.quizId != null && classId == null) return _pickClass();
-    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {});
+    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {})..then(_tellGate, onError: (_) {});
     final quizId = widget.quizId;
     return Scaffold(
       backgroundColor: cameraBlack,

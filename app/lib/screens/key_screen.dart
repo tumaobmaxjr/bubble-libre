@@ -11,6 +11,7 @@ import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../engine/capture.dart';
 import '../engine/engine.dart';
+import '../widgets/quiz_form.dart' show multiUpIdsOf;
 import '../sheet/answer_key_pdf.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
@@ -534,6 +535,9 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   void initState() {
     super.initState();
     // auto-capture once: a read key closes this screen, a refused photo re-arms the camera
+    _source.then((s) {
+      s.multiUpIds = multiUpIdsOf([widget.template]);
+    }, onError: (_) {});
     _source.then((s) => autoScan(s, active: () => mounted, busy: () => _busy, scan: _shoot), onError: (_) {});
   }
 
@@ -550,6 +554,8 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     } on QuizNotOnPhone {
       // only this quiz's template was given, so the markers name another quiz
       _banner = "This isn't this quiz's sheet. Scan the answer sheet printed for this quiz.";
+    } on UncutSheet catch (e) {
+      _banner = '${e.message}. Show one sheet at a time.';
     } on ScanFailure {
       // same wording as the scanner's "Can't read this sheet" card: the engine's own messages are for developers
       _banner = "Can't read this sheet. $cantReadText";

@@ -137,6 +137,12 @@ class Trouble extends ScanCard {
 
 class CantRead extends ScanCard {}
 
+/// An uncut page: two or four copies of the sheet in view. [title] is the engine's own wording ("Cut the sheet in half first").
+class CutFirst extends ScanCard {
+  CutFirst(this.title);
+  final String title;
+}
+
 class NotOnPhone extends ScanCard {}
 
 /// One scanning visit: turns what the engine read into one card at a time. A sheet is saved only once its quiz and
@@ -212,8 +218,13 @@ class ScanFlow extends ChangeNotifier {
   /// the teacher isn't signalled again; a different sheet or a tap on Retake (which closes the card) gives a new card.
   void failed(ScanFailure e, {bool sameSheet = false}) {
     if (waiting || _disposed) return;
-    if (sameSheet && _card is CantRead && e is! QuizNotOnPhone) return;
-    _show(e is QuizNotOnPhone ? NotOnPhone() : CantRead());
+    final card = switch (e) {
+      QuizNotOnPhone() => NotOnPhone(),
+      UncutSheet() => CutFirst(e.message),
+      _ => CantRead(),
+    };
+    if (sameSheet && card is! NotOnPhone && _card.runtimeType == card.runtimeType) return;
+    _show(card);
   }
 
   /// The X on a card: nothing is saved, scanning goes on. A sheet already saved stays as it is.

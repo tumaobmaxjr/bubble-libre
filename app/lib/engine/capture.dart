@@ -20,6 +20,9 @@ abstract class CaptureSource {
   /// A photo now: the shutter button.
   Future<Uint8List> takeNow();
 
+  /// Quiz ids of this phone's quizzes printed 2 or 4 per page: a repeated marker in view on one of them means "cut first".
+  set multiUpIds(Set<int> ids);
+
   /// The last photo was refused: the gate takes the same sheet again once it is steady.
   void rearm();
 
@@ -100,6 +103,9 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   bool get sameSheet => _gated._gate.sameSheet;
+
+  @override
+  set multiUpIds(Set<int> ids) => _gated._gate.multiUpIds = ids;
 
   @override
   Stream<String?> get hints => _gated.hints;
@@ -246,6 +252,9 @@ class FakeCaptureSource implements CaptureSource {
 
   /// The `retake` argument of every [capture] call.
   final retakes = <bool>[];
+
+  @override
+  Set<int> multiUpIds = {};
 
   @override
   final Stream<String?> hints;

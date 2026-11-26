@@ -133,7 +133,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError;
+            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,

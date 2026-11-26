@@ -31,7 +31,7 @@ class EditQuizScreen extends ConsumerStatefulWidget {
 class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
-  late int _startDigits;
+  late int _startDigits, _startPerPage;
   late String _startNote;
   late Set<int> _startClasses;
   var _busy = false;
@@ -54,6 +54,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       date: d.quiz.quizDate,
     );
     _startDigits = values.digits;
+    _startPerPage = values.perPage;
     _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
     return values;
@@ -72,7 +73,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final n = (await db.sheetsFor(quiz.id)).length;
       final locked = AppDb.isLocked(quiz, scanned: n > 0);
       final newQuestions = !sameSections(v.sections, _startSections);
-      final changed = newQuestions || v.digits != _startDigits;
+      final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage;
       final copy = changed && locked;
       final lists = await db.allClassLists();
       if (!mounted) return;
@@ -200,8 +201,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits;
-            final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null) && !v.passError;
+            final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
+            final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null) && !v.passError && v.noteOk;
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',
@@ -233,6 +234,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
                   digitsLocked: locked,
+                  perPageLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
                   classes: [
                     for (final (c, _) in d.lists)
