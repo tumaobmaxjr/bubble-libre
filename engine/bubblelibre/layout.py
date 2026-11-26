@@ -114,6 +114,8 @@ def layout_sheet(spec: dict) -> dict:
         raise LayoutError(f"per_page must be 1, 2 or 4, not {per_page!r}")
     if per_page == 4:
         raise LayoutError("4 per page is not available yet")
+    if per_page == 1 and "letters" in spec:  # format 1 cannot store it; a kit's A and B would print the same
+        raise LayoutError("letters are only on 2 or 4 per page")
     if per_page == 1:
         (width, height), y_top, left = PAPERS[paper], Y_TOP, LEFT
     elif paper != "a4":

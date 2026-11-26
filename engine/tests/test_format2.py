@@ -91,7 +91,17 @@ def test_half_page_first_row_and_bottom(digits, choice):
         tops[x] = min(tops.get(x, 999.0), float(q.centers[0, 0, 1]))
     assert set(tops.values()) == {67.0}                       # every column's first row
     assert max(float(q.centers[..., 1].max()) for q in answers) <= 122.25
-    assert min(tops) - 9.0 >= id_right + 8 - 1e-6              # column start: 9 mm of row numbers left of it
+    assert min(tops) == id_right + 8 + 9                       # column at ID edge + 8, then 9 mm of row numbers
+
+
+@pytest.mark.parametrize("letters", [False, True, "junk"])
+@pytest.mark.parametrize("per_page", [None, 1])
+def test_letters_need_multi_up(per_page, letters):
+    spec = {k: v for k, v in HALF.items() if k != "per_page"} | {"letters": letters}
+    if per_page:
+        spec["per_page"] = per_page
+    with pytest.raises(LayoutError, match="letters are only on 2 or 4 per page"):
+        layout_sheet(spec)
 
 
 def test_multi_up_needs_a4():

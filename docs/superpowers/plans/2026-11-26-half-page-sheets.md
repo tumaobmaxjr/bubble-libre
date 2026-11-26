@@ -152,7 +152,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 
 **Interfaces:**
 - Consumes: Task 1.
-- Produces: `templateFormats = {1, 2}`; `Template.perPage` (int, 1 for format 1), `Template.letters` (bool); `lettersInBubbles` const (same value as Python's `LETTERS_IN_BUBBLES`); `layoutSheet(spec)` with `per_page`, same errors and messages as Python.
+- Produces: `templateFormats = {1, 2}`; `Template.perPage` (int, 1 for format 1), `Template.letters` (bool); `lettersInBubbles` const (same value as Python's `LETTERS_IN_BUBBLES`); `layoutSheet(spec)` with `per_page`, same errors and messages as Python. Including: a spec with a `letters` key and `per_page` 1 (or none) raises "letters are only on 2 or 4 per page".
 
 - [ ] **Step 1:** Re-export fixtures: `.venv/bin/python tools/export_app_fixtures.py`, then `git diff --exit-code -- app/test/fixtures/sheet_*.json` must show **no change** to existing format-1 fixtures (new files only). Add parity tests: `half-page specs lay out like the engine`, `random per_page specs lay out like the engine`, `format 2 templates expand like the engine`, `format 3 is refused`.
 - [ ] **Step 2: Run, expect failures:** `flutter test test/sheet/layout_parity_test.dart test/sheet/template_parity_test.dart`
