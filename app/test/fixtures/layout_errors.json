@@ -1,0 +1,379 @@
+[
+ {
+  "spec": {
+   "sections": []
+  },
+  "error": "id must be a whole number 0..62499, not None"
+ },
+ {
+  "spec": {
+   "id": 70000,
+   "sections": []
+  },
+  "error": "id must be a whole number 0..62499, not 70000"
+ },
+ {
+  "spec": {
+   "id": 9,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 400
+    }
+   ]
+  },
+  "error": "section 0 (options) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 7,
+   "name": "Math Quiz 3",
+   "paper": "a4",
+   "student_id_digits": 3,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "count": 10
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 5
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 5,
+     "count": 3
+    },
+    {
+     "type": "numerical",
+     "digits": 3
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "Fair"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Reading",
+      "Math",
+      "Science"
+     ]
+    }
+   ]
+  },
+  "error": "student_id_digits must be 4..12, not 3"
+ },
+ {
+  "spec": {
+   "id": 7,
+   "name": "Math Quiz 3",
+   "paper": "a4",
+   "student_id_digits": 13,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "count": 10
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 5
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 5,
+     "count": 3
+    },
+    {
+     "type": "numerical",
+     "digits": 3
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "Fair"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Reading",
+      "Math",
+      "Science"
+     ]
+    }
+   ]
+  },
+  "error": "student_id_digits must be 4..12, not 13"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 0,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not 0"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 3,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not 3"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 8,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not 8"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": "2",
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not '2'"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2.0,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not 2.0"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": true,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not True"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": null,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "per_page must be 1, 2 or 4, not None"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 4,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ]
+  },
+  "error": "4 per page is not available yet"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "paper": "letter"
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "letters": "junk"
+  },
+  "error": "letters must be true or false, not 'junk'"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "letters": null
+  },
+  "error": "letters must be true or false, not None"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "letters": true
+  },
+  "error": "letters are only on 2 or 4 per page"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 1,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "letters": false
+  },
+  "error": "letters are only on 2 or 4 per page"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 31
+    }
+   ]
+  },
+  "error": "section 0 (options) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": null,
+   "sections": []
+  },
+  "error": "id must be a whole number 0..62499, not None"
+ },
+ {
+  "spec": {
+   "id": 201,
+   "name": "Half 20 A-D",
+   "per_page": 2,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "student_id_digits": "6"
+  },
+  "error": "student_id_digits must be 4..12, not '6'"
+ }
+]

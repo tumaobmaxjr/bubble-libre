@@ -1,6 +1,6 @@
 /// Templates: the JSON description of a sheet, expanded into questions and bubble positions.
 ///
-/// Port of engine/bubblelibre/template.py (format 1), held to parity by
+/// Port of engine/bubblelibre/template.py (formats 1 and 2), held to parity by
 /// test/sheet/template_parity_test.dart. All coordinates are in template space: millimetres from
 /// the top-left corner of the page. See GLOSSARY.md and ADR-0001 / ADR-0004.
 library;
@@ -8,7 +8,18 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
-const int templateFormat = 1;
+/// Format 2 = format 1 + how the cut sheet is printed ("print") and whether bubbles carry letters.
+const templateFormats = {1, 2};
+
+/// Python's `repr` of a JSON value, so error messages match the engine's word for word.
+// shortcut: lists and maps fall back to Dart's toString; upgrade if a message shows one.
+String pyRepr(Object? v) => switch (v) {
+      null => 'None',
+      true => 'True',
+      false => 'False',
+      String s => "'$s'",
+      _ => '$v',
+    };
 
 /// Each corner owns a block of 250 marker ids (ADR-0001).
 const int markerBlock = 250;
@@ -66,6 +77,12 @@ class Template {
   /// Where the student writes their name; cropped from scans.
   Box? nameBox;
 
+  /// Copies printed per A4 page; the page above is the cut sheet.
+  int perPage = 1;
+
+  /// Option letters / digits printed inside the bubbles.
+  bool letters = false;
+
   Question question(String qid) => questions.firstWhere((q) => q.id == qid,
       orElse: () => throw ArgumentError.value(qid, 'qid', 'no such question'));
 
@@ -88,8 +105,8 @@ class Template {
 
   /// Same template dict as the engine's `from_dict`. Throws [TemplateError].
   factory Template.fromJson(Map<String, dynamic> doc) {
-    if (doc['format'] != templateFormat) {
-      throw TemplateError('unsupported template format ${doc['format']}, expected $templateFormat');
+    if (!templateFormats.contains(doc['format'])) {
+      throw TemplateError('unsupported template format ${pyRepr(doc['format'])}, expected one of (1, 2)');
     }
     // Malformed values (wrong types) are reported as TemplateError too, never as a crash.
     try {
@@ -127,6 +144,16 @@ Template _fromJson(Map<String, dynamic> doc) {
     _f(_get(marker, 'size_mm', 12)),
     _f(_get(marker, 'margin_mm', 8)),
   );
+  if (doc['format'] == 2) {
+    final prt = doc['print'];
+    if (prt is! Map || prt['paper'] != 'a4' || prt['per_page'] is! int || !const {2, 4}.contains(prt['per_page'])) {
+      throw TemplateError('format 2 needs print {paper: a4, per_page: 2 or 4}, not ${pyRepr(prt)}');
+    }
+    final letters = _get(bub, 'letters', false);
+    if (letters is! bool) throw TemplateError('bubble letters must be true or false, not ${pyRepr(letters)}');
+    t.perPage = prt['per_page'] as int;
+    t.letters = letters;
+  }
   final pitchX = _f(_get(bub, 'pitch_x_mm', 6.5));
   final pitchY = _f(_get(bub, 'pitch_y_mm', 6.0));
 

@@ -39,6 +39,33 @@ BAD_SPECS = [
     {**SPEC, "student_id_digits": 13},
 ]
 
+# Half-page (format 2) specs, written as sheet_half-*.json next to the format-1 sheets.
+HALF_SPECS = {
+    "half-20abcd": {"id": 201, "name": "Half 20 A-D", "per_page": 2,
+                    "sections": [{"type": "options", "options": 4, "count": 20}]},
+    "half-50tf-4digits": {"id": 202, "name": "Half T/F", "per_page": 2, "student_id_digits": 4,
+                          "sections": [{"type": "true_false", "count": 50}]},
+    "half-mixed-letters": {"id": 203, "per_page": 2, "letters": True, "student_id_digits": 8,
+                           "sections": [{"type": "true_false", "count": 10}, {"type": "options", "options": 5,
+                                                                              "count": 10}]},
+}
+
+# Specs the layout refuses, with the engine's exact message (the app must say the same).
+HALF = HALF_SPECS["half-20abcd"]
+ERROR_SPECS = BAD_SPECS + [
+    {**HALF, "per_page": bad} for bad in (0, 3, 8, "2", 2.0, True, None)
+] + [
+    {**HALF, "per_page": 4},
+    {**HALF, "paper": "letter"},
+    {**HALF, "letters": "junk"},
+    {**HALF, "letters": None},
+    {**{k: v for k, v in HALF.items() if k != "per_page"}, "letters": True},
+    {**HALF, "per_page": 1, "letters": False},
+    {**HALF, "sections": [{"type": "options", "options": 4, "count": 31}]},
+    {"id": None, "sections": []},
+    {**HALF, "student_id_digits": "6"},
+]
+
 
 def random_spec(rng: random.Random, i: int) -> dict:
     """A quiz spec with every section type, odd labels and both papers, for layout parity."""
@@ -62,6 +89,20 @@ def random_spec(rng: random.Random, i: int) -> dict:
             sections.append({"type": kind, "items": rng.sample(words, rng.randint(2, 5))})
     return {"id": i, "name": f"Random {i}", "paper": rng.choice(["a4", "letter"]),
             "student_id_digits": rng.randint(4, 12), "sections": sections}
+
+
+def random_per_page_spec(rng: random.Random, i: int) -> dict:
+    """A random spec laid out 1 or 2 per page (some 2 per page on Letter, some with a letters override)."""
+    spec = random_spec(rng, i)
+    per_page = rng.choice([1, 2, 2, 2])
+    spec["sections"] = spec["sections"][:rng.randint(1, 2)]  # most specs would not fit a half page
+    if per_page == 2:
+        spec["per_page"] = 2
+        if rng.random() < 0.3:
+            spec["letters"] = rng.random() < 0.5
+    elif rng.random() < 0.5:
+        spec["per_page"] = 1
+    return spec
 
 
 def png_b64(gray: np.ndarray) -> str:
@@ -130,6 +171,18 @@ def main() -> None:
         raise SystemExit(f"expected LayoutError for {spec}")
     write(FIXTURES / "bad_specs.json", BAD_SPECS)
 
+    for name, spec in HALF_SPECS.items():
+        write(FIXTURES / f"sheet_{name}.json", sheet_fixture(layout_sheet(spec), spec))
+    errors = []
+    for spec in ERROR_SPECS:
+        try:
+            layout_sheet(spec)
+        except LayoutError as e:
+            errors.append({"spec": spec, "error": str(e)})
+            continue
+        raise SystemExit(f"expected LayoutError for {spec}")
+    write(FIXTURES / "layout_errors.json", errors)
+
     # Seeded random specs: each with the engine's template, or "error" when it raises LayoutError.
     rng, layouts = random.Random(2026), []
     for i in range(60):
@@ -139,6 +192,16 @@ def main() -> None:
         except LayoutError:
             layouts.append({"spec": spec, "error": True})
     write(FIXTURES / "random_layouts.json", layouts)
+
+    # Same, laid out 1 or 2 per page, with the engine's message when it raises.
+    rng, layouts = random.Random(2027), []
+    for i in range(80):
+        spec = random_per_page_spec(rng, 1000 + i)
+        try:
+            layouts.append({"spec": spec, "template": layout_sheet(spec)})
+        except LayoutError as e:
+            layouts.append({"spec": spec, "error": str(e)})
+    write(FIXTURES / "random_per_page_layouts.json", layouts)
 
     # DICT_5X5_1000: the 5x5 inner bits of each marker, row by row, "1" = white.
     d = aruco_dictionary()

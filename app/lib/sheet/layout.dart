@@ -16,9 +16,17 @@ const markerSize = 12.0, markerMargin = 8.0;
 /// The most Student ID digits a sheet has room for.
 const maxIdDigits = 12;
 const idX = 30.0, idY = 56.0;
-const yTop = idY + 9 * pitchY + 14; // 124: top of the question area
-const left = 20.0, rightMargin = 20.0, bottomMargin = 24.0;
+const _yTop = idY + 9 * pitchY + 14; // 124: top of the question area
+const _left = 20.0, rightMargin = 20.0, bottomMargin = 24.0;
 const columnGap = 8.0;
+// Half page (2 per A4): the cut sheet, and its question area beside the ID block (titles at y 55,
+// first row y 67). Full-page sheets keep the constants above and stay format 1.
+const halfPage = (210.0, 148.5);
+const halfYTop = 52.0;
+
+/// Letters inside the bubbles on multi-up sheets; set once by the letters A/B (spec), same as the
+/// engine's LETTERS_IN_BUBBLES. A spec's "letters" overrides it (the photo kit prints both variants).
+const lettersInBubbles = false;
 const labelGap = pitchX * 0.75; // template.dart puts row labels this far left of the first bubble
 const splittable = {'options', 'true_false', 'multi_select', 'ordinal_scale'};
 const titles = {'options': 'Choose one', 'true_false': 'True / False', 'multi_select': 'Select all that apply'};
@@ -153,19 +161,36 @@ List<String> _strs(Object? v) {
 
 Object? _get(Map m, String key, Object? fallback) => m.containsKey(key) ? m[key] : fallback;
 
-/// Quiz spec -> template dict (format 1). Throws [LayoutError] if it does not fit on one page.
+/// Quiz spec -> template dict (format 1, or 2 for per_page 2). Throws [LayoutError] if it does not fit.
 Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
   final tid = spec['id'];
   if (!(tid is int && tid >= 0 && tid <= maxTemplateId)) {
-    throw LayoutError('id must be a whole number 0..$maxTemplateId, not $tid');
+    throw LayoutError('id must be a whole number 0..$maxTemplateId, not ${pyRepr(tid)}');
   }
   final paper = _get(spec, 'paper', 'a4');
-  final size = papers[paper];
-  if (size == null) throw LayoutError('paper must be one of ${papers.keys.toList()..sort()}, not $paper');
-  final (width, height) = size;
+  if (!papers.containsKey(paper)) {
+    throw LayoutError("paper must be one of ['a4', 'letter'], not ${pyRepr(paper)}");
+  }
   final digits = _get(spec, 'student_id_digits', 6);
   if (!(digits is int && digits >= 4 && digits <= maxIdDigits)) {
-    throw LayoutError('student_id_digits must be 4..$maxIdDigits, not $digits');
+    throw LayoutError('student_id_digits must be 4..$maxIdDigits, not ${pyRepr(digits)}');
+  }
+  final perPage = _get(spec, 'per_page', 1);
+  if (perPage is! int || !const {1, 2, 4}.contains(perPage)) {
+    throw LayoutError('per_page must be 1, 2 or 4, not ${pyRepr(perPage)}');
+  }
+  if (perPage == 4) throw LayoutError('4 per page is not available yet');
+  // format 1 cannot store it; a kit's A and B would print the same
+  if (perPage == 1 && spec.containsKey('letters')) throw LayoutError('letters are only on 2 or 4 per page');
+  final double width, height, yTop, left;
+  if (perPage == 1) {
+    ((width, height), yTop, left) = (papers[paper]!, _yTop, _left);
+  } else if (paper != 'a4') {
+    throw LayoutError('$perPage per page is only on A4 paper');
+  } else {
+    // columns start beside the ID block, a column gap right of its bubbles
+    ((width, height), yTop) = (halfPage, halfYTop);
+    left = idX + (digits - 1) * pitchX + bubbleD / 2 + columnGap;
   }
 
   final blocks = <Map<String, dynamic>>[
@@ -235,15 +260,21 @@ Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
   }
 
   final doc = <String, dynamic>{
-    'format': templateFormat,
+    'format': perPage == 1 ? 1 : 2,
     'id': tid,
     'name': _get(spec, 'name', ''),
     'page': {'width_mm': width, 'height_mm': height},
-    'bubble': {'diameter_mm': bubbleD, 'pitch_x_mm': pitchX, 'pitch_y_mm': pitchY},
+    'bubble': <String, Object>{'diameter_mm': bubbleD, 'pitch_x_mm': pitchX, 'pitch_y_mm': pitchY},
     'marker': {'size_mm': markerSize, 'margin_mm': markerMargin},
     'name_field': {'x_mm': 20, 'y_mm': 26, 'w_mm': width - 40, 'h_mm': 10},
     'blocks': blocks,
   };
+  if (perPage > 1) {
+    final letters = _get(spec, 'letters', lettersInBubbles);
+    if (letters is! bool) throw LayoutError('letters must be true or false, not ${pyRepr(letters)}');
+    doc['print'] = {'paper': 'a4', 'per_page': perPage};
+    (doc['bubble'] as Map)['letters'] = letters;
+  }
   Template.fromJson(doc); // self-check: a layout bug must never produce an overlapping or off-page sheet
   return doc;
 }
