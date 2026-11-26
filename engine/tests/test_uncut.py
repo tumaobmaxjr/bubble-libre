@@ -12,7 +12,7 @@ import sys
 from bubblelibre import synth
 from bubblelibre.evaluate import evaluate_dir
 from bubblelibre.layout import layout_sheet
-from bubblelibre.render import render
+from bubblelibre.render import render, render_page
 from bubblelibre.scan import (MAX_MARKER_FIT_MM, MarkerFit, ScanError, UncutSheet, detect_markers,
                               identify_template, marker_fit_mm, marker_homography, scan)
 from bubblelibre.template import from_dict, load
@@ -41,9 +41,12 @@ def _filled(t, seed):
     return synth.fill(t, np.random.default_rng(seed), dpi=DPI)
 
 
-def _page(sheets):
-    """An uncut A4 page from cut-sheet renders (shortcut: stacks renders until Task 2's render_page lands)."""
-    return np.vstack(sheets)
+def _page(t, top=None):
+    """The printed A4 page (with its cut line), optionally with a filled sheet over the top copy."""
+    page = render_page(t, DPI)
+    if top is not None:
+        page[:top.shape[0]] = top
+    return page
 
 
 def _photo(img, seed, **kw):
@@ -58,17 +61,20 @@ def _paint_white(img, t, corners, y_off_mm):
 
 
 def test_uncut_page_photo_is_refused_cut_first():
-    page = _page([_filled(HALF, 1).image, _filled(HALF, 2).image])
+    page = _page(HALF, _filled(HALF, 1).image)
     with pytest.raises(UncutSheet, match="^Cut the sheet in half first$"):
         scan(_photo(page, 3), HALF)
 
 
 def test_uncut_page_outer_corners_only_refused():
-    page = _page([_filled(HALF, 1).image, _filled(HALF, 2).image])
+    page = _page(HALF, _filled(HALF, 1).image)
     _paint_white(page, HALF, (2, 3), 0)          # the top copy's bottom markers
     _paint_white(page, HALF, (0, 1), HALF.height_mm)  # the bottom copy's top markers
     photo = _photo(page, 4)
-    assert len(detect_markers(photo[..., 0])) == 4
+    markers = detect_markers(photo[..., 0])
+    assert len(markers) == 4
+    H, used = marker_homography(HALF, markers)
+    assert MAX_MARKER_FIT_MM == 2.0 and marker_fit_mm(HALF, used, H) > 3 * MAX_MARKER_FIT_MM  # spec: 3x margin
     with pytest.raises(MarkerFit, match="retake with all four corner squares in view"):
         scan(photo, HALF)
 
@@ -90,9 +96,9 @@ def _fits(t, view, rng):
     for choice in itertools.product(_copy_offsets(t), repeat=4):
         markers = []
         for c, (ox, oy) in enumerate(choice):
-            mm = squares[c] + [ox, oy] + rng.normal(0, 0.05, (4, 2))
-            px = np.c_[mm, np.ones(4)] @ VIEWS[view].T
-            markers.append((ids[c], px[:, :2] / px[:, 2:]))
+            px = np.c_[squares[c] + [ox, oy], np.ones(4)] @ VIEWS[view].T
+            # corner noise in photo px, after the view: before it, a homography would cancel the view
+            markers.append((ids[c], px[:, :2] / px[:, 2:] + rng.normal(0, 0.3, (4, 2))))
         H, used = marker_homography(t, markers)
         (singles if len(set(choice)) == 1 else mixes).append(marker_fit_mm(t, used, H))
     return singles, mixes
@@ -106,12 +112,12 @@ def test_every_mix_of_copies_fails_marker_fit(t, view):
           f"{len(mixes)} mixes min {min(mixes):.2f} mm")
     assert len(singles) == t.per_page and len(mixes) == t.per_page ** 4 - t.per_page
     assert max(singles) < 0.3
-    assert min(mixes) > 6.0
+    assert MAX_MARKER_FIT_MM == 2.0 and min(mixes) > 3 * MAX_MARKER_FIT_MM  # spec: 3x margin
 
 
 def test_one_copy_in_view_reads_like_cut_half():
     top = _filled(HALF, 5)
-    page = _page([top.image, _filled(HALF, 6).image])
+    page = _page(HALF, top.image)
     crop = page[:int((HALF.height_mm + 10) * DPI / 25.4)]
     res = scan(_photo(crop, 7), HALF)
     assert res.flags == [] and res.responses == top.labels
@@ -125,7 +131,7 @@ def test_two_cut_halves_side_by_side_refused():
 
 
 def test_quarter_uncut_message():
-    page = np.vstack([np.hstack([render(QUARTER, DPI)] * 2)] * 2)
+    page = render_page(QUARTER, DPI)
     with pytest.raises(UncutSheet, match="^Cut the page into 4 first$"):
         scan(_photo(page, 11), QUARTER)
 
@@ -178,7 +184,7 @@ def test_eval_reports_marker_fit_and_refusals(tmp_path):
     half = _filled(HALF, 15)
     cv2.imwrite(str(tmp_path / "half.png"), _photo(half.image, 20))
     (tmp_path / "half.json").write_text(json.dumps({"responses": half.labels}))
-    page = _page([half.image] * 2)
+    page = _page(HALF, half.image)
     cv2.imwrite(str(tmp_path / "uncut.png"), _photo(page, 21))
     _paint_white(page, HALF, (2, 3), 0)
     _paint_white(page, HALF, (0, 1), HALF.height_mm)
@@ -195,6 +201,6 @@ def test_cli_scan_says_cut_first(tmp_path, capsys):
     doc = layout_sheet({"id": 11, "name": "Half", "per_page": 2,
                         "sections": [{"type": "options", "options": 4, "count": 20}]})
     (tmp_path / "t.json").write_text(json.dumps(doc))
-    cv2.imwrite(str(tmp_path / "uncut.jpg"), _photo(_page([render(HALF, DPI)] * 2), 22))
+    cv2.imwrite(str(tmp_path / "uncut.jpg"), _photo(_page(HALF), 22))
     assert main(["scan", str(tmp_path / "t.json"), str(tmp_path / "uncut.jpg")]) == 1
     assert "Cut the sheet in half first: show one sheet at a time" in capsys.readouterr().err

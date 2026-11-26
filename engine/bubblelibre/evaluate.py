@@ -12,7 +12,8 @@ Metrics:
 - flag rate:         flagged questions / all questions
 - silent errors:     wrong responses that were NOT flagged (target: 0)
 - refusals:          unreadable photos by reason ("uncut": repeated markers, "marker_fit": markers fit no one copy)
-- max marker fit:    largest marker-corner residual of a read multi-up photo, in mm (gate: <= 0.7)
+- max marker fit:    largest marker-corner residual of a read multi-up photo, in mm (recorded; the gate is at most
+                     2% of otherwise-readable frames over MAX_MARKER_FIT_MM)
 """
 
 from __future__ import annotations
