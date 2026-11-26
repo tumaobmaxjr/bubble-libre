@@ -15,7 +15,7 @@ from . import grade as grading
 from . import render as rendering
 from . import synth
 from .evaluate import evaluate_dir
-from .scan import ScanError, debug_overlay, scan
+from .scan import ScanError, UncutSheet, debug_overlay, scan
 from .template import load
 
 
@@ -58,7 +58,8 @@ def cmd_scan(a) -> int:
         try:
             res = scan(img, t, keep_aligned=bool(a.debug))
         except ScanError as e:
-            print(f"{photo}: {e}", file=sys.stderr)
+            print(f"{photo}: {e}" + (": show one sheet at a time" if isinstance(e, UncutSheet) else ""),
+                  file=sys.stderr)
             failed += 1
             continue
         out = {"photo": photo, **res.to_dict()}

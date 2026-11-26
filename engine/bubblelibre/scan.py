@@ -29,6 +29,22 @@ class ScanError(Exception):
     """The photo could not be read at all (no sheet, unknown template...)."""
 
 
+class UncutSheet(ScanError):
+    """A multi-up page photographed before cutting: two or more copies' markers in view."""
+
+
+def _uncut(t: Template) -> UncutSheet:
+    return UncutSheet("Cut the page into 4 first" if t.per_page == 4 else "Cut the sheet in half first")
+
+
+class MarkerFit(ScanError):
+    """On a multi-up sheet, the four markers don't fit one flat copy: mixed copies, or a bad marker."""
+
+
+# Every mix of copies misses by > 6 mm; real read frames reach 2 mm in about 1% (spec, "The marker-fit check").
+MAX_MARKER_FIT_MM = 2.0
+
+
 @dataclass
 class Flag:
     question_id: str
@@ -60,6 +76,7 @@ class ScanResult:
     markers_found: int
     aligned: np.ndarray | None = field(default=None, repr=False)
     shifts: dict[str, tuple[float, float]] = field(default_factory=dict, repr=False)
+    marker_fit_mm: float | None = None  # measured on multi-up sheets only
 
     def flagged(self) -> set[str]:
         return {f.question_id for f in self.flags}
@@ -100,17 +117,22 @@ def detect_markers(gray: np.ndarray) -> list[tuple[int, np.ndarray]]:
 
 def identify_template(markers: list[tuple[int, np.ndarray]],
                       templates: Mapping[int, Template]) -> Template:
-    # Templates in the same block of 250 ids share their top markers, so the same marker seen twice
-    # means two sheets in the photo; align could pick either copy and misread silently.
-    ids = [mid for mid, _ in markers]
-    if len(ids) != len(set(ids)):
-        raise ScanError("markers disagree: the same marker appears twice (two sheets in the photo?)")
     # corners 0, 1 carry the high value of the template id, corners 2, 3 the low value
     high: set[int] = set()
     low: set[int] = set()
     for mid, _ in markers:
         corner, value = decode_marker(mid)
         (high if corner < 2 else low).add(value)
+    # Templates in the same block of 250 ids share their top markers, so the same marker seen twice
+    # means two sheets in the photo; align could pick either copy and misread silently.
+    ids = [mid for mid, _ in markers]
+    if len(ids) != len(set(ids)):
+        # an uncut multi-up page repeats every marker once per copy
+        if len(high) == len(low) == 1:
+            t = templates.get(next(iter(high)) * MARKER_BLOCK + next(iter(low)))
+            if t is not None and t.per_page > 1:
+                raise _uncut(t)
+        raise ScanError("markers disagree: the same marker appears twice (two sheets in the photo?)")
     if len(high) > 1 or len(low) > 1:
         raise ScanError(f"markers disagree: top markers say {sorted(high)}, bottom markers say {sorted(low)}")
     if not high or not low:
@@ -126,25 +148,52 @@ def identify_template(markers: list[tuple[int, np.ndarray]],
     raise ScanError(f"no known template found (marker template id seen: {tid})")
 
 
-def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]) -> tuple[np.ndarray, int]:
-    """Warp the photo into template space at PX_PER_MM. Needs all 4 markers: with 3, the far corner's
-    perspective is guesswork and real video frames misread whole columns without a flag (ADR-0001)."""
+def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
+                      ) -> tuple[np.ndarray, list[tuple[int, np.ndarray]]]:
+    """Photo px -> template px (PX_PER_MM) from the template's 4 markers, and the markers used.
+    Needs all 4 markers: with 3, the far corner's perspective is guesswork and real video frames
+    misread whole columns without a flag (ADR-0001)."""
     wanted = {mid: c for c, mid in t.marker_ids().items()}
     squares = t.marker_squares_mm()
-    src, dst, found = [], [], set()
+    src, dst, used = [], [], []
     for mid, pts in markers:
-        if mid in wanted and wanted[mid] not in found:
-            found.add(wanted[mid])
+        if mid in wanted and mid not in (m for m, _ in used):
+            used.append((mid, pts))
             src.append(pts)
             dst.append(squares[wanted[mid]] * PX_PER_MM)
-    if len(found) < 4:
-        raise ScanError(f"only {len(found)} of 4 corner squares found; retake with all four corner squares in view")
+    if len(used) < 4:
+        raise ScanError(f"only {len(used)} of 4 corner squares found; retake with all four corner squares in view")
     H, _ = cv2.findHomography(np.concatenate(src), np.concatenate(dst), cv2.RANSAC, 4.0)
     if H is None:
         raise ScanError("could not compute alignment")
+    return H, used
+
+
+def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray) -> float:
+    """Largest distance in mm of the markers' 16 corners, mapped by H, from their template positions.
+    All corners count, not only RANSAC's inliers, so a marker from another copy always shows."""
+    wanted = {mid: c for c, mid in t.marker_ids().items()}
+    squares = t.marker_squares_mm()
+    src = np.concatenate([pts for _, pts in markers]).reshape(-1, 1, 2)
+    dst = np.concatenate([squares[wanted[mid]] for mid, _ in markers])
+    mapped = cv2.perspectiveTransform(src, H).reshape(-1, 2) / PX_PER_MM
+    return float(np.linalg.norm(mapped - dst, axis=1).max())
+
+
+def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]]
+          ) -> tuple[np.ndarray, int, float | None]:
+    """Warp the photo into template space at PX_PER_MM. On a multi-up sheet, refuse markers that no flat
+    single copy could show (an uncut page with some markers lost); returns the marker fit there."""
+    H, used = marker_homography(t, markers)
+    fit = None
+    if t.per_page > 1:
+        fit = marker_fit_mm(t, used, H)
+        if fit > MAX_MARKER_FIT_MM:
+            raise MarkerFit(f"the corner squares don't fit one sheet ({fit:.1f} mm off); "
+                            "retake with all four corner squares in view")
     size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
     aligned = cv2.warpPerspective(gray, H, size, flags=cv2.INTER_LINEAR, borderValue=255)
-    return aligned, len(found)
+    return aligned, len(used), fit
 
 
 # ---------------------------------------------------------------------------
@@ -429,7 +478,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     if not markers:
         raise ScanError("no markers found: is the whole sheet in the photo?")
     t = identify_template(markers, templates)
-    aligned, n_found = align(gray, t, markers)
+    aligned, n_found, fit = align(gray, t, markers)
     dark = darkness_map(aligned, t.bubble_d_mm)
     shifts = local_shifts(dark, t)
     if misaligned(shifts):
@@ -452,7 +501,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("photo too unclear to read reliably (most marks unclear): "
                         "retake it with even light and the sheet filling the frame")
     return ScanResult(t.id, responses, flags, scores, th, n_found,
-                      aligned if keep_aligned else None, shifts)
+                      aligned if keep_aligned else None, shifts, fit)
 
 
 def crop_name(result: ScanResult, t: Template) -> np.ndarray | None:

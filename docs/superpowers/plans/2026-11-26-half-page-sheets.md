@@ -8,7 +8,7 @@ photos; settle letters-in-bubbles by A/B test; then four per A4.
 **Architecture:** A new template format 2 records the cut sheet as the page plus how it is printed (`per_page`) and
 whether bubbles carry letters. Layout gets a second geometry for `per_page` 2 (later 4); format 1 output stays byte for
 byte. The engine adds two refusals for format-2 templates only: `UncutSheet` for repeated markers, and a marker-fit
-check against mixed copies. Python first, then the Dart port held to parity by exported fixtures, then the app's print
+check against mixed copies (`MarkerFit`). Python first, then the Dart port held to parity by exported fixtures, then the app's print
 and New quiz, then the paper kit, then the real-paper gate that switches the feature on.
 
 **Tech Stack:** Python 3 + OpenCV + pytest (`engine/`), Flutter/Dart + opencv_dart + `pdf` (`app/`). No new dependencies.
@@ -31,7 +31,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 - Bubble 4.5 mm, pitch 6.5 × 6.0 mm, and every engine constant (`SEARCH_MM`, `FAR_SHIFT_MM`, thresholds) unchanged.
 - Format 2 = format 1 + required `"print": {"paper": "a4", "per_page": 2|4}` + optional `"bubble": {"letters": bool}`.
   Both engines accept formats 1 and 2 only.
-- New engine checks (`UncutSheet` message mapping, marker fit) run for `per_page` > 1 only.
+- New engine checks (`UncutSheet` message mapping, `MarkerFit`) run for `per_page` > 1 only.
 - Marker-fit bound: refuse when any of the 16 marker corners lands more than **2.0 mm** from its template position.
 - Copy, exactly: "Cut the sheet in half first" / "Show one sheet at a time"; 4 per page: "Cut the page into 4 first".
 - New ink at least 7 mm from any bubble centre.
@@ -43,7 +43,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 ## Review Focus
 
 1. A photo of an uncut page where only the page's outer four corner markers are detected (middle ones lost to glare)
-   must be refused as `UncutSheet`, never read: Task 3 (`test_uncut_page_outer_corners_only_refused`), Task 6 (parity).
+   must be refused as `MarkerFit` (retake wording: its markers don't repeat), never read: Task 3 (`test_uncut_page_outer_corners_only_refused`), Task 6 (parity).
 2. An old format-1 quiz after the update reads, lays out and prints exactly as before: Task 5 (fixture re-export shows
    no diff), Task 7 (`format-1 sheet PDF is unchanged`).
 3. A half cut 5 mm off the line, photographed on a dark desk, reads correctly or is refused, never read wrongly:
@@ -108,20 +108,20 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 ### Task 3: Refuse uncut photos (Python) — Opus
 
 **Files:**
-- Modify: `engine/bubblelibre/scan.py`, `engine/bubblelibre/cli.py` (message), `engine/bubblelibre/evaluate.py` (reports `max_marker_fit_mm` over read photos and refusals by reason)
+- Modify: `engine/bubblelibre/scan.py`, `engine/bubblelibre/cli.py` (message), `engine/bubblelibre/evaluate.py` (reports `max_marker_fit_mm` over read photos and refusals by reason: `uncut`, `marker_fit`, ...)
 - Test: `engine/tests/test_uncut.py` (create)
 
 **Interfaces:**
-- Produces: `class UncutSheet(ScanError)` with message "Cut the sheet in half first" (`per_page` 4: "Cut the page into 4 first"). `MAX_MARKER_FIT_MM = 2.0`. `marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray) -> float` (largest distance, in mm, of the 16 detected corners mapped by `H` from their template positions). `identify_template` raises `UncutSheet` for repeated ids when the decoded id is a known template with `per_page > 1`; otherwise its old message. `align` computes `marker_fit_mm` for `per_page > 1` only and raises `UncutSheet` above the bound.
+- Produces: `class UncutSheet(ScanError)` with message "Cut the sheet in half first" (`per_page` 4: "Cut the page into 4 first"). `MAX_MARKER_FIT_MM = 2.0`. `marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray) -> float` (largest distance, in mm, of the 16 detected corners mapped by `H` from their template positions). `identify_template` raises `UncutSheet` for repeated ids when the decoded id is a known template with `per_page > 1`; otherwise its old message. `marker_homography(t, markers) -> (H, used markers)` (alignment's fit, shared with the corpus calibration). `align` computes `marker_fit_mm` for `per_page > 1` only and raises `class MarkerFit(ScanError)` above the bound, with the can't-read wording "the corner squares don't fit one sheet (N mm off); retake with all four corner squares in view": the photo shows no repeated marker, so "Cut first" could be wrong (a badly detected marker on a cut half). `ScanResult.marker_fit_mm` carries the value (None on format 1).
 
 - [ ] **Step 1: Failing tests**
   - `test_uncut_page_photo_is_refused_cut_first`: `photograph(render_page(t))` raises `UncutSheet`.
-  - `test_uncut_page_outer_corners_only_refused`: same, with the middle four markers painted white before photographing: raises `UncutSheet`.
+  - `test_uncut_page_outer_corners_only_refused`: same, with the middle four markers painted white before photographing: raises `MarkerFit`.
   - `test_every_mix_of_copies_fails_marker_fit`: on marker corner coordinates of a flat page (and the same through a strong perspective), every 4-marker combination drawn from ≥ 2 copies has `marker_fit_mm > 6.0`, and every single copy `< 0.3` (2 copies; then 4 copies with a format-2 quarter template built by hand in the test, since layout refuses 4 until Task 11).
   - `test_one_copy_in_view_reads_like_cut_half`: photo of an uncut page cropped to the top copy plus 10 mm reads the top copy's label.
   - `test_two_cut_halves_side_by_side_refused`: two filled halves of one quiz pasted side by side: `UncutSheet`.
   - `test_full_page_skips_marker_fit`: for a format-1 template, `align` never calls the check (monkeypatch it to raise) and every existing full-page test still passes.
-  - `test_marker_fit_on_corpus_frames`: over the corpus photos that read (frames are in the git-ignored `corpus/frames/`), `max marker_fit_mm ≤ 0.7` (skip with a message if absent). This check runs on full-page frames only to calibrate; it never refuses a format-1 sheet. Report the number in the commit message.
+  - `test_marker_fit_on_corpus_frames`: over the corpus photos that read (frames are in the git-ignored `corpus/frames/`), print the fit distribution and assert at most 2% of read frames exceed `MAX_MARKER_FIT_MM` (skip with a message if absent). This check runs on full-page frames only to calibrate; it never refuses a format-1 sheet. Report the numbers in the commit message. (The first plan said `max ≤ 0.7`; real frames measured median 0.88 mm, max 12.2 mm: see the spec's "The marker-fit check".)
 - [ ] **Step 2: Run, expect failures:** `.venv/bin/python -m pytest tests/test_uncut.py -v`
 - [ ] **Step 3: Implement** as the Interfaces say; the check measures all 16 corners, not only RANSAC inliers.
 - [ ] **Step 4: Run, expect PASS**; full suite; `bubblelibre eval corpus/frames corpus/template.json` still reports 0 silent errors and unchanged counts.
@@ -168,10 +168,10 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 
 **Interfaces:**
 - Consumes: Task 3 (`UncutSheet`, `MAX_MARKER_FIT_MM`, `marker_fit_mm`).
-- Produces: `class UncutSheet extends ScanFailure` (message as Python); `double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h)`; `const maxMarkerFitMm = 2.0`; `CaptureGate.cutFirst = 'Cut the sheet in half first'`.
+- Produces: `class UncutSheet extends ScanFailure` and `class MarkerFit extends ScanFailure` (messages as Python; `MarkerFit` shows the "Can't read this sheet" card, not the Cut card); `double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h)`; `const maxMarkerFitMm = 2.0`; `CaptureGate.cutFirst = 'Cut the sheet in half first'`.
 
 - [ ] **Step 1: Failing tests**
-  - `photo_parity_test.dart`: `half sheets read like the reference engine`; `every photo Python refuses as UncutSheet the phone refuses as UncutSheet` (uncut, outer corners only, two halves side by side); `one copy in view reads like Python`.
+  - `photo_parity_test.dart`: `half sheets read like the reference engine`; `every photo Python refuses as UncutSheet the phone refuses as UncutSheet` (uncut, two halves side by side); `every photo Python refuses as MarkerFit the phone refuses` (outer corners only; the phone may answer MarkerFit or UncutSheet, never read it); `one copy in view reads like Python`.
   - `capture_gate_test.dart`: `a frame with the same marker id twice never fires and hints cutFirst` (8 markers, steady and sharp, fed 5 times: no fire, `hint == CaptureGate.cutFirst`); `after the uncut page is cut, the half fires normally`; existing corpus replay test unchanged.
 - [ ] **Step 2: Run, expect failures:** `flutter test test/engine/photo_parity_test.dart test/engine/capture_gate_test.dart`
 - [ ] **Step 3: Implement.** In the gate, a frame with repeated ids clears the steady run like a missing marker does.
@@ -246,7 +246,7 @@ the repo or use the main checkout's `engine/.venv`). Flutter from `app/` with
 - Modify: `docs/adr/0009-multi-up-sheets.md` (Accepted, with the numbers), `docs/adr/0005-per-sheet-adaptive-classification.md` (note: gate replay on half sheets), `engine/bubblelibre/layout.py` and `app/lib/sheet/layout.dart` (`LETTERS_IN_BUBBLES` / `lettersInBubbles` per the A/B rule), `app/lib/widgets/quiz_form.dart` (`multiUpSheets = true`, default per the owner's answer)
 
 - [ ] **Step 1:** Owner prints, cuts and films per the spec's procedure (39 videos, 12 in-app scans). Builder runs `bubblelibre frames` on each video into `corpus/half/frames/`.
-- [ ] **Step 2:** `bubblelibre eval corpus/half/frames corpus/half/template-A.json corpus/half/template-B.json` → pass items 1, 2, 6 of the spec (0 silent errors per variant; `uncut_read == 0`; `max_marker_fit_mm ≤ 0.7`).
+- [ ] **Step 2:** `bubblelibre eval corpus/half/frames corpus/half/template-A.json corpus/half/template-B.json` → pass items 1, 2, 6 of the spec (0 silent errors per variant; `uncut_read == 0`; every constructed mix refused; the fit distribution recorded and at most 2% of otherwise-readable frames refused as `marker_fit`).
 - [ ] **Step 3:** Export ≥ 300 frames plus all uncut frames as phone fixtures; `flutter test test/engine/photo_parity_test.dart` → pass item 3.
 - [ ] **Step 4:** Export the half videos as gate fixtures at preview size; `flutter test test/engine/capture_gate_test.dart` with them added → pass item 4 (no fire on a wrongly read frame; fires in ≥ half the videos).
 - [ ] **Step 5:** Check the owner's 12 in-app scans against the labels → pass item 5.

@@ -1,0 +1,200 @@
+"""Uncut multi-up pages and mixed copies are refused, never read (half-page sheets spec, "Uncut photos")."""
+
+import itertools
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+import sys
+from bubblelibre import synth
+from bubblelibre.evaluate import evaluate_dir
+from bubblelibre.layout import layout_sheet
+from bubblelibre.render import render
+from bubblelibre.scan import (MAX_MARKER_FIT_MM, MarkerFit, ScanError, UncutSheet, detect_markers,
+                              identify_template, marker_fit_mm, marker_homography, scan)
+from bubblelibre.template import from_dict, load
+
+DPI = 200
+HALF = from_dict(layout_sheet({"id": 11, "name": "Half", "per_page": 2,
+                               "sections": [{"type": "options", "options": 4, "count": 20}]}))
+CORPUS = Path(__file__).parent.parent.parent / "corpus"
+
+
+def _quarter():
+    """A format-2 quarter sheet built by hand: layout refuses 4 per page until Task 11."""
+    doc = layout_sheet({"id": 12, "name": "Q", "per_page": 2, "sections": [{"type": "options", "options": 4,
+                                                                            "count": 10}]})
+    sid, answers = doc["blocks"]
+    doc.update(page={"width_mm": 105, "height_mm": 148.5}, print={"paper": "a4", "per_page": 4},
+               name_field={**doc["name_field"], "w_mm": 75},
+               blocks=[{**sid, "x_mm": 19}, {**answers, "x_mm": 70, "y_mm": 57}])
+    return from_dict(doc)
+
+
+QUARTER = _quarter()
+
+
+def _filled(t, seed):
+    return synth.fill(t, np.random.default_rng(seed), dpi=DPI)
+
+
+def _page(sheets):
+    """An uncut A4 page from cut-sheet renders (shortcut: stacks renders until Task 2's render_page lands)."""
+    return np.vstack(sheets)
+
+
+def _photo(img, seed, **kw):
+    return synth.photograph(img, np.random.default_rng(seed), rotate180=False, **kw)
+
+
+def _paint_white(img, t, corners, y_off_mm):
+    ppm = DPI / 25.4
+    for c in corners:
+        (x0, y0), (x1, y1) = t.marker_squares_mm()[c][0], t.marker_squares_mm()[c][2]
+        img[int((y0 + y_off_mm - 1) * ppm):int((y1 + y_off_mm + 1) * ppm), int((x0 - 1) * ppm):int((x1 + 1) * ppm)] = 255
+
+
+def test_uncut_page_photo_is_refused_cut_first():
+    page = _page([_filled(HALF, 1).image, _filled(HALF, 2).image])
+    with pytest.raises(UncutSheet, match="^Cut the sheet in half first$"):
+        scan(_photo(page, 3), HALF)
+
+
+def test_uncut_page_outer_corners_only_refused():
+    page = _page([_filled(HALF, 1).image, _filled(HALF, 2).image])
+    _paint_white(page, HALF, (2, 3), 0)          # the top copy's bottom markers
+    _paint_white(page, HALF, (0, 1), HALF.height_mm)  # the bottom copy's top markers
+    photo = _photo(page, 4)
+    assert len(detect_markers(photo[..., 0])) == 4
+    with pytest.raises(MarkerFit, match="retake with all four corner squares in view"):
+        scan(photo, HALF)
+
+
+def _copy_offsets(t):
+    w, h = t.width_mm, t.height_mm
+    return [(0, 0), (0, h)] if t.per_page == 2 else [(0, 0), (w, 0), (0, h), (w, h)]
+
+
+# photo px <- page mm: flat (straight down, 10 px/mm) and a strong perspective
+VIEWS = {"flat": np.diag([10.0, 10.0, 1.0]),
+         "tilted": np.array([[9.0, 2.5, 300.0], [-1.5, 7.0, 400.0], [6e-4, 1.2e-3, 1.0]])}
+
+
+def _fits(t, view, rng):
+    """Marker fit of every choice of copy per corner: (single copies, mixes)."""
+    squares, ids = t.marker_squares_mm(), t.marker_ids()
+    singles, mixes = [], []
+    for choice in itertools.product(_copy_offsets(t), repeat=4):
+        markers = []
+        for c, (ox, oy) in enumerate(choice):
+            mm = squares[c] + [ox, oy] + rng.normal(0, 0.05, (4, 2))
+            px = np.c_[mm, np.ones(4)] @ VIEWS[view].T
+            markers.append((ids[c], px[:, :2] / px[:, 2:]))
+        H, used = marker_homography(t, markers)
+        (singles if len(set(choice)) == 1 else mixes).append(marker_fit_mm(t, used, H))
+    return singles, mixes
+
+
+@pytest.mark.parametrize("view", VIEWS)
+@pytest.mark.parametrize("t", [HALF, QUARTER], ids=["2 per page", "4 per page"])
+def test_every_mix_of_copies_fails_marker_fit(t, view):
+    singles, mixes = _fits(t, view, np.random.default_rng(0))
+    print(f"\n{t.per_page} per page, {view}: single copy max {max(singles):.3f} mm, "
+          f"{len(mixes)} mixes min {min(mixes):.2f} mm")
+    assert len(singles) == t.per_page and len(mixes) == t.per_page ** 4 - t.per_page
+    assert max(singles) < 0.3
+    assert min(mixes) > 6.0
+
+
+def test_one_copy_in_view_reads_like_cut_half():
+    top = _filled(HALF, 5)
+    page = _page([top.image, _filled(HALF, 6).image])
+    crop = page[:int((HALF.height_mm + 10) * DPI / 25.4)]
+    res = scan(_photo(crop, 7), HALF)
+    assert res.flags == [] and res.responses == top.labels
+    assert res.marker_fit_mm < 0.7
+
+
+def test_two_cut_halves_side_by_side_refused():
+    pair = np.hstack([_filled(HALF, 8).image, _filled(HALF, 9).image])
+    with pytest.raises(UncutSheet):
+        scan(_photo(pair, 10, size=(4000, 3000)), HALF)
+
+
+def test_quarter_uncut_message():
+    page = np.vstack([np.hstack([render(QUARTER, DPI)] * 2)] * 2)
+    with pytest.raises(UncutSheet, match="^Cut the page into 4 first$"):
+        scan(_photo(page, 11), QUARTER)
+
+
+def test_full_page_skips_marker_fit(monkeypatch):
+    def boom(*a):
+        raise AssertionError("marker fit ran on a full-page sheet")
+    monkeypatch.setattr(sys.modules["bubblelibre.scan"], "marker_fit_mm", boom)  # the package exports the function scan
+    full = from_dict(layout_sheet({"id": 13, "name": "Full", "sections": [{"type": "options", "options": 4,
+                                                                         "count": 20}]}))
+    filled = _filled(full, 12)
+    res = scan(_photo(filled.image, 13), full)
+    assert res.responses == filled.labels and res.marker_fit_mm is None
+
+
+def test_repeated_markers_of_a_full_page_keep_the_old_message():
+    full = from_dict(layout_sheet({"id": 14, "name": "Full", "sections": [{"type": "options", "options": 4,
+                                                                         "count": 20}]}))
+    pair = np.hstack([render(full, DPI)] * 2)
+    with pytest.raises(ScanError, match="the same marker appears twice") as e:
+        scan(_photo(pair, 14, size=(4000, 3000)), full)
+    assert not isinstance(e.value, UncutSheet)
+
+
+def test_marker_fit_on_corpus_frames():
+    """Calibration only: full-page frames never get the check. Real frames spread far wider than synthetic
+    ones (median ~0.9 mm, a few > 6 mm where RANSAC drops a small, noisy marker), so the bound is a share."""
+    frames = CORPUS / "frames"
+    if not frames.is_dir():
+        pytest.skip(f"{frames} is absent (git-ignored); make it with `bubblelibre frames`")
+    t = load(CORPUS / "template.json")
+    fits = []
+    for p in sorted(frames.glob("*.jpg")):
+        img = cv2.imread(str(p))
+        try:
+            scan(img, t)
+        except ScanError:
+            continue
+        markers = detect_markers(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+        assert identify_template(markers, {t.id: t}) is t
+        H, used = marker_homography(t, markers)
+        fits.append(marker_fit_mm(t, used, H))
+    over = sum(f > MAX_MARKER_FIT_MM for f in fits)
+    print(f"\n{len(fits)} corpus frames read: marker fit median {np.median(fits):.3f}, p95 "
+          f"{np.percentile(fits, 95):.3f}, max {max(fits):.3f} mm; {over} over {MAX_MARKER_FIT_MM} mm")
+    assert over <= 0.02 * len(fits)
+
+
+def test_eval_reports_marker_fit_and_refusals(tmp_path):
+    half = _filled(HALF, 15)
+    cv2.imwrite(str(tmp_path / "half.png"), _photo(half.image, 20))
+    (tmp_path / "half.json").write_text(json.dumps({"responses": half.labels}))
+    page = _page([half.image] * 2)
+    cv2.imwrite(str(tmp_path / "uncut.png"), _photo(page, 21))
+    _paint_white(page, HALF, (2, 3), 0)
+    _paint_white(page, HALF, (0, 1), HALF.height_mm)
+    cv2.imwrite(str(tmp_path / "mixed.png"), _photo(page, 4))
+    for name in ("uncut", "mixed"):
+        (tmp_path / f"{name}.json").write_text(json.dumps({"responses": {}}))
+    rep = evaluate_dir(tmp_path, {HALF.id: HALF}).to_dict()
+    assert rep["silent_errors"] == 0 and rep["refusals"] == {"uncut": 1, "marker_fit": 1}
+    assert 0 < rep["max_marker_fit_mm"] < 0.7
+
+
+def test_cli_scan_says_cut_first(tmp_path, capsys):
+    from bubblelibre.cli import main
+    doc = layout_sheet({"id": 11, "name": "Half", "per_page": 2,
+                        "sections": [{"type": "options", "options": 4, "count": 20}]})
+    (tmp_path / "t.json").write_text(json.dumps(doc))
+    cv2.imwrite(str(tmp_path / "uncut.jpg"), _photo(_page([render(HALF, DPI)] * 2), 22))
+    assert main(["scan", str(tmp_path / "t.json"), str(tmp_path / "uncut.jpg")]) == 1
+    assert "Cut the sheet in half first: show one sheet at a time" in capsys.readouterr().err
