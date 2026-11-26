@@ -18,7 +18,8 @@ import 'class_dot.dart';
 import 'page.dart';
 
 /// "Sheets per A4 page" stays off until 2 per page has passed the paper gate (docs/adr/0009-multi-up-sheets.md).
-const multiUpSheets = false;
+/// The paper-gate build turns it on with --dart-define=MULTI_UP_SHEETS=true.
+const multiUpSheets = bool.fromEnvironment('MULTI_UP_SHEETS');
 
 /// Tests turn the control on without touching the compile-time flag.
 @visibleForTesting
@@ -220,7 +221,7 @@ class QuizFormValues extends ChangeNotifier {
 
   /// The line under the control: what changed, and what each format holds.
   String perPageNote({required bool locked}) {
-    if (locked) return 'Locked: sheets are out there';
+    if (locked) return [?movedNote, 'Locked: sheets are out there'].join(' ');
     final why = perPageWhyNot(2);
     return [
       ?movedNote,

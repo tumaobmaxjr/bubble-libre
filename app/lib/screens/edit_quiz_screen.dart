@@ -109,6 +109,13 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             warn: true,
             icon: BoardIcons.warning,
           ),
+        if (v.perPage != _startPerPage)
+          (
+            title: 'Sheets per page $_startPerPage → ${v.perPage}',
+            note: locked ? 'Printed sheets won\'t match. This saves as a new copy.' : 'The sheet is laid out again.',
+            warn: locked,
+            icon: locked ? BoardIcons.warning : BoardIcons.list,
+          ),
         if (v.classIds.length != _startClasses.length || !v.classIds.containsAll(_startClasses))
           (
             title: 'Classes: ${names(_startClasses)} → ${names(v.classIds)}',
