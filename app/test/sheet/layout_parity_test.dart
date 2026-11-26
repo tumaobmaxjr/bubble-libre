@@ -36,6 +36,45 @@ void main() {
     });
   }
 
+  test('half-page specs lay out like the engine', () {
+    final half = {
+      for (final MapEntry(key: name, value: fx) in sheetFixtures().entries)
+        if ((fx['template'] as Map)['format'] == 2) name: fx
+    };
+    expect(half, hasLength(greaterThanOrEqualTo(3)));
+    for (final MapEntry(key: name, value: fx) in half.entries) {
+      expectClose(layoutSheet(fx['spec'] as Map<String, dynamic>), fx['template'], path: name);
+    }
+  });
+
+  test('lettersInBubbles is the engine value', () {
+    final fx = sheetFixtures()['sheet_half-20abcd.json']!;
+    expect((fx['spec'] as Map).containsKey('letters'), isFalse);
+    expect(lettersInBubbles, ((fx['template'] as Map)['bubble'] as Map)['letters']);
+  });
+
+  final errors = jsonDecode(File('test/fixtures/layout_errors.json').readAsStringSync()) as List;
+  for (final (i, fx) in errors.cast<Map<String, dynamic>>().indexed) {
+    test('layout error $i says what the engine says', () {
+      expect(() => layoutSheet(fx['spec'] as Map<String, dynamic>),
+          throwsA(isA<LayoutError>().having((e) => e.message, 'message', fx['error'])));
+    });
+  }
+
+  final perPage = jsonDecode(File('test/fixtures/random_per_page_layouts.json').readAsStringSync()) as List;
+  test('random per_page specs lay out like the engine', () {
+    for (final (i, fx) in perPage.cast<Map<String, dynamic>>().indexed) {
+      final spec = fx['spec'] as Map<String, dynamic>;
+      if (fx.containsKey('error')) {
+        expect(() => layoutSheet(spec), throwsA(isA<LayoutError>().having((e) => e.message, 'message', fx['error'])),
+            reason: 'spec $i');
+      } else {
+        expectClose(layoutSheet(spec), fx['template'], path: 'spec $i');
+        Template.fromJson(fx['template'] as Map<String, dynamic>);
+      }
+    }
+  });
+
   test('LayoutError is a TemplateError', () {
     expect(LayoutError('x'), isA<TemplateError>());
   });

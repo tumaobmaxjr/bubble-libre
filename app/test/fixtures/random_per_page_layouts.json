@@ -1,0 +1,3708 @@
+[
+ {
+  "spec": {
+   "id": 1000,
+   "name": "Random 1000",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "count": 11
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1001,
+   "name": "Random 1001",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 40
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1002,
+   "name": "Random 1002",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "WWWWW",
+      "i",
+      "Mathematics",
+      "$5"
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 30
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1002,
+   "name": "Random 1002",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "WWWWW",
+      "i",
+      "Mathematics",
+      "$5"
+     ],
+     "x_mm": 45.09,
+     "y_mm": 139.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 178.6,
+     "first": 2,
+     "count": 16
+    },
+    {
+     "type": "true_false",
+     "x_mm": 83.84,
+     "y_mm": 139.0,
+     "first": 18,
+     "count": 14
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1003,
+   "name": "Random 1003",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 27
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1004,
+   "name": "Random 1004",
+   "paper": "a4",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "a/b"
+     ],
+     "columns": [
+      1
+     ]
+    },
+    {
+     "type": "numerical",
+     "digits": 6
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1004,
+   "name": "Random 1004",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 9,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "a/b"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 100.65,
+     "y_mm": 67.6
+    },
+    {
+     "type": "numerical",
+     "id": "q2",
+     "label": "2.",
+     "digits": 6,
+     "x_mm": 119.9,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1005,
+   "name": "Random 1005",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 5,
+     "count": 8
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "template": {
+   "format": 2,
+   "id": 1005,
+   "name": "Random 1005",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": true
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 5,
+     "title": "Rate 1 to 5",
+     "x_mm": 88.25,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 8
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1006,
+   "name": "Random 1006",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 7,
+     "count": 5
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1006,
+   "name": "Random 1006",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 12,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 7,
+     "title": "Rate 1 to 7",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 5
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1007,
+   "name": "Random 1007",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "MMMM",
+      "\u65e5\u672c",
+      "i",
+      "Caf\u00e9"
+     ]
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1007,
+   "name": "Random 1007",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "MMMM",
+      "\u65e5\u672c",
+      "i",
+      "Caf\u00e9"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1008,
+   "name": "Random 1008",
+   "paper": "a4",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 1
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 4,
+     "count": 10
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1008,
+   "name": "Random 1008",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 75.25,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 1
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 4,
+     "title": "Rate 1 to 4",
+     "x_mm": 75.25,
+     "y_mm": 88.0,
+     "first": 2,
+     "count": 6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 4,
+     "x_mm": 114.0,
+     "y_mm": 67.0,
+     "first": 8,
+     "count": 4
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1009,
+   "name": "Random 1009",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "MMMM"
+     ],
+     "columns": [
+      1
+     ]
+    },
+    {
+     "type": "numerical",
+     "digits": 4
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1009,
+   "name": "Random 1009",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Clear",
+      "MMMM"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    },
+    {
+     "type": "numerical",
+     "id": "q2",
+     "label": "2.",
+     "digits": 4,
+     "x_mm": 29.0,
+     "y_mm": 167.2
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1010,
+   "name": "Random 1010",
+   "paper": "a4",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 7,
+     "count": 9
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1010,
+   "name": "Random 1010",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 7,
+     "title": "Rate 1 to 7",
+     "x_mm": 107.75,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 9
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1011,
+   "name": "Random 1011",
+   "paper": "letter",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 11
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "count": 11
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1012,
+   "name": "Random 1012",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 4
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "i",
+      "MMMM"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1013,
+   "name": "Random 1013",
+   "paper": "a4",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear"
+     ],
+     "columns": [
+      1
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "a/b",
+      "$5"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1013,
+   "name": "Random 1013",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Clear"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 78.25,
+     "y_mm": 67.6
+    },
+    {
+     "type": "ranking",
+     "id": "q2",
+     "label": "2.",
+     "items": [
+      "\u65e5\u672c",
+      "a/b",
+      "$5"
+     ],
+     "x_mm": 74.65,
+     "y_mm": 89.2
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1014,
+   "name": "Random 1014",
+   "paper": "a4",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 11
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 1014,
+   "name": "Random 1014",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 11
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1015,
+   "name": "Random 1015",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "a/b",
+      "WWWWW",
+      "Mathematics",
+      "i"
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "count": 9
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1016,
+   "name": "Random 1016",
+   "paper": "letter",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 36
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1017,
+   "name": "Random 1017",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 32
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1018,
+   "name": "Random 1018",
+   "paper": "a4",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "MMMM",
+      "Clear",
+      "Fair",
+      "a/b"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 1018,
+   "name": "Random 1018",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 9,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "MMMM",
+      "Clear",
+      "Fair",
+      "a/b"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    },
+    {
+     "type": "numerical",
+     "id": "q2",
+     "label": "2.",
+     "digits": 2,
+     "x_mm": 29.0,
+     "y_mm": 179.2
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1019,
+   "name": "Random 1019",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "options",
+     "options": 7,
+     "count": 32
+    },
+    {
+     "type": "true_false",
+     "count": 23
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1020,
+   "name": "Random 1020",
+   "paper": "letter",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "na\u00efve",
+      "\u65e5\u672c",
+      "Clear",
+      "a/b",
+      "Fair"
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 34
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1021,
+   "name": "Random 1021",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "options",
+     "options": 5,
+     "count": 38
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "section 0 (options) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1022,
+   "name": "Random 1022",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 16
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 7,
+     "count": 2
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1022,
+   "name": "Random 1022",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 68.75,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 100.84,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 7,
+     "title": "Rate 2 to 7",
+     "x_mm": 100.84,
+     "y_mm": 118.0,
+     "first": 17,
+     "count": 1
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 7,
+     "x_mm": 152.59,
+     "y_mm": 67.0,
+     "first": 18,
+     "count": 1
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1023,
+   "name": "Random 1023",
+   "paper": "letter",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 5,
+     "count": 7
+    },
+    {
+     "type": "numerical",
+     "digits": 3
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1024,
+   "name": "Random 1024",
+   "paper": "a4",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "MMMM",
+      "i",
+      "\u65e5\u672c",
+      "a/b"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1024,
+   "name": "Random 1024",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 9,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "MMMM",
+      "i",
+      "\u65e5\u672c",
+      "a/b"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1025,
+   "name": "Random 1025",
+   "paper": "a4",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "i",
+      "\u65e5\u672c"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1025,
+   "name": "Random 1025",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 9,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "i",
+      "\u65e5\u672c"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 99.9,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1026,
+   "name": "Random 1026",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 31
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1027,
+   "name": "Random 1027",
+   "paper": "a4",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 4
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1027,
+   "name": "Random 1027",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 4,
+     "x_mm": 81.75,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1028,
+   "name": "Random 1028",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "options",
+     "options": 5,
+     "count": 35
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1029,
+   "name": "Random 1029",
+   "paper": "letter",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 32
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1030,
+   "name": "Random 1030",
+   "paper": "letter",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "Caf\u00e9",
+      "i",
+      "Clear",
+      "MMMM"
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 40
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1031,
+   "name": "Random 1031",
+   "paper": "a4",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "Clear",
+      "WWWWW",
+      "Fair",
+      "MMMM",
+      "$5"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1031,
+   "name": "Random 1031",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "Clear",
+      "WWWWW",
+      "Fair",
+      "MMMM",
+      "$5"
+     ],
+     "x_mm": 82.79,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1032,
+   "name": "Random 1032",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "count": 10
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "template": {
+   "format": 2,
+   "id": 1032,
+   "name": "Random 1032",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": true
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "title": "Rate 2 to 8",
+     "x_mm": 114.25,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1033,
+   "name": "Random 1033",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 6
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Clear",
+      "MMMM"
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "template": {
+   "format": 2,
+   "id": 1033,
+   "name": "Random 1033",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 8,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 6,
+     "x_mm": 94.75,
+     "y_mm": 67.6
+    },
+    {
+     "type": "ranking",
+     "id": "q2",
+     "label": "2.",
+     "items": [
+      "Clear",
+      "MMMM"
+     ],
+     "x_mm": 150.57,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1034,
+   "name": "Random 1034",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "a/b",
+      "$5"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1035,
+   "name": "Random 1035",
+   "paper": "a4",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "count": 12
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1035,
+   "name": "Random 1035",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "title": "Rate 3 to 5",
+     "x_mm": 107.75,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "x_mm": 140.0,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 2
+    },
+    {
+     "type": "numerical",
+     "id": "q13",
+     "label": "13.",
+     "digits": 2,
+     "x_mm": 172.25,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1036,
+   "name": "Random 1036",
+   "paper": "letter",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 26
+    },
+    {
+     "type": "numerical",
+     "digits": 1
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1037,
+   "name": "Random 1037",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 1
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "MMMM",
+      "Fair",
+      "Mathematics"
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1038,
+   "name": "Random 1038",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 4
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "count": 8
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1039,
+   "name": "Random 1039",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 1
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "WWWWW",
+      "Clear",
+      "na\u00efve"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1039,
+   "name": "Random 1039",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 8,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 1,
+     "x_mm": 94.75,
+     "y_mm": 67.6
+    },
+    {
+     "type": "ranking",
+     "id": "q2",
+     "label": "2.",
+     "items": [
+      "WWWWW",
+      "Clear",
+      "na\u00efve"
+     ],
+     "x_mm": 121.54,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1040,
+   "name": "Random 1040",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "na\u00efve"
+     ],
+     "columns": [
+      1
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1040,
+   "name": "Random 1040",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Clear",
+      "na\u00efve"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 118.49,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1041,
+   "name": "Random 1041",
+   "paper": "letter",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 4,
+     "count": 24
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Caf\u00e9",
+      "Clear",
+      "i",
+      "na\u00efve",
+      "WWWWW"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1042,
+   "name": "Random 1042",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Mathematics",
+      "a/b",
+      "i"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 1042,
+   "name": "Random 1042",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Mathematics",
+      "a/b",
+      "i"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 45.09,
+     "y_mm": 139.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1043,
+   "name": "Random 1043",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 4,
+     "count": 37
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1043,
+   "name": "Random 1043",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 12,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 20
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "x_mm": 77.34,
+     "y_mm": 139.0,
+     "first": 21,
+     "count": 17
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1044,
+   "name": "Random 1044",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 32
+    },
+    {
+     "type": "true_false",
+     "count": 2
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1044,
+   "name": "Random 1044",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 68.75,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 100.84,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 126.59,
+     "y_mm": 67.0,
+     "first": 21,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 152.34,
+     "y_mm": 67.0,
+     "first": 31,
+     "count": 2
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 152.34,
+     "y_mm": 94.0,
+     "first": 33,
+     "count": 2
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1045,
+   "name": "Random 1045",
+   "paper": "letter",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 3
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1046,
+   "name": "Random 1046",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "na\u00efve",
+      "$5",
+      "Clear"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "count": 30
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1046,
+   "name": "Random 1046",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "na\u00efve",
+      "$5",
+      "Clear"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 33.24,
+     "y_mm": 139.6
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 172.6,
+     "first": 2,
+     "count": 17
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "x_mm": 67.75,
+     "y_mm": 139.0,
+     "first": 19,
+     "count": 13
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1047,
+   "name": "Random 1047",
+   "paper": "a4",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 27
+    },
+    {
+     "type": "true_false",
+     "count": 28
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 0 (multi_select) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1048,
+   "name": "Random 1048",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 33
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1048,
+   "name": "Random 1048",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 8,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 22
+    },
+    {
+     "type": "true_false",
+     "x_mm": 61.09,
+     "y_mm": 139.0,
+     "first": 23,
+     "count": 11
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1049,
+   "name": "Random 1049",
+   "paper": "a4",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Mathematics",
+      "WWWWW",
+      "Clear"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "template": {
+   "format": 2,
+   "id": 1049,
+   "name": "Random 1049",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 9,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Mathematics",
+      "WWWWW",
+      "Clear"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "x_mm": 117.34,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1050,
+   "name": "Random 1050",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "na\u00efve",
+      "a/b",
+      "Clear",
+      "MMMM",
+      "i"
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 6,
+     "count": 6
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1050,
+   "name": "Random 1050",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "na\u00efve",
+      "a/b",
+      "Clear",
+      "MMMM",
+      "i"
+     ],
+     "x_mm": 72.99,
+     "y_mm": 67.6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 6,
+     "title": "Rate 2 to 6",
+     "x_mm": 68.75,
+     "y_mm": 112.6,
+     "first": 2,
+     "count": 2
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 6,
+     "x_mm": 118.24,
+     "y_mm": 67.0,
+     "first": 4,
+     "count": 4
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1051,
+   "name": "Random 1051",
+   "paper": "letter",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Caf\u00e9",
+      "na\u00efve",
+      "$5",
+      "Clear"
+     ],
+     "columns": [
+      1
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1052,
+   "name": "Random 1052",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "$5",
+      "na\u00efve"
+     ]
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1052,
+   "name": "Random 1052",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 8,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "$5",
+      "na\u00efve"
+     ],
+     "x_mm": 33.24,
+     "y_mm": 139.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1053,
+   "name": "Random 1053",
+   "paper": "letter",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "count": 6
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1054,
+   "name": "Random 1054",
+   "paper": "a4",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 36
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 23
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "section 1 (multi_select) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1055,
+   "name": "Random 1055",
+   "paper": "letter",
+   "student_id_digits": 9,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 3
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 21
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1056,
+   "name": "Random 1056",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 27
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 0 (multi_select) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1057,
+   "name": "Random 1057",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 20
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1057,
+   "name": "Random 1057",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "title": "Choose one",
+     "x_mm": 88.25,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "x_mm": 127.0,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 10
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1058,
+   "name": "Random 1058",
+   "paper": "a4",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 16
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1058,
+   "name": "Random 1058",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 107.75,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 139.84,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1059,
+   "name": "Random 1059",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Fair"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "count": 14
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 1 (options) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1060,
+   "name": "Random 1060",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "options",
+     "options": 7,
+     "count": 35
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1061,
+   "name": "Random 1061",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 8
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1062,
+   "name": "Random 1062",
+   "paper": "a4",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 5,
+     "count": 14
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 5,
+     "count": 15
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 1 (ordinal_scale) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1063,
+   "name": "Random 1063",
+   "paper": "letter",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 5
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1063,
+   "name": "Random 1063",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 5,
+     "x_mm": 29.0,
+     "y_mm": 139.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1064,
+   "name": "Random 1064",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 4
+    },
+    {
+     "type": "true_false",
+     "count": 8
+    }
+   ],
+   "per_page": 1
+  },
+  "template": {
+   "format": 1,
+   "id": 1064,
+   "name": "Random 1064",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 4
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 178.0,
+     "first": 5,
+     "count": 8
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 1065,
+   "name": "Random 1065",
+   "paper": "letter",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "i"
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 3,
+     "count": 10
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1066,
+   "name": "Random 1066",
+   "paper": "letter",
+   "student_id_digits": 8,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "Mathematics"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1067,
+   "name": "Random 1067",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 1
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1068,
+   "name": "Random 1068",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "WWWWW",
+      "Caf\u00e9"
+     ]
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "Fair",
+      "i",
+      "Clear",
+      "Caf\u00e9"
+     ],
+     "columns": [
+      1
+     ]
+    }
+   ],
+   "per_page": 2,
+   "letters": false
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1069,
+   "name": "Random 1069",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "na\u00efve",
+      "MMMM",
+      "\u65e5\u672c"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1069,
+   "name": "Random 1069",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "na\u00efve",
+      "MMMM",
+      "\u65e5\u672c"
+     ],
+     "x_mm": 118.49,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1070,
+   "name": "Random 1070",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "options",
+     "options": 7,
+     "count": 39
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 0 (options) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1071,
+   "name": "Random 1071",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "a/b",
+      "na\u00efve",
+      "Clear",
+      "Fair"
+     ]
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1072,
+   "name": "Random 1072",
+   "paper": "letter",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 40
+    }
+   ],
+   "per_page": 2,
+   "letters": true
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1073,
+   "name": "Random 1073",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 4,
+     "count": 2
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1074,
+   "name": "Random 1074",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 6
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1075,
+   "name": "Random 1075",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 5
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1076,
+   "name": "Random 1076",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 4,
+     "count": 21
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "section 0 (multi_select) does not fit on one page"
+ },
+ {
+  "spec": {
+   "id": 1077,
+   "name": "Random 1077",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "count": 5
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 22
+    }
+   ],
+   "per_page": 2
+  },
+  "error": "2 per page is only on A4 paper"
+ },
+ {
+  "spec": {
+   "id": 1078,
+   "name": "Random 1078",
+   "paper": "a4",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 1
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1078,
+   "name": "Random 1078",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 12,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 1,
+     "x_mm": 120.75,
+     "y_mm": 67.6
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ },
+ {
+  "spec": {
+   "id": 1079,
+   "name": "Random 1079",
+   "paper": "a4",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "options",
+     "options": 4,
+     "count": 18
+    }
+   ],
+   "per_page": 2
+  },
+  "template": {
+   "format": 2,
+   "id": 1079,
+   "name": "Random 1079",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 148.5
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0,
+    "letters": false
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "title": "Choose one",
+     "x_mm": 114.25,
+     "y_mm": 67.0,
+     "first": 1,
+     "count": 10
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "x_mm": 153.0,
+     "y_mm": 67.0,
+     "first": 11,
+     "count": 8
+    }
+   ],
+   "print": {
+    "paper": "a4",
+    "per_page": 2
+   }
+  }
+ }
+]
