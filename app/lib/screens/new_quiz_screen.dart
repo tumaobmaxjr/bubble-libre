@@ -133,7 +133,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError;
+            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
@@ -175,7 +175,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     return [
       plural(totalQuestions(v.sections), 'question'),
       if (chosen.isEmpty) 'no class yet' else ...[plural(chosen.length, 'class', 'classes'), plural(students, 'student')],
-      'prints 1 sheet on ${paperName(v.base)}',
+      v.perPage == 1 ? 'prints 1 sheet on ${paperName(v.base)}' : 'prints ${v.perPage} per ${paperName(v.base)} page',
     ].join(' · ');
   }
 

@@ -6,6 +6,7 @@ import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
+import 'package:bubblelibre/widgets/quiz_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -547,4 +548,71 @@ void main() {
       await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$golden.png'));
     });
   }
+
+  group('Sheets per A4 page', () {
+    setUp(() => multiUpOverride = true);
+    tearDown(() => multiUpOverride = null);
+
+    testWidgets('an unprinted quiz changes from 1 to 2 per page and its sheet is re-laid out', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      await _tap(tester, 'More options');
+      await _tap(tester, 'cut in half');
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Sheets per page 1 → 2'), findsOneWidget);
+      await _tap(tester, 'Save changes');
+      final q = await _get(tester, db, id);
+      expect(specOf(q)!['per_page'], 2);
+      expect(templateOf(q).perPage, 2);
+    });
+
+    testWidgets('per page is locked once printed or scanned', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      final cls = (await tester.runAsync(() => db.addClassList('Kamagong')))!;
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tap(tester, 'More options');
+      expect(find.text('Locked: sheets are out there'), findsWidgets);
+      await tester.tap(find.text('cut in half'));
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Sheets per page 1 → 2'), findsNothing); // locked: 2 was never picked, so no copy to confirm
+      expect((await tester.runAsync(() => db.allQuizzes()))!, hasLength(1));
+      expect(specOf(await _get(tester, db, id))!.containsKey('per_page'), isFalse);
+    });
+
+    testWidgets('a locked 2 per page quiz that stops fitting says so and the save sheet lists per page', (tester) async {
+      final db = testDb(tester);
+      final id = (await tester.runAsync(() => createQuiz(db, {
+            'name': 'Math Quiz 3', 'paper': 'a4', 'student_id_digits': 6, 'per_page': 2,
+            'sections': [{...abcd, 'count': 20}],
+          })))!;
+      final cls = (await tester.runAsync(() => db.addClassList('Kamagong')))!;
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tapCountCustom(tester);
+      await tester.enterText(_custom(), '34');
+      await settle(tester);
+      await _tap(tester, 'More options');
+      expect(find.textContaining("Changed to 1 per page: 34 questions don't fit 2 per page."), findsOneWidget);
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Sheets per page 2 → 1'), findsOneWidget);
+    });
+
+    testWidgets('changing an existing quiz from 1 to 2 per page with a long note is refused until the note is short', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() => db.renameQuiz(id, 'Math Quiz 3', instructions: 'y' * 100));
+      await _pump(tester, db, id);
+      await _tap(tester, 'More options');
+      await _tap(tester, 'cut in half');
+      expect(find.textContaining('note is too long for 2 per page'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+      await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Show your work.');
+      await settle(tester);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNotNull);
+    });
+  });
 }

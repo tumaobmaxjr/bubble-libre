@@ -5,6 +5,10 @@ import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
+import 'package:bubblelibre/widgets/quiz_form.dart';
+import 'package:bubblelibre/engine/capture.dart';
+import 'dart:typed_data';
+import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -29,6 +33,63 @@ void main() {
     expect(find.text('0 / 2'), findsOneWidget);
     expect(fb.signals, [ScanSignal.needsCheck]); // the phone buzzes so the teacher looks up
     await expectGuidelines(tester);
+  });
+
+  testWidgets('an uncut page: the Cut card, in these words, saves nothing and signals once', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final fb = FakeFeedback();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides(feedback: fb, [() => throw UncutSheet('Cut the sheet in half first')]));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text('Cut the sheet in half first'), findsOneWidget);
+    expect(find.text('Show one sheet at a time'), findsOneWidget);
+    expect(find.text("Can't read this sheet"), findsNothing);
+    expect(await savedResponses(tester, db, quiz), isEmpty);
+    expect(fb.signals, [ScanSignal.needsCheck]);
+    await expectGuidelines(tester);
+  });
+
+  testWidgets('the scanner tells the gate which quizzes are printed 2 per page', (tester) async {
+    multiUpOverride = true;
+    addTearDown(() => multiUpOverride = null);
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final half = await tester.runAsync(() => createQuiz(db, {'name': 'Half', 'paper': 'a4', 'student_id_digits': 6, 'per_page': 2, 'sections': [{...abcd, 'count': 20}]}));
+    final camera = FakeCaptureSource(Uint8List.fromList([1, 2, 3]));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await settle(tester);
+    expect(camera.multiUpIds, {half});
+  });
+
+  testWidgets('with multiUpSheets false the gate never says cut first', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => createQuiz(db, {'name': 'Half', 'paper': 'a4', 'student_id_digits': 6, 'per_page': 2, 'sections': [{...abcd, 'count': 20}]}));
+    final camera = FakeCaptureSource(Uint8List.fromList([1, 2, 3]));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await settle(tester);
+    expect(camera.multiUpIds, isEmpty);
+  });
+
+  testWidgets('scanning a key on an uncut page says the same words as the Cut card', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz),
+        overrides: scanOverrides([() => throw UncutSheet('Cut the sheet in half first')]));
+    await tester.tap(find.text('Scan key sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.textContaining('Cut the sheet in half first'), findsOneWidget);
+    expect(find.textContaining('Show one sheet at a time'), findsOneWidget);
   });
 
   const plain = 'Could not read this photo. Retake it with the whole sheet in view.';

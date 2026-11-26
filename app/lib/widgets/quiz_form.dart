@@ -6,14 +6,29 @@ import 'package:flutter/services.dart';
 
 import '../data/dates.dart';
 import '../data/db.dart';
+import '../data/quiz_data.dart' show plural;
 import '../screens/class_lists_screen.dart';
 import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
+import '../sheet/pdf.dart' show halfNoteFits, halfNoteLimit;
 import '../sheet/template.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 import 'class_dot.dart';
 import 'page.dart';
+
+/// "Sheets per A4 page" stays off until 2 per page has passed the paper gate (docs/adr/0009-multi-up-sheets.md).
+/// The paper-gate build turns it on with --dart-define=MULTI_UP_SHEETS=true.
+const multiUpSheets = bool.fromEnvironment('MULTI_UP_SHEETS');
+
+/// Tests turn the control on without touching the compile-time flag.
+@visibleForTesting
+bool? multiUpOverride;
+
+bool get multiUpOn => multiUpOverride ?? multiUpSheets;
+
+/// The quiz ids of [templates] printed 2 or 4 per page, while that is on.
+Set<int> multiUpIdsOf(Iterable<Template> templates) => multiUpOn ? {for (final t in templates) if (t.perPage > 1) t.id} : {};
 
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
@@ -103,9 +118,13 @@ class QuizFormValues extends ChangeNotifier {
         base = {...base},
         _sections = sections,
         classIds = classIds ?? {} {
-    _error = sectionsError(sections, base);
+    _error = sectionsError(sections, _onePerPage);
+    _checkNote();
     this.name.addListener(notifyListeners);
-    instructions.addListener(notifyListeners);
+    instructions.addListener(() {
+      _checkNote();
+      notifyListeners();
+    });
   }
 
   final TextEditingController name;
@@ -124,9 +143,14 @@ class QuizFormValues extends ChangeNotifier {
   List<Map<String, dynamic>> get sections => _sections;
   set sections(List<Map<String, dynamic>> s) {
     _sections = s;
-    _error = sectionsError(s, base);
+    _moveToOne();
+    _error = sectionsError(s, _onePerPage);
+    _checkNote();
     notifyListeners();
   }
+
+  /// [base] as laid out 1 per page: the count's limits and the error line answer for the quiz, not for the format.
+  Map<String, dynamic> get _onePerPage => {...base}..remove('per_page');
 
   late String? _error;
   String? get error => _error;
@@ -147,8 +171,112 @@ class QuizFormValues extends ChangeNotifier {
   int get count => _sections.single['count'] as int? ?? 0;
   set count(int n) => sections = [{..._sections.single, 'count': n}];
 
-  /// Whether the one section could have [n] questions on this paper.
-  bool fits(int n) => _fits([{..._sections.single, 'count': n}], base);
+  /// Whether the one section could have [n] questions on this paper (1 per page: a format that no longer fits moves to 1).
+  bool fits(int n) => _fits([{..._sections.single, 'count': n}], _onePerPage);
+
+  /// Sheets per A4 page: 1 (full page) or 2 (cut in half). Stored as spec `per_page`, left out when 1.
+  int get perPage => base['per_page'] as int? ?? 1;
+  set perPage(int n) {
+    n == 1 ? base.remove('per_page') : base['per_page'] = n;
+    movedNote = null;
+    sections = _sections; // checks the note against the new format
+  }
+
+  /// Whether this quiz fits [n] sheets per page on its paper.
+  bool fitsPerPage(int n) =>
+      n == 1 ? _fits(_sections, _onePerPage) : base['paper'] != 'letter' && _fits(_sections, {...base, 'per_page': n});
+
+  /// "Changed to 1 per page: …" after a change made the chosen format not fit; shown under the control until the teacher picks.
+  String? movedNote;
+  String? _because;
+
+  void _moveToOne() {
+    // a quiz that fits no format has its own error line: nothing is moved for it
+    if (perPage == 1 || fitsPerPage(perPage) || !fitsPerPage(1)) return;
+    final n = totalQuestions(_sections);
+    final what = _because == null ? plural(n, 'question') : '$_because with ${plural(n, 'question')}';
+    movedNote = "Changed to 1 per page: $what don't fit $perPage per page.";
+    base.remove('per_page');
+  }
+
+  /// The most questions the one section could have at [n] per page.
+  int capacity(int n) {
+    var (lo, hi) = (0, 100);
+    final b = n == 1 ? _onePerPage : {...base, 'per_page': n};
+    while (lo < hi) {
+      final mid = (lo + hi + 1) ~/ 2;
+      _fits([{..._sections.single, 'count': mid}], b) ? lo = mid : hi = mid - 1;
+    }
+    return lo;
+  }
+
+  /// Why [n] per page is off, or null when it can be picked.
+  String? perPageWhyNot(int n) {
+    if (n == 1 || fitsPerPage(n)) return null;
+    if (base['paper'] == 'letter') return 'Only on A4 paper';
+    return simple
+        ? 'This quiz has $count, so $n per page is off.'
+        : "These questions don't fit $n per page.";
+  }
+
+  /// The line under the control: what changed, and what each format holds.
+  String perPageNote({required bool locked}) {
+    if (locked) return [?movedNote, 'Locked: sheets are out there'].join(' ');
+    final why = perPageWhyNot(2);
+    return [
+      ?movedNote,
+      if (base['paper'] == 'letter')
+        why!
+      else if (simple)
+        '1 per page fits up to ${capacity(1)}, 2 up to ${capacity(2)}.${why == null ? '' : ' $why'}'
+      else
+        ?why,
+    ].join(' ');
+  }
+
+  /// What the teacher's note may be: the half page has room for less than the full page.
+  int get noteLimit => perPage > 1 ? halfNoteLimit : 160;
+
+  /// Why the note cannot be printed 2 per page, or null. A note is checked with the real fonts, so it is not known
+  /// until [noteChecking] is false.
+  String? noteError;
+  bool noteChecking = false;
+  bool get noteOk => noteError == null && !noteChecking;
+  var _noteSeq = 0, _disposed = false;
+  String? _noteKey;
+
+  void _checkNote() {
+    final text = instructions.text.trim();
+    final key = '$text|${jsonEncode(base)}|${jsonEncode(_sections)}';
+    if (key == _noteKey) return; // the cursor moved, nothing else did
+    _noteKey = key;
+    final seq = ++_noteSeq;
+    noteChecking = false;
+    noteError = null;
+    if (perPage < 2 || text.isEmpty) return;
+    if (text.length > halfNoteLimit) {
+      noteError = 'The note is too long for 2 per page. Shorten it to $halfNoteLimit characters, or pick 1 per page.';
+      return;
+    }
+    final Template t;
+    try {
+      t = Template.fromJson(layoutSheet({...base, 'sections': _sections, 'id': 0}));
+    } on TemplateError {
+      return; // the questions have their own error line
+    }
+    noteChecking = true;
+    halfNoteFits(t, text).then((ok) {
+      if (seq != _noteSeq || _disposed) return;
+      noteChecking = false;
+      if (!ok) noteError = "This note doesn't fit on a half page. Shorten it, or pick 1 per page.";
+      notifyListeners();
+    }, onError: (Object _) {
+      if (seq != _noteSeq || _disposed) return;
+      noteChecking = false;
+      noteError = "This note doesn't fit on a half page. Shorten it, or pick 1 per page.";
+      notifyListeners();
+    });
+  }
 
   int get choices => _sections.single['type'] == 'true_false' ? _trueFalse : _sections.single['options'] as int;
   set choices(int c) => sections = [
@@ -161,7 +289,9 @@ class QuizFormValues extends ChangeNotifier {
   int get digits => base['student_id_digits'] as int? ?? 6;
   set digits(int n) {
     base['student_id_digits'] = n;
+    _because = '$n ID digits';
     sections = _sections; // the questions must be checked against the new layout
+    _because = null;
   }
 
   String get trimmedName => name.text.trim();
@@ -174,6 +304,7 @@ class QuizFormValues extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     name.dispose();
     instructions.dispose();
     super.dispose();
@@ -412,6 +543,7 @@ class QuizForm extends StatefulWidget {
     this.countNote,
     this.countError,
     this.digitsLocked = false,
+    this.perPageLocked = false,
     this.answerKey,
     this.keyMethod,
     this.keySummary = '',
@@ -430,6 +562,9 @@ class QuizForm extends StatefulWidget {
 
   /// Sheets are out there: their ID columns are fixed, like the rest of the layout.
   final bool digitsLocked;
+
+  /// Sheets are out there: the sheets per page are fixed too.
+  final bool perPageLocked;
 
   /// Edit quiz's row, below the classes.
   final Widget? answerKey;
@@ -576,7 +711,7 @@ class _QuizFormState extends State<QuizForm> {
             minLines: 3,
             maxLines: 3,
             // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
-            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), LengthLimitingTextInputFormatter(160)],
+            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), LengthLimitingTextInputFormatter(_v.noteLimit)],
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -584,13 +719,68 @@ class _QuizFormState extends State<QuizForm> {
               listenable: _v.instructions,
               builder: (context, _) => Row(spacing: 8, children: [
                 Expanded(child: Text('Prints on every sheet', style: sheetText(12, color: p.muted))),
-                Text('${_v.instructions.text.length} / 160', style: sheetText(12, color: p.muted)),
+                Text('${_v.instructions.text.length} / ${_v.noteLimit}', style: sheetText(12, color: p.muted)),
               ]),
             ),
           ),
+          if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FormError(_v.noteError!)),
         ]),
+        if (multiUpOn) _perPage(p),
       ])),
     ]);
+  }
+
+  /// "Sheets per A4 page", as the New quiz board draws it. An option that does not fit is greyed, and its reason is
+  /// read out with it; 4 per page is not offered until it has passed its own gate.
+  Widget _perPage(Palette p) {
+    final locked = widget.perPageLocked;
+    Widget seg(int n, String big, String small) {
+      final why = locked ? 'Locked: sheets are out there' : _v.perPageWhyNot(n);
+      final on = _v.perPage == n;
+      final color = on ? p.paper : p.ink;
+      return Expanded(
+        child: Semantics(
+          inMutuallyExclusiveGroup: true,
+          checked: on,
+          button: true,
+          enabled: why == null,
+          label: '$n per page, $small${why == null ? '' : '. $why'}',
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: why == null && !on ? () => _v.perPage = n : null,
+            child: Opacity(
+              opacity: why == null || on ? 1 : .4,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                alignment: Alignment.center,
+                decoration: on ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
+                child: Column(mainAxisSize: MainAxisSize.min, spacing: 1, children: [
+                  Text(big, style: sheetText(16, weight: FontWeight.w800, color: color)),
+                  Text(small, textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: color)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 14), // the board's box pads 14 under its last row
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const FieldLabel('Sheets per A4 page'),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: ShapeDecoration(color: p.soft, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          child: Row(spacing: 4, children: [seg(1, '1', 'full page'), seg(2, '2', 'cut in half')]),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_v.perPageNote(locked: locked), style: sheetText(12, color: p.muted).copyWith(height: 1.4)),
+        ),
+      ]),
+    );
   }
 
   /// "Changing this means printing new sheets.", under the count and the choices of a printed quiz.
