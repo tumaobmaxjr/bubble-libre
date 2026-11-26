@@ -1,0 +1,43 @@
+# ADR-0009: Two (later four) answer sheets per A4 page
+
+**Status:** Proposed · **Date:** 2026-11-26
+
+## Context
+
+Paper costs money in Philippine schools, and a 20-item quiz on a full A4 sheet wastes half the page. Teachers
+should be able to print two answer sheets per A4 page, cut the page in half, and scan each half exactly like a
+full sheet, with the same accuracy (0 silent errors, ADR-0005, ADR-0007). Four per page for 10-item checks comes
+after. Design: `docs/superpowers/specs/2026-11-26-half-page-sheets-design.md`.
+
+## Decision
+
+- **Template format 2** = format 1 plus a required `"print": {"paper": "a4", "per_page": 2|4}` and an optional
+  `"bubble": {..., "letters": true|false}` (default false). How a sheet is printed and whether its bubbles carry
+  letters change what the teacher and the camera see, so they get a new format number rather than keys an old app
+  would ignore. Both engines accept formats 1 and 2 only.
+- In format 2, `page` is **the cut sheet** (210 × 148.5 mm for 2 per page, 105 × 148.5 for 4), and template space,
+  alignment and every bubble are relative to it, so the engine reads a half exactly like a page.
+- Layout writes format 2 only when the quiz spec asks for `per_page` 2 or 4. No `per_page`, or `per_page: 1`, gives
+  today's format-1 template byte for byte; old quizzes keep their stored template.
+- Each cut sheet keeps four 12 mm ArUco markers at 8 mm from its edges, carrying the quiz number (ADR-0001), and the
+  calibrated bubble size, pitches and engine constants. Half page: ID block at x 30, y 56; question columns beside
+  it, starting at the ID block's right edge + 8 mm, first row y 67, last row centre ≤ 122.25 mm.
+- Multi-up is **A4 only** in this phase (owner, 2026-11-26).
+- A photo showing two copies' markers is refused as `UncutSheet` ("Cut the sheet in half first"); one copy alone in
+  view is read. For format-2 templates only, a **marker-fit check** maps all 16 marker corners through the fitted
+  homography and refuses when any lands more than 2.0 mm from its template position, catching four markers taken
+  from different copies.
+- Letters inside bubbles are a constant (`LETTERS_IN_BUBBLES`, starting false) decided by an A/B test, synthetic
+  then on paper, with the rule fixed in the spec; they apply to multi-up sheets only.
+- The New quiz control ("Sheets per A4 page") stays behind a compile-time flag until 2 per page passes its paper
+  gate; 4 per page stays hidden until its own gate. Once 2 per page passes, it becomes the default where it fits.
+
+## Consequences
+
+- Full-page quizzes, old and new, read, lay out and print exactly as before.
+- An older app restored from a backup holding format-2 quizzes cannot parse their templates; it leaves them out
+  rather than reading them wrongly.
+- Two new refusals exist for format-2 templates only, so multi-up sheets can be refused more often than full pages.
+- A same-quiz fold-over (ADR-0001 limit 1) is as possible with halves as with full sheets; the marker-fit check does
+  not claim to catch it.
+- Acceptance needs a paper gate per format (ADR-0007); the numbers go here when it passes.
