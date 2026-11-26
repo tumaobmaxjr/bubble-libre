@@ -42,6 +42,7 @@ class CaptureGate {
   int _gone = 0;
 
   static const _taken = 'Got it, show the next sheet';
+  static const cutFirst = 'Cut the sheet in half first';
 
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
@@ -68,6 +69,12 @@ class CaptureGate {
   }
 
   bool _feed(FrameInfo f, bool fire) {
+    // the same marker twice: an uncut page (or two sheets); the photo would be refused, so never fire
+    if (f.markers.map((m) => m.$1).toSet().length != f.markers.length) {
+      hint = cutFirst;
+      _steady.clear();
+      return false;
+    }
     if (f.markers.length < 4) {
       hint = 'Show all four corner squares';
       _steady.clear();

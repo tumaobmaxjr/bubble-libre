@@ -61,14 +61,21 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
   // Templates in the same block of 250 ids share their top markers, so the same marker seen twice
   // means two sheets in the photo; align could pick either copy and misread silently.
   final ids = [for (final (mid, _) in markers) mid];
-  if (ids.length != ids.toSet().length) {
-    throw ScanFailure('markers disagree: the same marker appears twice (two sheets in the photo?)');
-  }
   // corners 0, 1 carry the high value of the template id, corners 2, 3 the low value
   final high = <int>{}, low = <int>{};
   for (final mid in ids) {
     final corner = mid ~/ markerBlock, value = mid % markerBlock;
     (corner < 2 ? high : low).add(value);
+  }
+  if (ids.length != ids.toSet().length) {
+    // an uncut multi-up page repeats every marker once per copy
+    if (high.length == 1 && low.length == 1) {
+      final t = templates[high.single * markerBlock + low.single];
+      if (t != null && t.perPage > 1) {
+        throw UncutSheet(t.perPage == 4 ? 'Cut the page into 4 first' : 'Cut the sheet in half first');
+      }
+    }
+    throw ScanFailure('markers disagree: the same marker appears twice (two sheets in the photo?)');
   }
   if (high.length > 1 || low.length > 1) {
     throw ScanFailure('markers disagree: top markers say ${high.toList()..sort()}, '
@@ -89,14 +96,19 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
   throw QuizNotOnPhone('no known template found (marker template id seen: $tid)');
 }
 
-/// Warp the photo into template space at [pxPerMm]. Needs all 4 markers (ADR-0001).
-cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
+// Every mix of copies misses by > 6 mm; real read frames reach 2 mm in about 1% (spec, "The marker-fit check").
+const maxMarkerFitMm = 2.0;
+
+/// Photo px -> template px ([pxPerMm]) from the template's 4 markers, and the markers used.
+/// Needs all 4 markers (ADR-0001). The caller disposes the homography.
+(cv.Mat, List<(int, List<Offset>)>) markerHomography(Template t, List<(int, List<Offset>)> markers) {
   final wanted = {for (final MapEntry(key: c, value: mid) in t.markerIds().entries) mid: c};
   final squares = t.markerSquaresMm();
-  final src = <double>[], dst = <double>[], found = <int>{};
+  final src = <double>[], dst = <double>[], used = <(int, List<Offset>)>[], found = <int>{};
   for (final (mid, pts) in markers) {
     final c = wanted[mid];
     if (c != null && found.add(c)) {
+      used.add((mid, pts));
       for (final p in pts) {
         src.addAll([p.dx, p.dy]);
       }
@@ -118,10 +130,44 @@ cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
     h.dispose();
     throw ScanFailure('could not compute alignment');
   }
-  final size = (pyRound(t.widthMm * pxPerMm), pyRound(t.heightMm * pxPerMm));
-  final aligned = cv.warpPerspective(gray, h, size, flags: cv.INTER_LINEAR, borderValue: cv.Scalar.all(255));
-  h.dispose();
-  return aligned;
+  return (h, used);
+}
+
+/// Largest distance in mm of the markers' 16 corners, mapped by [h], from their template positions.
+/// All corners count, not only RANSAC's inliers, so a marker from another copy always shows.
+double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
+  final wanted = {for (final MapEntry(key: c, value: mid) in t.markerIds().entries) mid: c};
+  final squares = t.markerSquaresMm();
+  final m = [for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) h.at<double>(r, c)];
+  var worst = 0.0;
+  for (final (mid, pts) in markers) {
+    final want = squares[wanted[mid]]!;
+    for (var i = 0; i < pts.length; i++) {
+      final p = pts[i], w = m[6] * p.dx + m[7] * p.dy + m[8];
+      final x = (m[0] * p.dx + m[1] * p.dy + m[2]) / w / pxPerMm, y = (m[3] * p.dx + m[4] * p.dy + m[5]) / w / pxPerMm;
+      worst = math.max(worst, (Offset(x, y) - want[i]).distance);
+    }
+  }
+  return worst;
+}
+
+/// Warp the photo into template space at [pxPerMm]. On a multi-up sheet, refuse markers that no flat
+/// single copy could show (an uncut page with some markers lost).
+cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
+  final (h, used) = markerHomography(t, markers);
+  try {
+    if (t.perPage > 1) {
+      final fit = markerFitMm(t, used, h);
+      if (fit > maxMarkerFitMm) {
+        throw MarkerFit("the corner squares don't fit one sheet (${fit.toStringAsFixed(1)} mm off); "
+            'retake with all four corner squares in view');
+      }
+    }
+    final size = (pyRound(t.widthMm * pxPerMm), pyRound(t.heightMm * pxPerMm));
+    return cv.warpPerspective(gray, h, size, flags: cv.INTER_LINEAR, borderValue: cv.Scalar.all(255));
+  } finally {
+    h.dispose();
+  }
 }
 
 /// 0 = paper, 1 = black, independent of uneven lighting and shadows. A CV_32F Mat.

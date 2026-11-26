@@ -120,6 +120,26 @@ void main() {
     expect(gate.feed(steady), isTrue); // already steady: fires on the first frame that may fire
   });
 
+  // an uncut page: the same four marker ids again, one copy lower
+  final uncut = FrameInfo([
+    ...steady.markers,
+    for (final (id, c) in steady.markers) (id, [for (final p in c) p.translate(0, 200)])
+  ], steady.sharpness, steady.size);
+
+  test('a frame with the same marker id twice never fires and hints cutFirst', () {
+    expect(uncut.markers, hasLength(8));
+    final gate = CaptureGate();
+    expect([for (var i = 0; i < 5; i++) gate.feed(uncut)].where((f) => f), isEmpty);
+    expect(gate.hint, CaptureGate.cutFirst);
+    expect(CaptureGate.cutFirst, 'Cut the sheet in half first');
+  });
+
+  test('after the uncut page is cut, the half fires normally', () {
+    final gate = CaptureGate();
+    expect([uncut, uncut, steady, uncut, steady, steady, steady].map(gate.feed).toList(),
+        [false, false, false, false, false, false, true]); // a repeated-id frame breaks the steady run
+  });
+
   test('a blurred or moving frame asks to hold still', () {
     final gate = CaptureGate();
     gate.feed(FrameInfo(steady.markers, 10, steady.size));
