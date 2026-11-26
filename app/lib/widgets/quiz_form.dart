@@ -895,8 +895,8 @@ class _QuizFormState extends State<QuizForm> {
       child: InkWell(
         onTap: _pickDate,
         child: Container(
-          height: 48, // the board draws 46; tap targets stay 48
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          constraints: const BoxConstraints(minHeight: 48), // the board draws 46; tap targets stay 48; a date that wraps at large text grows the field
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           alignment: Alignment.centerLeft,
           child: Text(d == null ? 'No date' : '${dayLabel(d)}, ${d.year}', style: sheetText(16)),
         ),

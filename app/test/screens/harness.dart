@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
@@ -81,6 +82,8 @@ Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String
     (await tester.runAsync(() async {
       final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': sections});
       if (key != null) await db.setKey(id, jsonEncode({'template_id': id, ...key}));
+      // quizDay falls back to createdAt, which the sheet preview prints: pin it so goldens do not follow the clock
+      await (db.update(db.quizzes)..where((q) => q.id.equals(id))).write(QuizzesCompanion(createdAt: Value(DateTime(2026, 9, 30))));
       return id;
     }))!;
 

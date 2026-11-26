@@ -52,7 +52,7 @@ void main() {
       testWidgets('New quiz', (tester) async {
         final db = testDb(tester);
         await tester.runAsync(() => db.addClassList('Grade 8 Malunggay'));
-        await _open(tester, db, height, const NewQuizScreen());
+        await _open(tester, db, height, NewQuizScreen(today: DateTime(2026, 9, 30))); // Wed, Sep 30: about the widest date
         expectTextWhole(tester);
         if (height > 640) {
           await tester.tap(find.text('Custom').first);
