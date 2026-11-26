@@ -7,12 +7,25 @@ Domain vocabulary for BubbleLibre. Use these terms in code, issues, docs and UI 
 
 **Template**
 : A versioned JSON document that describes one kind of sheet: page size, markers, blocks,
-questions, and the position of every bubble in template space. See ADR-0001.
+questions, and the position of every bubble in template space. See ADR-0001. Format 1 is a
+full page; format 2 adds how the cut sheet is printed (sheets per page) and whether bubbles carry
+letters. See ADR-0009.
 _Avoid:_ form, layout, design.
 
 **Sheet**
 : One printed page generated from a template, as handed to a student.
 _Avoid:_ form, paper, page (when the printed object is meant).
+
+**Sheets per page**
+: How many copies of a sheet are printed on one A4 page: 1 (full page), 2 (cut in half) or 4
+(cut in 4). Stored as `per_page` in the quiz spec and in a format-2 template's `print`. See ADR-0009.
+_Avoid:_ multi-up (fine in prose), n-up, copies.
+
+**Cut sheet**
+: One sheet cut from a page printed with 2 or 4 sheets per page, with its own four markers. In a
+format-2 template, the page is the cut sheet. A photo showing more than one copy is an uncut page
+and is refused ("Cut the sheet in half first").
+_Avoid:_ half, slip, ticket.
 
 **Template space**
 : The coordinate system of a template, in millimetres from the top-left corner of the page.

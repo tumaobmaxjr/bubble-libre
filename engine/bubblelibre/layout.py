@@ -10,7 +10,7 @@ import json
 import string
 from pathlib import Path
 
-from .template import FORMAT, MAX_TEMPLATE_ID, TemplateError, from_dict
+from .template import MAX_TEMPLATE_ID, TemplateError, from_dict
 
 PAPERS = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
 BUBBLE_D, PITCH_X, PITCH_Y = 4.5, 6.5, 6.0
@@ -21,6 +21,13 @@ ID_X, ID_Y = 30.0, 56.0
 Y_TOP = ID_Y + 9 * PITCH_Y + 14             # 124: top of the question area
 LEFT, RIGHT_MARGIN, BOTTOM_MARGIN = 20.0, 20.0, 24.0
 COLUMN_GAP = 8.0
+# Half page (2 per A4): the cut sheet, and its question area beside the ID block (titles at y 55,
+# first row y 67). Full-page sheets keep the constants above and stay format 1.
+HALF_PAGE = (210.0, 148.5)
+HALF_Y_TOP = 52.0
+# Letters inside the bubbles on multi-up sheets; set once by the letters A/B (spec). A spec's
+# "letters" overrides it (the photo kit prints both variants).
+LETTERS_IN_BUBBLES = False
 LABEL_GAP = PITCH_X * 0.75                  # template.py puts row labels this far left of the first bubble
 SPLITTABLE = {"options", "true_false", "multi_select", "ordinal_scale"}
 TITLES = {"options": "Choose one", "true_false": "True / False", "multi_select": "Select all that apply"}
@@ -92,22 +99,35 @@ def _section_block(sec: dict, first: int) -> tuple[dict, list[str], list[str], f
 
 
 def layout_sheet(spec: dict) -> dict:
-    """Quiz spec -> template dict (format 1). Raises LayoutError if it does not fit on one page."""
+    """Quiz spec -> template dict (format 1, or 2 for per_page 2). Raises LayoutError if it does not fit."""
     tid = spec.get("id")
     if not (isinstance(tid, int) and 0 <= tid <= MAX_TEMPLATE_ID):
         raise LayoutError(f"id must be a whole number 0..{MAX_TEMPLATE_ID}, not {tid!r}")
     paper = spec.get("paper", "a4")
     if paper not in PAPERS:
         raise LayoutError(f"paper must be one of {sorted(PAPERS)}, not {paper!r}")
-    width, height = PAPERS[paper]
     digits = spec.get("student_id_digits", 6)
     if not (isinstance(digits, int) and 4 <= digits <= 12):
         raise LayoutError(f"student_id_digits must be 4..12, not {digits!r}")
+    per_page = spec.get("per_page", 1)
+    if type(per_page) is not int or per_page not in (1, 2, 4):
+        raise LayoutError(f"per_page must be 1, 2 or 4, not {per_page!r}")
+    if per_page == 4:
+        raise LayoutError("4 per page is not available yet")
+    if per_page == 1 and "letters" in spec:  # format 1 cannot store it; a kit's A and B would print the same
+        raise LayoutError("letters are only on 2 or 4 per page")
+    if per_page == 1:
+        (width, height), y_top, left = PAPERS[paper], Y_TOP, LEFT
+    elif paper != "a4":
+        raise LayoutError(f"{per_page} per page is only on A4 paper")
+    else:  # columns start beside the ID block, a column gap right of its bubbles
+        (width, height), y_top = HALF_PAGE, HALF_Y_TOP
+        left = ID_X + (digits - 1) * PITCH_X + BUBBLE_D / 2 + COLUMN_GAP
 
     blocks: list[dict] = [{"type": "code", "id": "student_id", "label": "Student ID", "digits": digits,
                            "x_mm": ID_X, "y_mm": ID_Y, "required": True}]
     right, bottom = width - RIGHT_MARGIN, height - BOTTOM_MARGIN - BUBBLE_D / 2  # lowest bubble centre
-    col_x, col_w, y = LEFT, 0.0, Y_TOP
+    col_x, col_w, y = left, 0.0, y_top
     number = 1
 
     for i, sec in enumerate(spec.get("sections", [])):
@@ -137,9 +157,9 @@ def layout_sheet(spec: dict) -> dict:
             elif fit < len(rows):
                 fit = 0  # numerical, matrix and ranking never split
             if fit == 0 or col_x + w > right:
-                if y == Y_TOP:  # an empty column and it still does not fit
+                if y == y_top:  # an empty column and it still does not fit
                     raise LayoutError(f"{where} does not fit on one page")
-                col_x, col_w, y = col_x + col_w + COLUMN_GAP, 0.0, Y_TOP
+                col_x, col_w, y = col_x + col_w + COLUMN_GAP, 0.0, y_top
                 continue
             b = {**block, "x_mm": round(col_x + label_w, 2), "y_mm": round(y0, 2)}
             if splits:
@@ -158,12 +178,18 @@ def layout_sheet(spec: dict) -> dict:
             first_chunk = False
 
     doc = {
-        "format": FORMAT, "id": spec["id"], "name": spec.get("name", ""),
+        "format": 1 if per_page == 1 else 2, "id": spec["id"], "name": spec.get("name", ""),
         "page": {"width_mm": width, "height_mm": height},
         "bubble": {"diameter_mm": BUBBLE_D, "pitch_x_mm": PITCH_X, "pitch_y_mm": PITCH_Y},
         "marker": {"size_mm": MARKER_SIZE, "margin_mm": MARKER_MARGIN},
         "name_field": {"x_mm": 20, "y_mm": 26, "w_mm": width - 40, "h_mm": 10},
         "blocks": blocks,
     }
+    if per_page > 1:
+        letters = spec.get("letters", LETTERS_IN_BUBBLES)
+        if type(letters) is not bool:
+            raise LayoutError(f"letters must be true or false, not {letters!r}")
+        doc["print"] = {"paper": "a4", "per_page": per_page}
+        doc["bubble"]["letters"] = letters
     from_dict(doc)  # self-check: a layout bug must never produce an overlapping or off-page sheet
     return doc

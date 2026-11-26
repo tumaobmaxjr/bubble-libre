@@ -13,7 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
-FORMAT = 1
+# Format 2 = format 1 + how the cut sheet is printed ("print") and whether bubbles carry letters.
+FORMATS = (1, 2)
 
 # Markers use ArUco DICT_5X5_1000. Each corner owns a block of 250 marker ids:
 # marker id = corner * 250 + value. Corners 0, 1 carry template_id // 250 and corners 2, 3 carry
@@ -73,6 +74,8 @@ class Template:
     texts: list[Text] = field(default_factory=list)
     boxes: list[Box] = field(default_factory=list)
     name_box: Box | None = None  # where the student writes their name; cropped from scans
+    per_page: int = 1  # copies printed per A4 page; the page above is the cut sheet
+    letters: bool = False  # option letters / digits printed inside the bubbles
 
     def question(self, qid: str) -> Question:
         for q in self.questions:
@@ -116,8 +119,9 @@ def load(path: str | Path) -> Template:
 
 
 def from_dict(doc: dict) -> Template:
-    if doc.get("format") != FORMAT:
-        raise TemplateError(f"unsupported template format {doc.get('format')!r}, expected {FORMAT}")
+    fmt = doc.get("format")
+    if fmt not in FORMATS:
+        raise TemplateError(f"unsupported template format {fmt!r}, expected one of {FORMATS}")
     tid = int(doc["id"])
     if not 0 <= tid <= MAX_TEMPLATE_ID:
         raise TemplateError(f"template id must be 0..{MAX_TEMPLATE_ID}")
@@ -134,6 +138,14 @@ def from_dict(doc: dict) -> Template:
         marker_margin_mm=float(doc.get("marker", {}).get("margin_mm", 8)),
         questions=[],
     )
+    if fmt == 2:
+        prt = doc.get("print")
+        if not isinstance(prt, dict) or prt.get("paper") != "a4" or type(prt.get("per_page")) is not int \
+                or prt["per_page"] not in (2, 4):
+            raise TemplateError(f"format 2 needs print {{paper: a4, per_page: 2 or 4}}, not {prt!r}")
+        if type(bub.get("letters", False)) is not bool:
+            raise TemplateError(f"bubble letters must be true or false, not {bub.get('letters')!r}")
+        t.per_page, t.letters = prt["per_page"], bub.get("letters", False)
     pitch_x = float(bub.get("pitch_x_mm", 6.5))
     pitch_y = float(bub.get("pitch_y_mm", 6.0))
 
