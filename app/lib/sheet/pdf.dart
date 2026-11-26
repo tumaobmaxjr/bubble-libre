@@ -6,9 +6,10 @@ library;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 
@@ -42,6 +43,21 @@ double panelX(Template t) {
   return math.max(86.0, last + 8);
 }
 
+/// Top (mm) of the side panel: the half page has the Name field's rule at 36 and room down to 51 only.
+double panelTop(Template t) => t.perPage > 1 ? 37.0 : 42.0;
+
+/// Longest teacher's note (characters) for 2 per page: two lines at 2.0 mm cap or more fit 60 W at 12 digits, and no letter,
+/// digit or plain punctuation but % is wider than W. Use [halfNoteFits] for the exact answer.
+const halfNoteLimit = 60;
+
+/// Bottom (mm) of the last panel drawn: a half page's must stay at or above 51, clear of the section title at y 55.
+@visibleForTesting
+double halfPanelBottomMm = 0;
+
+/// Cap height (mm) the last half-page note was printed at.
+@visibleForTesting
+double halfNoteCapMm = 0;
+
 /// Boxes (mm) of the ink added by the last [sheetPdf] call, so a test can check they keep clear of the bubbles.
 @visibleForTesting
 final newInkMm = <Rect>[];
@@ -54,109 +70,132 @@ Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) asy
   final doc = PdfDocument();
   final font = PdfTtfFont(doc, await rootBundle.load(_fontAsset));
   final bold = PdfTtfFont(doc, await rootBundle.load(_boldAsset));
-  final page = PdfPage(doc, pageFormat: PdfPageFormat(t.widthMm * PdfPageFormat.mm, t.heightMm * PdfPageFormat.mm));
+  final page = PdfPage(doc, pageFormat: t.perPage > 1 ? PdfPageFormat.a4 : PdfPageFormat(t.widthMm * PdfPageFormat.mm, t.heightMm * PdfPageFormat.mm));
   final g = page.getGraphics();
 
-  // Template space is mm from the top-left; PDF space is points from the bottom-left.
+  // Template space is mm from the top-left of a cut sheet; PDF space is points from the bottom-left of the page.
+  // A multi-up page (A4) holds the same cut sheet perPage times, each copy moved by a PDF translation.
+  final cols = t.perPage == 4 ? 2 : 1;
+  final pageH = t.perPage > 1 ? 297.0 : t.heightMm;
   double px(double xMm) => xMm * PdfPageFormat.mm;
-  double py(double yMm) => (t.heightMm - yMm) * PdfPageFormat.mm;
-
-  // Markers: a 7×7 cell square (black border cell around the 5×5 bits), as cv2.aruco draws it.
-  g.setFillColor(PdfColors.black);
-  final ids = t.markerIds();
-  for (final MapEntry(key: corner, value: sq) in t.markerSquaresMm().entries) {
-    final x0 = sq[0].dx, y0 = sq[0].dy, cell = t.markerSizeMm / 7;
-    g.drawRect(px(x0), py(y0 + t.markerSizeMm), px(t.markerSizeMm), px(t.markerSizeMm));
-    g.fillPath();
-    g.setFillColor(PdfColors.white);
-    final b = bits[ids[corner]!];
-    for (var r = 0; r < 5; r++) {
-      // one rectangle per run of white cells, so no seams show between neighbouring cells
-      var c = 0;
-      while (c < 5) {
-        if (b[r * 5 + c] != '1') {
-          c++;
-          continue;
-        }
-        final start = c;
-        while (c < 5 && b[r * 5 + c] == '1') {
-          c++;
-        }
-        g.drawRect(px(x0 + (start + 1) * cell), py(y0 + (r + 2) * cell), px((c - start) * cell), px(cell));
-      }
+  double py(double yMm) => (pageH - yMm) * PdfPageFormat.mm;
+  final ink = <Rect>[];
+  for (var copy = 0; copy < t.perPage; copy++) {
+    final ox = copy % cols * t.widthMm, oy = copy ~/ cols * t.heightMm;
+    if (t.perPage > 1) {
+      g.saveContext();
+      g.setTransform(Matrix4.translationValues(px(ox), -px(oy), 0));
     }
-    g.fillPath();
+
+    // Markers: a 7×7 cell square (black border cell around the 5×5 bits), as cv2.aruco draws it.
     g.setFillColor(PdfColors.black);
-  }
+    final ids = t.markerIds();
+    for (final MapEntry(key: corner, value: sq) in t.markerSquaresMm().entries) {
+      final x0 = sq[0].dx, y0 = sq[0].dy, cell = t.markerSizeMm / 7;
+      g.drawRect(px(x0), py(y0 + t.markerSizeMm), px(t.markerSizeMm), px(t.markerSizeMm));
+      g.fillPath();
+      g.setFillColor(PdfColors.white);
+      final b = bits[ids[corner]!];
+      for (var r = 0; r < 5; r++) {
+        // one rectangle per run of white cells, so no seams show between neighbouring cells
+        var c = 0;
+        while (c < 5) {
+          if (b[r * 5 + c] != '1') {
+            c++;
+            continue;
+          }
+          final start = c;
+          while (c < 5 && b[r * 5 + c] == '1') {
+            c++;
+          }
+          g.drawRect(px(x0 + (start + 1) * cell), py(y0 + (r + 2) * cell), px((c - start) * cell), px(cell));
+        }
+      }
+      g.fillPath();
+      g.setFillColor(PdfColors.black);
+    }
 
-  g.setStrokeColor(PdfColors.black);
-  g.setLineWidth(px(0.25));
-  final r = px(t.bubbleDiameterMm / 2);
-  for (final q in t.questions) {
-    for (final row in q.centers) {
-      for (final c in row) {
-        g.drawEllipse(px(c.dx), py(c.dy), r, r);
-        g.strokePath(close: true);
+    g.setStrokeColor(PdfColors.black);
+    g.setLineWidth(px(0.25));
+    final r = px(t.bubbleDiameterMm / 2);
+    for (final q in t.questions) {
+      for (final row in q.centers) {
+        for (final c in row) {
+          g.drawEllipse(px(c.dx), py(c.dy), r, r);
+          g.strokePath(close: true);
+        }
       }
     }
-  }
-  for (final b in t.boxes) {
-    g.drawRect(px(b.x), py(b.y + b.h), px(b.w), px(b.h));
-    g.strokePath();
-  }
-
-  final texts = [...t.texts];
-  final nb = t.nameBox;
-  if (nb != null) {
-    g.drawLine(px(nb.x), py(nb.y + nb.h), px(nb.x + nb.w), py(nb.y + nb.h));
-    g.strokePath();
-  }
-
-  // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
-  final capPerPt = font.stringMetrics('H').height;
-  const grey = PdfColor.fromInt(0xFF5A5F65);
-  for (final txt in texts) {
-    if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
-    var size = textSizePt(font, txt);
-    var w = font.stringMetrics(txt.text).advanceWidth * size;
-    final caption = txt.text == 'Student ID' && txt.align == 'left';
-    if (caption) {
-      size = 9; // the board's 12 px caps caption, letter-spaced
-      w = _spacedWidth(bold, 'STUDENT ID', size);
-      newInkMm.add(Rect.fromLTWH(txt.x, txt.y - 1.5, w / PdfPageFormat.mm, 3));
+    for (final b in t.boxes) {
+      g.drawRect(px(b.x), py(b.y + b.h), px(b.w), px(b.h));
+      g.strokePath();
     }
-    g.setFillColor(caption || txt.size == 2.6 ? grey : PdfColors.black); // column heads and digit labels are grey
-    var x = px(txt.x);
-    if (txt.align == 'right') {
-      x -= w;
-    } else if (txt.align == 'center') {
-      x -= w / 2;
+
+    final texts = [...t.texts];
+    final nb = t.nameBox;
+    if (nb != null) {
+      g.drawLine(px(nb.x), py(nb.y + nb.h), px(nb.x + nb.w), py(nb.y + nb.h));
+      g.strokePath();
     }
-    if (caption) {
-      _spaced(g, bold, size, 'STUDENT ID', x, py(txt.y) - px(txt.size) / 2);
+
+    // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
+    final capPerPt = font.stringMetrics('H').height;
+    const grey = PdfColor.fromInt(0xFF5A5F65);
+    for (final txt in texts) {
+      if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
+      var size = textSizePt(font, txt);
+      var w = font.stringMetrics(txt.text).advanceWidth * size;
+      final caption = txt.text == 'Student ID' && txt.align == 'left';
+      if (caption) {
+        size = 9; // the board's 12 px caps caption, letter-spaced
+        w = _spacedWidth(bold, 'STUDENT ID', size);
+        newInkMm.add(Rect.fromLTWH(txt.x, txt.y - 1.5, w / PdfPageFormat.mm, 3));
+      }
+      g.setFillColor(caption || txt.size == 2.6 ? grey : PdfColors.black); // column heads and digit labels are grey
+      var x = px(txt.x);
+      if (txt.align == 'right') {
+        x -= w;
+      } else if (txt.align == 'center') {
+        x -= w / 2;
+      }
+      if (caption) {
+        _spaced(g, bold, size, 'STUDENT ID', x, py(txt.y) - px(txt.size) / 2);
+      } else {
+        g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+      }
+    }
+    g.setFillColor(PdfColors.black);
+    for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
+      g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
+      g.fillPath();
+      newInkMm.add(r);
+    }
+    if (nb != null) {
+      g.setFillColor(grey);
+      _spaced(g, bold, 9, 'NAME', px(nb.x), py(nb.y + 3.4));
+      g.setFillColor(PdfColors.black);
+      newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
+    }
+    _header(g, t, info, font, bold, px, py, capPerPt);
+    _panel(g, t, info, font, bold, px, py);
+
+    // small footer so a printed sheet can be traced back to its template
+    g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
+    g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
+        py(t.heightMm - t.markerMarginMm - 2));
+    if (t.perPage > 1) g.restoreContext();
+    if (copy == 0) {
+      ink.addAll(newInkMm);
     } else {
-      g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+      newInkMm.length = ink.length; // the copies are identical: record the first, moved, below
     }
   }
-  g.setFillColor(PdfColors.black);
-  for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
-    g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
-    g.fillPath();
-    newInkMm.add(r);
+  if (t.perPage > 1) {
+    _cutLines(g, t, font, px, py);
+    for (var copy = 1; copy < t.perPage; copy++) {
+      newInkMm.addAll(ink.map((r) => r.shift(Offset(copy % cols * t.widthMm, copy ~/ cols * t.heightMm))));
+    }
   }
-  if (nb != null) {
-    g.setFillColor(grey);
-    _spaced(g, bold, 9, 'NAME', px(nb.x), py(nb.y + 3.4));
-    g.setFillColor(PdfColors.black);
-    newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
-  }
-  _header(g, t, info, font, bold, px, py, capPerPt);
-  _panel(g, t, info, font, bold, px, py);
-
-  // small footer so a printed sheet can be traced back to its template
-  g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
-  g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
-      py(t.heightMm - t.markerMarginMm - 2));
   return doc.save();
 }
 
@@ -178,6 +217,71 @@ List<Rect> sheetTicks(Template t, double Function(String number) widthMm) {
     if (ticks.every(clear)) return ticks;
   }
   return [];
+}
+
+/// The half page's note as (font size in pt, at most two lines), or null when it cannot fit two lines at 2.0 mm cap.
+/// It shrinks from 2.2 mm cap to the floor; at the floor, a note word-wrapping cannot fit in two lines breaks at characters.
+(double, List<String>)? _halfNote(PdfFont f, String note, double room) {
+  final capPerPt = f.stringMetrics('H').height;
+  final big = 2.2 * PdfPageFormat.mm / capPerPt, floor = 2.0 * PdfPageFormat.mm / capPerPt;
+  var size = big;
+  var lines = _wrapWords(f, note, size, room);
+  while (lines.length > 2 && size > floor + 1e-9) {
+    size = math.max(floor, size - .25);
+    lines = _wrapWords(f, note, size, room);
+  }
+  if (lines.length > 2) lines = _wrapChars(f, note, size, room);
+  return lines.length > 2 ? null : (size, lines);
+}
+
+/// Whether [instructions] prints on [t]'s half page at 2.0 mm cap or more. The New quiz counter asks this (and stops at
+/// [halfNoteLimit]); a note that does not fit is refused in the form, never at print time. Wide glyphs such as % or ‰
+/// are wider than W, so a few notes of [halfNoteLimit] characters do not fit.
+Future<bool> halfNoteFits(Template t, String instructions) async {
+  final font = PdfTtfFont(PdfDocument(), await rootBundle.load(_fontAsset));
+  final note = _printable(font, instructions).replaceAll(RegExp(r'\s+'), ' ').trim();
+  return note.isEmpty || _halfNote(font, note, (t.widthMm - 20 - panelX(t) - 2.65) * PdfPageFormat.mm) != null;
+}
+
+/// [note] word-wrapped to [room] points; a word wider than a line breaks where it fits.
+List<String> _wrapWords(PdfFont f, String note, double size, double room) {
+  final lines = <String>[];
+  var line = '';
+  for (var word in note.split(' ')) {
+    while (_width(f, word, size) > room) {
+      var n = word.length - 1;
+      while (n > 1 && _width(f, word.substring(0, n), size) > room) {
+        n--;
+      }
+      if (line.isNotEmpty) lines.add(line);
+      lines.add(word.substring(0, n));
+      line = '';
+      word = word.substring(n);
+    }
+    final next = line.isEmpty ? word : '$line $word';
+    if (line.isNotEmpty && _width(f, next, size) > room) {
+      lines.add(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  return [...lines, line];
+}
+
+/// [note] filled line by line, breaking at any character: the fewest lines the note can take.
+List<String> _wrapChars(PdfFont f, String note, double size, double room) {
+  final lines = <String>[];
+  var line = '';
+  for (final ch in note.split('')) {
+    if (line.isNotEmpty && _width(f, line + ch, size) > room) {
+      lines.add(line.trimRight());
+      line = ch == ' ' ? '' : ch;
+    } else {
+      line += ch;
+    }
+  }
+  return [...lines, line];
 }
 
 /// [s] without the characters the font has no glyph for, which would print as other letters.
@@ -298,7 +402,8 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
 void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py) {
   const grey = PdfColor.fromInt(0xFF5A5F65), green = PdfColor.fromInt(0xFF3E8E5E), red = PdfColor.fromInt(0xFFB3261E);
   final x0 = panelX(t), right = t.widthMm - 20;
-  var y = 42.0; // top of the panel; the questions start at 124
+  final half = t.perPage > 1;
+  var y = panelTop(t); // top of the panel; the questions start at 124
   double cap(double size) => size * font.stringMetrics('H').height / PdfPageFormat.mm;
 
   void label(String s, double x, double yTop) {
@@ -338,7 +443,26 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
   }
 
   final note = _printable(font, info.instructions).replaceAll(RegExp(r'\s+'), ' ').trim(); // line breaks would push the legend onto the bubbles
-  if (note.isNotEmpty) {
+  if (note.isNotEmpty && half) {
+    // 14 mm hold the caption, two note lines and the legend's mark row. The note shrinks to fit two lines, never below
+    // 2.0 mm cap; at the floor, a note that word-wrapping cannot fit in two lines breaks at characters instead.
+    const inset = 2.65, pitch = 2.9;
+    final room = px(right - x0 - inset);
+    final fit = _halfNote(font, note, room);
+    if (fit == null) throw StateError('The note is too long for 2 per page: ask halfNoteFits first');
+    final (size, lines) = fit;
+    halfNoteCapMm = cap(size);
+    g.setFillColor(PdfColors.black);
+    g.drawRect(px(x0), py(y + 9.0), px(.53), px(9.0));
+    g.fillPath();
+    label('FROM YOUR TEACHER', x0 + inset, y);
+    g.setFillColor(PdfColors.black);
+    for (final (i, l) in lines.indexed) {
+      g.drawString(font, size, l, px(x0 + inset), py(y + 3.0 + pitch * i + pitch / 2 + cap(size) / 2));
+    }
+    newInkMm.add(Rect.fromLTRB(x0, y, right, y + 9.0));
+    y += 9.2;
+  } else if (note.isNotEmpty) {
     const inset = 2.65, textSize = 9.75, lineH = textSize * 1.4 / PdfPageFormat.mm;
     final room = px(right - x0 - inset);
     final lines = <String>[];
@@ -422,11 +546,15 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
     badge(x + d + .8, cy - 3.7 / 2, i == 0 ? green : red, i == 0);
     x += d + .8 + 3.7 + 3.2;
   }
-  newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + 5));
+  newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + (half ? 4.8 : 5)));
   final multi = t.questions.any((q) => q.readRule == 'multi');
-  g.setFillColor(grey);
-  g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
-  newInkMm.add(Rect.fromLTWH(x0, y + 5.4, 40, 3));
+  if (!half) {
+    // the half page has no room for the words; the five examples carry the meaning
+    g.setFillColor(grey);
+    g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
+    newInkMm.add(Rect.fromLTWH(x0, y + 5 + 3.4 - 1.6, 40, 3.2));
+  }
+  halfPanelBottomMm = y + (half ? 4.8 : 5);
   g.setFillColor(PdfColors.black);
 }
 
@@ -438,4 +566,46 @@ double textSizePt(PdfFont font, SheetText txt) {
   final width = font.stringMetrics(txt.text).advanceWidth * size;
   final budget = textMm(txt.text, txt.size) * PdfPageFormat.mm;
   return width > budget ? size * budget / width : size;
+}
+
+/// Dashed cut lines between the copies, each with scissors and "Cut here" centred on it (drawn last, over a white gap).
+void _cutLines(PdfGraphics g, Template t, PdfFont font, double Function(double) px, double Function(double) py) {
+  const grey = PdfColor.fromInt(0xFF5A5F65);
+  final cols = t.perPage == 4 ? 2 : 1;
+  final cuts = [for (var k = 1; k < 2; k++) k * t.heightMm];
+  g.setStrokeColor(grey);
+  g.setLineWidth(px(0.4));
+  g.setLineDashPattern([px(3), px(2)]);
+  for (final y in cuts) {
+    g.drawLine(px(0), py(y), px(210), py(y));
+    g.strokePath();
+  }
+  if (cols == 2) {
+    g.drawLine(px(t.widthMm), py(0), px(t.widthMm), py(2 * t.heightMm));
+    g.strokePath();
+  }
+  g.setLineDashPattern();
+  for (final y in cuts) {
+    g.setFillColor(PdfColors.white);
+    g.drawRect(px(105 - 13), py(y + 2.2), px(26), px(4.4));
+    g.fillPath();
+    g.setFillColor(grey);
+    final capPerPt = font.stringMetrics('H').height;
+    const size = 2.2, icon = 4.3, gap = 1.0; // the scissors span cx-1.4 to cx+2.9
+    final pt = size * PdfPageFormat.mm / capPerPt;
+    final w = font.stringMetrics('Cut here').advanceWidth * pt / PdfPageFormat.mm;
+    final left = 105 - (icon + gap + w) / 2; // scissors and text together are centred in the white gap
+    g.drawString(font, pt, 'Cut here', px(left + icon + gap), py(y) - px(size) / 2);
+    // scissors: two blades crossing, a ring at each handle
+    g.setStrokeColor(grey);
+    g.setLineWidth(px(0.3));
+    final cx = left + 1.4, cy = y;
+    g.drawLine(px(cx - 1.4), py(cy - 1.0), px(cx + 1.4), py(cy + 1.0));
+    g.drawLine(px(cx - 1.4), py(cy + 1.0), px(cx + 1.4), py(cy - 1.0));
+    g.strokePath();
+    for (final dy in [-1.0, 1.0]) {
+      g.drawEllipse(px(cx + 1.7), py(cy + dy), px(.6), px(.6));
+      g.strokePath();
+    }
+  }
 }
