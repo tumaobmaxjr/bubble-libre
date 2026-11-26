@@ -6,6 +6,7 @@ Small DPI and photo size, like test_engine.py, to keep the suite fast.
 import json
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -151,9 +152,60 @@ def test_faint_mark_in_clipped_glare_is_never_read_as_blank(spec, seed, k, qid, 
         scan(photo, t)
 
 
+def _faint_glare_case(spec, k, qid):
+    t = from_dict(layout_sheet(spec))
+    rng = np.random.default_rng([1, k])  # the tools/letters_ab.py photo stream
+    filled = fill(t, rng, dpi=200, hard=True)
+    assert filled.labels[qid] is not None and qid in filled.expect_flags  # the planted faint mark
+    return t, filled, rng
+
+
+def _never_silent(photo, t, filled):
+    """Refused, or read with every unflagged answer right."""
+    try:
+        res = scan(photo, t)
+    except ScanError:
+        return
+    flagged = res.flagged()
+    assert [q for q, want in filled.labels.items() if q not in flagged and res.responses[q] != want] == []
+
+
+@pytest.mark.parametrize("glare", ["whole sheet", "centred spot"])
+@pytest.mark.parametrize("spec, k, qid", [(HALF_20, 187, "q2"), (json.loads((SHEETS / "50-abcd.json").read_text()), 183, "q25")])
+def test_glare_over_every_question_never_reads_a_clipped_faint_mark_as_blank(spec, k, qid, glare):
+    """Light added on top of paper and ink over the whole sheet, or a spot centred on it: every question is
+    clipped, so the white-sheet exception must not apply (the markers are lifted, or the margins are not white)."""
+    t, filled, rng = _faint_glare_case(spec, k, qid)
+    photo = photograph(filled.image, rng, size=(2000, 1500), dpi=200, distortion=Distortion(sheet_px=1200))
+    h, w = photo.shape[:2]  # the sheet sits about mid-photo
+    yy, xx = np.mgrid[0:h, 0:w]
+    lift = 110.0 if glare == "whole sheet" else 130 * np.exp(-((xx - w / 2) ** 2 + (yy - h / 2) ** 2) / (2 * (0.25 * min(h, w)) ** 2))
+    glared = np.clip(photo + np.atleast_3d(lift), 0, 255).astype(np.uint8)  # light on top, clipped by the sensor
+    photo = cv2.imdecode(cv2.imencode(".jpg", glared, [cv2.IMWRITE_JPEG_QUALITY, 85])[1], cv2.IMREAD_COLOR)
+    _never_silent(photo, t, filled)
+
+
+@pytest.mark.parametrize("spec, k, qid", [(HALF_20, 187, "q2"), (json.loads((SHEETS / "50-abcd.json").read_text()), 183, "q25")])
+def test_a_warm_white_balance_does_not_hide_the_clipped_plateau(spec, k, qid):
+    """Blue x0.75 drops the grey clipped plateau ~10 levels under JPEG overshoot; red stays at the ceiling."""
+    t, filled, rng = _faint_glare_case(spec, k, qid)
+    photo = photograph(filled.image, rng, size=(2000, 1500), realism="hard", dpi=200, tint=(0.75, 0.95, 1.0))
+    with pytest.raises(ScanError, match="too unclear"):
+        scan(photo, t)
+
+
+def _aligned(t, value):
+    from bubblelibre.scan import PX_PER_MM
+    a = np.full((int(t.height_mm * PX_PER_MM), int(t.width_mm * PX_PER_MM)), value, np.uint8)
+    for sq in t.marker_squares_mm().values():  # black corner squares
+        (x0, y0), (x1, y1) = (sq.min(0) * PX_PER_MM).astype(int), (sq.max(0) * PX_PER_MM).astype(int)
+        a[y0:y1, x0:x1] = 0
+    return a
+
+
 def test_clipped_flags_only_questions_on_the_blown_highlight(t):
     from bubblelibre.scan import PX_PER_MM, clipped
-    aligned = np.full((int(t.height_mm * PX_PER_MM), int(t.width_mm * PX_PER_MM)), 200, np.uint8)
+    aligned = _aligned(t, 200)
     q = next(q for q in t.questions if q.shape == (1, 4))
     x, y = q.centers[0, 0] * PX_PER_MM
     r = int(t.bubble_d_mm * PX_PER_MM)
@@ -161,5 +213,16 @@ def test_clipped_flags_only_questions_on_the_blown_highlight(t):
     out = clipped(aligned, 254, t, {})  # 1 bubble of 4 = 25% of the question's inside pixels
     assert out[q.id] and not any(v for k, v in out.items() if k != q.id)
     assert not any(clipped(aligned, 256, t, {}).values())  # 249 < 256 - 6: below the ceiling band
-    aligned[:] = 255  # paper white all over (a scan or a clean render): no local highlight, nothing flagged
-    assert not any(clipped(aligned, 255, t, {}).values())
+
+
+def test_white_sheet_exception_needs_white_margins_and_black_markers(t):
+    from bubblelibre.scan import clipped
+    white = _aligned(t, 255)  # a scan or a clean render: nothing flagged
+    assert not any(clipped(white, 255, t, {}).values())
+    lifted = white.copy()
+    lifted[lifted == 0] = 120  # glare over the whole sheet lifts the black markers too: every question flagged
+    assert all(clipped(lifted, 255, t, {}).values())
+    spot = white.copy()
+    spot[:, : spot.shape[1] // 2] = 230  # half the paper below the clip band: a highlight, not white paper,
+    spot[white == 0] = 0                 # so the clipped half's questions are flagged
+    assert any(clipped(spot, 255, t, {}).values())

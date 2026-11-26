@@ -27,13 +27,14 @@ class PhoneEngine implements Engine {
       color.dispose();
       throw ScanFailure('cannot read image');
     }
-    final cv.Mat gray;
+    final cv.Mat gray, bright;
     try {
       gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
+      bright = brightestChannel(color);
     } finally {
       color.dispose();
     }
-    cv.Mat? aligned, dark;
+    cv.Mat? aligned, dark, alignedBright;
     try {
       final markers = detectMarkers(gray);
       if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
@@ -46,7 +47,8 @@ class PhoneEngine implements Engine {
             'flatten the sheet, hold the phone still and retake it');
       }
       final contrast = outlineContrast(dark, t, shifts);
-      final blown = clipped(aligned, cv.minMaxLoc(gray).$2.toInt(), t, shifts);
+      alignedBright = align(bright, t, markers);
+      final blown = clipped(alignedBright, cv.minMaxLoc(bright).$2.toInt(), t, shifts);
       final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
 
@@ -80,7 +82,9 @@ class PhoneEngine implements Engine {
       );
     } finally {
       gray.dispose();
+      bright.dispose();
       aligned?.dispose();
+      alignedBright?.dispose();
       dark?.dispose();
     }
   }

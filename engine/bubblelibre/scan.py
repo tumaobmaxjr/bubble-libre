@@ -314,19 +314,45 @@ def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[floa
     return {qid: v / typical for qid, v in raw.items()}
 
 
-CLIP_LEVELS = 6     # grey levels below the photo's brightest pixel that count as a clipped highlight
+CLIP_LEVELS = 6     # levels below the photo's brightest channel value that count as a clipped highlight
 MAX_CLIPPED = 0.2   # share of a question's bubble-inside pixels that may sit there before it is flagged
+WHITE_MARGIN = 0.9  # paper outside the questions this clipped, with black markers: white all over, not glare
+BLACK_INK = 40      # markers' darkest tenth at or below this grey: no light was added on top of the ink
 
 
-def clipped(aligned: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, bool]:
+def brightest_channel(image: np.ndarray) -> np.ndarray:
+    """Per pixel, the brightest colour channel: a clipped highlight pins at least one channel at the sensor's
+    ceiling whatever the white balance does to the others (grey: the image itself)."""
+    return image.max(axis=2) if image.ndim == 3 else image
+
+
+def white_sheet(bright: np.ndarray, ceiling: int, t: Template) -> bool:
+    """Paper at the ceiling all over with black markers (a scan, a clean render): marks keep their darkness, so
+    the ceiling is not a glare highlight. Glare over the whole sheet lifts the markers; a spot leaves margins."""
+    P = PX_PER_MM
+    inks = []
+    paper = np.ones(bright.shape, bool)
+    for sq in t.marker_squares_mm().values():
+        (x0, y0), (x1, y1) = (sq.min(0) * P).astype(int), (sq.max(0) * P).astype(int)
+        inks.append(np.percentile(bright[y0:y1, x0:x1], 10))
+        (x0, y0), (x1, y1) = (sq.min(0) * P - 5).astype(int), (sq.max(0) * P + 5).astype(int)
+        paper[max(y0, 0):y1, max(x0, 0):x1] = False
+    r = t.bubble_d_mm * P
+    for q in t.questions:
+        pts = q.centers.reshape(-1, 2) * P
+        (x0, y0), (x1, y1) = (pts.min(0) - r).astype(int), (pts.max(0) + r).astype(int)
+        paper[max(y0, 0):y1, max(x0, 0):x1] = False
+    return float(np.median(inks)) <= BLACK_INK and float((bright[paper] >= ceiling - CLIP_LEVELS).mean()) >= WHITE_MARGIN
+
+
+def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, bool]:
     """Questions on a highlight blown to the photo's ceiling: a faint mark there is clipped to paper white
-    while the black outlines keep their contrast (ADR-0005). Relative to the photo's max, not 255: a
-    tinted or compressed photo clips below 255 (synth: ~249 with JPEG overshoot to 254)."""
-    share = fill_scores(aligned, t, shifts, stat=lambda px: (px >= ceiling - CLIP_LEVELS).mean())
-    out = {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
-    # every question at the ceiling is paper that is white all over (a scan, a clean render), not a local
-    # highlight: marks there keep their darkness. An evenly washed-out photo stays the known open case.
-    return {qid: False for qid in out} if all(out.values()) else out
+    while the black outlines keep their contrast (ADR-0005). `bright` is the aligned brightest channel and
+    `ceiling` its photo max: a warm white balance lowers the blue clipped plateau, not the red."""
+    if white_sheet(bright, ceiling, t):
+        return {q.id: False for q in t.questions}
+    share = fill_scores(bright, t, shifts, stat=lambda px: (px >= ceiling - CLIP_LEVELS).mean())
+    return {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
 
 
 def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
@@ -501,7 +527,8 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
     contrast = outline_contrast(dark, t, shifts)
-    blown = clipped(aligned, int(gray.max()), t, shifts)
+    bright = brightest_channel(image)
+    blown = clipped(align(bright, t, markers)[0], int(bright.max()), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
 

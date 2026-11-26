@@ -20,6 +20,8 @@ const double lowContrast = 0.4;
 const double maxBoost = 2.5;
 const int clipLevels = 6;
 const double maxClipped = 0.2;
+const double whiteMargin = 0.9;
+const double blackInk = 40;
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});

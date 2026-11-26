@@ -167,12 +167,13 @@ def bend_sheet(sheet: np.ndarray, d: Distortion, dpi: int) -> np.ndarray:
 
 def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), rotate180: bool | None = None,
                shadow: bool = True, cover_corner: bool = False, *, realism: str = "basic",
-               distortion: Distortion | None = None, dpi: int | None = None) -> np.ndarray:
+               distortion: Distortion | None = None, dpi: int | None = None,
+               tint: tuple[float, float, float] = (0.92, 0.98, 1.0)) -> np.ndarray:
     """Place the sheet in a fake phone photo (BGR).
 
     realism="basic" (default) keeps the original planar photo. realism="hard" adds the distortions from
     sample_distortion(); pass `distortion` to set them explicitly. A curl needs `dpi`, the resolution the
-    sheet was rendered at, to convert its size to pixels.
+    sheet was rendered at, to convert its size to pixels. `tint` scales B, G, R after clipping (white balance).
     """
     W, H = size
     h, w = sheet.shape
@@ -248,6 +249,6 @@ def photograph(sheet: np.ndarray, rng: np.random.Generator, size=(3000, 4000), r
     img = cv2.GaussianBlur(img, (0, 0), sigma)
     img += rng.normal(0, 3.5, img.shape).astype(np.float32)
     img = np.clip(img, 0, 255).astype(np.uint8)
-    bgr = cv2.merge([np.clip(img * f, 0, 255).astype(np.uint8) for f in (0.92, 0.98, 1.0)])  # warm tint
+    bgr = cv2.merge([np.clip(img * f, 0, 255).astype(np.uint8) for f in tint])  # warm tint
     ok, buf = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(70, 92))])
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)

@@ -56,12 +56,21 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   61-99% of pixels there; on the 900 real corpus frames no question had more than 1.4%. After: 0 silent errors on the
   synth sets; read rate 89.2→85.2% and 92.3→87.2% (half), 80.0→75.8% (50q), 86.8→80.2% (20q): photos with a blown spot
   over many questions are now retakes. The real corpus is unchanged: 51.8% read, flag rate 5.19%, 0 silent errors.
-  When every question is at the ceiling the sheet is white all over (a flatbed scan, a clean render), not under a
-  local highlight, and marks there keep their darkness, so nothing is flagged; without this, clean renders were
-  refused. Synth glare covered up to 95% of a sheet's questions, never all (0 of 3,000), but a highlight over every
-  question would now go unflagged: it joins the evenly washed-out sheet as a known open case. The rule also does not
-  fire when something outside the sheet is brighter than the clipped paper (a lamp at 255 over paper clipped to a
-  tinted 249): such a photo is no worse than before.
+  Review fixes (same day): the brightest pixel is taken on the brightest colour channel (`brightest_channel`), not
+  grey, and the share is measured there too. Under a warm white balance (synth B ×0.75) the grey of clipped paper falls
+  to ~230 while red stays at 255, so a grey ceiling missed the plateau and the 10 silent errors came back; the red
+  channel is clipped whatever the tint (a cool tint keeps blue or green at the top instead). The old exception "every
+  question clipped: white sheet, flag nothing" also read glare over the whole sheet, or a spot centred on the
+  questions, silently. It is replaced by `white_sheet`: nothing is flagged only when the markers stay black (median over
+  the 4 markers of their darkest tenth ≤ 40, `BLACK_INK`: light added over ink lifts it) and at least 90%
+  (`WHITE_MARGIN`) of the paper outside the questions and markers is also within the clip band (a spot leaves the
+  margins darker). Clean renders and app PDFs still read. Attacks (half and 50q, uniform lift +80..150, centred spot
+  σ 0.2-0.3 of the sheet, tints B ×0.92/0.85/0.75 and cool): 0 silent, all refused; the previous rule had 1-39 silent
+  per photo. Synth sweep after (read %, silent): std tint half 84.4 (seed 1) and 86.1 (seed 2), 50q 74.6, 20q 79.0,
+  0 silent on 3,000 photos; warm B ×0.75 half 89.0→84.8 and 50q 80.0→74.6, silent 1+3→0 (1,000 photos); cool B ×0.88
+  half 90.0→85.7 and 50q 78.7→73.7, silent 1+2→0 (600 photos). Real corpus unchanged: 51.8% read, flag 5.19%, 0
+  silent. Open: the synth tint is applied after clipping (a real camera's white balance runs before its tone curve);
+  the corpus has no glare frames; `--realism hard` does not randomise the tint.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

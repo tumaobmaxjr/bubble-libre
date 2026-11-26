@@ -215,7 +215,11 @@ void main() {
   });
 
   test('a faint mark clipped to paper white by glare: Python refuses the photo, the phone refuses it too', () {
-    for (final (name, template) in [('synth-1-187-half-20abcd-glare', 'half-20abcd'), ('synth-1-183-50-abcd-glare', '50-abcd')]) {
+    for (final (name, template) in [
+      ('synth-1-187-half-20abcd-glare', 'half-20abcd'),
+      ('synth-1-183-50-abcd-glare', '50-abcd'),
+      ('synth-1-187-half-20abcd-glare-warm', 'half-20abcd'), // colour, B x0.75: the brightest-channel ceiling
+    ]) {
       expect(refOf(name)['error'], startsWith('photo too unclear'), reason: name);
       expect(() => engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), _templates([template])),
           throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('photo too unclear'))),

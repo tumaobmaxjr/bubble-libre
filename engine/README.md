@@ -114,3 +114,7 @@ hard photos. On 3,000 `--realism hard` photos at 200 dpi (half sheet and format 
 white by a glare spot read as blank 10 times. Questions on a clipped highlight are now flagged `low_contrast`
 (ADR-0005 notes): 0 silent errors on the same 3,000 photos, at a cost of 4-7 points of read rate on that hard
 set (more glare retakes). The real corpus (900 frames) is unchanged: 51.8% read, 0 silent errors.
+The ceiling is the brightest colour channel's (robust to white balance), and a sheet counts as evenly white, with
+nothing flagged, only when its markers stay black and its margins are clipped too: glare over the whole sheet or
+centred on the questions is refused, not read. 0 silent errors on the 3,000 photos and on 1,600 warm- and
+cool-tinted ones.
