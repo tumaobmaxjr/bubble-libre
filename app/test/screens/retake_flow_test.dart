@@ -231,7 +231,19 @@ void main() {
       expect(await db.sheetsFor(again), hasLength(1));
     });
 
-    test('with a sheet on each quiz the card counts 2 tries, Replace takes the latest of them, Save as try 3 adds one', () async {
+    test('Pick student on the original: Replace takes its own try, never the one on the retake quiz', () async {
+      await seed('A', days: 14);
+      final second = await seedAgain('B', days: 7);
+      final f = flow();
+      await f.handle(sheet('999999', 'Z'));
+      await f.answer(ana);
+      expect((f.card as AlreadyScanned).replaceNo, 1);
+      await f.answer(ScanAnswer.replace);
+      expect((await db.sheetsFor(again)).single.id, second);
+      expect([for (final r in await rows()) await q1(r)], ['Z']);
+    });
+
+    test('with a sheet on each quiz the card counts 2 tries, Replace takes the latest on this quiz, Save as try 3 adds one', () async {
       await seed('A', days: 14);
       final second = await seedAgain('B', days: 7);
       var f = ScanFlow(db, quizId: again, classId: malunggay);
@@ -241,14 +253,15 @@ void main() {
       expect((f.card as Saved).tryNo, 3);
       expect(await db.sheetsFor(again), hasLength(2));
 
-      // Replace on the original: the latest try overall goes, wherever it is
+      // Replace on the original: its own latest try goes, never the one on the retake quiz
       f = ScanFlow(db, quizId: math, classId: malunggay);
       await f.handle(sheet('111111', 'D'));
       expect((f.card as AlreadyScanned).tries, 3);
+      expect((f.card as AlreadyScanned).replaceNo, 1);
       await f.answer(ScanAnswer.replace);
-      expect(await db.sheetsFor(again), hasLength(1));
-      expect((await db.sheetsFor(again)).single.id, second);
-      expect((await rows()).length, 2);
+      expect(await db.sheetsFor(again), hasLength(2));
+      expect((await db.sheetsFor(again)).first.id, second);
+      expect((await rows()).length, 1);
     });
   });
 }

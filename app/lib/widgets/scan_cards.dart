@@ -265,7 +265,7 @@ class ScanCardView extends StatelessWidget {
               ? 'A sheet was saved today, $time. Replace it, keep it, or save this as a retake?'
               : 'A sheet was saved $day, $time. Save this as a retake, or keep just one?';
       final keep = _Button(many ? "Don't save" : 'Keep first', () => _answer(context, ScanAnswer.keepFirst));
-      final replace = _Button(many ? 'Replace try ${c.tries}' : 'Replace', () => _answer(context, ScanAnswer.replace), filled: c.sameDay);
+      final replace = _Button(many ? 'Replace try ${c.replaceNo}' : 'Replace', () => _answer(context, ScanAnswer.replace), filled: c.sameDay);
       final retake = _Button(many ? 'Save as try ${c.tries + 1}' : 'Save as retake', () => _retake(context, c), filled: !c.sameDay);
       // the buttons keep their places: only the filled one moves down under the row
       row = [keep, c.sameDay ? retake : replace];

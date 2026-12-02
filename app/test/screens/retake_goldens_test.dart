@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_flow.dart';
 import 'package:bubblelibre/widgets/retake_rule_sheet.dart';
 import 'package:bubblelibre/widgets/scan_cards.dart';
@@ -78,4 +81,41 @@ void main() {
     await settle(tester);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/retake_rule_picked.png'));
   });
+
+  /// Math Quiz 3 for two classes with a key and the rule, and its retake quiz; returns (original, retake).
+  Future<(int, int)> seedPair(WidgetTester tester, AppDb db, {bool withRetake = true}) async {
+    final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}],
+        key: {'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}});
+    final again = await tester.runAsync<int>(() async {
+      await db.setQuizClasses(id, [await db.addClassList('Grade 8 Malunggay'), await db.addClassList('Grade 8 Kamagong')]);
+      await db.setQuizDate(id, DateTime(2026, 11, 4));
+      await db.setPassPercent(id, 60);
+      await db.setRetakeRule(id, 'highest');
+      return !withRetake ? 0 : createQuiz(db, {'name': 'Math Quiz 3 retake', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 20}]}, retakeOf: id);
+    });
+    return (id, again!);
+  }
+
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('NewQuizRetake$suffix: New quiz made from a quiz', (tester) async {
+      final db = testDb(tester);
+      final (id, _) = await seedPair(tester, db, withRetake: false);
+      final quiz = (await tester.runAsync(() => db.getQuiz(id)))!;
+      await pumpScreen(tester, db, NewQuizScreen(from: quiz, retake: true), height: 844, width: 390, brightness: brightness);
+      await settlePreview(tester);
+      await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_retake$suffix.png'));
+    });
+
+    testWidgets('RetakeRuleEdit$suffix: the rule on the original, and read-only on its retake quiz', (tester) async {
+      final db = testDb(tester);
+      final (id, again) = await seedPair(tester, db);
+      for (final (quiz, name) in [(id, 'retake_rule_edit'), (again, 'retake_rule_edit_readonly')]) {
+        await pumpScreen(tester, db, EditQuizScreen(key: ValueKey(quiz), quizId: quiz), height: 1400, width: 390, brightness: brightness);
+        await tester.tap(find.text('More options'));
+        await settle(tester);
+        await settlePreview(tester);
+        await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$name$suffix.png'));
+      }
+    });
+  }
 }

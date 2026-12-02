@@ -85,13 +85,17 @@ class UnknownId extends SheetCard {
 /// Not saved yet (or, after Pick student, not moved yet): a sheet for this student is already there.
 class AlreadyScanned extends ScanCard {
   AlreadyScanned(this.name, this.firstAt, this.savedAt, this.newAt, this.quiz, this.list,
-      {required this.sheetSaved, required this.tries, required this.canRetake})
-      : sameDay = isSameDay(firstAt, newAt);
+      {required this.sheetSaved, required this.tries, required this.canRetake, int? replaceNo})
+      : replaceNo = replaceNo ?? tries,
+        sameDay = isSameDay(firstAt, newAt);
   final String name;
 
   /// When the first and the last of the [tries] sheets were saved, and when the sheet being decided was.
   final DateTime firstAt, savedAt, newAt;
   final int tries;
+
+  /// The try that Replace removes: the latest one on this quiz, which is not always the last of the [tries].
+  final int replaceNo;
 
   /// A sheet with a student can be saved as a retake; one with none can't (no tries to count).
   final bool canRetake;
@@ -393,7 +397,7 @@ class ScanFlow extends ChangeNotifier {
     final earlier = student == null ? here : await sheetsOfStudent(_db, quizId, student.id);
     // Replace replaces the latest try only; with no student there are no tries, and it replaces what matched
     Future<void> save() => _insert(held, list, student, moved,
-        replacing: here.isEmpty ? const [] : student == null ? earlier : earlier.reversed.take(1).toList());
+        replacing: here.isEmpty ? const [] : student == null ? earlier : [here.last]);
     if (here.isEmpty) return save();
     _show(AlreadyScanned(
       (student == null ? null : lastFirst(student.name)) ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
@@ -405,6 +409,7 @@ class ScanFlow extends ChangeNotifier {
       sheetSaved: false,
       tries: earlier.length,
       canRetake: student != null,
+      replaceNo: student == null ? null : earlier.indexWhere((s) => s.id == here.last.id) + 1,
     ));
     _keep = null;
     _replace = save;
@@ -461,7 +466,7 @@ class ScanFlow extends ChangeNotifier {
     final earlier = [for (final s in await sheetsOfStudent(_db, row.quizId, student.id)) if (s.id != row.id) s];
     final here = earlier.where((s) => s.quizId == row.quizId).toList(); // the question is about this quiz only
     Future<void> link({bool retake = false}) async {
-      final replaced = retake || here.isEmpty ? const <SheetRow>[] : earlier.reversed.take(1).toList(); // Replace replaces the latest try only
+      final replaced = retake || here.isEmpty ? const <SheetRow>[] : [here.last]; // Replace replaces the latest try on this quiz only, never one on another quiz
       await _db.transaction(() async {
         for (final s in replaced) {
           await _db.deleteSheet(s.id);
@@ -489,6 +494,7 @@ class ScanFlow extends ChangeNotifier {
       sheetSaved: true,
       tries: earlier.length,
       canRetake: true,
+      replaceNo: earlier.indexWhere((s) => s.id == here.last.id) + 1,
     ));
     _keep = () async {
       await _db.deleteSheet(row.id);

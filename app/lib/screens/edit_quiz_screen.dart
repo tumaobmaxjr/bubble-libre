@@ -137,6 +137,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return;
       }
       if (copy) {
+        if (quiz.retakeOf == null) await _writeRule(db, quiz.id); // the original keeps the rule change; the copy starts without one
         await _saveCopy(v);
         return;
       }
@@ -209,8 +210,11 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           Row(children: [
             Expanded(
               child: Text.rich(TextSpan(style: sheetText(15, color: p.ink), children: [
-                TextSpan(text: set ?? 'Not chosen yet', style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                if (from != null) TextSpan(text: ', ${set == null ? 'on' : 'set on'} ${from.name}', style: sheetText(15, color: p.muted)),
+                if (set != null) ...[
+                  TextSpan(text: set, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                  if (from != null) TextSpan(text: ', set on ${from.name}', style: sheetText(15, color: p.muted)),
+                ] else
+                  TextSpan(text: 'Not chosen yet${from == null ? '' : ' on ${from.name}'}. The app asks at the first retake.'),
               ])),
             ),
             if (from != null)

@@ -114,7 +114,8 @@ void main() {
       final copy = all.singleWhere((q) => q.id != id);
       expect(copy.name, 'Math Quiz 3 retake');
       expect(copy.retakeOf, id);
-      expect(copy.id, isNot(id)); // its own marker id, never the original's
+      expect(copy.id ~/ 250, isNot(id ~/ 250)); // its own marker block and slot, never the original's
+      expect(copy.id % 250, isNot(id % 250));
       expect(copy.passPercent, 60);
       expect(jsonDecode(copy.keyJson!)['template_id'], copy.id);
       expect(await tester.runAsync(() => db.classesOf(copy.id)), unorderedEquals((await tester.runAsync(() => db.classesOf(id)))!));
@@ -228,9 +229,10 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1400);
       await options(tester);
       await tap(tester, 'Delete quiz');
-      expect(find.textContaining('Math Quiz 3 has 1 retake quiz: Math Quiz 3 retake.'), findsOneWidget);
-      expect(find.text('Delete quiz, keep retake quizzes'), findsOneWidget);
-      expect(find.text('Delete quiz and 1 retake quiz'), findsOneWidget);
+      expect(find.text('Math Quiz 3 has 1 retake quiz (Math Quiz 3 retake) with 1 sheet. Delete only this quiz, and the retake quizzes stay as quizzes of their own, with their sheets. They stop counting as tries for Math Quiz 3.'), findsOneWidget);
+      expect(find.text('1 here, 1 on retake quizzes'), findsNWidgets(2)); // Scanned sheets, Student summaries to redo
+      expect(find.text('Delete only this quiz'), findsOneWidget);
+      expect(find.text('Delete this quiz and its retakes · 2 sheets'), findsOneWidget);
       await expectGuidelines(tester);
     });
 
@@ -240,7 +242,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1400);
       await options(tester);
       await tap(tester, 'Delete quiz');
-      await tap(tester, 'Delete quiz, keep retake quizzes');
+      await tap(tester, 'Delete only this quiz');
       expect(await tester.runAsync(() => db.getQuiz(id)), isNull);
       final kept = (await tester.runAsync(() => db.getQuiz(again)))!;
       expect(kept.retakeOf, isNull);
@@ -254,7 +256,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1400);
       await options(tester);
       await tap(tester, 'Delete quiz');
-      await tap(tester, 'Delete quiz and 1 retake quiz');
+      await tap(tester, 'Delete this quiz and its retakes · 2 sheets');
       expect(await quizzes(tester, db), isEmpty);
       expect(await tester.runAsync(() => db.sheetsFor(again)), isEmpty);
       final left = await tester.runAsync(() => db.customSelect('SELECT count(*) AS n FROM sheets').getSingle());

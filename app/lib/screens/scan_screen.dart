@@ -29,7 +29,7 @@ import '../widgets/board_icons.dart';
 /// [newAt] is when the sheet being decided was scanned, [firstAt] and [lastAt] when the earlier tries were.
 /// The design gives the dialog's copy for one try only; with more, the content is the scanner card's line.
 Future<ScanAnswer?> askReplace(BuildContext context, String name,
-    {required DateTime firstAt, required DateTime lastAt, required DateTime newAt, required int tries}) {
+    {required DateTime firstAt, required DateTime lastAt, required DateTime newAt, required int tries, int? replaceNo}) {
   final today = isSameDay(firstAt, newAt);
   final many = tries > 1;
   return showDialog<ScanAnswer>(
@@ -45,7 +45,7 @@ Future<ScanAnswer?> askReplace(BuildContext context, String name,
             : 'Replace it, keep the first, or save this as a retake?'),
         actions: [
           button(many ? "Don't save" : 'Keep the first', ScanAnswer.keepFirst, filled: false),
-          button(many ? 'Replace try $tries' : 'Replace', ScanAnswer.replace, filled: today),
+          button(many ? 'Replace try ${replaceNo ?? tries}' : 'Replace', ScanAnswer.replace, filled: today),
           button(many ? 'Save as try ${tries + 1}' : 'Save as retake', ScanAnswer.saveRetake, filled: !today),
         ],
       );

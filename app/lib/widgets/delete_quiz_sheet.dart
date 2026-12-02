@@ -34,16 +34,19 @@ class DeleteQuizSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Live<(QuizSummary, List<Quiz>)?>(
+    return Live<(QuizSummary, List<Quiz>, int)?>(
       load: (db) async {
         final quiz = await db.getQuiz(quizId);
-        return quiz == null ? null : ((await quizSummaries(db, only: quiz)).single, await db.retakesOf(quizId));
+        if (quiz == null) return null;
+        final retakes = await db.retakesOf(quizId);
+        return ((await quizSummaries(db, only: quiz)).single, retakes, [for (final r in retakes) (await db.sheetsFor(r.id)).length].fold(0, (a, b) => a + b));
       },
       builder: (context, loaded) {
         if (loaded == null) return const SizedBox.shrink(); // just deleted, on its way Home
-        final (q, retakes) = loaded;
+        final (q, retakes, onRetakes) = loaded;
         final p = context.palette;
         final n = q.own.length;
+        final sheets = retakes.isEmpty ? '$n' : '$n here, $onRetakes on retake quizzes';
         final notScanned = [for (final c in q.classes) if (!q.hasSheets(c)) c.name];
         final scanned = [for (final c in q.classes) if (q.hasSheets(c)) c];
 
@@ -77,8 +80,8 @@ class DeleteQuizSheet extends ConsumerWidget {
                   style: sheetText(16, color: p.ink).copyWith(height: 1.5)),
             ),
             Divider(height: 1, thickness: 1, color: p.hairline),
-            count('Scanned sheets', '$n'),
-            count('Student summaries to redo', '$n'),
+            count('Scanned sheets', sheets),
+            count('Student summaries to redo', sheets),
             count('Classes affected', q.classes.isEmpty ? 'None' : q.classes.map((c) => shortClassName(c.name)).join(', ')),
             if (notScanned.isNotEmpty)
               NoteBox(
@@ -87,8 +90,8 @@ class DeleteQuizSheet extends ConsumerWidget {
               ),
             if (retakes.isNotEmpty)
               NoteBox(
-                '${q.quiz.name} has ${plural(retakes.length, 'retake quiz', 'retake quizzes')}: ${joinNames([for (final r in retakes) r.name])}. '
-                'Delete them too, or keep them as plain quizzes: their sheets stay, but they stop counting as tries of this quiz.',
+                '${q.quiz.name} has ${plural(retakes.length, 'retake quiz', 'retake quizzes')} (${joinNames([for (final r in retakes) r.name])}) with ${plural(onRetakes, 'sheet')}. '
+                'Delete only this quiz, and the retake quizzes stay as quizzes of their own, with their sheets. They stop counting as tries for ${q.quiz.name}.',
                 margin: const EdgeInsets.only(top: 12),
               ),
             if (n > 0) ...[
@@ -112,11 +115,11 @@ class DeleteQuizSheet extends ConsumerWidget {
                 child: const Text('Keep this quiz')),
             const SizedBox(height: 8),
             DangerButton(
-                retakes.isNotEmpty ? 'Delete quiz, keep retake quizzes' : n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}',
+                retakes.isNotEmpty ? 'Delete only this quiz' : n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}',
                 onPressed: () => _delete(context, ref)),
             if (retakes.isNotEmpty) ...[
               const SizedBox(height: 8),
-              DangerButton('Delete quiz and ${plural(retakes.length, 'retake quiz', 'retake quizzes')}', onPressed: () => _delete(context, ref, withRetakes: true)),
+              DangerButton('Delete this quiz and its retakes · ${plural(n + onRetakes, 'sheet')}', onPressed: () => _delete(context, ref, withRetakes: true)),
             ],
           ]),
         );

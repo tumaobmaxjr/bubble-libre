@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:drift/native.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
@@ -260,4 +261,51 @@ void main() {
       }
     });
   }
+
+  /// A retake quiz of [quiz], for the same class, with one unmatched sheet on [target].
+  Future<int> retakeQuizOf(WidgetTester tester, AppDb db, int quiz, int list) => tester.runAsync(() async {
+        final id = await createQuiz(db, {
+          'name': 'Math Quiz 3 retake', 'paper': 'a4', 'student_id_digits': 6,
+          'sections': [{...abcd, 'count': 20}],
+        }, retakeOf: quiz);
+        await db.setQuizClasses(id, [list]);
+        return id;
+      }).then((v) => v!);
+
+  Future<void> unmatchedOn(WidgetTester tester, AppDb db, int quiz, int list) => tester.runAsync(() => db.addSheet(
+      quizId: quiz, classListId: list, responsesJson: jsonEncode({'student_id': '777777', ...answers}), flagsJson: '[]', resolvedJson: '{}'));
+
+  testWidgets('check screen on the original: Replace never deletes the try on the retake quiz', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final again = await retakeQuizOf(tester, db, quiz, list);
+    await seedTries(tester, db, quiz, list, [14]);
+    await seedTries(tester, db, again, list, [7]);
+    final first = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single.id;
+    final second = (await tester.runAsync(() => db.sheetsFor(again)))!.single.id;
+    await unmatchedOn(tester, db, quiz, list);
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    await tester.tap(find.text('Reyes, Ana'));
+    await settle(tester);
+    expect(find.text('Replace try 1'), findsOneWidget); // the one on this quiz, not "try 2"
+    await tester.tap(find.text('Replace try 1'));
+    await settle(tester);
+    expect((await tester.runAsync(() => db.sheetsFor(again)))!.map((s) => s.id), [second]);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.map((s) => s.id), isNot(contains(first)));
+  });
+
+  testWidgets('check screen on a retake quiz: a student with a sheet only on the original gets no question', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final again = await retakeQuizOf(tester, db, quiz, list);
+    await seedTries(tester, db, quiz, list, [7]);
+    await unmatchedOn(tester, db, again, list);
+    await pumpScreen(tester, db, CheckScreen(quizId: again, classListId: list));
+    await tester.tap(find.text('Reyes, Ana'));
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    final sheets = (await tester.runAsync(() => db.sheetsFor(again)))!;
+    expect(sheets.single.studentRowId, isNotNull); // linked, and the original's sheet is untouched
+    expect(await tester.runAsync(() => db.sheetsFor(quiz)), hasLength(1));
+  });
 }

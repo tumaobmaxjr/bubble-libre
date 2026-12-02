@@ -102,10 +102,11 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   Future<void> _pick(SheetView s, Student student) async {
     // the tries are the student's across the original and its retake quizzes; the question is about this quiz only
     final others = [for (final r in await sheetsOfStudent(_db, widget.quizId, student.id)) if (r.id != s.row.id) r];
-    if (others.any((r) => r.quizId == widget.quizId)) {
+    final here = [for (final r in others) if (r.quizId == widget.quizId) r];
+    if (here.isNotEmpty) {
       if (!mounted) return;
       final choice = await askReplace(context, lastFirst(student.name),
-          firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length);
+          firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length, replaceNo: others.indexOf(here.last) + 1);
       if (choice == null) return;
       // a retake needs the quiz's rule first; Back leaves the sheet as it was
       if (choice == ScanAnswer.saveRetake) {
@@ -118,10 +119,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           return;
         }
       }
-      // Keep the first: this sheet goes. Replace: the latest earlier try goes. Save as retake: nothing goes.
+      // Keep the first: this sheet goes. Replace: the latest earlier try on this quiz goes. Save as retake: nothing goes.
       await _db.transaction(() async {
         if (choice == ScanAnswer.keepFirst) return _db.deleteSheet(s.row.id);
-        if (choice == ScanAnswer.replace) await _db.deleteSheet(others.last.id);
+        if (choice == ScanAnswer.replace) await _db.deleteSheet(here.last.id);
         await _db.setSheetStudent(s.row.id, student.id);
       });
     } else {
