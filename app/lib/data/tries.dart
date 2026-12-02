@@ -89,8 +89,89 @@ List<SheetView> countedSheets(List<SheetView> sheets, String? rule) {
 /// How many students on the list have a sheet: 2 tries are 1 scanned.
 int scannedStudents(Iterable<SheetView> sheets) => {for (final s in sheets) if (s.onList) s.student!.id}.length;
 
-/// Marked students of one class who count as marked on a quiz: on the list, with no sheet on it (a sheet overrides the mark).
-int markedStudents(Map<int, String> marks, Iterable<Student> classStudents, Iterable<SheetView> sheets) {
-  final withSheet = {for (final s in sheets) if (s.onList) s.student!.id};
-  return classStudents.where((s) => s.removedAt == null && marks.containsKey(s.id) && !withSheet.contains(s.id)).length;
+/// May this unmatched sheet be [s]'s: unread or read as their ID? The report then says "Sheet not matched", not "Missed" or marked.
+bool mayBeTheirs(Iterable<SheetView> classSheets, Student s) => classSheets.any((c) {
+      final read = clearlyReadId(c.row);
+      return c.row.studentRowId == null && (read == null || studentIdKey(read) == studentIdKey(s.studentId));
+    });
+
+/// Marked students of one class whose mark holds on a quiz, as the report reads it: on the list, with no sheet of their own (a sheet
+/// overrides the mark) and no unmatched sheet that may be theirs. [sheets] are every try of the class on the quiz and its retake quizzes.
+Set<int> markedIds(Map<int, String> marks, Iterable<Student> classStudents, Iterable<SheetView> sheets) {
+  final all = sheets.toList();
+  final withSheet = {for (final s in all) s.row.studentRowId};
+  final onlyMoved = all.isNotEmpty && all.every((s) => s.row.movedFrom != null); // the class is not really on the quiz: nobody else missed it
+  return {
+    for (final s in classStudents)
+      if (s.removedAt == null && marks.containsKey(s.id) && !withSheet.contains(s.id) && (onlyMoved || !mayBeTheirs(all, s))) s.id
+  };
+}
+
+int markedStudents(Map<int, String> marks, Iterable<Student> classStudents, Iterable<SheetView> sheets) =>
+    markedIds(marks, classStudents, sheets).length;
+
+/// One student's row on Results: the try that counts (else the latest) and the try to check, if any: Check wins the row.
+typedef ResultRow = ({SheetView shown, SheetView? check, int tries});
+
+/// What Results shows for a class on a quiz family, counted by student and never by sheet.
+typedef ResultsView = ({
+  List<ResultRow> rows,
+  List<SheetView> counted,
+  List<Student> students,
+  List<Student> missing,
+  List<Student> marked,
+  int scanned,
+});
+
+/// [tries] are every sheet of the class on the original and its retake quizzes; [marks] are the original's.
+ResultsView resultsOf(List<SheetView> tries, List<Student> classStudents, Map<int, String> marks, String? rule) {
+  final counted = countedSheets(tries, rule);
+  final markedSet = markedIds(marks, classStudents, tries);
+  final students = [for (final s in classStudents) if (!markedSet.contains(s.id)) s];
+  final withSheet = {for (final s in tries) s.row.studentRowId};
+  final mine = <int, List<SheetView>>{};
+  for (final s in tries) {
+    if (s.student case final st?) (mine[st.id] ??= []).add(s);
+  }
+  final rows = <ResultRow>[
+    for (final list in mine.values)
+      () {
+        final ordered = [...list]..sort((a, b) => a.row.createdAt != b.row.createdAt ? a.row.createdAt.compareTo(b.row.createdAt) : a.row.id.compareTo(b.row.id));
+        final count = counted.where((c) => c.student!.id == ordered.first.student!.id).firstOrNull;
+        return (shown: count ?? ordered.last, check: ordered.where((s) => s.toCheck > 0).lastOrNull, tries: ordered.length);
+      }(),
+    for (final s in tries) if (s.student == null) (shown: s, check: s, tries: 1), // a sheet no student owns yet: it has to be checked
+  ];
+  final order = byLastName([for (final r in rows) r.shown]);
+  return (
+    rows: [for (final s in order) rows.firstWhere((r) => r.shown.row.id == s.row.id)],
+    counted: counted,
+    students: students,
+    missing: [for (final s in students) if (!withSheet.contains(s.id)) s],
+    marked: [for (final s in classStudents) if (markedSet.contains(s.id)) s],
+    scanned: scannedStudents(tries),
+  );
+}
+
+/// One try in the tries list.
+typedef TryEntry = ({int number, SheetView sheet, Quiz quiz, bool counts});
+
+/// A student's tries on a quiz family, oldest first, numbered across the quizzes.
+typedef TriesList = ({Student student, Quiz original, String? rule, List<TryEntry> entries});
+
+Future<TriesList?> triesList(AppDb db, int quizId, int studentRowId) async {
+  final student = await (db.select(db.students)..where((s) => s.id.equals(studentRowId))).getSingleOrNull();
+  final root = (await db.getQuiz(quizId))?.retakeOf ?? quizId;
+  final original = await db.getQuiz(root);
+  if (student == null || original == null) return null;
+  final quizzes = {for (final q in [original, ...await db.retakesOf(root)]) q.id: q};
+  final sheets = await sheetsOfStudent(db, root, studentRowId);
+  final views = [for (final r in sheets) SheetView(r, student, keyOf(quizzes[r.quizId]!))];
+  final counted = countedTry([for (final v in views) tryOf(v)], original.retakeRule);
+  return (
+    student: student,
+    original: original,
+    rule: original.retakeRule,
+    entries: [for (final (i, v) in views.indexed) (number: i + 1, sheet: v, quiz: quizzes[v.row.quizId]!, counts: v.row.id == counted?.sheetId)],
+  );
 }
