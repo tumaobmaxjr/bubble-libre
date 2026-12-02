@@ -271,11 +271,9 @@ class AppDb extends _$AppDb {
         if (!oldUsed.containsAll(used)) await setPref('used_template_ids', jsonEncode(({...oldUsed, ...used}.toList()..sort())));
       });
 
-  /// Whether [id] is still unused: not a live quiz, not remembered as used or deleted.
-  Future<bool> templateIdFree(int id) async {
-    final (floor, used) = await templateIdMemory();
-    return id > floor && !used.contains(id);
-  }
+  /// Whether [id], picked earlier, is still one [nextTemplateId] could hand out now: unused, not live, and sharing no
+  /// marker block with the quizzes it must stay apart from.
+  Future<bool> templateIdFree(int id) async => (await _templateIdChoices()).contains(id);
 
   /// A random id within 1..62499 that was never used. The top markers carry `id ~/ 250` and the bottom ones
   /// `id % 250`, so the top of one sheet over the bottom of another (a folded sheet on another, in one camera
@@ -283,6 +281,12 @@ class AppDb extends _$AppDb {
   /// first choice is an id whose high and low values no live or deleted quiz has; if the values run out, one that
   /// no live quiz has; then any unused id.
   Future<int> nextTemplateId() async {
+    final fit = await _templateIdChoices();
+    if (fit.isEmpty) throw StateError('no template ids left');
+    return fit[random.nextInt(fit.length)];
+  }
+
+  Future<List<int>> _templateIdChoices() async {
     final (floor, used) = await usedTemplateIds();
     final live = {for (final q in await allQuizzes()) q.id};
     // id 0 is never used: the floor starts at 0
@@ -299,13 +303,11 @@ class AppDb extends _$AppDb {
 
     for (final taken in [{...live, ...used}, live]) {
       final fit = fitting(taken);
-      if (fit.isNotEmpty) return fit[random.nextInt(fit.length)];
+      if (fit.isNotEmpty) return fit;
     }
     // shortcut: with about 250 live quizzes every high or low value is taken, so any unused id is handed out and a
     // mix of two of them can score silently again; upgrade by retiring finished quizzes' ids sooner.
-    final any = [for (var id = 1; id <= maxTemplateId; id++) if (free(id)) id];
-    if (any.isEmpty) throw StateError('no template ids left');
-    return any[random.nextInt(any.length)];
+    return [for (var id = 1; id <= maxTemplateId; id++) if (free(id)) id];
   }
 
   Future<void> addQuiz({required int id, required String name, required String templateJson, DateTime? quizDate}) =>
