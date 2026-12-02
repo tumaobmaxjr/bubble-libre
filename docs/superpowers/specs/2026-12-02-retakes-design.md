@@ -99,11 +99,8 @@ same tokens, type and components as `2026-11-06-scan-anywhere/`.
   with a try.
 - `student_marks` is deleted with its quiz or student. It is in schema 7 and in the backup.
 
-## Open questions for the owner
+## Owner's answers (2026-12-02)
 
-1. **The date rule for the filled button** (decision 1): is it right, or should Save as retake always be filled? The
-   risk of always filling it is a "2 tries" mark after a plain double scan. It does no harm to the score, but it is noise.
-2. **The percent in the cell** (decision 6), when the counted try comes from a retake quiz of a different length: is
-   that acceptable? The other way is to always show the count of the counted try, with its own total in the report.
-3. **Should a Results row with tries open the tries list** instead of the student summary? That would save a tap, but
-   it would make Results rows behave differently from each other.
+1. **Filled button:** keep the date rule. An earlier day fills Save as retake; the same day fills Replace. Save as retake is always offered.
+2. **Percent in the cell:** yes. When the counted try comes from a retake quiz with a different number of items, the cell shows a percent. The tries list shows each try's own count, for example "27 / 30".
+3. **Results rows:** every row opens the student summary, as rows do today. Tapping the "2 tries" mark opens the tries list.
