@@ -106,14 +106,43 @@ void main() {
     expect([for (final r in await rows()) await q1(r)], ['B']);
   });
 
-  test('the date rule reads the first sheet', () async {
+  test('the date rule reads the first sheet against the new sheet\'s day', () async {
     await seed('A', days: 7);
     await seed('B');
     final f = flow();
     await f.handle(sheet('111111', 'C'));
     final c = f.card as AlreadyScanned;
-    expect(c.firstIsToday, isFalse);
+    expect(c.sameDay, isFalse);
+    final d = DateTime(2026, 11, 4, 9);
+    expect(AlreadyScanned('x', d, d, DateTime(2026, 11, 4, 18), c.quiz, c.list, sheetSaved: true, tries: 1, canRetake: true).sameDay, isTrue);
+    expect(AlreadyScanned('x', d, d, DateTime(2026, 11, 5, 1), c.quiz, c.list, sheetSaved: true, tries: 1, canRetake: true).sameDay, isFalse);
     expect(c.savedAt.day, DateTime.now().day); // the line names the last one
+  });
+
+  test('tries follow createdAt, then id: Replace takes the newest by date, not the highest id', () async {
+    await seed('A', days: 1); // lower id, newer
+    await seed('B', days: 7); // higher id, older: try 1
+    final f = flow();
+    await f.handle(sheet('111111', 'C'));
+    expect((f.card as AlreadyScanned).savedAt.day, DateTime.now().subtract(const Duration(days: 1)).day);
+    await f.answer(ScanAnswer.replace);
+    expect([for (final r in await rows()) await q1(r)], ['B', 'C']);
+  });
+
+  test('with no student, Replace replaces every copy that matched', () async {
+    for (var i = 0; i < 2; i++) {
+      await db.addSheet(
+          quizId: math,
+          classListId: malunggay,
+          responsesJson: jsonEncode({'student_id': '999999', 'q1': 'A', 'q2': 'A', 'q3': 'A'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+    }
+    final f = flow();
+    await f.handle(sheet('999999', 'B'));
+    expect((f.card as AlreadyScanned).canRetake, isFalse);
+    await f.answer(ScanAnswer.replace);
+    expect([for (final r in await rows()) await q1(r)], ['B']);
   });
 
   test('a sheet with no student cannot be a retake: the card keeps its two choices', () async {

@@ -44,6 +44,7 @@ class ScanCardView extends StatelessWidget {
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.quiz.name, style: sheetText(14, weight: FontWeight.w700, color: p.ink))),
                   _classLine(p, c.list, 13),
+                  if (c.tryNo != null) Text('Saved as try ${c.tryNo}', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
                 ])
               : null,
           line: flow.quizId == null ? null : '${c.sheet.studentId} · ${c.tryNo == null ? 'Saved' : 'Saved as try ${c.tryNo}'}',
@@ -260,15 +261,15 @@ class ScanCardView extends StatelessWidget {
       final many = c.tries > 1;
       line = many
           ? '${c.tries} tries saved, the last $day. Save this as try ${c.tries + 1}, or keep just those?'
-          : c.firstIsToday
+          : c.sameDay
               ? 'A sheet was saved today, $time. Replace it, keep it, or save this as a retake?'
               : 'A sheet was saved $day, $time. Save this as a retake, or keep just one?';
       final keep = _Button(many ? "Don't save" : 'Keep first', () => _answer(context, ScanAnswer.keepFirst));
-      final replace = _Button(many ? 'Replace try ${c.tries}' : 'Replace', () => _answer(context, ScanAnswer.replace), filled: c.firstIsToday);
-      final retake = _Button(many ? 'Save as try ${c.tries + 1}' : 'Save as retake', () => _retake(context, c), filled: !c.firstIsToday);
+      final replace = _Button(many ? 'Replace try ${c.tries}' : 'Replace', () => _answer(context, ScanAnswer.replace), filled: c.sameDay);
+      final retake = _Button(many ? 'Save as try ${c.tries + 1}' : 'Save as retake', () => _retake(context, c), filled: !c.sameDay);
       // the buttons keep their places: only the filled one moves down under the row
-      row = [keep, c.firstIsToday ? retake : replace];
-      wide = c.firstIsToday ? replace : retake;
+      row = [keep, c.sameDay ? retake : replace];
+      wide = c.sameDay ? replace : retake;
     }
     return _Shell(
       // after a mis-pick the new sheet is already saved apart: this lets the teacher leave it there
@@ -286,8 +287,13 @@ class ScanCardView extends StatelessWidget {
 
   /// Save as retake: the first time on a quiz the teacher says which score counts; Back saves nothing.
   Future<void> _retake(BuildContext context, AlreadyScanned c) async {
-    final ok = await ensureRetakeRule(context, db, c.quiz, action: 'Save as retake');
-    if (ok && context.mounted) await _answer(context, ScanAnswer.saveRetake);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final ok = await ensureRetakeRule(context, db, c.quiz, action: 'Save as retake');
+      if (ok && context.mounted) await _answer(context, ScanAnswer.saveRetake);
+    } catch (_) {
+      messenger?.showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+    }
   }
 
   Future<void> _answer(BuildContext context, Object choice) async {

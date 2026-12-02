@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../data/routing.dart';
+import '../data/dates.dart';
+import '../data/tries.dart';
 import '../engine/engine.dart';
 
 /// The answers that aren't a class or a student: the rest of `answer(choice)` is a [ClassList] (which class, or
@@ -82,12 +84,13 @@ class UnknownId extends SheetCard {
 
 /// Not saved yet (or, after Pick student, not moved yet): a sheet for this student is already there.
 class AlreadyScanned extends ScanCard {
-  AlreadyScanned(this.name, this.firstAt, this.savedAt, this.quiz, this.list,
-      {required this.sheetSaved, required this.tries, required this.canRetake});
+  AlreadyScanned(this.name, this.firstAt, this.savedAt, this.newAt, this.quiz, this.list,
+      {required this.sheetSaved, required this.tries, required this.canRetake})
+      : sameDay = isSameDay(firstAt, newAt);
   final String name;
 
-  /// When the first and the last of the [tries] sheets were saved.
-  final DateTime firstAt, savedAt;
+  /// When the first and the last of the [tries] sheets were saved, and when the sheet being decided was.
+  final DateTime firstAt, savedAt, newAt;
   final int tries;
 
   /// A sheet with a student can be saved as a retake; one with none can't (no tries to count).
@@ -100,11 +103,9 @@ class AlreadyScanned extends ScanCard {
   @override
   bool get waits => true;
 
-  /// The filled button follows the first sheet: from an earlier day a second sheet is probably a retake, from today the same paper.
-  bool get firstIsToday {
-    final n = DateTime.now();
-    return firstAt.year == n.year && firstAt.month == n.month && firstAt.day == n.day;
-  }
+  /// The filled button follows the first sheet's day against the new sheet's: from an earlier day a second sheet is probably a
+  /// retake, from the same day the same paper. Fixed here, so a card left open past midnight keeps its buttons.
+  final bool sameDay;
 }
 
 class WhichClass extends ScanCard {
@@ -375,7 +376,7 @@ class ScanFlow extends ChangeNotifier {
   Future<void> _commit(_Held held, ClassList list, Student? student, MovedFrom? moved) async {
     final quizId = held.outcome.templateId;
     final answers = jsonEncode(held.outcome.responses);
-    final earlier = [
+    final earlier = inTryOrder([
       for (final s in await _db.sheetsFor(quizId))
         if (s.classListId == list.id &&
             (student != null
@@ -386,7 +387,7 @@ class ScanFlow extends ChangeNotifier {
                           ? jsonDecode(s.responsesJson)['student_id'] == held.sentId
                           : s.responsesJson == answers)))
           s,
-    ];
+    ]);
     // Replace replaces the latest try only; with no student there are no tries, and it replaces what matched
     Future<void> save() => _insert(held, list, student, moved, replacing: student == null ? earlier : earlier.reversed.take(1).toList());
     if (earlier.isEmpty) return save();
@@ -394,6 +395,7 @@ class ScanFlow extends ChangeNotifier {
       (student == null ? null : lastFirst(student.name)) ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
       earlier.first.createdAt,
       earlier.last.createdAt,
+      DateTime.now(),
       held.quiz,
       list,
       sheetSaved: false,
@@ -445,10 +447,10 @@ class ScanFlow extends ChangeNotifier {
   /// A class is never added to the quiz here: Pick student lists only classes already on it.
   Future<void> _assign(SheetView sheet, Student student) async {
     final row = sheet.row;
-    final earlier = [
+    final earlier = inTryOrder([
       for (final s in await _db.sheetsFor(row.quizId))
         if (s.id != row.id && s.classListId == student.classListId && s.studentRowId == student.id) s,
-    ];
+    ]);
     Future<void> link({bool retake = false}) async {
       final replaced = retake ? const <SheetRow>[] : earlier.reversed.take(1).toList(); // Replace replaces the latest try only
       await _db.transaction(() async {
@@ -471,6 +473,7 @@ class ScanFlow extends ChangeNotifier {
       lastFirst(student.name),
       earlier.first.createdAt,
       earlier.last.createdAt,
+      row.createdAt,
       (await _db.getQuiz(row.quizId))!,
       await _db.getClassList(student.classListId),
       sheetSaved: true,

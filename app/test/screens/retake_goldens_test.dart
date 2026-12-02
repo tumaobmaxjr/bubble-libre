@@ -31,8 +31,11 @@ void main() {
       return Saved((await sheetViews(db, q, classListId: list)).single, q, l, tryNo: 2);
     }))!;
     AlreadyScanned card(String name, DateTime first, DateTime last, int tries) =>
-        AlreadyScanned(name, first, last, q, l, sheetSaved: false, tries: tries, canRetake: true);
-    Widget view(ScanCard c) => Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: flow, db: db, onFix: (_) {}));
+        AlreadyScanned(name, first, last, DateTime.now(), q, l, sheetSaved: false, tries: tries, canRetake: true);
+    // the board's Cruz card comes from the any-quiz scanner, which names the quiz and class
+    final anyQuiz = ScanFlow(db);
+    Widget view(ScanCard c, [ScanFlow? f]) =>
+        Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: f ?? flow, db: db, onFix: (_) {}));
 
     tester.view.physicalSize = const Size(390, 1090);
     await pumpScreen(tester, db, Scaffold(
@@ -41,11 +44,26 @@ void main() {
         const SizedBox(height: 40),
         view(card('Reyes, Ana', nov4, nov4, 1)),
         view(card('Lim, Dan', today, today, 1)),
-        view(card('Cruz, Ben', nov4, nov11, 2)),
+        view(card('Cruz, Ben', nov4, nov11, 2), anyQuiz),
         view(saved),
       ])),
     ), height: 1090, width: 390);
     await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/scan_already.png'));
+  });
+
+  testWidgets('the any-quiz scanner tells the try on the Saved card too', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final q = (await tester.runAsync(() => db.getQuiz(quiz)))!;
+    final l = (await tester.runAsync(() => db.getClassList(list)))!;
+    final saved = (await tester.runAsync(() async {
+      await db.addSheet(quizId: quiz, classListId: list, studentRowId: (await db.studentsIn(list)).first.id,
+          responsesJson: jsonEncode({'student_id': '004217'}), flagsJson: '[]', resolvedJson: '{}');
+      return Saved((await sheetViews(db, q, classListId: list)).single, q, l, tryNo: 3);
+    }))!;
+    await pumpScreen(tester, db, Scaffold(body: ScanCardView(card: saved, flow: ScanFlow(db), db: db, onFix: (_) {})));
+    expect(find.text('Saved as try 3'), findsOneWidget);
+    expect(find.text('Math Quiz 3'), findsOneWidget);
   });
 
   testWidgets('RetakeRule: nothing picked, then one picked', (tester) async {

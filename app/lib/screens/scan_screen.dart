@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../engine/capture.dart';
@@ -25,9 +26,11 @@ import '../widgets/board_icons.dart';
 
 /// Asks what to do with a second sheet for the same student: keep the first, replace the latest try, or save it as a retake.
 /// The filled button follows the first sheet's date, as on the scanner's card. Null (dismissed) keeps the first.
-Future<ScanAnswer?> askReplace(BuildContext context, String name, {required DateTime firstAt, required int tries}) {
-  final n = DateTime.now();
-  final today = firstAt.year == n.year && firstAt.month == n.month && firstAt.day == n.day;
+/// [newAt] is when the sheet being decided was scanned, [firstAt] and [lastAt] when the earlier tries were.
+/// The design gives the dialog's copy for one try only; with more, the content is the scanner card's line.
+Future<ScanAnswer?> askReplace(BuildContext context, String name,
+    {required DateTime firstAt, required DateTime lastAt, required DateTime newAt, required int tries}) {
+  final today = isSameDay(firstAt, newAt);
   final many = tries > 1;
   return showDialog<ScanAnswer>(
     context: context,
@@ -37,7 +40,9 @@ Future<ScanAnswer?> askReplace(BuildContext context, String name, {required Date
           : TextButton(onPressed: () => Navigator.pop(context, a), child: Text(label));
       return AlertDialog(
         title: Text('$name is already scanned'),
-        content: const Text('Replace it, keep the first, or save this as a retake?'),
+        content: Text(many
+            ? '$tries tries saved, the last ${months[lastAt.month - 1]} ${lastAt.day}. Save this as try ${tries + 1}, or keep just those?'
+            : 'Replace it, keep the first, or save this as a retake?'),
         actions: [
           button(many ? "Don't save" : 'Keep the first', ScanAnswer.keepFirst, filled: false),
           button(many ? 'Replace try $tries' : 'Replace', ScanAnswer.replace, filled: today),

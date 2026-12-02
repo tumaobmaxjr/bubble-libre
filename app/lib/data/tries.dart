@@ -33,6 +33,13 @@ Try? countedTry(List<Try> tries, String? rule) {
   });
 }
 
+/// [sheets] in try order: oldest first, a tie by id, as [triesFor] lists them. Ids are random, so id alone is not the order.
+List<SheetRow> inTryOrder(Iterable<SheetRow> sheets) => sheets.toList()
+  ..sort((a, b) {
+    final c = a.createdAt.compareTo(b.createdAt);
+    return c != 0 ? c : a.id.compareTo(b.id);
+  });
+
 /// The student's sheets on the quiz and on every quiz with `retake_of == quizId`, oldest first.
 Future<List<Try>> triesFor(AppDb db, int quizId, int studentRowId) async {
   final student = await (db.select(db.students)..where((s) => s.id.equals(studentRowId))).getSingleOrNull();

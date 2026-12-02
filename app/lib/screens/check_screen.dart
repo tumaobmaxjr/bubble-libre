@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
+import '../data/tries.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../engine/engine.dart';
@@ -99,17 +100,23 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Future<void> _pick(SheetView s, Student student) async {
-    final others = (await _db.sheetsFor(widget.quizId))
-        .where((r) => r.id != s.row.id && r.classListId == widget.classListId && r.studentRowId == student.id)
-        .toList();
+    final others = inTryOrder((await _db.sheetsFor(widget.quizId))
+        .where((r) => r.id != s.row.id && r.classListId == widget.classListId && r.studentRowId == student.id));
     if (others.isNotEmpty) {
       if (!mounted) return;
-      final choice = await askReplace(context, lastFirst(student.name), firstAt: others.first.createdAt, tries: others.length);
+      final choice = await askReplace(context, lastFirst(student.name),
+          firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length);
       if (choice == null) return;
       // a retake needs the quiz's rule first; Back leaves the sheet as it was
       if (choice == ScanAnswer.saveRetake) {
-        final quiz = await _db.getQuiz(widget.quizId);
-        if (quiz == null || !mounted || !await ensureRetakeRule(context, _db, quiz, action: 'Save as retake')) return;
+        try {
+          final quiz = await _db.getQuiz(widget.quizId);
+          if (quiz == null || !mounted || !await ensureRetakeRule(context, _db, quiz, action: 'Save as retake')) return;
+        } catch (_) {
+          // nothing is saved without its rule: say so, and the sheet stays as it was
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+          return;
+        }
       }
       // Keep the first: this sheet goes. Replace: the latest earlier try goes. Save as retake: nothing goes.
       await _db.transaction(() async {

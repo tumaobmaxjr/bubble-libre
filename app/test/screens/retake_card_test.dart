@@ -2,12 +2,21 @@ import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
+import 'package:drift/native.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 import 'scan_helpers.dart';
+
+/// A database whose getQuiz can be made to fail: the rule sheet reads the quiz first.
+class _FailingDb extends AppDb {
+  _FailingDb() : super(NativeDatabase.memory());
+  var failing = false;
+  @override
+  Future<Quiz?> getQuiz(int id) => failing ? Future.error(StateError('disk')) : super.getQuiz(id);
+}
 
 /// Task 2 on screen: the Already scanned card, the rule sheet, and the check screen's question.
 void main() {
@@ -133,6 +142,7 @@ void main() {
     expect(find.text('Replace it, keep the first, or save this as a retake?'), findsOneWidget);
     expect(find.text('Keep the first'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Save as retake'), findsOneWidget); // the first is from an earlier day
+    expect(find.widgetWithText(FilledButton, 'Replace'), findsNothing);
     await tester.tap(find.text('Save as retake'));
     await settle(tester);
     expect(find.text('If a student retakes, which score counts?'), findsOneWidget);
@@ -152,6 +162,78 @@ void main() {
     expect(sheets.map((s) => s.studentRowId).toSet().length, 1);
     expect(sheets, hasLength(2));
     expect((await tester.runAsync(() => db.getQuiz(quiz)))!.retakeRule, 'highest');
+  });
+
+  /// An unmatched sheet scanned [daysAgo] days ago, for the check screen to match.
+  Future<void> seedUnmatched(WidgetTester tester, AppDb db, int quiz, int list, {int daysAgo = 0}) => tester.runAsync(() async {
+        final id = await db.addSheet(
+            quizId: quiz, classListId: list, responsesJson: jsonEncode({'student_id': '777777', ...answers}), flagsJson: '[]', resolvedJson: '{}');
+        await db.customStatement('UPDATE sheets SET created_at = ? WHERE id = ?',
+            [DateTime.now().subtract(Duration(days: daysAgo)).millisecondsSinceEpoch ~/ 1000, id]);
+      });
+
+  testWidgets('check screen: first try an earlier day than the last: the date rule reads the first', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedTries(tester, db, quiz, list, [7, 0]);
+    await seedUnmatched(tester, db, quiz, list);
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    await tester.tap(find.text('Reyes, Ana'));
+    await settle(tester);
+    expect(find.widgetWithText(FilledButton, 'Save as try 3'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Replace try 2'), findsNothing);
+    // more than one try: the dialog says so, with the card's wording (the design gives the dialog's copy for one try only)
+    expect(find.textContaining('2 tries saved, the last '), findsOneWidget);
+    expect(find.textContaining('Save this as try 3, or keep just those?'), findsOneWidget);
+  });
+
+  testWidgets('check screen: the date rule compares with the new sheet\'s own day, not now', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedTries(tester, db, quiz, list, [7]);
+    await seedUnmatched(tester, db, quiz, list, daysAgo: 7); // the same paper, scanned the same day, matched later
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    await tester.tap(find.text('Reyes, Ana'));
+    await settle(tester);
+    expect(find.widgetWithText(FilledButton, 'Replace'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Save as retake'), findsNothing);
+  });
+
+  testWidgets('check screen: an error saving the rule is shown and nothing is saved', (tester) async {
+    final db = _FailingDb();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedTries(tester, db, quiz, list, [7]);
+    await seedUnmatched(tester, db, quiz, list);
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    await tester.tap(find.text('Reyes, Ana'));
+    await settle(tester);
+    db.failing = true;
+    await tester.tap(find.text('Save as retake'));
+    await settle(tester);
+    expect(find.text("Couldn't do that. Try again."), findsOneWidget);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.where((s) => s.studentRowId == null), hasLength(1));
+  });
+
+  testWidgets('scanner card: an error saving the rule is shown and nothing is saved', (tester) async {
+    final db = _FailingDb();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedTries(tester, db, quiz, list, [7]);
+    await pumpScan(tester, db, quiz, list, 1);
+    await scanOnce(tester);
+    db.failing = true;
+    await tester.tap(find.text('Save as retake'));
+    await settle(tester);
+    expect(find.text("Couldn't do that. Try again."), findsOneWidget);
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!, hasLength(1));
+    expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
   });
 
   for (final label in ['Replace', 'Keep the first']) {
