@@ -180,6 +180,9 @@ void main() {
       expect(r.rows.single.result, ReportResult.noKey);
       expect(r.hasOpenRows, isTrue);
       expect((await loadDashboard(db, cls)).quizzes.single.summary.done(newerQuizExists: false), isFalse);
+      // nor is it in any average yet
+      expect(r.average, isNull);
+      expect((await loadDashboard(db, cls)).quizzes.single.summary.average, isNull);
     });
 
     test('a quiz\'s own screens count only its own sheets; the retake quiz\'s join its tries', () async {

@@ -65,7 +65,7 @@ class StudentReport {
 
   /// Mean percent of the scored rows.
   double? get average {
-    final p = [for (final r in rows) ?r.percent];
+    final p = [for (final r in rows) if (r.result != ReportResult.noKey) ?r.percent]; // no key yet: the score may still change
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
 

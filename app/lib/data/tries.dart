@@ -82,7 +82,9 @@ List<SheetView> countedSheets(List<SheetView> sheets, String? rule) {
   }
   return [
     for (final mine in byStudent.values)
-      if (countedTry([for (final s in mine) tryOf(s)], rule) case final t?) mine.firstWhere((s) => s.row.id == t.sheetId)
+      // a try waiting for a key could be the higher one, so the student has no counted score yet (0 silent errors)
+      if (!mine.any((s) => s.toCheck == 0 && s.percent == null))
+        if (countedTry([for (final s in mine) tryOf(s)], rule) case final t?) mine.firstWhere((s) => s.row.id == t.sheetId)
   ];
 }
 
