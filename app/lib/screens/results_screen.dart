@@ -6,6 +6,7 @@ import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/stats.dart';
+import '../data/tries.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
@@ -19,6 +20,7 @@ import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/tries_sheet.dart';
 
 /// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
 Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassProgress> classes) async {
@@ -79,28 +81,28 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     return Live(
       load: (db) async {
         final quiz = (await db.getQuiz(widget.quizId))!;
+        // Results are of the family: the original, its retake quizzes, one row per student. Marks and the rule live on the original.
+        final root = quiz.retakeOf == null ? quiz : (await db.getQuiz(quiz.retakeOf!)) ?? quiz;
         return (
           quiz,
+          root,
           await db.getClassList(widget.classListId),
-          await sheetViews(db, quiz, classListId: widget.classListId),
+          await triesOfQuiz(db, root, classListId: widget.classListId),
           await db.studentsIn(widget.classListId),
-          await db.marksFor(widget.quizId),
+          await db.marksFor(root.id),
         );
       },
-      builder: (context, (Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>) data) {
-        final (quiz, list, sheets, allStudents, marks) = data;
+      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>) data) {
+        final (quiz, root, list, tries, allStudents, marks) = data;
         final p = context.palette;
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
-        final st = classStats(sheets, quiz.passPercent);
-        final matched = sheets.where((s) => s.onList).length;
-        final withSheet = {for (final s in sheets) s.row.studentRowId};
-        // a sheet overrides a mark: the marked ones here have no sheet
-        final marked = [for (final s in allStudents) if (!withSheet.contains(s.id) && marks.containsKey(s.id)) s];
-        final students = [for (final s in allStudents) if (!marked.contains(s)) s]; // the marked leave both numbers
-        final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
+        final v = resultsOf(tries, allStudents, marks, root.retakeRule);
+        final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
+        final st = classStats(v.counted, root.passPercent);
+        final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
         final q = foldName(_query.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
-        final checking = [for (final s in byLastName(sheets)) if (s.toCheck > 0) s];
+        final checking = [for (final r in v.rows) if (r.check != null) r];
         return Scaffold(
           appBar: AppBar(actions: [
             IconButton(
@@ -147,11 +149,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         ),
                       ]),
                     ),
-                    if (sheets.isNotEmpty) _strip(context, quiz, st, sheets.where((s) => s.toCheck > 0).length),
+                    if (tries.isNotEmpty) _strip(context, root, st, checking, quiz),
                     if (st.counted > 0)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
-                        child: ScoreBands(bands: st.resultBands, passPercent: quiz.passPercent),
+                        child: ScoreBands(bands: st.resultBands, passPercent: root.passPercent),
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
@@ -182,14 +184,14 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     ),
                     Builder(builder: (_) {
                       final rows = switch (_view) {
-                        _View.byName => [for (final s in byLastName(sheets)) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
-                        _View.toCheck => [for (final s in checking) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
+                        _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root.passPercent, scores)],
+                        _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root.passPercent, scores)],
                         _View.notScanned => [
                             for (final s in missing)
-                              if (found(s.name, s.studentId)) _markRow(context, quiz, s, null),
+                              if (found(s.name, s.studentId)) _markRow(context, root, s, null),
                           ],
                       };
-                      final markedRows = _view == _View.notScanned ? [for (final s in marked) if (found(s.name, s.studentId)) _markRow(context, quiz, s, marks[s.id])] : const <Widget>[];
+                      final markedRows = _view == _View.notScanned ? [for (final s in marked) if (found(s.name, s.studentId)) _markRow(context, root, s, marks[s.id])] : const <Widget>[];
                       if (markedRows.isNotEmpty) {
                         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           if (rows.isNotEmpty) RuledList(rows: rows),
@@ -252,7 +254,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   }
 
   /// Average, passed out of the sheets with a final score, and sheets to check.
-  Widget _strip(BuildContext context, Quiz quiz, ClassStats st, int toCheck) {
+  Widget _strip(BuildContext context, Quiz quiz, ClassStats st, List<ResultRow> checking, Quiz viewed) {
+    final toCheck = checking.length;
     final p = context.palette;
     final big = sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52);
     final mps = st.mps;
@@ -318,8 +321,10 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       label: say,
                       excludeSemantics: true,
                       child: InkWell(
-                        onTap: () => Navigator.push(context,
-                            MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: widget.classListId))),
+                        // the Check screen goes through one quiz's sheets: a try on a retake quiz is checked from its row
+                        onTap: checking.every((r) => r.check!.row.quizId == viewed.id)
+                            ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: widget.classListId)))
+                            : () => setState(() => _view = _View.toCheck),
                         child: check,
                       ),
                     ),
@@ -333,8 +338,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   void _openReport(int studentRowId) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: studentRowId)));
 
-  /// A student with no sheet: the row opens their summary, and a 48 by 48 button marks them. A retake quiz has no button: marks live on the original.
-  Widget _markRow(BuildContext context, Quiz quiz, Student s, String? mark) {
+  /// A student with no try: the row opens their summary, and a 48 by 48 button marks them. Marks live on the original, [root], whichever
+  /// quiz of the family this is.
+  Widget _markRow(BuildContext context, Quiz root, Student s, String? mark) {
     final p = context.palette;
     return Row(children: [
       Expanded(
@@ -342,7 +348,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           onTap: () => _openReport(s.id),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
-            padding: EdgeInsets.fromLTRB(gutter, 11, quiz.retakeOf == null ? 0 : gutter, 11),
+            padding: const EdgeInsets.fromLTRB(gutter, 11, 0, 11),
             child: Row(spacing: 12, children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -350,29 +356,30 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   Text(s.studentId, style: sheetText(12, color: p.muted)),
                 ]),
               ),
-              if (mark != null) MarkPill(mark) else if (quiz.retakeOf != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+              if (mark != null) MarkPill(mark),
             ]),
           ),
         ),
       ),
-      if (quiz.retakeOf == null)
-        IconButton(
-          tooltip: 'Mark ${lastFirst(s.name)} excused or exempt',
-          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-          padding: EdgeInsets.zero,
-          onPressed: () => showMarkSheet(context, ref.read(dbProvider), quiz: quiz, student: s, mark: mark),
-          icon: BoardIcons.moreVertical(size: 20, color: p.ink),
-        ),
-      if (quiz.retakeOf == null) const SizedBox(width: 8),
+      IconButton(
+        tooltip: 'Mark ${lastFirst(s.name)} excused or exempt',
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        onPressed: () => showMarkSheet(context, ref.read(dbProvider), quiz: root, student: s, mark: mark),
+        icon: BoardIcons.moreVertical(size: 20, color: p.ink),
+      ),
+      const SizedBox(width: 8),
     ]);
   }
 
   Widget _title(BuildContext context, String name) =>
       Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));
 
-  Widget _row(BuildContext context, SheetView s, int passPercent, bool scores) {
+  /// One student: the try that counts, Check if a try waits, and "N tries" when there are more. The row opens the summary, or the sheet to check.
+  Widget _row(BuildContext context, Quiz viewed, ResultRow r, int passPercent, bool scores) {
     final p = context.palette;
-    final score = s.score, percent = s.percent, student = s.student;
+    final s = r.shown, check = r.check;
+    final score = check == null ? s.score : null, percent = check == null ? s.percent : null, student = s.student;
     final below = scores && percent != null && percent < passPercent;
     final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
     return RuledRow(
@@ -384,11 +391,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
           // the pills wrap onto a second line at big text, with the chevron kept apart
           Flexible(
-            child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
               if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
               if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
-              if (s.toCheck > 0)
-                Semantics(label: '${s.toCheck} to check', excludeSemantics: true, child: ToCheckPill(s.toCheck, text: 'Check'))
+              if (check != null)
+                Semantics(label: '${check.toCheck} to check', excludeSemantics: true, child: ToCheckPill(check.toCheck, text: 'Check'))
               else if (score != null && !scores)
                 Semantics(
                   label: 'Score hidden',
@@ -408,16 +416,19 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   ),
                 ),
             ]),
+            if (student != null && r.tries > 1)
+              TriesMark(r.tries, size: 13, onTap: () => showTriesSheet(context, quizId: viewed.id, studentRowId: student.id)),
+            ]),
           ),
           BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
         ]),
       ),
       gap: 12,
       // Something to check, or an unknown student with no report yet: the sheet is where it gets fixed or matched.
-      onTap: student != null && s.toCheck == 0
+      onTap: student != null && check == null
           ? () => _openReport(student.id)
           : () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: widget.quizId, sheetId: s.row.id))),
+              context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: (check ?? s).row.quizId, sheetId: (check ?? s).row.id))),
     );
   }
 }

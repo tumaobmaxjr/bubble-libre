@@ -97,3 +97,33 @@ class MarkPill extends StatelessWidget {
 }
 
 String markLabel(String mark) => mark == 'excused' ? 'Excused' : 'Exempt';
+
+/// "N tries" with the copy glyph: muted, no colour of its own. [compact] is glyph and number only, for the 60-wide cell.
+/// With [onTap] it is a 48 high button that opens the tries list; without, the row it sits in does the tapping.
+class TriesMark extends StatelessWidget {
+  const TriesMark(this.n, {super.key, this.compact = false, this.size = 12, this.onTap});
+
+  final int n;
+  final bool compact;
+  final double size;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final mark = Row(mainAxisSize: MainAxisSize.min, spacing: compact ? 2 : 4, children: [
+      BoardIcons.copy(size: compact ? 11 : size + 1, color: p.muted, stroke: 2.2),
+      Text(compact ? '$n' : '$n tries', style: sheetText(compact ? 11 : size, weight: FontWeight.w700, color: p.muted)),
+    ]);
+    if (onTap == null) return ExcludeSemantics(child: mark);
+    return Semantics(
+      button: true,
+      label: '$n tries',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48, minWidth: 48), child: Center(widthFactor: 1, child: mark)),
+      ),
+    );
+  }
+}

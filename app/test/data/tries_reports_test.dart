@@ -36,7 +36,7 @@ Future<int> _sheet(AppDb db, int quiz, int cls, int? student, int right,
       quizId: quiz,
       classListId: cls,
       studentRowId: student,
-      responsesJson: jsonEncode({if (read != null) 'student_id': read, for (var q = 1; q <= questions; q++) 'q$q': q <= right ? 'A' : 'B'}),
+      responsesJson: jsonEncode({'student_id': ?read, for (var q = 1; q <= questions; q++) 'q$q': q <= right ? 'A' : 'B'}),
       flagsJson: flagged
           ? jsonEncode([
               {'question': 'q7', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}

@@ -13,6 +13,7 @@ import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/mark_sheet.dart';
+import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
@@ -293,8 +294,13 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             scores: scores,
             controller: _rows,
             onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id)),
-            onMark: (r, x) => showMarkSheet(context, ref.read(dbProvider), quiz: x.quiz, student: r.student, mark: markOf(x.result))),
-        StudentLegend(scores: scores),
+            onMark: (r, x) => showMarkSheet(context, ref.read(dbProvider), quiz: x.quiz, student: r.student, mark: markOf(x.result)),
+            onTries: (r, x) => showTriesSheet(context, quizId: x.quiz.id, studentRowId: r.student.id)),
+        StudentLegend(
+          scores: scores,
+          tries: shown.fold(0, (n, r) => r.rows.fold(n, (m, x) => x.tries > m ? x.tries : m)),
+          percents: shown.any((r) => r.rows.any((x) => x.asPercent && x.tries > 1)),
+        ),
       ]),
     ];
   }

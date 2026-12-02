@@ -122,6 +122,15 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets, String? 
   );
 }
 
+/// How many questions the quiz has, 0 if its template can't be read (then no try of it can be a percent).
+int questionsOf(Quiz q) {
+  try {
+    return questionCount(templateOf(q));
+  } catch (_) {
+    return 0;
+  }
+}
+
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
 Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool includeRemoved = false, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
@@ -153,7 +162,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
     if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) into.add(v);
   }
   final marks = await db.marksOfClass(classListId);
-  final sizes = {for (final q in [...quizzes, ...retakes]) q.id: questionCount(templateOf(q))};
+  final sizes = {for (final q in [...quizzes, ...retakes]) q.id: questionsOf(q)};
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)

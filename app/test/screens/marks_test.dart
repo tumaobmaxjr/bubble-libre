@@ -53,7 +53,7 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('only try on a retake quiz: the original lists them as Missing; Mark excused says why and changes nothing', (tester) async {
+    testWidgets('only try on a retake quiz: the original does not list them as Missing, so there is no mark to offer', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       final q2 = await _quizId(tester, db, 'Quiz 2'), dan = await _student(tester, db, 'Dan Tan');
@@ -63,13 +63,9 @@ void main() {
         await db.addSheet(quizId: retake, classListId: c, studentRowId: dan, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
       });
       await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
-      await tester.tap(find.text('Missing 1'));
+      await tester.tap(find.text('Missing 0'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
-      await settle(tester);
-      await _tapMark(tester, 'Mark excused');
-      expect(find.text("Tan, Dan has a sheet now, so it can't be marked."), findsOneWidget);
-      expect(find.text('No sheet scanned'), findsNothing); // the sheet closes so the snackbar is seen, not hidden behind it
+      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsNothing);
       expect(await tester.runAsync(() => db.marksFor(q2)), isEmpty);
     });
 
@@ -220,7 +216,7 @@ void main() {
       expect(find.byType(StudentReportScreen), findsOneWidget);
     });
 
-    testWidgets('a retake quiz has no mark button: marks live on the original', (tester) async {
+    testWidgets('on a retake quiz, Mark excused marks on the original, and the retake Results read the original\'s marks', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       final q2 = await _quizId(tester, db, 'Quiz 2');
@@ -231,9 +227,17 @@ void main() {
         return id;
       }))!;
       await pumpScreen(tester, db, ResultsScreen(quizId: retake, classListId: c), height: 844);
-      await tester.tap(find.text('Missing 4'));
+      await tester.tap(find.textContaining('Missing '));
       await settle(tester);
-      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsNothing);
+      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await settle(tester);
+      await _tapMark(tester, 'Mark excused');
+      await settle(tester);
+      expect(await tester.runAsync(() => db.marksFor(q2)), {await _student(tester, db, 'Dan Tan'): 'excused'});
+      expect(await tester.runAsync(() => db.marksFor(retake)), isEmpty);
+      expect(find.text('Excused or exempt · 1'), findsOneWidget);
+      expect(find.textContaining('Missing '), findsOneWidget);
+      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsOneWidget); // now in the Excused or exempt section, still markable
     });
   });
 
