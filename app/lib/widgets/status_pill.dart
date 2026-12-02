@@ -76,3 +76,24 @@ class ToCheckTile extends StatelessWidget {
     );
   }
 }
+
+/// "Excused" or "Exempt": a soft fill with muted words, calm on purpose, as nothing is left to do.
+class MarkPill extends StatelessWidget {
+  const MarkPill(this.mark, {super.key});
+
+  /// 'excused' or 'exempt'.
+  final String mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 26),
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(999)),
+      child: Center(widthFactor: 1, child: Text(markLabel(mark), maxLines: 1, style: sheetText(12, weight: FontWeight.w800, color: p.muted))),
+    );
+  }
+}
+
+String markLabel(String mark) => mark == 'excused' ? 'Excused' : 'Exempt';

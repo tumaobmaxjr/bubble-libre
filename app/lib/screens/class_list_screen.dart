@@ -12,10 +12,11 @@ import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
+import '../widgets/mark_sheet.dart';
 import '../widgets/page.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
-import '../data/class_dashboard.dart' show classNumbers;
+import '../data/class_dashboard.dart' show classNumbers, markOf;
 import 'class_dashboard/load.dart';
 import 'class_dashboard/parts.dart';
 import 'class_dashboard/quizzes_hard_tabs.dart';
@@ -291,7 +292,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             numbers: classNumbers(data.reports),
             scores: scores,
             controller: _rows,
-            onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id))),
+            onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id)),
+            onMark: (r, x) => showMarkSheet(context, ref.read(dbProvider), quiz: x.quiz, student: r.student, mark: markOf(x.result))),
         StudentLegend(scores: scores),
       ]),
     ];

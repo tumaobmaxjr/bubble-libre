@@ -9,6 +9,7 @@ import '../data/stats.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
+import '../widgets/mark_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/search_field.dart';
@@ -83,15 +84,19 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           await db.getClassList(widget.classListId),
           await sheetViews(db, quiz, classListId: widget.classListId),
           await db.studentsIn(widget.classListId),
+          await db.marksFor(widget.quizId),
         );
       },
-      builder: (context, (Quiz, ClassList, List<SheetView>, List<Student>) data) {
-        final (quiz, list, sheets, students) = data;
+      builder: (context, (Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>) data) {
+        final (quiz, list, sheets, allStudents, marks) = data;
         final p = context.palette;
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final st = classStats(sheets, quiz.passPercent);
         final matched = sheets.where((s) => s.onList).length;
         final withSheet = {for (final s in sheets) s.row.studentRowId};
+        // a sheet overrides a mark: the marked ones here have no sheet
+        final marked = [for (final s in allStudents) if (!withSheet.contains(s.id) && marks.containsKey(s.id)) s];
+        final students = [for (final s in allStudents) if (!marked.contains(s)) s]; // the marked leave both numbers
         final missing = [for (final s in students) if (!withSheet.contains(s.id)) s];
         final q = foldName(_query.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
@@ -181,16 +186,20 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         _View.toCheck => [for (final s in checking) if (found(s.name, s.studentId)) _row(context, s, quiz.passPercent, scores)],
                         _View.notScanned => [
                             for (final s in missing)
-                              if (found(s.name, s.studentId))
-                                RuledRow(
-                                  vertical: 11,
-                                  title: _title(context, lastFirst(s.name)),
-                                  subtitle: Text(s.studentId, style: sheetText(12, color: p.muted)),
-                                  trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
-                                  onTap: () => _openReport(s.id),
-                                ),
+                              if (found(s.name, s.studentId)) _markRow(context, quiz, s, null),
                           ],
                       };
+                      final markedRows = _view == _View.notScanned ? [for (final s in marked) if (found(s.name, s.studentId)) _markRow(context, quiz, s, marks[s.id])] : const <Widget>[];
+                      if (markedRows.isNotEmpty) {
+                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (rows.isNotEmpty) RuledList(rows: rows),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
+                            child: Text('Excused or exempt · ${marked.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                          ),
+                          RuledList(rows: markedRows),
+                        ]);
+                      }
                       return rows.isNotEmpty
                           ? RuledList(rows: rows)
                           : EmptyNote(_query.trim().isNotEmpty
@@ -323,6 +332,40 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
 
   void _openReport(int studentRowId) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: studentRowId)));
+
+  /// A student with no sheet: the row opens their summary, and a 48 by 48 button marks them. A retake quiz has no button: marks live on the original.
+  Widget _markRow(BuildContext context, Quiz quiz, Student s, String? mark) {
+    final p = context.palette;
+    return Row(children: [
+      Expanded(
+        child: InkWell(
+          onTap: () => _openReport(s.id),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.fromLTRB(gutter, 11, quiz.retakeOf == null ? 0 : gutter, 11),
+            child: Row(spacing: 12, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _title(context, lastFirst(s.name)),
+                  Text(s.studentId, style: sheetText(12, color: p.muted)),
+                ]),
+              ),
+              if (mark != null) MarkPill(mark) else if (quiz.retakeOf != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+            ]),
+          ),
+        ),
+      ),
+      if (quiz.retakeOf == null)
+        IconButton(
+          tooltip: 'Mark ${lastFirst(s.name)} excused or exempt',
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          padding: EdgeInsets.zero,
+          onPressed: () => showMarkSheet(context, ref.read(dbProvider), quiz: quiz, student: s, mark: mark),
+          icon: BoardIcons.moreVertical(size: 20, color: p.ink),
+        ),
+      if (quiz.retakeOf == null) const SizedBox(width: 8),
+    ]);
+  }
 
   Widget _title(BuildContext context, String name) =>
       Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));

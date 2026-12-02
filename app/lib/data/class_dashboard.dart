@@ -45,6 +45,10 @@ enum Cell {
 
   /// A muted dash: nothing to show.
   dash,
+
+  /// A soft pill, "Excused" or "Exempt": nothing is left to do.
+  excused,
+  exempt,
 }
 
 typedef CellView = ({Cell cell, bool below});
@@ -57,8 +61,17 @@ CellView cellOf(ReportResult r, {required bool scores}) => switch (r) {
       ReportResult.toCheck || ReportResult.notMatched => (cell: Cell.tile, below: false),
       ReportResult.missed => (cell: Cell.missed, below: false),
       ReportResult.noKey => (cell: scores ? Cell.dash : Cell.check, below: false),
-      ReportResult.notScanned || ReportResult.excused || ReportResult.exempt => (cell: Cell.dash, below: false),
+      ReportResult.notScanned => (cell: Cell.dash, below: false),
+      ReportResult.excused => (cell: Cell.excused, below: false),
+      ReportResult.exempt => (cell: Cell.exempt, below: false),
     };
+
+/// 'excused' or 'exempt' for a marked result, else null.
+String? markOf(ReportResult r) => r == ReportResult.excused ? 'excused' : r == ReportResult.exempt ? 'exempt' : null;
+
+/// A cell the teacher can mark: no sheet and nothing to wait for. A student with a try has a score, a check or a tile there instead.
+bool markable(ReportResult r) =>
+    r == ReportResult.missed || r == ReportResult.notScanned || r == ReportResult.excused || r == ReportResult.exempt;
 
 /// To check: a to-check or not-matched result among the class's quizzes.
 bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);
@@ -77,10 +90,14 @@ class ClassQuizSummary {
     required this.unscored,
     this.onlyMoved = false,
     this.average,
+    this.marked = 0,
   });
 
-  /// Students on the class list.
+  /// Students on the class list, less the [marked] ones.
   final int total;
+
+  /// Students excused or exempt with no sheet: in neither [total] nor [scanned].
+  final int marked;
 
   /// Sheets matched to a student on the list.
   final int scanned;
@@ -130,6 +147,7 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {
   }
   return ClassQuizSummary(
     total: total - marked,
+    marked: marked,
     scanned: byStudent.length,
     toCheck: sheets.where((s) => s.toCheck > 0).length,
     counted: st.counted,

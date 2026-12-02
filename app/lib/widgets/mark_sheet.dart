@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+
+import '../data/dates.dart' show months;
+import '../data/db.dart';
+import '../data/quiz_data.dart' show quizDay;
+import '../theme.dart';
+import 'board_icons.dart';
+import 'page.dart';
+import 'status_pill.dart';
+
+/// The mark sheet: Excused or Exempt for a student with no sheet on [quiz], or Clear mark when they have one ([mark]).
+/// Saves its choice itself; the screens behind follow the database.
+Future<void> showMarkSheet(BuildContext context, AppDb db, {required Quiz quiz, required Student student, String? mark}) =>
+    showPaperSheet<void>(context, (_) => _MarkSheet(db, quiz, student, mark));
+
+class _MarkSheet extends StatelessWidget {
+  const _MarkSheet(this.db, this.quiz, this.student, this.mark);
+
+  final AppDb db;
+  final Quiz quiz;
+  final Student student;
+  final String? mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final day = quizDay(quiz);
+    Widget row(String title, String note, String? to) => InkWell(
+          onTap: () async {
+            final nav = Navigator.of(context);
+            await db.setMark(quiz.id, student.id, to);
+            nav.pop();
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 12),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+              Text(title, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+              Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+            ]),
+          ),
+        );
+    const excusedNote = 'Missed it for a good reason. May still hand in a make-up.', exemptNote = "Doesn't have to take this quiz.";
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
+      Padding(
+        padding: const EdgeInsets.only(left: gutter),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+              Eyebrow(day == null ? quiz.name : '${quiz.name} · ${months[day.month - 1]} ${day.day}', padding: EdgeInsets.zero),
+              Semantics(header: true, child: Text(lastFirst(student.name), style: sheetText(23, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.23))),
+              mark == null ? Text('No sheet scanned', style: sheetText(14, color: p.muted)) : Align(alignment: Alignment.centerLeft, child: MarkPill(mark!)),
+            ]),
+          ),
+          IconButton(
+            tooltip: 'Close',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => Navigator.pop(context),
+            icon: BoardIcons.close(size: 22, color: p.ink, stroke: 2.2),
+          ),
+        ]),
+      ),
+      Container(
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (mark == null) ...[
+            row('Mark excused', excusedNote, 'excused'),
+            row('Mark exempt', exemptNote, 'exempt'),
+          ] else ...[
+            row('Clear mark', 'Back to Missed: counts as missing again.', null),
+            mark == 'excused' ? row('Mark exempt instead', exemptNote, 'exempt') : row('Mark excused instead', excusedNote, 'excused'),
+          ],
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
+        child: Text('Excused and exempt students are not missing or absent, and are left out of the average. If a sheet is scanned later, it counts.',
+            style: sheetText(13, color: p.muted).copyWith(height: 1.45)),
+      ),
+    ]);
+  }
+}

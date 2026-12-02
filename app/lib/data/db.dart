@@ -444,6 +444,24 @@ class AppDb extends _$AppDb {
   Future<Map<int, String>> marksFor(int quizId) async =>
       {for (final m in await (select(studentMarks)..where((m) => m.quizId.equals(quizId))).get()) m.studentRowId: m.mark};
 
+  /// Marks the student 'excused' or 'exempt' on the quiz, or clears the mark with null. False, and nothing saved, when the quiz is a
+  /// retake quiz (marks live on the original) or the student has a try on the quiz or its retake quizzes: a sheet overrides a mark.
+  Future<bool> setMark(int quizId, int studentRowId, String? mark) async {
+    if (mark != null && mark != 'excused' && mark != 'exempt') throw ArgumentError.value(mark, 'mark', "must be 'excused' or 'exempt'");
+    return transaction(() async {
+      if ((await getQuiz(quizId))?.retakeOf != null) return false;
+      if (mark != null) {
+        final ids = [quizId, for (final r in await retakesOf(quizId)) r.id];
+        final tries = select(sheets)..where((s) => s.studentRowId.equals(studentRowId) & s.quizId.isIn(ids))..limit(1);
+        if ((await tries.get()).isNotEmpty) return false;
+      }
+      final mine = delete(studentMarks)..where((m) => m.quizId.equals(quizId) & m.studentRowId.equals(studentRowId));
+      await mine.go();
+      if (mark != null) await into(studentMarks).insert(StudentMarksCompanion.insert(quizId: quizId, studentRowId: studentRowId, mark: mark));
+      return true;
+    });
+  }
+
   /// The marks of the class's students: (quiz id, student row id) to 'excused' or 'exempt'.
   Future<Map<(int, int), String>> marksOfClass(int classListId) async {
     final q = select(studentMarks).join([innerJoin(students, students.id.equalsExp(studentMarks.studentRowId))])

@@ -152,17 +152,21 @@ class StudentColumns extends StatelessWidget {
 
 /// One cell of the table.
 class StudentCell extends StatelessWidget {
-  const StudentCell(this.row, {super.key, required this.scores});
+  const StudentCell(this.row, {super.key, required this.scores, this.onMark});
 
   final ReportRow row;
   final bool scores;
+
+  /// Opens the mark sheet: given for a cell with no sheet, where the tap marks instead of opening the summary.
+  final VoidCallback? onMark;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final v = cellOf(row.result, scores: scores);
-    return SizedBox(
+    final cell = SizedBox(
       width: _cellWidth,
+      height: onMark == null ? null : studentRowHeight(context),
       child: Center(
         child: switch (v.cell) {
           Cell.check => BoardIcons.check(size: 18, color: p.ink, stroke: 2.2),
@@ -176,9 +180,21 @@ class StudentCell extends StatelessWidget {
             child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
           ),
           Cell.dash => Text('–', style: sheetText(16, color: p.muted)),
+          Cell.excused || Cell.exempt => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(7)),
+                child: Text(v.cell == Cell.excused ? 'Excused' : 'Exempt', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
+              ),
+            ),
+          ),
         },
       ),
     );
+    return onMark == null ? cell : InkWell(onTap: onMark, child: cell);
   }
 
   /// In words, for a screen reader.
@@ -190,6 +206,8 @@ class StudentCell extends StatelessWidget {
       Cell.tile => 'to check',
       Cell.missed => 'missed',
       Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : 'not scanned yet',
+      Cell.excused => 'excused',
+      Cell.exempt => 'exempt',
     };
     return '${row.quiz.name}, $what';
   }
@@ -290,12 +308,13 @@ List<Widget> studentRows(
   required bool scores,
   required ScrollController controller,
   required ValueChanged<StudentReport> onOpen,
+  required void Function(StudentReport, ReportRow) onMark,
 }) {
   if (shown.isEmpty) return const [EmptyNote('No student matches.')];
   // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);
-  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores)]};
+  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores, onMark: markable(x.result) ? () => onMark(r, x) : null)]};
   return [
     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [

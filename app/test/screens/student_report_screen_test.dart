@@ -161,13 +161,16 @@ void main() {
     await expectGuidelines(tester);
   });
 
-  testWidgets('a row for a quiz with a sheet opens the student sheet; a missed one opens nothing', (tester) async {
+  testWidgets('a row for a quiz with a sheet opens the student sheet; a missed one opens the mark sheet', (tester) async {
     final db = testDb(tester);
     final (_, ana, _, _) = await seedAna(tester, db);
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
     await tester.tap(find.text('Math Quiz 2'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsNothing);
+    expect(find.text('No sheet scanned'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
     await tester.tap(find.text('Math Quiz 1'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget);

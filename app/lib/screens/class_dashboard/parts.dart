@@ -91,7 +91,7 @@ class StackedBar extends StatelessWidget {
 }
 
 String barLabel(String name, ClassQuizSummary s) => '$name: ${s.passed} passed, ${s.below} below pass'
-    '${s.toCheck > 0 ? ', ${s.toCheck} to check' : ''}, ${s.notScanned} not scanned yet';
+    '${s.toCheck > 0 ? ', ${s.toCheck} to check' : ''}, ${s.notScanned} not scanned yet${s.marked > 0 ? ', ${s.marked} excused or exempt' : ''}';
 
 /// The legend under the card's bar.
 class BarLegend extends StatelessWidget {
@@ -120,6 +120,8 @@ class BarLegend extends StatelessWidget {
       item(p.red, '${s.below}', ' below', numberColor: p.red),
       if (s.toCheck > 0) item(p.needsYou, '${s.toCheck}', ' to check'),
       if (s.notScanned > 0) item(p.hairline, '', '${s.notScanned} not scanned'),
+      // no swatch: the bar has no part for them
+      if (s.marked > 0) ExcludeSemantics(child: Text('${s.marked} excused or exempt', style: sheetText(12, color: p.muted))),
     ]);
   }
 }
