@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -64,11 +65,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
   var _query = '';
 
-  Future<void> _save(Quiz quiz, ClassList list, List<SheetView> sheets) async {
+  Future<void> _save(Quiz quiz, Quiz root, ClassList list, List<SheetView> sheets, List<SheetView> tries) async {
     final messenger = ScaffoldMessenger.of(context);
     final name = '${quiz.name}, ${list.name}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
     try {
-      final status = await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz)), '$name.csv');
+      final status = await ref.read(shareCsvProvider)(resultsCsv(sheets, templateOf(quiz), family: tries, rule: root.retakeRule), '$name.csv');
       final said = csvSharedMessage(status);
       if (said != null) messenger.showSnackBar(SnackBar(content: Text(said)));
     } catch (_) {
@@ -103,6 +104,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final q = foldName(_query.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
         final checking = [for (final r in v.rows) if (r.check != null) r];
+        final toCheck = tries.where((s) => s.toCheck > 0).length; // sheets, as Home and the dashboard count; the rows are students
         return Scaffold(
           appBar: AppBar(actions: [
             IconButton(
@@ -113,7 +115,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             IconButton(
               tooltip: 'Export results',
               icon: BoardIcons.export(),
-              onPressed: sheets.isEmpty ? null : () => _save(quiz, list, sheets),
+              onPressed: sheets.isEmpty ? null : () => _save(quiz, root, list, sheets, tries),
             ),
             const SizedBox(width: 12),
           ]),
@@ -149,7 +151,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         ),
                       ]),
                     ),
-                    if (tries.isNotEmpty) _strip(context, root, st, checking, quiz),
+                    if (tries.isNotEmpty) _strip(context, root, st, checking, toCheck, quiz),
                     if (st.counted > 0)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
@@ -178,7 +180,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 1),
                       child: Wrap(spacing: 8, children: [
                         _chip('Last name', _View.byName, BoardIcons.sort, say: 'Sorted by last name'),
-                        _chip('To check ${checking.length}', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, ${checking.length}'),
+                        _chip('To check $toCheck', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, $toCheck'),
                         _chip('Missing ${missing.length}', _View.notScanned, BoardIcons.person, say: 'Not scanned ${missing.length}'),
                       ]),
                     ),
@@ -254,8 +256,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   }
 
   /// Average, passed out of the sheets with a final score, and sheets to check.
-  Widget _strip(BuildContext context, Quiz quiz, ClassStats st, List<ResultRow> checking, Quiz viewed) {
-    final toCheck = checking.length;
+  Widget _strip(BuildContext context, Quiz quiz, ClassStats st, List<ResultRow> checking, int toCheck, Quiz viewed) {
     final p = context.palette;
     final big = sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52);
     final mps = st.mps;
@@ -424,6 +425,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         ]),
       ),
       gap: 12,
+      actions: student != null && r.tries > 1
+          ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): () => showTriesSheet(context, quizId: viewed.id, studentRowId: student.id)}
+          : null,
       // Something to check, or an unknown student with no report yet: the sheet is where it gets fixed or matched.
       onTap: student != null && check == null
           ? () => _openReport(student.id)

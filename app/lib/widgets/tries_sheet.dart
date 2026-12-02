@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/dates.dart' show months;
 import '../data/db.dart';
-import '../data/quiz_data.dart' show fmtNum, questionCount, templateOf;
+import '../data/quiz_data.dart' show fmtNum;
+import '../data/report.dart' show questionsOf;
 import '../data/tries.dart';
 import '../screens/student_sheet_screen.dart';
 import '../theme.dart';
@@ -29,7 +30,7 @@ class _TriesSheet extends StatelessWidget {
           if (l == null) return const Padding(padding: EdgeInsets.only(bottom: 26), child: EmptyNote('No tries to show.'));
           final p = context.palette;
           final rule = l.rule == 'highest' ? 'Highest' : 'Latest'; // no rule yet means the latest
-          final size = questionCount(templateOf(l.original));
+          final size = questionsOf(l.original);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
             Padding(
               padding: const EdgeInsets.only(left: gutter),
@@ -50,7 +51,7 @@ class _TriesSheet extends StatelessWidget {
               ]),
             ),
             // newest first, as the board has it
-            RuledList(rows: [for (final e in l.entries.reversed) _row(context, e, size)]),
+            RuledList(rows: [for (final e in l.entries.reversed) _row(context, e, size, l.original.passPercent)]),
             Padding(
               padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
               child: Text("Each try is scored on its own quiz's key and compared by percent. A tie goes to the newer try.",
@@ -60,11 +61,11 @@ class _TriesSheet extends StatelessWidget {
         },
       );
 
-  Widget _row(BuildContext context, TryEntry e, int originalSize) {
+  Widget _row(BuildContext context, TryEntry e, int originalSize, int passPercent) {
     final p = context.palette;
     final s = e.sheet, d = s.row.createdAt;
-    final questions = questionCount(templateOf(e.quiz));
-    final score = s.score, percent = s.percent, below = percent != null && percent < e.quiz.passPercent;
+    final questions = questionsOf(e.quiz);
+    final score = s.score, percent = s.percent, below = percent != null && percent < passPercent;
     final checking = s.toCheck > 0;
     final say = '${e.quiz.name}${questions != originalSize ? ' · $questions questions' : ''}';
     final waiting = checking ? "Doesn't count until checked" : score == null ? 'Answer key not set' : null;
@@ -101,7 +102,7 @@ class _TriesSheet extends StatelessWidget {
               ]),
               semanticsLabel: '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}',
             ),
-            Text('${shownPercent(percent, e.quiz.passPercent)}% · ${below ? 'Below pass' : 'Passed'}',
+            Text('${shownPercent(percent, passPercent)}% · ${below ? 'Below pass' : 'Passed'}',
                 style: sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
           ]),
         BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),

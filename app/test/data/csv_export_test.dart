@@ -52,11 +52,11 @@ void main() {
     final quiz = (await db.getQuiz(quizId))!;
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
     expect(rows, [
-      ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'q1', 'q2', 'q3'],
-      ['Cruz, Ben', '004218', '', '3', '', 'needs review', 'A', 'REVIEW', 'C'],
-      ['Lim, Dan', '004220', '1', '3', '33.3', 'ok', 'C', 'B', ''],
-      ['Reyes, Ana', '004217', '3', '3', '100', 'ok', 'A', 'B', 'A|C'],
-      ['', '009999', '', '3', '', 'needs review', 'A', 'B', 'A|C'],
+      ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', 'q1', 'q2', 'q3'],
+      ['Cruz, Ben', '004218', '', '3', '', 'needs review', '1', 'no', 'A', 'REVIEW', 'C'],
+      ['Lim, Dan', '004220', '1', '3', '33.3', 'ok', '1', 'yes', 'C', 'B', ''],
+      ['Reyes, Ana', '004217', '3', '3', '100', 'ok', '1', 'yes', 'A', 'B', 'A|C'],
+      ['', '009999', '', '3', '', 'needs review', '1', 'no', 'A', 'B', 'A|C'],
     ]);
   });
 
@@ -81,7 +81,7 @@ void main() {
         resolvedJson: '{}');
     final quiz = (await db.getQuiz(quizId))!;
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
-    expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', 'A', "'-B"]);
+    expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', '1', 'yes', 'A', "'-B"]);
   });
 
   test('a shared CSV starts with a UTF-8 BOM, stays readable after the share menu, and the next export removes it',

@@ -167,7 +167,7 @@ void main() {
       ['Reyes, Ana', '004217', '20', '20', '100', 'ok'],
       ['Santos, Carla', '004219', '15', '20', '75', 'ok'],
     ]);
-    expect(rows[1][6 + 6], 'C'); // Ben's q7, as checked
+    expect(rows[1][8 + 6], 'C'); // Ben's q7, as checked
 
     // 7. Each sheet kept the photo the real engine made.
     final photos = (await tester.runAsync(() => db.select(db.sheetPhotos).get()))!;
