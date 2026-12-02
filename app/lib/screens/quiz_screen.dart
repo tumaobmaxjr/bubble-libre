@@ -306,7 +306,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ),
                       ),
                     ),
-                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(templateOf(quiz),
+                  if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(
+                      specKey: quiz.templateJson,
+                      template: () => templateOf(quiz),
                       info: SheetInfo(date: quizDay(quiz), classes: [for (final c in classes) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)], instructions: specOf(quiz)?['instructions'] as String? ?? ''))),
                 ]),
               ),
