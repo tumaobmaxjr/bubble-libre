@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
@@ -39,6 +40,8 @@ void main() {
 
   test('ready-made sheets are the engine\'s, byte for byte', () {
     for (final f in Directory('../engine/sheets').listSync().whereType<File>()) {
+      // the half-page photo kit's spec is not a ready-made sheet while 2 per page waits for its paper gate
+      if ((jsonDecode(f.readAsStringSync()) as Map)['per_page'] != null) continue;
       final copy = File('assets/sheets/${f.uri.pathSegments.last}');
       expect(copy.readAsStringSync(), f.readAsStringSync(), reason: copy.path);
     }
