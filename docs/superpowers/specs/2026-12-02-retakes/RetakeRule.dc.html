@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which score counts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#8C8E8C}
+a{color:inherit;text-decoration:none}
+button{white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #8C8E8C; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #FBFBF8; color: #1B1E21; border-radius: 26px 26px 0 0; padding: 14px 20px 30px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="align-self: center; width: 44px; height: 5px; border-radius: 3px; background: #C9CCD0"></div>
+    <div><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Math Quiz 3 · first retake</div>
+    <h2 style="margin: 6px 0 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15">If a student retakes, which score counts?</h2></div>
+    <div style="font-size: 15px; line-height: 1.45">Every try stays on the record. This picks the one used in the average and the class record.</div>
+    <div role="radiogroup" aria-label="Which score counts" style="display: flex; flex-direction: column; gap: 10px">
+    <label style="display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border: 1px solid #C9CCD0; border-radius: 16px; box-sizing: border-box; cursor: pointer"><input type="radio" name="rule" style="position: absolute; opacity: 0; width: 1px; height: 1px"><span aria-hidden="true" style="width: 22px; height: 22px; flex: 0 0 auto; border-radius: 50%; box-sizing: border-box; border: 2px solid #5A5F65"></span><span style="flex: 1"><span style="display: block; font-size: 17px; font-weight: 800">Highest</span><span style="display: block; font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">Their best try counts.</span></span></label>
+    <label style="display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border: 1px solid #C9CCD0; border-radius: 16px; box-sizing: border-box; cursor: pointer"><input type="radio" name="rule" style="position: absolute; opacity: 0; width: 1px; height: 1px"><span aria-hidden="true" style="width: 22px; height: 22px; flex: 0 0 auto; border-radius: 50%; box-sizing: border-box; border: 2px solid #5A5F65"></span><span style="flex: 1"><span style="display: block; font-size: 17px; font-weight: 800">Latest</span><span style="display: block; font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">Their newest try counts, even if it is lower.</span></span></label>
+    </div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.4">Applies to Math Quiz 3 and its retake quizzes. You can change it in Edit quiz, under More options.</div>
+    <div style="display: flex; gap: 10px; margin-top: 2px">
+      <a href="ScanAlready.dc.html" style="flex: 0 0 auto; height: 56px; padding: 0 22px; border-radius: 999px; border: 1px solid #C9CCD0; box-sizing: border-box; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">Back</a>
+      <button disabled style="flex: 1; height: 56px; border-radius: 999px; border: 0; font-family: inherit; background: #F2F3F0; color: #5A5F65; font-size: 17px; font-weight: 700">Save as retake</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

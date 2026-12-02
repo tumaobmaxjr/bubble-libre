@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
+import '../data/tries.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../engine/engine.dart';
@@ -14,7 +15,9 @@ import '../theme.dart';
 import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/page.dart';
+import '../widgets/retake_rule_sheet.dart';
 import '../widgets/ruled.dart';
+import 'scan_flow.dart' show ScanAnswer;
 import 'scan_screen.dart';
 
 /// One thing to check: a flag on a sheet, or (flag null) a sheet not matched to a student.
@@ -97,19 +100,29 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Future<void> _pick(SheetView s, Student student) async {
-    final others = (await _db.sheetsFor(widget.quizId))
-        .where((r) => r.id != s.row.id && r.classListId == widget.classListId && r.studentRowId == student.id)
-        .toList();
-    if (others.isNotEmpty) {
+    // the tries are the student's across the original and its retake quizzes; the question is about this quiz only
+    final others = [for (final r in await sheetsOfStudent(_db, widget.quizId, student.id)) if (r.id != s.row.id) r];
+    final here = [for (final r in others) if (r.quizId == widget.quizId) r];
+    if (here.isNotEmpty) {
       if (!mounted) return;
-      final replace = await askReplace(context, lastFirst(student.name));
-      if (replace == null) return;
-      // Keep the first: this sheet goes. Replace: the earlier one goes.
-      await _db.transaction(() async {
-        if (!replace) return _db.deleteSheet(s.row.id);
-        for (final r in others) {
-          await _db.deleteSheet(r.id);
+      final choice = await askReplace(context, lastFirst(student.name),
+          firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length, replaceNo: others.indexOf(here.last) + 1);
+      if (choice == null) return;
+      // a retake needs the quiz's rule first; Back leaves the sheet as it was
+      if (choice == ScanAnswer.saveRetake) {
+        try {
+          final quiz = await _db.getQuiz(widget.quizId);
+          if (quiz == null || !mounted || !await ensureRetakeRule(context, _db, quiz, action: 'Save as retake')) return;
+        } catch (_) {
+          // nothing is saved without its rule: say so, and the sheet stays as it was
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+          return;
         }
+      }
+      // Keep the first: this sheet goes. Replace: the latest earlier try on this quiz goes. Save as retake: nothing goes.
+      await _db.transaction(() async {
+        if (choice == ScanAnswer.keepFirst) return _db.deleteSheet(s.row.id);
+        if (choice == ScanAnswer.replace) await _db.deleteSheet(here.last.id);
         await _db.setSheetStudent(s.row.id, student.id);
       });
     } else {

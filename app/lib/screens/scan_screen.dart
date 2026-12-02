@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../engine/capture.dart';
@@ -23,18 +24,35 @@ import 'scan_flow.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 
-/// Asks whether a second sheet for the same student replaces the first. Null (dismissed) keeps it.
-Future<bool?> askReplace(BuildContext context, String name) => showDialog<bool>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text('$name is already scanned'),
-    content: const Text('Replace or keep the first?'),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep the first')),
-      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
-    ],
-  ),
-);
+/// Asks what to do with a second sheet for the same student: keep the first, replace the latest try, or save it as a retake.
+/// The filled button follows the first sheet's date (the latest try's with 2 or more), as on the scanner's card.
+/// Null (dismissed) leaves the sheet unmatched.
+/// [newAt] is when the sheet being decided was scanned, [firstAt] and [lastAt] when the earlier tries were.
+/// The design gives the dialog's copy for one try only; with more, the content is the scanner card's line.
+Future<ScanAnswer?> askReplace(BuildContext context, String name,
+    {required DateTime firstAt, required DateTime lastAt, required DateTime newAt, required int tries, int? replaceNo}) {
+  final today = isSameDay(tries > 1 ? lastAt : firstAt, newAt); // with 2+ tries the latest decides
+  final many = tries > 1;
+  return showDialog<ScanAnswer>(
+    context: context,
+    builder: (context) {
+      Widget button(String label, ScanAnswer a, {required bool filled}) => filled
+          ? FilledButton(onPressed: () => Navigator.pop(context, a), child: Text(label))
+          : TextButton(onPressed: () => Navigator.pop(context, a), child: Text(label));
+      return AlertDialog(
+        title: Text('$name is already scanned'),
+        content: Text(many
+            ? '$tries tries saved, the last ${months[lastAt.month - 1]} ${lastAt.day}. Save this as try ${tries + 1}, or keep just those?'
+            : 'Replace it, keep the first, or save this as a retake?'),
+        actions: [
+          button(many ? "Don't save" : 'Keep the first', ScanAnswer.keepFirst, filled: false),
+          button(many ? 'Replace try ${replaceNo ?? tries}' : 'Replace', ScanAnswer.replace, filled: today),
+          button(many ? 'Save as try ${tries + 1}' : 'Save as retake', ScanAnswer.saveRetake, filled: !today),
+        ],
+      );
+    },
+  );
+}
 
 /// Exam day: pick the class, then scan the stack one sheet at a time. With no [quizId] it is the any-quiz scanner:
 /// every sheet goes to its own quiz and class, and the scanner asks when it can't tell.

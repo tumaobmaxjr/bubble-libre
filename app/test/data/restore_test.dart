@@ -6,6 +6,7 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -108,6 +109,26 @@ void main() {
       expect(incoming.existsSync(), isFalse);
     });
 
+    test('a v7 backup keeps the marks, retake_of and retake_rule', () async {
+      final src = File('${tmp.path}/v7.sqlite');
+      final db = AppDb.open(src);
+      final cls = await db.addClassList('A');
+      final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+      final orig = await createQuiz(db, {'name': 'Orig', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+      final retake = await createQuiz(db, {'name': 'Orig retake', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+      await db.setRetakeRule(orig, 'highest');
+      await (db.update(db.quizzes)..where((q) => q.id.equals(retake))).write(QuizzesCompanion(retakeOf: Value(orig)));
+      await db.into(db.studentMarks).insert(StudentMarksCompanion.insert(quizId: orig, studentRowId: ana, mark: 'exempt'));
+      await db.close();
+
+      final phone = phoneWith();
+      await phone.read(restoreDbProvider)(src.path);
+      final restored = phone.read(dbProvider);
+      expect((await restored.getQuiz(orig))!.retakeRule, 'highest');
+      expect((await restored.getQuiz(retake))!.retakeOf, orig);
+      expect(await restored.marksFor(orig), {ana: 'exempt'});
+    });
+
     group('an old backup', () {
       /// A v5 file, as the last version wrote it: a student, her sheet, and none of the v6 columns.
       Future<File> v5File(String path) async {
@@ -116,7 +137,14 @@ void main() {
         final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
         final quiz = await createQuiz(db, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
         await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
-        for (final s in ['ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5']) {
+        for (final s in [
+          'DROP TABLE student_marks',
+          'ALTER TABLE quizzes DROP COLUMN retake_of',
+          'ALTER TABLE quizzes DROP COLUMN retake_rule',
+          'ALTER TABLE students DROP COLUMN removed_at',
+          'ALTER TABLE sheets DROP COLUMN moved_from',
+          'PRAGMA user_version = 5'
+        ]) {
           await db.customStatement(s);
         }
         await db.close();
@@ -125,7 +153,7 @@ void main() {
 
       Future<void> expectKept(ProviderContainer phone) async {
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 6);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 7);
         expect((await db.allQuizzes()).single.name, 'Old');
         final students = await db.allStudents(includeRemoved: true);
         expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);

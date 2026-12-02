@@ -16,7 +16,7 @@ import 'quiz_screen.dart';
 
 const _recordOnly = {'code', 'matrix', 'ordinal_scale'}; // no answer to set
 
-typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned});
+typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned, Quiz? original});
 
 /// Changes a quiz. Nothing is written until Save changes, which pops true.
 class EditQuizScreen extends ConsumerStatefulWidget {
@@ -34,6 +34,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   late int _startDigits, _startPerPage;
   late String _startNote;
   late Set<int> _startClasses;
+  String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
   var _busy = false;
 
   @override
@@ -57,6 +58,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     _startPerPage = values.perPage;
     _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
+    _rule = d.quiz.retakeRule;
     return values;
   }
 
@@ -135,6 +137,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return;
       }
       if (copy) {
+        if (quiz.retakeOf == null) await _writeRule(db, quiz.id); // the original keeps the rule change; the copy starts without one
         await _saveCopy(v);
         return;
       }
@@ -147,6 +150,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           await db.renameQuiz(quiz.id, v.trimmedName, instructions: v.instructions.text.trim()); // a note is not layout
         }
         await _writeOther(db, quiz.id, v);
+        if (quiz.retakeOf == null) await _writeRule(db, quiz.id);
       });
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -175,6 +179,11 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     if (v.date case final date?) await db.setQuizDate(id, date);
   }
 
+  /// Written with the rest on Save changes; re-scores nothing, it only picks a different try. A copy starts without one.
+  Future<void> _writeRule(AppDb db, int id) async {
+    if (_rule != (await db.getQuiz(id))?.retakeRule) await db.setRetakeRule(id, _rule);
+  }
+
   Widget _keyRow(Quiz quiz, Template t) {
     final questions = t.questions.where((q) => !_recordOnly.contains(q.answerType));
     final set = questions.where((q) => keyAnswer(quiz.keyJson, q.id).isNotEmpty).length;
@@ -183,6 +192,57 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       subtitle: '$set of ${questions.length} set',
       action: 'Edit key',
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quiz.id))),
+    );
+  }
+
+  /// "If a student retakes, which score counts?" Read-only on a retake quiz, which follows its original.
+  Widget _ruleField(_Loaded d) {
+    final p = context.palette;
+    const label = FieldLabel('If a student retakes, which score counts?');
+    String? name(String? r) => switch (r) { 'highest' => 'Highest', 'latest' => 'Latest', _ => null };
+    if (d.quiz.retakeOf != null) {
+      final from = d.original;
+      final set = name(from?.retakeRule);
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          label,
+          Row(children: [
+            Expanded(
+              child: Text.rich(TextSpan(style: sheetText(15, color: p.ink), children: [
+                if (set != null) ...[
+                  TextSpan(text: set, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                  if (from != null) TextSpan(text: ', set on ${from.name}', style: sheetText(15, color: p.muted)),
+                ] else
+                  TextSpan(text: 'Not chosen yet${from == null ? '' : ' on ${from.name}'}. The app asks at the first retake.'),
+              ])),
+            ),
+            if (from != null)
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.ink, textStyle: sheetText(14, weight: FontWeight.w700)),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditQuizScreen(quizId: from.id))),
+                child: Text('Open ${from.name}', style: const TextStyle(decoration: TextDecoration.underline)),
+              ),
+          ]),
+        ]),
+      );
+    }
+    final help = switch (_rule) {
+      'highest' => 'Their best try counts. Changing this re-scores nothing: it only picks a different try.',
+      'latest' => 'Their newest try counts. Changing this re-scores nothing: it only picks a different try.',
+      _ => 'Not chosen yet. The app asks at the first retake.',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        label,
+        PillChoice<String?>(
+          options: const [('highest', 'Highest'), ('latest', 'Latest')],
+          current: _rule,
+          onPick: (r) => setState(() => _rule = r),
+        ),
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(help, style: sheetText(12, color: p.muted).copyWith(height: 1.4))),
+      ]),
     );
   }
 
@@ -198,6 +258,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           sheets: await db.sheetsFor(quiz.id),
           lists: [for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length)],
           assigned: await db.classesOf(quiz.id),
+          original: quiz.retakeOf == null ? null : await db.getQuiz(quiz.retakeOf!),
         );
       },
       builder: (context, d) {
@@ -244,6 +305,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   digitsLocked: locked,
                   perPageLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
+                  moreExtra: _ruleField(d),
                   classes: [
                     for (final (c, _) in d.lists)
                       () {

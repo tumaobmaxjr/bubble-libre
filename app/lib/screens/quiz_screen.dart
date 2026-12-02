@@ -13,6 +13,7 @@ import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/quiz_options_sheet.dart';
+import '../widgets/retake_rule_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/sheet_preview.dart';
 import 'edit_quiz_screen.dart';
@@ -57,6 +58,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   /// The copy exists only once its New quiz form is saved.
   void _duplicate(Quiz quiz) => _open(NewQuizScreen(from: quiz));
+
+  /// A retake quiz of the original: its rule is asked first, and Back makes nothing. The quiz exists only once its form is saved.
+  Future<void> _makeRetake(Quiz quiz) async {
+    final db = ref.read(dbProvider);
+    try {
+      if (!await ensureRetakeRule(context, db, quiz, action: 'Make retake quiz')) return;
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+      return;
+    }
+    if (mounted) _open(NewQuizScreen(from: quiz, retake: true));
+  }
 
   /// The class Scan goes to when the teacher picked another than the suggested one.
   int? _scanClass;
@@ -114,7 +127,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final printed = quiz.printedAt != null;
         final hasKey = quiz.keyJson != null;
         final editable = specOf(quiz) != null;
-        final sheets = q.sheets;
+        final sheets = q.own;
         final classes = q.classes;
 
         final scanned = classes.fold(0, (n, c) => n + c.scanned);
@@ -165,6 +178,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     onEdit: editable ? () => _open(EditQuizScreen(quizId: quiz.id)) : null,
                     onPrint: () => _print(quiz),
                     onDuplicate: editable ? () => _duplicate(quiz) : null,
+                    onRetake: editable ? () => _makeRetake(quiz) : null,
                     onExport: sheets.isEmpty
                         ? null
                         : () => openResultsToExport(this.context, quiz.id, [for (final c in classes) if (q.hasSheets(c)) c]),
@@ -194,7 +208,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               Text(text, style: sheetText(14, color: p.muted)),
                             ]),
                           ),
-                        if (classToGoOn(q) != null && sheets.isNotEmpty) StatusPill('Scanning', icon: BoardIcons.halfCircle),
+                        if (q.retakeLine case final line?)
+                          Text(line, style: sheetText(14, color: p.muted))
+                        else if (classToGoOn(q) != null && sheets.isNotEmpty)
+                          StatusPill('Scanning', icon: BoardIcons.halfCircle),
                       ]),
                     ]),
                   ),
@@ -202,8 +219,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
                       answerKey: hasKey ? 'Set' : 'Not set',
-                      scanned: '$scanned/$total',
-                      scannedSay: '$scanned of $total sheets scanned, $left still to scan',
+                      // a retake quiz has no total of its own: its sheets are tries on the original
+                      scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
+                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),
@@ -233,7 +251,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           gap: 12,
                           leading: ClassDot(c.list, size: 12),
                           title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                          subtitle: Padding(
+                          subtitle: quiz.retakeOf != null ? null : Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(spacing: 10, children: [
                               Expanded(
@@ -441,7 +459,7 @@ class _Strip extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
           line,
-          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: '/${scanned.split('/').last}')),
+          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
           line,
           Expanded(
               child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),

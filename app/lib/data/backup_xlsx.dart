@@ -24,7 +24,7 @@ const _readMe = [
   'To bring this data back, choose Restore from a file in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
   'Classes, Students and Quizzes list what is on the phone. Scores has a row for each student on each quiz their class list uses, with the columns Class, Last name, First name, Student ID, Quiz, Quiz date, Score, Out of, Percent and Result.',
-  'Result is Passed, Below pass mark, Not scanned or To check, using each quiz\'s own pass mark. A sheet with anything still to check, or a quiz with no key, shows no score.',
+  'Result is Passed, Below pass mark, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score.',
   'A student who was removed but has a sheet stays on Scores, with Removed after their result. A sheet not yet matched to a student has its own row, with no name.',
   'This file holds full student names and IDs. Share it only with school staff.',
 ];
@@ -162,6 +162,8 @@ String _result(ReportResult r) => switch (r) {
       ReportResult.below => 'Below pass mark',
       ReportResult.missed || ReportResult.notScanned => 'Not scanned',
       ReportResult.toCheck || ReportResult.noKey || ReportResult.notMatched => 'To check',
+      ReportResult.excused => 'Excused',
+      ReportResult.exempt => 'Exempt',
     };
 
 /// The title, School, Teacher and date lines every readable tab starts with, one label and value to a line so a long name has room.
@@ -202,7 +204,7 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
         final scored = r.result == ReportResult.passed || r.result == ReportResult.below;
         final percent = r.percent;
         scores.add([
-          c.name, last, first, s.studentId, r.quiz.name, _day(r.date), scored ? _shown(r.right) : null, outOf[r.quiz.id],
+          c.name, last, first, s.studentId, r.quiz.name, _day(r.date), scored ? _shown(r.right) : null, scored && r.total != null ? _shown(r.total) : outOf[r.quiz.id], // the counted try's own total
           scored && percent != null ? shownPercent(percent, r.quiz.passPercent) : null,
           removed ? '${_result(r.result)} (Removed)' : _result(r.result),
         ]);
@@ -242,7 +244,7 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
       for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
-          q.quiz.keyJson == null ? 'Not set' : 'Set', q.sheets.length,
+          q.quiz.keyJson == null ? 'Not set' : 'Set', q.own.length,
         ],
     ]),
     'Scores': tab('Scores', scores, percent: 8),

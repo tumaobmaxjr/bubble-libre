@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import '../theme.dart';
 import 'board_icons.dart';
@@ -21,7 +22,7 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.gap = 10, this.vertical = 12, this.subtitleGap = 0})
+  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.tapHint, this.actions, this.gap = 10, this.vertical = 12, this.subtitleGap = 0})
     : assert(leading == null || icon == null, 'pass either leading or icon');
 
   final Widget? leading;
@@ -30,6 +31,12 @@ class RuledRow extends StatelessWidget {
   final Widget? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// What a screen reader says a tap does, when "double tap to activate" isn't enough.
+  final String? tapHint;
+
+  /// Other things a screen reader can do with the row: a button inside it is merged into the row's one node and can't be reached.
+  final Map<CustomSemanticsAction, VoidCallback>? actions;
 
   /// Space between the parts of the row: 14 on Home, 12 on Quiz and Results, 10 elsewhere.
   final double gap;
@@ -44,27 +51,31 @@ class RuledRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return MergeSemantics(
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: EdgeInsets.symmetric(horizontal: gutter, vertical: vertical),
-          child: Row(
-            spacing: gap,
-            children: [
-              if (icon != null) Icon(icon, size: 24, color: context.palette.muted),
-              ?leading,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    DefaultTextStyle(style: text.bodyLarge!, child: title),
-                    if (subtitle != null) Padding(padding: EdgeInsets.only(top: subtitleGap), child: DefaultTextStyle(style: text.bodySmall!, child: subtitle!)),
-                  ],
+      child: Semantics(
+        onTapHint: tapHint,
+        customSemanticsActions: actions,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(horizontal: gutter, vertical: vertical),
+            child: Row(
+              spacing: gap,
+              children: [
+                if (icon != null) Icon(icon, size: 24, color: context.palette.muted),
+                ?leading,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DefaultTextStyle(style: text.bodyLarge!, child: title),
+                      if (subtitle != null) Padding(padding: EdgeInsets.only(top: subtitleGap), child: DefaultTextStyle(style: text.bodySmall!, child: subtitle!)),
+                    ],
+                  ),
                 ),
-              ),
-              if (trailing != null) DefaultTextStyle(style: text.bodyLarge!, child: trailing!),
-            ],
+                if (trailing != null) DefaultTextStyle(style: text.bodyLarge!, child: trailing!),
+              ],
+            ),
           ),
         ),
       ),

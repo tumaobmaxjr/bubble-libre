@@ -41,7 +41,7 @@ class ClassSummaryCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 10, bottom: 7),
               child: StackedBar(s, height: 12, label: barLabel(latest.quiz.name, s)),
             ),
-            BarLegend(s),
+            BarLegend(s, newerQuizExists: latest.newerExists),
           ]),
         ),
         Container(

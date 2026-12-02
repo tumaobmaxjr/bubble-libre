@@ -6,6 +6,7 @@ import 'db.dart' show compareMade, foldName, lastNameKey;
 import 'quiz_data.dart' show QuizSummary, SheetView;
 import 'report.dart';
 import 'stats.dart';
+import 'tries.dart';
 
 /// By last name, then by the whole name, then by id (List.sort is not stable).
 List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
@@ -44,6 +45,10 @@ enum Cell {
 
   /// A muted dash: nothing to show.
   dash,
+
+  /// A soft pill, "Excused" or "Exempt": nothing is left to do.
+  excused,
+  exempt,
 }
 
 typedef CellView = ({Cell cell, bool below});
@@ -57,7 +62,18 @@ CellView cellOf(ReportResult r, {required bool scores}) => switch (r) {
       ReportResult.missed => (cell: Cell.missed, below: false),
       ReportResult.noKey => (cell: scores ? Cell.dash : Cell.check, below: false),
       ReportResult.notScanned => (cell: Cell.dash, below: false),
+      ReportResult.excused => (cell: Cell.excused, below: false),
+      ReportResult.exempt => (cell: Cell.exempt, below: false),
     };
+
+/// 'excused' or 'exempt' for a marked result, else null.
+String? markOf(ReportResult r) => r == ReportResult.excused ? 'excused' : r == ReportResult.exempt ? 'exempt' : null;
+
+/// A cell the teacher can mark: no sheet and nothing to wait for. A student with a try has a score, a check or a tile there instead.
+/// Marks live on the original, so a retake-quiz column (a class on the retake but not its original) is not markable.
+bool markable(ReportRow row) =>
+    row.quiz.retakeOf == null &&
+    (row.result == ReportResult.missed || row.result == ReportResult.notScanned || row.result == ReportResult.excused || row.result == ReportResult.exempt);
 
 /// To check: a to-check or not-matched result among the class's quizzes.
 bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);
@@ -76,10 +92,14 @@ class ClassQuizSummary {
     required this.unscored,
     this.onlyMoved = false,
     this.average,
+    this.marked = 0,
   });
 
-  /// Students on the class list.
+  /// Students on the class list, less the [marked] ones.
   final int total;
+
+  /// Students excused or exempt with no sheet: in neither [total] nor [scanned].
+  final int marked;
 
   /// Sheets matched to a student on the list.
   final int scanned;
@@ -118,16 +138,24 @@ class ClassQuizSummary {
   }
 }
 
-/// The summary of a class's [sheets] for a quiz with [passPercent], among [total] students.
-ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent) {
-  final st = classStats(sheets, passPercent);
+/// The summary of a class's [sheets] (every try, on the quiz and its retake quizzes) for a quiz with [passPercent] and retake [rule],
+/// among [total] students, [marked] of whom are excused or exempt with no sheet: they are in neither number.
+/// Students are counted once however many tries they have, and the score is their counted try's.
+ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {int marked = 0, String? rule}) {
+  final st = classStats(countedSheets(sheets, rule), passPercent);
+  final byStudent = <int, List<SheetView>>{};
+  for (final s in sheets) {
+    if (s.onList) (byStudent[s.student!.id] ??= []).add(s);
+  }
   return ClassQuizSummary(
-    total: total,
-    scanned: sheets.where((s) => s.onList).length,
+    total: total - marked,
+    marked: marked,
+    scanned: byStudent.length,
     toCheck: sheets.where((s) => s.toCheck > 0).length,
     counted: st.counted,
     passed: st.passed,
-    unscored: sheets.where((s) => s.onList && s.toCheck == 0 && s.percent == null).length,
+    // a sheet with nothing to check and no score, so its quiz has no key yet: it holds Done back even if another try is scored
+    unscored: byStudent.values.where((t) => t.any((s) => s.toCheck == 0 && s.percent == null)).length,
     onlyMoved: sheets.isNotEmpty && sheets.every((s) => s.row.movedFrom != null),
     average: st.mps,
   );
@@ -136,12 +164,12 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent) {
 /// Done on Home: every class on the quiz is finished by the dashboard's rule. [all] are the quizzes, for the
 /// "newer quiz with a sheet from that class" part; a quiz with no sheet at all is not done.
 bool doneOnHome(QuizSummary q, List<QuizSummary> all) {
-  if (q.classes.isEmpty) return false;
+  if (q.classes.isEmpty || q.quiz.retakeOf != null) return false;
   bool later(QuizSummary o) => o.day != null && q.day != null ? o.day!.isAfter(q.day!) : compareMade(o.quiz, q.quiz) > 0;
   for (final c in q.classes) {
     final mine = q.sheets.where((s) => s.row.classListId == c.id).toList();
-    final newer = all.any((o) => o.quiz.id != q.quiz.id && later(o) && o.sheets.any((s) => s.row.classListId == c.id));
-    final s = summarize(mine, c.total, q.quiz.passPercent);
+    final newer = all.any((o) => o.quiz.id != q.quiz.id && o.quiz.retakeOf == null && later(o) && o.sheets.any((s) => s.row.classListId == c.id));
+    final s = summarize(mine, c.total, q.quiz.passPercent, rule: q.quiz.retakeRule); // c.total has the marks out already
     if (!s.done(newerQuizExists: newer)) return false;
   }
   return true;

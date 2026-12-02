@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.byTooltip('Export results'));
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
-    expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,q1,'));
+    expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,try,counts,q1,'));
     expect(find.text('CSV shared'), findsOneWidget);
     handle.dispose();
   });
@@ -149,7 +149,7 @@ void main() {
     await tester.tap(find.text('Missing 2'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsNothing);
-    expect(rowNames(tester, ['Santos, Carla', 'Lim, Dan']), ['Santos, Carla', 'Lim, Dan']);
+    expect(rowNames(tester, ['Lim, Dan', 'Santos, Carla']), ['Lim, Dan', 'Santos, Carla']); // by last name
     expect(find.text('3'), findsOneWidget);
   });
 

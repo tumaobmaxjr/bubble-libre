@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit quiz: which score counts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:inherit;text-decoration:none}
+button{white-space:nowrap}
+.inp{width:100%;box-sizing:border-box;height:52px;padding:0 14px;border:1px solid #C9CCD0;border-radius:12px;background:#FBFBF8;color:#1B1E21;font-family:inherit;font-size:17px}
+.seg{position:relative;flex:1;cursor:pointer}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.seg span{display:flex;align-items:center;justify-content:center;height:44px;border-radius:999px;font-size:15px;font-weight:700;color:#1B1E21}
+.seg input:checked+span{background:#1B1E21;color:#FBFBF8}
+.seg input:focus-visible+span{outline:3px solid #1B1E21;outline-offset:2px}
+.lbl{display:block;font-size:14px;font-weight:700;color:#5A5F65;margin-bottom:6px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #C9CCD0;border-radius:12px;color:#1B1E21}
+</style>
+</helmet>
+<div style="width: 390px; height: 1220px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 44px 12px 0">
+    <a href="Quiz.dc.html" aria-label="Close without saving" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em">Edit quiz</h1>
+    <span style="width: 48px"></span>
+  </div>
+  <div style="padding: 14px 20px 0">
+    <div><label for="qname" class="lbl">Quiz name</label><input id="qname" class="inp" type="text" value="Math Quiz 3"></div>
+    <button aria-expanded="false" class="row" style="margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; background: transparent; font-family: inherit; text-align: left">
+      <span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">Classes</span><span style="font-size: 12px; color: #5A5F65">Grade 8 Malunggay, Grade 8 Kamagong</span></span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <button aria-expanded="false" class="row" style="margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; background: transparent; font-family: inherit; text-align: left">
+      <span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">Answer key</span><span style="font-size: 12px; color: #5A5F65">20 of 20 set</span></span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div style="margin-top: 10px; border: 1px solid #C9CCD0; border-radius: 12px; padding: 0 14px 12px">
+      <button aria-expanded="true" style="display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; font-family: inherit; color: #1B1E21; text-align: left"><span style="flex: 1; font-size: 15px; font-weight: 700">More options</span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <div style="border-top: 1px solid #E3E5E1; padding-top: 10px"><div class="lbl">Date</div><div class="inp" style="display: flex; align-items: center">Nov 4, 2026</div></div>
+      <div style="padding-top: 10px"><div class="lbl">Instructions for students</div><div class="inp" style="height: 76px; padding-top: 12px; font-size: 15px; color: #1B1E21">Shade one bubble per item. Use a pencil.</div><div style="display: flex; font-size: 12px; color: #5A5F65; margin-top: 6px"><span style="flex: 1">Prints on every sheet</span><span>40 / 160</span></div></div>
+      <div style="padding-top: 10px">
+        <div class="lbl" id="lbl-rset">If a student retakes, which score counts?</div>
+        <div style="padding: 4px; background: #F2F3F0; border-radius: 999px; display: flex; gap: 4px" role="radiogroup" aria-labelledby="lbl-rset"><label class="seg"><input type="radio" name="rule" checked=""><span>Highest</span></label><label class="seg"><input type="radio" name="rule"><span>Latest</span></label></div>
+        <div style="font-size: 12px; line-height: 1.4; color: #5A5F65; margin-top: 6px">Their best try counts. Changing this re-scores nothing: it only picks a different try.</div>
+      </div>
+    </div>
+    <div style="margin-top: 22px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Before any retake</div></div>
+    <div style="margin-top: 6px; border: 1px dashed #C9CCD0; border-radius: 12px; padding: 0 14px 12px">
+      <div style="padding-top: 10px">
+        <div class="lbl" id="lbl-runset">If a student retakes, which score counts?</div>
+        <div style="padding: 4px; background: #F2F3F0; border-radius: 999px; display: flex; gap: 4px" role="radiogroup" aria-labelledby="lbl-runset"><label class="seg"><input type="radio" name="rule"><span>Highest</span></label><label class="seg"><input type="radio" name="rule"><span>Latest</span></label></div>
+        <div style="font-size: 12px; line-height: 1.4; color: #5A5F65; margin-top: 6px">Not chosen yet. The app asks at the first retake.</div>
+      </div>
+    </div>
+    <div style="margin-top: 22px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">On a retake quiz</div></div>
+    <div style="margin-top: 6px; border: 1px dashed #C9CCD0; border-radius: 12px; padding: 12px 14px">
+      <div class="lbl">If a student retakes, which score counts?</div>
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 15px"><span style="flex: 1"><b>Highest</b><span style="color: #5A5F65">, set on Math Quiz 3</span></span><a href="RetakeRuleEdit.dc.html" style="min-height: 48px; display: flex; align-items: center; font-size: 14px; font-weight: 700; text-decoration: underline">Open Math Quiz 3</a></div>
+    </div>
+  </div>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 24px; background: #FBFBF8; border-top: 1px solid #E3E5E1">
+    <div style="display: flex; gap: 10px">
+      <a href="Quiz.dc.html" style="flex: 0 0 auto; height: 56px; padding: 0 22px; border: 1px solid #C9CCD0; border-radius: 999px; display: flex; align-items: center; font-size: 16px; font-weight: 700">Cancel</a>
+      <a href="Quiz.dc.html" style="flex: 1; height: 56px; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">Save changes</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

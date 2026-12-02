@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
+import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../screens/scan_flow.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 import 'class_dot.dart';
 import 'pick_student_sheet.dart';
+import 'retake_rule_sheet.dart';
 
 const cantReadText =
     "Too blurry, or a corner of the sheet is hidden. Hold the phone steady and fit all four corners in the frame.";
@@ -42,9 +44,10 @@ class ScanCardView extends StatelessWidget {
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.quiz.name, style: sheetText(14, weight: FontWeight.w700, color: p.ink))),
                   _classLine(p, c.list, 13),
+                  if (c.tryNo != null) Text('Saved as try ${c.tryNo}', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
                 ])
               : null,
-          line: flow.quizId == null ? null : '${c.sheet.studentId} · Saved',
+          line: flow.quizId == null ? null : '${c.sheet.studentId} · ${c.tryNo == null ? 'Saved' : 'Saved as try ${c.tryNo}'}',
           lineSize: 12,
           trailing: _answers(context, c),
         ),
@@ -109,22 +112,7 @@ class ScanCardView extends StatelessWidget {
           place: _home(c),
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
-        AlreadyScanned c => _Shell(
-          // after a mis-pick the new sheet is already saved apart: this lets the teacher leave it there
-          onClose: c.sheetSaved ? flow.setAside : null,
-          close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : null,
-          leading: _disc(const Color(0xFF23262A), BoardIcons.copy(size: 22, color: Colors.white)),
-          title: 'Already scanned: ${c.name}',
-          line:
-              'Their sheet was saved at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt))}. '
-              'Keep that one, or replace it with this scan?',
-          // the teacher is always told where a sheet is going when that is not the quiz and class being scanned
-          place: flow.quizId == null || c.quiz.id != flow.quizId || c.list.id != flow.classId ? '${c.quiz.name} · ${c.list.name}' : null,
-          actions: [
-            _Button('Keep first', () => _answer(context, ScanAnswer.keepFirst)),
-            _Button('Replace', () => _answer(context, ScanAnswer.replace), filled: true),
-          ],
-        ),
+        AlreadyScanned c => _alreadyScanned(context, c),
         WhichClass c => _Shell(
           onClose: flow.setAside,
           title: c.name != null
@@ -254,6 +242,58 @@ class ScanCardView extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Widget _alreadyScanned(BuildContext context, AlreadyScanned c) {
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(c.savedAt));
+    final day = '${months[c.savedAt.month - 1]} ${c.savedAt.day}';
+    final String line;
+    final List<_Button> row;
+    _Button? wide;
+    if (!c.canRetake) {
+      // no student, so no tries to count: the two choices there always were
+      line = 'Their sheet was saved at $time. Keep that one, or replace it with this scan?';
+      row = [
+        _Button('Keep first', () => _answer(context, ScanAnswer.keepFirst)),
+        _Button('Replace', () => _answer(context, ScanAnswer.replace), filled: true),
+      ];
+    } else {
+      final many = c.tries > 1;
+      line = many
+          ? '${c.tries} tries saved, the last $day. Save this as try ${c.tries + 1}, or keep just those?'
+          : c.sameDay
+              ? 'A sheet was saved today, $time. Replace it, keep it, or save this as a retake?'
+              : 'A sheet was saved $day, $time. Save this as a retake, or keep just one?';
+      final keep = _Button(many ? "Don't save" : 'Keep first', () => _answer(context, ScanAnswer.keepFirst));
+      final replace = _Button(many ? 'Replace try ${c.replaceNo}' : 'Replace', () => _answer(context, ScanAnswer.replace), filled: c.sameDay);
+      final retake = _Button(many ? 'Save as try ${c.tries + 1}' : 'Save as retake', () => _retake(context, c), filled: !c.sameDay);
+      // the buttons keep their places: only the filled one moves down under the row
+      row = [keep, c.sameDay ? retake : replace];
+      wide = c.sameDay ? replace : retake;
+    }
+    return _Shell(
+      // after a mis-pick the new sheet is already saved apart: this lets the teacher leave it there
+      onClose: c.sheetSaved ? flow.setAside : null,
+      close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : null,
+      leading: _disc(const Color(0xFF23262A), BoardIcons.copy(size: 22, color: Colors.white)),
+      title: 'Already scanned: ${c.name}',
+      line: line,
+      // the teacher is always told where a sheet is going when that is not the quiz and class being scanned
+      place: flow.quizId == null || c.quiz.id != flow.quizId || c.list.id != flow.classId ? '${c.quiz.name} · ${c.list.name}' : null,
+      actions: row,
+      wide: wide,
+    );
+  }
+
+  /// Save as retake: the first time on a quiz the teacher says which score counts; Back saves nothing.
+  Future<void> _retake(BuildContext context, AlreadyScanned c) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final ok = await ensureRetakeRule(context, db, c.quiz, action: 'Save as retake');
+      if (ok && context.mounted) await _answer(context, ScanAnswer.saveRetake);
+    } catch (_) {
+      messenger?.showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+    }
   }
 
   Future<void> _answer(BuildContext context, Object choice) async {

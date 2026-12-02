@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/class_dashboard.dart' show markable, markOf;
 import '../data/db.dart' show lastFirst;
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
@@ -13,6 +14,9 @@ import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/highlight.dart';
+import '../widgets/mark_sheet.dart';
+import '../widgets/status_pill.dart';
+import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'student_sheet_screen.dart';
@@ -154,7 +158,8 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
 
   Widget _row(BuildContext context, StudentReport r, ReportRow q) {
     final p = context.palette;
-    final d = q.date;
+    final d = q.shownDate; // the counted try's, with tries
+    final tries = q.tries > 1 ? q.tries : 0;
     final detail = switch (q.result) {
       ReportResult.passed || ReportResult.below => '${fmtNum(q.right!)} of ${fmtNum(q.total!)} right',
       ReportResult.missed => 'no sheet scanned',
@@ -162,13 +167,22 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       ReportResult.noKey => 'answer key not set',
       ReportResult.notMatched => 'a sheet here has an unclear ID',
       ReportResult.notScanned => 'not scanned yet',
+      ReportResult.excused => 'excused',
+      ReportResult.exempt => 'exempt',
     };
     final percent = q.percent, sheetId = q.sheetId;
     final below = q.result == ReportResult.below;
     final scored = q.result == ReportResult.passed || below;
+    final marked = markOf(q.result) != null;
     final label = r.resultLabel(q);
     final tint = below ? p.red : p.ink;
     final big = largeText(context);
+    Widget dateLine(String text) => tries == 0
+        ? Text(text, style: sheetText(13, color: p.muted))
+        : Text.rich(TextSpan(style: sheetText(13, color: p.muted), children: [
+            TextSpan(text: '$text · '),
+            WidgetSpan(alignment: PlaceholderAlignment.middle, child: TriesMark(tries, size: 13)),
+          ]));
     final result = Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
         Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 2, children: [
           percent == null
@@ -180,25 +194,35 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                   ]),
                   semanticsLabel: '${fmtNum(q.right!)} of ${fmtNum(q.total!)}',
                 ),
-          q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
+          marked
+              ? MarkPill(markOf(q.result)!)
+              : q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
               : Text(scored && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
                   style: q.result == ReportResult.missed
                       ? sheetText(12, weight: FontWeight.w800, color: p.red)
                       : sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
         ]),
-        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked) const SizedBox(width: 17),
       ]);
     return RuledRow(
       vertical: 13,
       subtitleGap: 2,
       title: Text(q.quiz.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
-      subtitle: big ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [Text(d == null ? detail : '${months[d.month - 1]} ${d.day}', style: sheetText(13, color: p.muted)), result]) : scored && d == null ? null : Text(d == null ? detail : scored ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
+      subtitle: big
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [dateLine(d == null ? detail : '${months[d.month - 1]} ${d.day}'), result])
+          : (scored || marked) && d == null && tries == 0
+              ? null
+              : dateLine(d == null ? detail : scored || marked ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail'),
       trailing: big ? null : result,
+      tapHint: sheetId == null && markable(q) ? 'Mark excused or exempt' : null,
+      // a row with no sheet is where a student is marked; one with a sheet opens it
       onTap: sheetId == null
-          ? null
-          : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.quiz.id, sheetId: sheetId))),
+          ? markable(q) ? () => showMarkSheet(context, ref.read(dbProvider), quiz: q.quiz, student: r.student, mark: markOf(q.result)) : null
+          : q.tries > 1
+              ? () => showTriesSheet(context, quizId: q.quiz.id, studentRowId: r.student.id) // each try opens its own sheet from there
+              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.sheetQuizId ?? q.quiz.id, sheetId: sheetId))),
     );
   }
 }

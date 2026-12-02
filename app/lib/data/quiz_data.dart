@@ -10,6 +10,7 @@ import '../sheet/layout.dart';
 import '../sheet/template.dart';
 import 'db.dart';
 import 'grade.dart';
+import 'tries.dart';
 
 /// Letter where the phone's region uses it, A4 elsewhere.
 String defaultPaper(Locale locale) =>
@@ -18,10 +19,11 @@ String defaultPaper(Locale locale) =>
 /// Lays out [spec] (a quiz spec without an id) as a new quiz and returns its template id.
 /// The spec is kept in the template under `spec`, so the quiz can be edited (or copied) later;
 /// the engine ignores keys it does not know.
+/// [retakeOf] makes it a retake quiz of that original.
 /// [id] is one picked earlier (New quiz shows it on the preview); it is used while it is still free, else a new one is picked.
-Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate, int? id}) async {
+Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate, int? id, int? retakeOf}) async {
   id = id != null && await db.templateIdFree(id) ? id : await db.nextTemplateId();
-  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)), quizDate: quizDate);
+  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)), quizDate: quizDate, retakeOf: retakeOf);
   return id;
 }
 
@@ -220,8 +222,14 @@ DateTime? quizDay(Quiz quiz) {
 }
 
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const []});
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName});
   final Quiz quiz;
+
+  /// The original's name, when this is a retake quiz.
+  final String? retakeOfName;
+
+  /// "N sheets · retake of X" for a retake quiz with its own sheets: it shows this in place of progress, since its tries count with the original.
+  String? get retakeLine => retakeOfName == null || own.isEmpty ? null : '${plural(own.length, 'sheet')} · retake of $retakeOfName';
   final int questions;
   final List<String> classNames;
   final List<SheetView> sheets;
@@ -234,12 +242,15 @@ class QuizSummary {
 
   DateTime? get day => quizDay(quiz);
 
-  /// Sheets with something left to check.
-  int get toCheck => sheets.where((s) => s.toCheck > 0).length;
+  /// This quiz's own sheets, without its retake quizzes' (which [sheets] adds for counting tries).
+  List<SheetView> get own => [for (final s in sheets) if (s.row.quizId == quiz.id) s];
 
-  /// Mean percent of the sheets with a final score, or null if there are none.
+  /// Own sheets with something left to check.
+  int get toCheck => own.where((s) => s.toCheck > 0).length;
+
+  /// Mean percent of the counted try of each student with a final score, or null if there are none.
   double? get average {
-    final p = [for (final s in sheets) ?s.percent];
+    final p = [for (final s in countedSheets(sheets, quiz.retakeRule)) ?s.percent];
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
 
@@ -258,9 +269,9 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c};
   final students = {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
-  final sizes = <int, int>{};
+  final onList = <int, List<Student>>{};
   for (final s in students.values.where((s) => s.removedAt == null)) {
-    sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
+    (onList[s.classListId] ??= []).add(s);
   }
   final out = <QuizSummary>[];
   for (final q in only != null ? [only] : await db.allQuizzes()) {
@@ -268,24 +279,29 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       onBad('q${q.id}');
       continue;
     }
-    final sheets = await sheetViews(db, q, students: students, onBad: onBad);
+    // the quiz's own sheets and its retake quizzes': a student with 2 tries is 1 scanned
+    final sheets = await triesOfQuiz(db, q, students: students, onBad: onBad);
+    final marks = await db.marksFor(q.id);
+    // students on the list, less the excused and exempt ones who have no sheet
+    int totalOf(int classId) =>
+        (onList[classId]?.length ?? 0) - markedStudents(marks, onList[classId] ?? const [], sheets.where((s) => s.row.classListId == classId));
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId]?.name ?? '',
-        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.onList).length,
-        total: (await db.studentsIn(last.classListId)).length,
+        scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
+        total: totalOf(last.classListId),
       );
     }
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
       for (final id in await db.classesOf(q.id))
         if (lists[id] case final list?)
           ClassProgress(
             list: list,
-            scanned: sheets.where((s) => s.row.classListId == id && s.onList).length,
-            total: sizes[id] ?? 0,
+            scanned: scannedStudents(sheets.where((s) => s.row.classListId == id)),
+            total: totalOf(id),
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
           )
     ]));
@@ -312,18 +328,23 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
 
 /// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and its [classToGoOn].
 ({QuizSummary quiz, ClassProgress cls})? inProgress(List<QuizSummary> all) {
-  final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
+  // a retake quiz is never in progress itself: its tries are the original's progress
+  final open = [for (final q in all) if (q.quiz.retakeOf == null && q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
   final last = latestSheet([for (final q in open) ...q.sheets]);
   if (last == null) return null;
-  final quiz = open.firstWhere((q) => q.quiz.id == last.quizId);
+  bool has(Iterable<SheetView> of) => of.any((s) => s.row.id == last.id);
+  // the quiz the sheet belongs to, else the original whose tries it joins (a retake quiz that is not open itself)
+  final quiz = open.where((q) => has(q.own)).firstOrNull ?? open.firstWhere((q) => has(q.sheets));
   return (quiz: quiz, cls: classToGoOn(quiz)!);
 }
 
 /// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.
 String homeLine(QuizSummary q) {
   final n = q.classNames.length;
-  final line = q.sheets.isNotEmpty
-      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.sheets.length, 'sheet')}'
+  final line = q.retakeLine != null
+      ? q.retakeLine!
+      : q.sheets.isNotEmpty
+      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.own.length, 'sheet')}'
       : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
 }

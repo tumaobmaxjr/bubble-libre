@@ -6,6 +6,7 @@ import '../../data/quiz_data.dart' show fmtNum;
 import '../../data/report.dart';
 import '../../theme.dart';
 import '../../widgets/board_icons.dart';
+import '../../widgets/charts.dart' show shownPercent;
 import '../../widgets/page.dart' show EmptyNote;
 import '../../widgets/search_field.dart';
 import '../../widgets/status_pill.dart';
@@ -152,23 +153,33 @@ class StudentColumns extends StatelessWidget {
 
 /// One cell of the table.
 class StudentCell extends StatelessWidget {
-  const StudentCell(this.row, {super.key, required this.scores});
+  const StudentCell(this.row, {super.key, required this.scores, this.onMark, this.onTries});
 
   final ReportRow row;
   final bool scores;
+
+  /// Opens the mark sheet: given for a cell with no sheet, where the tap marks instead of opening the summary.
+  final VoidCallback? onMark;
+
+  /// Opens the tries list: given for a cell with more than one try.
+  final VoidCallback? onTries;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final v = cellOf(row.result, scores: scores);
-    return SizedBox(
+    final cell = SizedBox(
       width: _cellWidth,
+      height: onMark == null && onTries == null ? null : studentRowHeight(context),
       child: Center(
-        child: switch (v.cell) {
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        switch (v.cell) {
           Cell.check => BoardIcons.check(size: 18, color: p.ink, stroke: 2.2),
           Cell.score => FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(fmtNum(row.right!), style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
+              // a retake quiz of another length: the count can't share the column, so a percent
+              child: Text(row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)}%' : fmtNum(row.right!),
+                  style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
             ),
           Cell.tile => const ToCheckTile(),
           Cell.missed => Padding(
@@ -176,9 +187,23 @@ class StudentCell extends StatelessWidget {
             child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
           ),
           Cell.dash => Text('–', style: sheetText(16, color: p.muted)),
+          Cell.excused || Cell.exempt => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(7)),
+                child: Text(v.cell == Cell.excused ? 'Excused' : 'Exempt', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
+              ),
+            ),
+          ),
         },
+        if (row.tries > 1) TriesMark(row.tries, compact: true),
+        ]),
       ),
     );
+    return onMark == null && onTries == null ? cell : InkWell(onTap: onMark ?? onTries, child: cell);
   }
 
   /// In words, for a screen reader.
@@ -186,12 +211,14 @@ class StudentCell extends StatelessWidget {
     final v = cellOf(row.result, scores: scores);
     final what = switch (v.cell) {
       Cell.check => 'scanned',
-      Cell.score => '${fmtNum(row.right!)} of ${fmtNum(row.total!)}${v.below ? ', below pass' : ''}',
+      Cell.score => '${row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)} percent' : '${fmtNum(row.right!)} of ${fmtNum(row.total!)}'}${v.below ? ', below pass' : ''}',
       Cell.tile => 'to check',
       Cell.missed => 'missed',
       Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : 'not scanned yet',
+      Cell.excused => 'excused',
+      Cell.exempt => 'exempt',
     };
-    return '${row.quiz.name}, $what';
+    return '${row.quiz.name}, $what${row.tries > 1 ? ', ${row.tries} tries' : ''}';
   }
 }
 
@@ -249,9 +276,13 @@ class StudentTableRow extends StatelessWidget {
 
 /// What the cells mean, at the end of the list.
 class StudentLegend extends StatelessWidget {
-  const StudentLegend({super.key, required this.scores});
+  const StudentLegend({super.key, required this.scores, this.tries = 0, this.percents = false});
 
   final bool scores;
+
+  /// The most tries any student has on a quiz here, and whether any cell is a percent: the legend explains only what shows.
+  final int tries;
+  final bool percents;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +307,12 @@ class StudentLegend extends StatelessWidget {
             Text('to check', style: style),
           ]),
           Text('Missed: no sheet', style: style),
+          if (tries > 1)
+            Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
+              BoardIcons.copy(size: 12, color: p.muted, stroke: 2.4),
+              Text('2: tries, the score shown counts', style: style),
+            ]),
+          if (percents) Text('%: counted try is a retake quiz of a different length', style: style),
         ]),
       ),
     );
@@ -290,12 +327,14 @@ List<Widget> studentRows(
   required bool scores,
   required ScrollController controller,
   required ValueChanged<StudentReport> onOpen,
+  required void Function(StudentReport, ReportRow) onMark,
+  void Function(StudentReport, ReportRow)? onTries,
 }) {
   if (shown.isEmpty) return const [EmptyNote('No student matches.')];
   // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);
-  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores)]};
+  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores, onMark: markable(x) ? () => onMark(r, x) : null, onTries: x.tries > 1 && onTries != null ? () => onTries(r, x) : null)]};
   return [
     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [

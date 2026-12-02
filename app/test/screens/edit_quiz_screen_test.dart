@@ -245,6 +245,16 @@ void main() {
       expect(await tester.runAsync(() => db.sheetsFor(copyId)), isEmpty);
     });
 
+    testWidgets('Make a new copy still saves the retake rule on the original', (tester) async {
+      await seed(tester);
+      await _tap(tester, '50');
+      await _tap(tester, 'More options');
+      await _tap(tester, 'Latest');
+      await _tap(tester, 'Save changes');
+      await _tap(tester, 'Save as a new copy');
+      expect((await _get(tester, db, id)).retakeRule, 'latest');
+    });
+
     testWidgets('name, pass mark, classes and date save to the same quiz, after the re-score sheet', (tester) async {
       await seed(tester);
       final before = await _get(tester, db, id);

@@ -3,6 +3,7 @@ library;
 
 import 'db.dart';
 import 'quiz_data.dart';
+import 'tries.dart';
 
 enum ReportResult {
   passed('Passed'),
@@ -11,18 +12,39 @@ enum ReportResult {
   toCheck('To check'),
   noKey('No key yet'),
   notMatched('Sheet not matched'),
-  notScanned('Not scanned yet');
+  notScanned('Not scanned yet'),
+
+  /// Marked by the teacher, with no sheet: nothing is left to do, and the quiz is not held against the student.
+  excused('Excused'),
+  exempt('Exempt');
 
   const ReportResult(this.label);
   final String label;
 }
 
 class ReportRow {
-  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent});
+  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent, this.tries = 0, this.sheetQuizId, this.asPercent = false, this.countedAt});
   final Quiz quiz;
   final ReportResult result;
+
+  /// The counted try's sheet, or the sheet to check; null with no sheet.
   final int? sheetId;
   final double? right, total, percent;
+
+  /// Sheets the student has on the quiz and its retake quizzes.
+  final int tries;
+
+  /// The quiz [sheetId] is on: the quiz, or one of its retake quizzes.
+  final int? sheetQuizId;
+
+  /// The counted try is on a retake quiz of a different length, so its count can't share a column: show a percent.
+  final bool asPercent;
+
+  /// When the counted try was scanned; null with no counted try.
+  final DateTime? countedAt;
+
+  /// What the summary shows as the row's date: the counted try's when there are tries, else the quiz's.
+  DateTime? get shownDate => tries > 1 && countedAt != null ? countedAt : date;
 
   DateTime? get date => quizDay(quiz);
 }
@@ -38,17 +60,18 @@ class StudentReport {
   /// The newest quiz with a sheet from the class, else the newest on the class.
   final Quiz? latest;
 
-  List<ReportRow> get _counted => [for (final r in rows) if (r.result != ReportResult.notScanned) r];
+  List<ReportRow> get _counted =>
+      [for (final r in rows) if (r.result != ReportResult.notScanned && r.result != ReportResult.excused && r.result != ReportResult.exempt) r];
 
   /// Mean percent of the scored rows.
   double? get average {
-    final p = [for (final r in rows) ?r.percent];
+    final p = [for (final r in rows) if (r.result != ReportResult.noKey) ?r.percent]; // no key yet: the score may still change
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
 
   int get taken => rows.where((r) => r.sheetId != null).length;
 
-  /// Quizzes the class has been scanned for: one nobody has a sheet on yet is not counted against anyone.
+  /// Quizzes the class has been scanned for: one nobody has a sheet on yet is not counted against anyone, and neither is an excused or exempt one.
   int get assigned => _counted.length;
 
   /// The different pass marks of the counted quizzes, low to high.
@@ -62,62 +85,90 @@ class StudentReport {
   bool get hasOpenRows => rows.any((r) => const {ReportResult.toCheck, ReportResult.noKey, ReportResult.notMatched}.contains(r.result));
 }
 
-ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets) {
-  final s = classSheets.where((s) => s.row.studentRowId == student.id).lastOrNull;
-  if (s == null) {
+/// [classSheets] are every try of the class on the quiz and its retake quizzes; [mark] is the student's, ignored while they have a sheet.
+ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets, String? mark, Map<int, int> sizes) {
+  final mine = classSheets.where((s) => s.row.studentRowId == student.id).toList()
+    ..sort((a, b) => a.row.createdAt != b.row.createdAt ? a.row.createdAt.compareTo(b.row.createdAt) : a.row.id.compareTo(b.row.id));
+  if (mine.isEmpty) {
+    final marked = mark == 'excused' ? ReportResult.excused : mark == 'exempt' ? ReportResult.exempt : null;
     // Only sheets moved in from another quiz or class: the class is not really on this quiz, so nobody else missed it.
-    if (classSheets.isEmpty || classSheets.every((c) => c.row.movedFrom != null)) return ReportRow(quiz, ReportResult.notScanned);
+    if (classSheets.isEmpty || classSheets.every((c) => c.row.movedFrom != null)) return ReportRow(quiz, marked ?? ReportResult.notScanned);
     // An unmatched sheet that may be theirs: telling a parent "Missed" could be false.
-    final maybeTheirs = classSheets.any((c) {
-      final read = clearlyReadId(c.row);
-      return c.row.studentRowId == null && (read == null || studentIdKey(read) == studentIdKey(student.studentId));
-    });
-    return ReportRow(quiz, maybeTheirs ? ReportResult.notMatched : ReportResult.missed);
+    return ReportRow(quiz, mayBeTheirs(classSheets, student) ? ReportResult.notMatched : marked ?? ReportResult.missed);
   }
-  final percent = s.percent;
+  final counted = countedTry(mine.map(tryOf).toList(), quiz.retakeRule);
+  final shown = counted == null ? null : mine.firstWhere((s) => s.row.id == counted.sheetId);
+  // A try to check shows first, but the score stays the finished tries'. Its sheet is the one to open.
+  final toCheck = mine.where((s) => s.toCheck > 0).lastOrNull;
+  final percent = counted?.percent;
   return ReportRow(
     quiz,
-    s.toCheck > 0
+    toCheck != null
         ? ReportResult.toCheck
-        : percent == null
+        // a try waiting for a key is open too, as in the dashboard: the counted score may still change
+        : percent == null || mine.any((s) => s.toCheck == 0 && s.percent == null)
             ? ReportResult.noKey
             : percent >= quiz.passPercent
                 ? ReportResult.passed
                 : ReportResult.below,
-    sheetId: s.row.id,
-    right: s.score,
-    total: s.score == null ? null : s.grade?.maxScore,
+    sheetId: (toCheck ?? shown ?? mine.last).row.id,
+    sheetQuizId: (toCheck ?? shown ?? mine.last).row.quizId,
+    asPercent: shown != null && shown.row.quizId != quiz.id && sizes[shown.row.quizId] != sizes[quiz.id],
+    countedAt: shown?.row.createdAt,
+    right: shown?.score,
+    total: shown?.score == null ? null : shown!.grade?.maxScore,
     percent: percent,
+    tries: mine.length,
   );
+}
+
+/// How many questions the quiz has, 0 if its template can't be read (then no try of it can be a percent).
+int questionsOf(Quiz q) {
+  try {
+    return questionCount(templateOf(q));
+  } catch (_) {
+    return 0;
+  }
 }
 
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
 Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool includeRemoved = false, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
-  final quizzes = await db.quizzesOfClass(classListId);
+  final onClass = await db.quizzesOfClass(classListId);
+  // A retake quiz is not a column: its sheets are tries on its original, if the class is on that too.
+  final quizzes = [for (final q in onClass) if (q.retakeOf == null || !onClass.any((o) => o.id == q.retakeOf)) q];
+  final retakes = [for (final q in onClass) if (!quizzes.contains(q)) q];
   if (onBad != null) {
-    quizzes.removeWhere((q) {
-      final bad = !quizParses(q);
-      if (bad) onBad('q${q.id}');
-      return bad;
-    });
+    bool bad(Quiz q) {
+      final unreadable = !quizParses(q);
+      if (unreadable) onBad('q${q.id}');
+      return unreadable;
+    }
+
+    quizzes.removeWhere(bad);
+    retakes.removeWhere(bad);
   }
   int when(Quiz q) => quizDay(q)?.millisecondsSinceEpoch ?? 0;
   quizzes.sort((a, b) => when(a) != when(b) ? when(a).compareTo(when(b)) : compareMade(a, b));
   final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
-  final keys = {for (final q in quizzes) q.id: keyOf(q)};
+  final keys = {for (final q in [...quizzes, ...retakes]) q.id: keyOf(q)};
+  // each quiz's sheets and its retake quizzes': the tries
+  final home = {for (final q in quizzes) q.id: q.id, for (final q in retakes) q.id: q.retakeOf!};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
   for (final r in await db.sheetsOfClass(classListId)) {
-    if (!sheets.containsKey(r.quizId)) continue;
-    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) sheets[r.quizId]!.add(v);
+    final into = sheets[home[r.quizId]]; // null: a quiz the class is not on, or one that can't be read
+    if (into == null) continue;
+    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) into.add(v);
   }
+  final marks = await db.marksOfClass(classListId);
+  final sizes = {for (final q in [...quizzes, ...retakes]) q.id: questionsOf(q)};
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   return [
     for (final s in students)
       if (only == null ? includeRemoved || s.removedAt == null : s.id == only)
         // A removed student was not on the list for later quizzes: only the ones they took.
-        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!)].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest)
+        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!, marks[(q.id, s.id)], sizes)].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest)
   ];
 }
 

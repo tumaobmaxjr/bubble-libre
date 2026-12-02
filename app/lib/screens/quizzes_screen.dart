@@ -104,6 +104,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
         else if (q.sheets.isEmpty) // a quiz with sheets was printed, whatever the flag says
           StatusPill(q.quiz.printedAt == null ? 'Not printed' : 'Not started', icon: BoardIcons.dashedCircle, muted: true)
+        else if (q.quiz.retakeOf != null)
+          const SizedBox.shrink() // a retake quiz has no progress of its own: its tries count with the original
         else if (q.quiz.keyJson != null && doneOnHome(q, all))
           StatusPill('Done', icon: BoardIcons.circleCheck)
         else
@@ -132,9 +134,11 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       padding: const EdgeInsets.only(top: 3),
       child: Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (q.classes.isNotEmpty) ClassDots([for (final c in q.classes) c.list]),
-        if (marked) ...[
+        if (q.retakeLine case final line?)
+          Text(line, style: style)
+        else if (marked) ...[
           Text(n == 1 ? shortClassName(q.classNames.single) : plural(n, 'class', 'classes'), style: style),
-          IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
+          IconCount(BoardIcons.doc, '${q.own.length}', label: plural(q.own.length, 'sheet')),
         ] else
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
         if (q.quiz.keyJson == null)

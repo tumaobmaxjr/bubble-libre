@@ -44,6 +44,7 @@ class BoardIcons {
   static final calendar = BoardIcon._([_rect(4, 5, 16, 15, 2), 'M4 10h16M9 3v4M15 3v4']);
   static final bars = BoardIcon._(['M5 20V11M12 20V5M19 20v-6']);
   static final more = BoardIcon._([], filled: [_circle(5, 12, 1.6), _circle(12, 12, 1.6), _circle(19, 12, 1.6)]);
+  static final moreVertical = BoardIcon._([], filled: [_circle(12, 5, 2.6), _circle(12, 12, 2.6), _circle(12, 19, 2.6)]);
   static final export = BoardIcon._(['M12 3v12', 'M8 7l4-4 4 4', 'M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6']);
   static final eyeOff = BoardIcon._([
     'M3 3l18 18',
@@ -53,6 +54,7 @@ class BoardIcons {
   static final warning = BoardIcon._(['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5M12 17.5h.01']);
   static final person = BoardIcon._([_circle(12, 8, 3.6), 'M5 20c0-3.8 3.1-6.3 7-6.3s7 2.5 7 6.3']);
   static final copy = BoardIcon._([_rect(9, 9, 11, 11, 2), 'M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15']);
+  static final retake = BoardIcon._(['M20 12a8 8 0 1 1-2.3-5.7', 'M20 4v5h-5']);
   static final shield = BoardIcon._(['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z']);
   static final image = BoardIcon._([_rect(3, 5, 18, 14, 2), _circle(9, 10, 1.8), 'M21 16l-5-5-8 8']);
   static final chevronUp = BoardIcon._(['M6 15l6-6 6 6']);
