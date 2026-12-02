@@ -9,7 +9,7 @@ import '../engine/engine.dart';
 
 /// The answers that aren't a class or a student: the rest of `answer(choice)` is a [ClassList] (which class, or
 /// the class to add to the quiz), a [Student] (Pick student) or a [NewStudent] (Add to class).
-enum ScanAnswer { leaveUnmatched, keepFirst, replace }
+enum ScanAnswer { leaveUnmatched, keepFirst, replace, saveRetake }
 
 /// The teacher says the whole stack is [list], the class being scanned: for the rest of this visit the same ID in two
 /// classes no longer asks.
@@ -37,7 +37,10 @@ sealed class SheetCard extends ScanCard {
 }
 
 class Saved extends SheetCard {
-  Saved(super.sheet, super.quiz, super.list);
+  Saved(super.sheet, super.quiz, super.list, {this.tryNo});
+
+  /// Set when the sheet was saved next to earlier ones as a retake: "Saved as try 2".
+  final int? tryNo;
 }
 
 /// Saved to a quiz that has no answer key yet.
@@ -79,9 +82,16 @@ class UnknownId extends SheetCard {
 
 /// Not saved yet (or, after Pick student, not moved yet): a sheet for this student is already there.
 class AlreadyScanned extends ScanCard {
-  AlreadyScanned(this.name, this.savedAt, this.quiz, this.list, {required this.sheetSaved});
+  AlreadyScanned(this.name, this.firstAt, this.savedAt, this.quiz, this.list,
+      {required this.sheetSaved, required this.tries, required this.canRetake});
   final String name;
-  final DateTime savedAt;
+
+  /// When the first and the last of the [tries] sheets were saved.
+  final DateTime firstAt, savedAt;
+  final int tries;
+
+  /// A sheet with a student can be saved as a retake; one with none can't (no tries to count).
+  final bool canRetake;
   final Quiz quiz;
   final ClassList list;
 
@@ -89,6 +99,12 @@ class AlreadyScanned extends ScanCard {
   final bool sheetSaved;
   @override
   bool get waits => true;
+
+  /// The filled button follows the first sheet: from an earlier day a second sheet is probably a retake, from today the same paper.
+  bool get firstIsToday {
+    final n = DateTime.now();
+    return firstAt.year == n.year && firstAt.month == n.month && firstAt.day == n.day;
+  }
 }
 
 class WhichClass extends ScanCard {
@@ -180,7 +196,7 @@ class ScanFlow extends ChangeNotifier {
 
   _Held? _held;
   var _working = false, _disposed = false;
-  Future<void> Function()? _keep, _replace;
+  Future<void> Function()? _keep, _replace, _retake;
 
   @override
   void dispose() {
@@ -190,7 +206,7 @@ class ScanFlow extends ChangeNotifier {
 
   void _show(ScanCard? card) {
     _card = card;
-    if (!(card?.waits ?? false)) _held = _keep = _replace = null;
+    if (!(card?.waits ?? false)) _held = _keep = _replace = _retake = null;
     if (!_disposed) notifyListeners();
   }
 
@@ -254,6 +270,8 @@ class ScanFlow extends ChangeNotifier {
           // the card goes only once the answer worked: a failed save keeps the card and the held sheet
           if (choice == ScanAnswer.replace) {
             await _replace?.call();
+          } else if (choice == ScanAnswer.saveRetake) {
+            await _retake?.call();
           } else {
             await _keep?.call();
             _show(null);
@@ -369,17 +387,22 @@ class ScanFlow extends ChangeNotifier {
                           : s.responsesJson == answers)))
           s,
     ];
-    Future<void> save() => _insert(held, list, student, moved, replacing: earlier);
+    // Replace replaces the latest try only; with no student there are no tries, and it replaces what matched
+    Future<void> save() => _insert(held, list, student, moved, replacing: student == null ? earlier : earlier.reversed.take(1).toList());
     if (earlier.isEmpty) return save();
     _show(AlreadyScanned(
       (student == null ? null : lastFirst(student.name)) ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
+      earlier.first.createdAt,
       earlier.last.createdAt,
       held.quiz,
       list,
       sheetSaved: false,
+      tries: earlier.length,
+      canRetake: student != null,
     ));
     _keep = null;
     _replace = save;
+    _retake = student == null ? null : () => _insert(held, list, student, moved, replacing: const [], tryNo: earlier.length + 1);
   }
 
   Future<void> _insert(
@@ -388,6 +411,7 @@ class ScanFlow extends ChangeNotifier {
     Student? student,
     MovedFrom? moved, {
     required List<SheetRow> replacing,
+    int? tryNo,
   }) async {
     final o = held.outcome;
     final id = await _db.transaction(() async {
@@ -414,7 +438,7 @@ class ScanFlow extends ChangeNotifier {
     _savedIds.add(id);
     _moved.removeWhere((m) => replacing.any((s) => s.id == m));
     if (moved != null) _moved.add(id); // before the card, so a card that fails can't leave a moved sheet unlisted
-    await _finish(id, o.templateId, list.id, moved: moved, noId: held.sentId == null, left: held.left);
+    await _finish(id, o.templateId, list.id, moved: moved, noId: held.sentId == null, left: held.left, tryNo: tryNo);
   }
 
   /// Gives the saved [sheet] to [student], moving it to their class, after the duplicate question there.
@@ -425,9 +449,10 @@ class ScanFlow extends ChangeNotifier {
       for (final s in await _db.sheetsFor(row.quizId))
         if (s.id != row.id && s.classListId == student.classListId && s.studentRowId == student.id) s,
     ];
-    Future<void> link() async {
+    Future<void> link({bool retake = false}) async {
+      final replaced = retake ? const <SheetRow>[] : earlier.reversed.take(1).toList(); // Replace replaces the latest try only
       await _db.transaction(() async {
-        for (final s in earlier) {
+        for (final s in replaced) {
           await _db.deleteSheet(s.id);
         }
         if (row.classListId == student.classListId) {
@@ -436,18 +461,21 @@ class ScanFlow extends ChangeNotifier {
           await _db.setSheetClass(row.id, student.classListId, studentRowId: student.id);
         }
       });
-      _moved.removeWhere((m) => earlier.any((s) => s.id == m));
-      _savedIds.removeAll([for (final s in earlier) s.id]);
-      await _finish(row.id, row.quizId, student.classListId, moved: null, noId: false);
+      _moved.removeWhere((m) => replaced.any((s) => s.id == m));
+      _savedIds.removeAll([for (final s in replaced) s.id]);
+      await _finish(row.id, row.quizId, student.classListId, moved: null, noId: false, tryNo: retake ? earlier.length + 1 : null);
     }
 
     if (earlier.isEmpty) return link();
     _show(AlreadyScanned(
       lastFirst(student.name),
+      earlier.first.createdAt,
       earlier.last.createdAt,
       (await _db.getQuiz(row.quizId))!,
       await _db.getClassList(student.classListId),
       sheetSaved: true,
+      tries: earlier.length,
+      canRetake: true,
     ));
     _keep = () async {
       await _db.deleteSheet(row.id);
@@ -456,6 +484,7 @@ class ScanFlow extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     };
     _replace = link;
+    _retake = () => link(retake: true);
   }
 
   Future<void> _finish(
@@ -465,9 +494,10 @@ class ScanFlow extends ChangeNotifier {
     required MovedFrom? moved,
     required bool noId,
     bool left = false,
+    int? tryNo,
   }) async {
     try {
-      await _showFor(sheetId, sheetQuizId, classListId, moved: moved, noId: noId, left: left);
+      await _showFor(sheetId, sheetQuizId, classListId, moved: moved, noId: noId, left: left, tryNo: tryNo);
     } catch (_) {
       // the sheet is saved: a card that can't be built must not look like a refused photo
       _show(Trouble(saved: true));
@@ -481,6 +511,7 @@ class ScanFlow extends ChangeNotifier {
     required MovedFrom? moved,
     required bool noId,
     required bool left,
+    int? tryNo,
   }) async {
     final quiz = (await _db.getQuiz(sheetQuizId))!;
     final list = await _db.getClassList(classListId);
@@ -495,7 +526,7 @@ class ScanFlow extends ChangeNotifier {
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
       _ when quiz.keyJson == null => SavedNoKey(view, quiz, list),
-      _ => Saved(view, quiz, list),
+      _ => Saved(view, quiz, list, tryNo: tryNo),
     });
   }
 }

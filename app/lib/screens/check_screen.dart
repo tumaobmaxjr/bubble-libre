@@ -14,7 +14,9 @@ import '../theme.dart';
 import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/page.dart';
+import '../widgets/retake_rule_sheet.dart';
 import '../widgets/ruled.dart';
+import 'scan_flow.dart' show ScanAnswer;
 import 'scan_screen.dart';
 
 /// One thing to check: a flag on a sheet, or (flag null) a sheet not matched to a student.
@@ -102,14 +104,17 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
         .toList();
     if (others.isNotEmpty) {
       if (!mounted) return;
-      final replace = await askReplace(context, lastFirst(student.name));
-      if (replace == null) return;
-      // Keep the first: this sheet goes. Replace: the earlier one goes.
+      final choice = await askReplace(context, lastFirst(student.name), firstAt: others.first.createdAt, tries: others.length);
+      if (choice == null) return;
+      // a retake needs the quiz's rule first; Back leaves the sheet as it was
+      if (choice == ScanAnswer.saveRetake) {
+        final quiz = await _db.getQuiz(widget.quizId);
+        if (quiz == null || !mounted || !await ensureRetakeRule(context, _db, quiz, action: 'Save as retake')) return;
+      }
+      // Keep the first: this sheet goes. Replace: the latest earlier try goes. Save as retake: nothing goes.
       await _db.transaction(() async {
-        if (!replace) return _db.deleteSheet(s.row.id);
-        for (final r in others) {
-          await _db.deleteSheet(r.id);
-        }
+        if (choice == ScanAnswer.keepFirst) return _db.deleteSheet(s.row.id);
+        if (choice == ScanAnswer.replace) await _db.deleteSheet(others.last.id);
         await _db.setSheetStudent(s.row.id, student.id);
       });
     } else {

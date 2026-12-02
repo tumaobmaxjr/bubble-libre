@@ -1,0 +1,164 @@
+import 'dart:convert';
+
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/screens/scan_flow.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Task 2: a second sheet for the same student on the same quiz can be saved as a retake, next to the first.
+void main() {
+  late AppDb db;
+  late int math, malunggay;
+  late Student ana;
+
+  ScanOutcome sheet(String id, String answer) =>
+      ScanOutcome(templateId: math, responses: {'student_id': id, 'q1': answer, 'q2': 'A', 'q3': 'A'}, flags: const []);
+
+  Future<List<SheetRow>> rows() => db.sheetsFor(math);
+  Future<String> q1(SheetRow r) async => jsonDecode(r.responsesJson)['q1'] as String;
+
+  /// A saved sheet of Ana's, [days] days old.
+  Future<int> seed(String answer, {int days = 0}) async {
+    final id = await db.addSheet(
+        quizId: math,
+        classListId: malunggay,
+        studentRowId: ana.id,
+        responsesJson: jsonEncode({'student_id': '111111', 'q1': answer, 'q2': 'A', 'q3': 'A'}),
+        flagsJson: '[]',
+        resolvedJson: '{}');
+    await db.customStatement('UPDATE sheets SET created_at = ? WHERE id = ?',
+        [DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch ~/ 1000, id]);
+    return id;
+  }
+
+  setUp(() async {
+    db = AppDb.memory();
+    math = await createQuiz(db, {
+      'name': 'Math Quiz 3',
+      'paper': 'a4',
+      'student_id_digits': 6,
+      'sections': [{'type': 'options', 'options': 4, 'count': 3}],
+    });
+    await db.setKey(math, jsonEncode({'template_id': math, 'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}}));
+    malunggay = await db.addClassList('Grade 8 Malunggay');
+    await db.addStudent(classListId: malunggay, studentId: '111111', name: 'Reyes, Ana');
+    await db.addStudent(classListId: malunggay, studentId: '222222', name: 'Cruz, Ben');
+    ana = (await db.studentsIn(malunggay)).firstWhere((s) => s.studentId == '111111');
+    await db.setQuizClasses(math, [malunggay]);
+  });
+  tearDown(() => db.close());
+
+  ScanFlow flow() => ScanFlow(db, quizId: math, classId: malunggay);
+
+  test('Save as retake keeps the first sheet and adds the new one as try 2', () async {
+    final first = await seed('A', days: 7);
+    final f = flow();
+    await f.handle(sheet('111111', 'B'));
+    final card = f.card as AlreadyScanned;
+    expect((card.tries, card.canRetake), (1, true));
+    await f.answer(ScanAnswer.saveRetake);
+    final saved = await rows();
+    expect(saved.map((r) => r.studentRowId), [ana.id, ana.id]);
+    expect(saved.first.id, first);
+    expect([for (final r in saved) await q1(r)], ['A', 'B']);
+    expect((f.card as Saved).tryNo, 2);
+  });
+
+  test('with 2 tries, Replace replaces only the latest', () async {
+    final first = await seed('A', days: 14);
+    final second = await seed('B', days: 7);
+    final f = flow();
+    await f.handle(sheet('111111', 'C'));
+    expect((f.card as AlreadyScanned).tries, 2);
+    await f.answer(ScanAnswer.replace);
+    final saved = await rows();
+    expect(saved.map((r) => r.id), isNot(contains(second)));
+    expect(saved.first.id, first);
+    expect([for (final r in saved) await q1(r)], ['A', 'C']);
+    expect(f.card, isA<Saved>());
+    expect((f.card as Saved).tryNo, isNull);
+  });
+
+  test('with 2 tries, Save as try 3 adds a third, and Don\'t save adds nothing', () async {
+    await seed('A', days: 14);
+    await seed('B', days: 7);
+    final f = flow();
+    await f.handle(sheet('111111', 'C'));
+    await f.answer(ScanAnswer.keepFirst);
+    expect(await rows(), hasLength(2));
+    expect(f.card, isNull);
+    await f.handle(sheet('111111', 'C'));
+    await f.answer(ScanAnswer.saveRetake);
+    expect([for (final r in await rows()) await q1(r)], ['A', 'B', 'C']);
+    expect((f.card as Saved).tryNo, 3);
+  });
+
+  test('with one try, Keep first and Replace work as before', () async {
+    final first = await seed('A');
+    var f = flow();
+    await f.handle(sheet('111111', 'B'));
+    await f.answer(ScanAnswer.keepFirst);
+    expect((await rows()).single.id, first);
+    f = flow();
+    await f.handle(sheet('111111', 'B'));
+    await f.answer(ScanAnswer.replace);
+    expect([for (final r in await rows()) await q1(r)], ['B']);
+  });
+
+  test('the date rule reads the first sheet', () async {
+    await seed('A', days: 7);
+    await seed('B');
+    final f = flow();
+    await f.handle(sheet('111111', 'C'));
+    final c = f.card as AlreadyScanned;
+    expect(c.firstIsToday, isFalse);
+    expect(c.savedAt.day, DateTime.now().day); // the line names the last one
+  });
+
+  test('a sheet with no student cannot be a retake: the card keeps its two choices', () async {
+    final f = flow();
+    await f.handle(sheet('999999', 'A')); // unknown ID: saved with no student
+    await f.answer(ScanAnswer.leaveUnmatched);
+    await f.handle(sheet('999999', 'A')); // the same ID again
+    expect(f.card, isA<AlreadyScanned>());
+    expect((f.card as AlreadyScanned).canRetake, isFalse);
+  });
+
+  group('Pick student on a saved sheet', () {
+    Future<ScanFlow> picking() async {
+      final f = flow();
+      await f.handle(sheet('999999', 'Z'));
+      expect(f.card, isA<UnknownId>());
+      await f.answer(ana);
+      return f;
+    }
+
+    test('Save as retake links the sheet and keeps the earlier ones', () async {
+      await seed('A', days: 7);
+      final f = await picking();
+      expect(f.card, isA<AlreadyScanned>());
+      await f.answer(ScanAnswer.saveRetake);
+      expect([for (final r in await rows()) (await q1(r), r.studentRowId)], [('A', ana.id), ('Z', ana.id)]);
+      expect((f.card as Saved).tryNo, 2);
+    });
+
+    test('Replace removes only the latest earlier one', () async {
+      final first = await seed('A', days: 14);
+      await seed('B', days: 7);
+      final f = await picking();
+      expect((f.card as AlreadyScanned).tries, 2);
+      await f.answer(ScanAnswer.replace);
+      final saved = await rows();
+      expect(saved.first.id, first);
+      expect([for (final r in saved) await q1(r)], ['A', 'Z']);
+    });
+
+    test('Keep first deletes the new sheet', () async {
+      await seed('A');
+      final f = await picking();
+      await f.answer(ScanAnswer.keepFirst);
+      expect([for (final r in await rows()) await q1(r)], ['A']);
+    });
+  });
+}
