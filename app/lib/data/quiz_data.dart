@@ -222,8 +222,14 @@ DateTime? quizDay(Quiz quiz) {
 }
 
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const []});
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName});
   final Quiz quiz;
+
+  /// The original's name, when this is a retake quiz.
+  final String? retakeOfName;
+
+  /// "N sheets · retake of X" for a retake quiz with its own sheets: it shows this in place of progress, since its tries count with the original.
+  String? get retakeLine => retakeOfName == null || own.isEmpty ? null : '${plural(own.length, 'sheet')} · retake of $retakeOfName';
   final int questions;
   final List<String> classNames;
   final List<SheetView> sheets;
@@ -289,7 +295,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         total: totalOf(last.classListId),
       );
     }
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
       for (final id in await db.classesOf(q.id))
         if (lists[id] case final list?)
           ClassProgress(
@@ -322,7 +328,8 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
 
 /// The quiz on Home's card: the most recent scan among quizzes with sheets left to scan or check, and its [classToGoOn].
 ({QuizSummary quiz, ClassProgress cls})? inProgress(List<QuizSummary> all) {
-  final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
+  // a retake quiz is never in progress itself: its tries are the original's progress
+  final open = [for (final q in all) if (q.quiz.retakeOf == null && q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
   final last = latestSheet([for (final q in open) ...q.sheets]);
   if (last == null) return null;
   bool has(Iterable<SheetView> of) => of.any((s) => s.row.id == last.id);
@@ -334,7 +341,9 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
 /// A Home row's one secondary line: class and sheets once marked, else questions and what comes next.
 String homeLine(QuizSummary q) {
   final n = q.classNames.length;
-  final line = q.sheets.isNotEmpty
+  final line = q.retakeLine != null
+      ? q.retakeLine!
+      : q.sheets.isNotEmpty
       ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.own.length, 'sheet')}'
       : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;

@@ -299,7 +299,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
         StudentLegend(
           scores: scores,
           tries: shown.fold(0, (n, r) => r.rows.fold(n, (m, x) => x.tries > m ? x.tries : m)),
-          percents: shown.any((r) => r.rows.any((x) => x.asPercent)),
+          percents: scores && shown.any((r) => r.rows.any((x) => x.asPercent)),
         ),
       ]),
     ];

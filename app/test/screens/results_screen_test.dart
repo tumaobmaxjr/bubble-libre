@@ -149,7 +149,7 @@ void main() {
     await tester.tap(find.text('Missing 2'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsNothing);
-    expect(rowNames(tester, ['Santos, Carla', 'Lim, Dan']), ['Santos, Carla', 'Lim, Dan']);
+    expect(rowNames(tester, ['Lim, Dan', 'Santos, Carla']), ['Lim, Dan', 'Santos, Carla']); // by last name
     expect(find.text('3'), findsOneWidget);
   });
 

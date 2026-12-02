@@ -208,7 +208,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               Text(text, style: sheetText(14, color: p.muted)),
                             ]),
                           ),
-                        if (classToGoOn(q) != null && sheets.isNotEmpty) StatusPill('Scanning', icon: BoardIcons.halfCircle),
+                        if (q.retakeLine case final line?)
+                          Text(line, style: sheetText(14, color: p.muted))
+                        else if (classToGoOn(q) != null && sheets.isNotEmpty)
+                          StatusPill('Scanning', icon: BoardIcons.halfCircle),
                       ]),
                     ]),
                   ),
@@ -216,8 +219,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
                       answerKey: hasKey ? 'Set' : 'Not set',
-                      scanned: '$scanned/$total',
-                      scannedSay: '$scanned of $total sheets scanned, $left still to scan',
+                      // a retake quiz has no total of its own: its sheets are tries on the original
+                      scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
+                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),
@@ -247,7 +251,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           gap: 12,
                           leading: ClassDot(c.list, size: 12),
                           title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                          subtitle: Padding(
+                          subtitle: quiz.retakeOf != null ? null : Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(spacing: 10, children: [
                               Expanded(
@@ -455,7 +459,7 @@ class _Strip extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
           line,
-          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: '/${scanned.split('/').last}')),
+          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
           line,
           Expanded(
               child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),

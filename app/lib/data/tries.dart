@@ -111,7 +111,8 @@ int markedStudents(Map<int, String> marks, Iterable<Student> classStudents, Iter
     markedIds(marks, classStudents, sheets).length;
 
 /// One student's row on Results: the try that counts (else the latest) and the try to check, if any: Check wins the row.
-typedef ResultRow = ({SheetView shown, SheetView? check, int tries});
+/// [noKey]: a try waits for a key, so no score shows: it could be the higher one.
+typedef ResultRow = ({SheetView shown, SheetView? check, int tries, bool noKey});
 
 /// What Results shows for a class on a quiz family, counted by student and never by sheet.
 typedef ResultsView = ({
@@ -125,7 +126,10 @@ typedef ResultsView = ({
 
 /// [tries] are every sheet of the class on the original and its retake quizzes; [marks] are the original's.
 ResultsView resultsOf(List<SheetView> tries, List<Student> classStudents, Map<int, String> marks, String? rule) {
-  final counted = countedSheets(tries, rule);
+  bool waitsForKey(SheetView s) => s.toCheck == 0 && s.percent == null;
+  final noKey = {for (final s in tries) if (s.student != null && waitsForKey(s)) s.student!.id};
+  // a student with a try waiting for a key has no score, as in the report: it is left out of the stats too
+  final counted = [for (final c in countedSheets(tries, rule)) if (!noKey.contains(c.student!.id)) c];
   final markedSet = markedIds(marks, classStudents, tries);
   final students = [for (final s in classStudents) if (!markedSet.contains(s.id)) s];
   final withSheet = {for (final s in tries) s.row.studentRowId};
@@ -137,21 +141,31 @@ ResultsView resultsOf(List<SheetView> tries, List<Student> classStudents, Map<in
     for (final list in mine.values)
       () {
         final ordered = [...list]..sort((a, b) => a.row.createdAt != b.row.createdAt ? a.row.createdAt.compareTo(b.row.createdAt) : a.row.id.compareTo(b.row.id));
-        final count = counted.where((c) => c.student!.id == ordered.first.student!.id).firstOrNull;
-        return (shown: count ?? ordered.last, check: ordered.where((s) => s.toCheck > 0).lastOrNull, tries: ordered.length);
+        final id = ordered.first.student!.id;
+        final count = counted.where((c) => c.student!.id == id).firstOrNull;
+        return (shown: count ?? ordered.last, check: ordered.where((s) => s.toCheck > 0).lastOrNull, tries: ordered.length, noKey: noKey.contains(id));
       }(),
-    for (final s in tries) if (s.student == null) (shown: s, check: s, tries: 1), // a sheet no student owns yet: it has to be checked
+    for (final s in tries) if (s.student == null) (shown: s, check: s, tries: 1, noKey: false), // a sheet no student owns yet: it has to be checked
   ];
   final order = byLastName([for (final r in rows) r.shown]);
   return (
     rows: [for (final s in order) rows.firstWhere((r) => r.shown.row.id == s.row.id)],
     counted: counted,
     students: students,
-    missing: [for (final s in students) if (!withSheet.contains(s.id)) s],
-    marked: [for (final s in classStudents) if (markedSet.contains(s.id)) s],
+    missing: _byLastName([for (final s in students) if (!withSheet.contains(s.id)) s]),
+    marked: _byLastName([for (final s in classStudents) if (markedSet.contains(s.id)) s]),
     scanned: scannedStudents(tries),
   );
 }
+
+/// "Last, First" order, as the rows show names; ties by the whole name, then id.
+List<Student> _byLastName(List<Student> students) => students
+  ..sort((a, b) {
+    final c = lastNameKey(a.name).compareTo(lastNameKey(b.name));
+    if (c != 0) return c;
+    final n = foldName(a.name).compareTo(foldName(b.name));
+    return n != 0 ? n : a.id.compareTo(b.id);
+  });
 
 /// One try in the tries list.
 typedef TryEntry = ({int number, SheetView sheet, Quiz quiz, bool counts});

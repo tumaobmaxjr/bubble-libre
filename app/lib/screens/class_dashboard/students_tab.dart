@@ -334,7 +334,7 @@ List<Widget> studentRows(
   // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);
-  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores, onMark: markable(x.result) ? () => onMark(r, x) : null, onTries: x.tries > 1 && onTries != null ? () => onTries(r, x) : null)]};
+  final cells = {for (final r in shown) r: [for (final x in r.rows) StudentCell(x, scores: scores, onMark: markable(x) ? () => onMark(r, x) : null, onTries: x.tries > 1 && onTries != null ? () => onTries(r, x) : null)]};
   return [
     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [

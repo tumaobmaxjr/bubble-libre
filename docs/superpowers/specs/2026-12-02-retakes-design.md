@@ -80,7 +80,7 @@ same tokens, type and components as `2026-11-06-scan-anywhere/`.
 | Quiz menu | `Make a retake quiz` / `New questions or key, same students. Scores count as tries.`; on a retake quiz `Make another retake quiz` |
 | New quiz note | `Retake of {Quiz}.` (bold) + ` Scores count as tries for the same students in {classes}. {Highest} counts.`; name `{Quiz} retake` (`{Quiz} retake {n}` after the first); key row `Copied from {Quiz} · change it if the questions change` |
 | Tries mark | `{N} tries` (glyph + number only in the 60-wide cell); screen reader: `{score}, {N} tries` |
-| Tries sheet | Eyebrow `{Last, First} · {Quiz}`; title `{N} tries`; line `{Highest} counts. Change it in Edit quiz.`; row `Try {n} · {Nov 18}` / `{quiz name}[ · {25} questions]`; pill `Counts`; waiting `Doesn't count until checked`; foot `Each try is scored on its own quiz's key and compared by percent. A tie goes to the newer try.` |
+| Tries sheet | Eyebrow `{Last, First} · {Quiz}`; title `{N} tries`; line `{Highest} counts. Change it in Edit quiz.`; row `Try {n} · {Nov 18}` / `{quiz name}[ · {25} questions]`; pill `Counts`; waiting `Doesn't count until checked`; foot `Each try is scored on its own quiz's key and compared by percent. A tie goes to the newer try.`; a try on a quiz with no key `Answer key not set` |
 | Legend (Students tab) | `{glyph}2: tries, the score shown counts` · `%: counted try is a retake quiz of a different length` |
 | Mark sheet | Eyebrow `{Quiz} · {date}`; title `{Last, First}`; status `No sheet scanned` or the pill |
 | Mark rows | `Mark excused` / `Missed it for a good reason. May still hand in a make-up.` · `Mark exempt` / `Doesn't have to take this quiz.` · `Clear mark` / `Back to Missed: counts as missing again.` · `Mark exempt instead` / `Mark excused instead` |
@@ -89,13 +89,16 @@ same tokens, type and components as `2026-11-06-scan-anywhere/`.
 | ⋮ button label | `Mark {Last, First} excused or exempt` |
 | Results section | `Excused or exempt · {N}` |
 | Summary bar legend | `{N} excused or exempt` |
+| Retake quiz, Home / Quizzes / Quiz screen | `{N} sheets · retake of {Original}` in place of the progress pill (N = its own sheets); it is never the in-progress card |
+| Retake quiz, Results | One line under the header: `With {Original}: every try counts there.` |
 | Excel | The cell reads `Excused` / `Exempt`; there is one counted score per student |
 
 ## States and rules (from the plan)
 
 - Each try is its own `sheets` row, with no limit. `countedTry(tries, rule)` compares percents, gives ties to the latest,
   and skips tries still to check or waiting for a key.
-- If every try is waiting, the cell shows the Check tile, or "–" when the quiz has no key.
+- If any try is waiting, the cell shows the Check tile, or "–" when the quiz has no key: a waiting try could be the higher one, so no score is shown.
+  Results flags that row the same way: no score, status `No key yet`, and it is left out of the stats.
 - A mark is ignored while a try exists, and comes back if the tries are deleted. The mark sheet never opens for a student
   with a try.
 - `student_marks` is deleted with its quiz or student. It is in schema 7 and in the backup.

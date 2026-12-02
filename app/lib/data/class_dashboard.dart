@@ -70,8 +70,10 @@ CellView cellOf(ReportResult r, {required bool scores}) => switch (r) {
 String? markOf(ReportResult r) => r == ReportResult.excused ? 'excused' : r == ReportResult.exempt ? 'exempt' : null;
 
 /// A cell the teacher can mark: no sheet and nothing to wait for. A student with a try has a score, a check or a tile there instead.
-bool markable(ReportResult r) =>
-    r == ReportResult.missed || r == ReportResult.notScanned || r == ReportResult.excused || r == ReportResult.exempt;
+/// Marks live on the original, so a retake-quiz column (a class on the retake but not its original) is not markable.
+bool markable(ReportRow row) =>
+    row.quiz.retakeOf == null &&
+    (row.result == ReportResult.missed || row.result == ReportResult.notScanned || row.result == ReportResult.excused || row.result == ReportResult.exempt);
 
 /// To check: a to-check or not-matched result among the class's quizzes.
 bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.toCheck || x.result == ReportResult.notMatched);

@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
+import '../data/report.dart' show questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
 import '../theme.dart';
@@ -91,10 +92,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           await triesOfQuiz(db, root, classListId: widget.classListId),
           await db.studentsIn(widget.classListId),
           await db.marksFor(root.id),
+          {for (final q in [root, ...await db.retakesOf(root.id)]) q.id: questionsOf(q)}, // to tell a try of another length
         );
       },
-      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>) data) {
-        final (quiz, root, list, tries, allStudents, marks) = data;
+      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>) data) {
+        final (quiz, root, list, tries, allStudents, marks, sizes) = data;
         final p = context.palette;
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final v = resultsOf(tries, allStudents, marks, root.retakeRule);
@@ -151,6 +153,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         ),
                       ]),
                     ),
+                    if (quiz.retakeOf != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+                        child: Text('With ${root.name}: every try counts there.', style: sheetText(14, color: p.muted)),
+                      ),
                     if (tries.isNotEmpty) _strip(context, root, st, checking, toCheck, quiz),
                     if (st.counted > 0)
                       Padding(
@@ -186,8 +193,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     ),
                     Builder(builder: (_) {
                       final rows = switch (_view) {
-                        _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root.passPercent, scores)],
-                        _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root.passPercent, scores)],
+                        _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root, scores, sizes)],
+                        _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root, scores, sizes)],
                         _View.notScanned => [
                             for (final s in missing)
                               if (found(s.name, s.studentId)) _markRow(context, root, s, null),
@@ -377,11 +384,14 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));
 
   /// One student: the try that counts, Check if a try waits, and "N tries" when there are more. The row opens the summary, or the sheet to check.
-  Widget _row(BuildContext context, Quiz viewed, ResultRow r, int passPercent, bool scores) {
+  Widget _row(BuildContext context, Quiz viewed, ResultRow r, Quiz root, bool scores, Map<int, int> sizes) {
+    final passPercent = root.passPercent;
     final p = context.palette;
     final s = r.shown, check = r.check;
     final score = check == null ? s.score : null, percent = check == null ? s.percent : null, student = s.student;
     final below = scores && percent != null && percent < passPercent;
+    // the counted try is on a retake quiz of another length: its count can't share a list with the rest, so a percent, as in the cell
+    final asPercent = s.row.quizId != root.id && sizes[s.row.quizId] != sizes[root.id];
     final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
     return RuledRow(
       vertical: 11,
@@ -398,6 +408,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
               if (check != null)
                 Semantics(label: '${check.toCheck} to check', excludeSemantics: true, child: ToCheckPill(check.toCheck, text: 'Check'))
+              else if (r.noKey)
+                const StatusPill('No key yet', strong: true, muted: true)
               else if (score != null && !scores)
                 Semantics(
                   label: 'Score hidden',
@@ -409,10 +421,10 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 )
               else if (score != null)
                 Semantics(
-                  label: '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}${below ? ', below pass' : ''}',
+                  label: '${asPercent ? '${shownPercent(percent!, passPercent)} percent' : '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}'}${below ? ', below pass' : ''}',
                   excludeSemantics: true,
                   child: Text(
-                    '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
+                    asPercent ? '${shownPercent(percent!, passPercent)}%' : '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
                     style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
                   ),
                 ),
