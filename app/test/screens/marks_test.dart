@@ -3,17 +3,27 @@ import 'dart:convert';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/report.dart';
+import 'package:bubblelibre/data/class_dashboard.dart';
+import 'package:bubblelibre/screens/class_dashboard/parts.dart' show BarLegend, barLabel;
 import 'package:bubblelibre/screens/class_dashboard/students_tab.dart';
 import 'package:bubblelibre/screens/class_dashboard/summary_card.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'class_dashboard_test.dart' show seedDashboard;
 import 'harness.dart';
+
+/// A database whose setMark throws.
+class _MarkFailsDb extends AppDb {
+  _MarkFailsDb() : super(NativeDatabase.memory());
+  @override
+  Future<bool> setMark(int quizId, int studentRowId, String? mark) => Future.error(StateError('disk'));
+}
 
 Future<int> _quizId(WidgetTester tester, AppDb db, String name) async =>
     (await tester.runAsync(() async => (await db.allQuizzes()).firstWhere((q) => q.name == name).id))!;
@@ -31,6 +41,70 @@ Future<void> _tapMark(WidgetTester tester, String row) async {
 
 void main() {
   setUpAll(loadBundledFont);
+
+  group('the mark sheet refuses what the database refuses', () {
+    Future<void> openMark(WidgetTester tester, AppDb db) async {
+      final c = await seedDashboard(tester, db);
+      final q2 = await _quizId(tester, db, 'Quiz 2');
+      await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
+      await tester.tap(find.text('Missing 1'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await settle(tester);
+    }
+
+    testWidgets('only try on a retake quiz: the original lists them as Missing; Mark excused says why and changes nothing', (tester) async {
+      final db = testDb(tester);
+      final c = await seedDashboard(tester, db);
+      final q2 = await _quizId(tester, db, 'Quiz 2'), dan = await _student(tester, db, 'Dan Tan');
+      await tester.runAsync(() async {
+        final retake = await createQuiz(db, {'name': 'Quiz 2 retake', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 10}]});
+        await (db.update(db.quizzes)..where((q) => q.id.equals(retake))).write(QuizzesCompanion(retakeOf: Value(q2)));
+        await db.addSheet(quizId: retake, classListId: c, studentRowId: dan, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      });
+      await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
+      await tester.tap(find.text('Missing 1'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await settle(tester);
+      await _tapMark(tester, 'Mark excused');
+      expect(find.text("Tan, Dan has a sheet now, so it can't be marked."), findsOneWidget);
+      expect(find.text('No sheet scanned'), findsOneWidget); // the sheet stays open
+      expect(await tester.runAsync(() => db.marksFor(q2)), isEmpty);
+    });
+
+    testWidgets('an error says "Couldn\'t do that. Try again." and the sheet stays', (tester) async {
+      final db = _MarkFailsDb();
+      addTearDown(() => tester.runAsync(db.close));
+      await openMark(tester, db);
+      await _tapMark(tester, 'Mark excused');
+      expect(find.text("Couldn't do that. Try again."), findsOneWidget);
+      expect(find.text('No sheet scanned'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a summary row that opens the mark sheet says so to a screen reader', (tester) async {
+    final db = testDb(tester);
+    await seedDashboard(tester, db);
+    final dan = await _student(tester, db, 'Dan Tan');
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: dan), height: 844);
+    final handle = tester.ensureSemantics();
+    expect(tester.getSemantics(find.text('Quiz 2').first), isSemantics(onTapHint: 'Mark excused or exempt'));
+    handle.dispose();
+  });
+
+  testWidgets('the legend says "absent" once the quiz is Done, "not scanned" before', (tester) async {
+    const s = ClassQuizSummary(total: 3, scanned: 2, toCheck: 0, counted: 2, passed: 1, unscored: 0);
+    for (final (newer, words) in [(true, '1 absent'), (false, '1 not scanned')]) {
+      await pumpScreen(tester, testDb(tester), Scaffold(body: BarLegend(s, newerQuizExists: newer)));
+      expect(find.textContaining(words, findRichText: true), findsOneWidget);
+    }
+  });
+
+  test('the bar says how many are excused or exempt to a screen reader', () {
+    const s = ClassQuizSummary(total: 3, scanned: 1, toCheck: 0, counted: 1, passed: 1, unscored: 0, marked: 2);
+    expect(barLabel('Quiz', s), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
+  });
 
   group('Students tab', () {
     testWidgets('a Missed cell opens the mark sheet; Mark excused turns it into the Excused pill and the card counts it', (tester) async {

@@ -91,7 +91,7 @@ void main() {
     expect(find.textContaining('2 tries saved, the last '), findsOneWidget);
     expect(find.text("Don't save"), findsOneWidget);
     expect(find.text('Replace try 2'), findsOneWidget);
-    expect(filled('Save as try 3'), findsOneWidget);
+    expect(filled('Replace try 2'), findsOneWidget); // the latest try is from today
     await tester.tap(find.text('Save as try 3'));
     await settle(tester);
     expect(find.text('If a student retakes, which score counts?'), findsNothing);
@@ -114,6 +114,16 @@ void main() {
     expect(tester.getTopLeft(find.text('Replace')).dy, greaterThan(tester.getTopLeft(find.text('Keep first')).dy)); // filled, under it
   });
 
+  testWidgets('with 2 tries the date rule reads the latest try: today fills Replace try 2, so a fast tap adds no duplicate', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await seedTries(tester, db, quiz, list, [7, 0]);
+    await pumpScan(tester, db, quiz, list, 1);
+    await scanOnce(tester);
+    expect(filled('Replace try 2'), findsOneWidget);
+    expect(filled('Save as try 3'), findsNothing);
+  });
+
   testWidgets('Replace try 2 replaces only the latest, and no rule is asked', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -127,6 +137,7 @@ void main() {
     expect(after, hasLength(2));
     expect(after.first, before.first);
     expect(after.last, isNot(before.last));
+    expect(find.text('004217 · Saved as try 2'), findsOneWidget);
     expect(find.text('If a student retakes, which score counts?'), findsNothing);
   });
 
@@ -173,7 +184,7 @@ void main() {
             [DateTime.now().subtract(Duration(days: daysAgo)).millisecondsSinceEpoch ~/ 1000, id]);
       });
 
-  testWidgets('check screen: first try an earlier day than the last: the date rule reads the first', (tester) async {
+  testWidgets('check screen: with 2 tries, the first from an earlier day and the last from today: the date rule reads the latest', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     await seedTries(tester, db, quiz, list, [7, 0]);
@@ -181,8 +192,8 @@ void main() {
     await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
     await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
-    expect(find.widgetWithText(FilledButton, 'Save as try 3'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Replace try 2'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Replace try 2'), findsOneWidget); // the latest try is from today
+    expect(find.widgetWithText(FilledButton, 'Save as try 3'), findsNothing);
     // more than one try: the dialog says so, with the card's wording (the design gives the dialog's copy for one try only)
     expect(find.textContaining('2 tries saved, the last '), findsOneWidget);
     expect(find.textContaining('Save this as try 3, or keep just those?'), findsOneWidget);

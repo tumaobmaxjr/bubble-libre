@@ -25,12 +25,13 @@ import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 
 /// Asks what to do with a second sheet for the same student: keep the first, replace the latest try, or save it as a retake.
-/// The filled button follows the first sheet's date, as on the scanner's card. Null (dismissed) keeps the first.
+/// The filled button follows the first sheet's date (the latest try's with 2 or more), as on the scanner's card.
+/// Null (dismissed) leaves the sheet unmatched.
 /// [newAt] is when the sheet being decided was scanned, [firstAt] and [lastAt] when the earlier tries were.
 /// The design gives the dialog's copy for one try only; with more, the content is the scanner card's line.
 Future<ScanAnswer?> askReplace(BuildContext context, String name,
     {required DateTime firstAt, required DateTime lastAt, required DateTime newAt, required int tries, int? replaceNo}) {
-  final today = isSameDay(firstAt, newAt);
+  final today = isSameDay(tries > 1 ? lastAt : firstAt, newAt); // with 2+ tries the latest decides
   final many = tries > 1;
   return showDialog<ScanAnswer>(
     context: context,

@@ -27,9 +27,14 @@ class _MarkSheet extends StatelessWidget {
     final day = quizDay(quiz);
     Widget row(String title, String note, String? to) => InkWell(
           onTap: () async {
-            final nav = Navigator.of(context);
-            await db.setMark(quiz.id, student.id, to);
-            nav.pop();
+            final nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
+            try {
+              // false: a sheet came in since this opened, so the mark is refused. Say so and leave things as they are.
+              if (await db.setMark(quiz.id, student.id, to)) return nav.pop();
+              messenger.showSnackBar(SnackBar(content: Text("${lastFirst(student.name)} has a sheet now, so it can't be marked.")));
+            } catch (_) {
+              messenger.showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+            }
           },
           child: Container(
             constraints: const BoxConstraints(minHeight: 64),

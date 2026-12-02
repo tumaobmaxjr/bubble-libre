@@ -77,7 +77,7 @@ void main() {
     expect(saved.first.id, first);
     expect([for (final r in saved) await q1(r)], ['A', 'C']);
     expect(f.card, isA<Saved>());
-    expect((f.card as Saved).tryNo, isNull);
+    expect((f.card as Saved).tryNo, 2);
   });
 
   test('with 2 tries, Save as try 3 adds a third, and Don\'t save adds nothing', () async {
@@ -106,17 +106,20 @@ void main() {
     expect([for (final r in await rows()) await q1(r)], ['B']);
   });
 
-  test('the date rule reads the first sheet against the new sheet\'s day', () async {
+  test('the date rule reads the first sheet (the latest with 2 tries) against the new sheet\'s day', () async {
     await seed('A', days: 7);
-    await seed('B');
     final f = flow();
     await f.handle(sheet('111111', 'C'));
     final c = f.card as AlreadyScanned;
-    expect(c.sameDay, isFalse);
+    expect(c.sameDay, isFalse); // 1 try: A is from 7 days ago
+    await seed('B');
+    final g = flow();
+    await g.handle(sheet('111111', 'D'));
+    expect((g.card as AlreadyScanned).sameDay, isTrue); // 2 tries: the latest, B, is from today
     final d = DateTime(2026, 11, 4, 9);
     expect(AlreadyScanned('x', d, d, DateTime(2026, 11, 4, 18), c.quiz, c.list, sheetSaved: true, tries: 1, canRetake: true).sameDay, isTrue);
     expect(AlreadyScanned('x', d, d, DateTime(2026, 11, 5, 1), c.quiz, c.list, sheetSaved: true, tries: 1, canRetake: true).sameDay, isFalse);
-    expect(c.savedAt.day, DateTime.now().day); // the line names the last one
+    expect(c.savedAt.day, DateTime.now().subtract(const Duration(days: 7)).day); // the line names the last one
   });
 
   test('tries follow createdAt, then id: Replace takes the newest by date, not the highest id', () async {

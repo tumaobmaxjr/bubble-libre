@@ -23,7 +23,8 @@ same tokens, type and components as `2026-11-06-scan-anywhere/`.
 
 ## Decisions
 
-1. **Already scanned: the filled button follows the first sheet's date.** If the first sheet is from an earlier day,
+1. **Already scanned: the filled button follows the first sheet's date.** With 2 or more tries it follows the latest
+   try's date instead, so a fast tap on the same paper can't add a duplicate. If the first sheet is from an earlier day,
    **Save as retake** is filled: a sheet from another day is almost always a retake, and saving it loses nothing. If the
    first sheet is from today, **Replace** stays filled, as it is now: the second sheet is usually the same paper scanned
    again. Layout: two outlined buttons in a row, with the filled one full width under them (the ScanAsks pattern). The

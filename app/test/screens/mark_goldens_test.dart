@@ -62,14 +62,14 @@ void main() {
       final shown = byLastName(data.reports.where((r) => r.student.name != 'Ana Reyes'));
       final done = _sum(passed: 29, below: 8, scanned: 37, total: 38);
       final scanning = _sum(passed: 28, below: 8, scanned: 36, total: 38);
-      Widget card(BuildContext context, String name, ClassQuizSummary s, Widget pill) => Container(
+      Widget card(BuildContext context, String name, ClassQuizSummary s, Widget pill, {bool newer = false}) => Container(
             margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(border: Border.all(color: context.palette.outline), borderRadius: BorderRadius.circular(16)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(spacing: 8, children: [Text(name, style: sheetText(15, weight: FontWeight.w800)), pill]),
               Padding(padding: const EdgeInsets.only(top: 10, bottom: 7), child: StackedBar(s, height: 12, label: barLabel(name, s))),
-              BarLegend(s),
+              BarLegend(s, newerQuizExists: newer),
             ]),
           );
       final controller = ScrollController();
@@ -81,7 +81,7 @@ void main() {
           Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 3}, scores: true, controller: controller, onOpen: (_) {}, onMark: (_, _) {}))),
           const SizedBox(height: 22),
           Builder(builder: (context) => card(context, 'Math Quiz 2', scanning, const ProgressPill(36, 38))),
-          Builder(builder: (context) => card(context, 'Math Quiz 2', done, const DonePill())),
+          Builder(builder: (context) => card(context, 'Math Quiz 2', done, const DonePill(), newer: true)),
         ])),
       ), height: 1000, width: 390, brightness: brightness);
       await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/mark_cells$suffix.png'));

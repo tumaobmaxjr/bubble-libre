@@ -95,9 +95,12 @@ String barLabel(String name, ClassQuizSummary s) => '$name: ${s.passed} passed, 
 
 /// The legend under the card's bar.
 class BarLegend extends StatelessWidget {
-  const BarLegend(this.summary, {super.key});
+  const BarLegend(this.summary, {super.key, required this.newerQuizExists});
 
   final ClassQuizSummary summary;
+
+  /// Done says "absent" where a quiz still being scanned says "not scanned".
+  final bool newerQuizExists;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +122,7 @@ class BarLegend extends StatelessWidget {
       item(p.ink, '${s.passed}', ' passed'),
       item(p.red, '${s.below}', ' below', numberColor: p.red),
       if (s.toCheck > 0) item(p.needsYou, '${s.toCheck}', ' to check'),
-      if (s.notScanned > 0) item(p.hairline, '', '${s.notScanned} not scanned'),
+      if (s.notScanned > 0) item(p.hairline, '', s.done(newerQuizExists: newerQuizExists) ? '${s.notScanned} absent' : '${s.notScanned} not scanned'),
       // no swatch: the bar has no part for them
       if (s.marked > 0) ExcludeSemantics(child: Text('${s.marked} excused or exempt', style: sheetText(12, color: p.muted))),
     ]);

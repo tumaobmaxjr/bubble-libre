@@ -204,6 +204,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
       subtitle: big ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [Text(d == null ? detail : '${months[d.month - 1]} ${d.day}', style: sheetText(13, color: p.muted)), result]) : (scored || marked) && d == null ? null : Text(d == null ? detail : scored || marked ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail', style: sheetText(13, color: p.muted)),
       trailing: big ? null : result,
+      tapHint: sheetId == null && markable(q.result) ? 'Mark excused or exempt' : null,
       // a row with no sheet is where a student is marked; one with a sheet opens it
       onTap: sheetId == null
           ? markable(q.result) ? () => showMarkSheet(context, ref.read(dbProvider), quiz: q.quiz, student: r.student, mark: markOf(q.result)) : null

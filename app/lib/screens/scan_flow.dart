@@ -87,7 +87,7 @@ class AlreadyScanned extends ScanCard {
   AlreadyScanned(this.name, this.firstAt, this.savedAt, this.newAt, this.quiz, this.list,
       {required this.sheetSaved, required this.tries, required this.canRetake, int? replaceNo})
       : replaceNo = replaceNo ?? tries,
-        sameDay = isSameDay(firstAt, newAt);
+        sameDay = isSameDay(tries > 1 ? savedAt : firstAt, newAt); // with 2+ tries the latest decides, so a fast tap can't add a duplicate
   final String name;
 
   /// When the first and the last of the [tries] sheets were saved, and when the sheet being decided was.
@@ -456,7 +456,7 @@ class ScanFlow extends ChangeNotifier {
     _moved.removeWhere((m) => replacing.any((s) => s.id == m));
     if (moved != null) _moved.add(id); // before the card, so a card that fails can't leave a moved sheet unlisted
     await _finish(id, o.templateId, list.id,
-        moved: moved, noId: held.sentId == null, left: held.left, tryNo: replacing.isEmpty ? await _tryNo(o.templateId, student, id) : null);
+        moved: moved, noId: held.sentId == null, left: held.left, tryNo: await _tryNo(o.templateId, student, id));
   }
 
   /// Gives the saved [sheet] to [student], moving it to their class, after the duplicate question there.
@@ -480,7 +480,7 @@ class ScanFlow extends ChangeNotifier {
       _moved.removeWhere((m) => replaced.any((s) => s.id == m));
       _savedIds.removeAll([for (final s in replaced) s.id]);
       await _finish(row.id, row.quizId, student.classListId,
-          moved: null, noId: false, tryNo: replaced.isEmpty ? await _tryNo(row.quizId, student, row.id) : null);
+          moved: null, noId: false, tryNo: await _tryNo(row.quizId, student, row.id));
     }
 
     if (here.isEmpty) return link();
