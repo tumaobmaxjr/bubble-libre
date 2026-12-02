@@ -10,6 +10,7 @@ import '../sheet/layout.dart';
 import '../sheet/template.dart';
 import 'db.dart';
 import 'grade.dart';
+import 'tries.dart';
 
 /// Letter where the phone's region uses it, A4 elsewhere.
 String defaultPaper(Locale locale) =>
@@ -236,9 +237,9 @@ class QuizSummary {
   /// Sheets with something left to check.
   int get toCheck => sheets.where((s) => s.toCheck > 0).length;
 
-  /// Mean percent of the sheets with a final score, or null if there are none.
+  /// Mean percent of the counted try of each student with a final score, or null if there are none.
   double? get average {
-    final p = [for (final s in sheets) ?s.percent];
+    final p = [for (final s in countedSheets(sheets, quiz.retakeRule)) ?s.percent];
     return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
   }
 
@@ -257,9 +258,9 @@ SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
   final lists = {for (final c in await db.allClassLists()) c.id: c};
   final students = {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
-  final sizes = <int, int>{};
+  final onList = <int, List<Student>>{};
   for (final s in students.values.where((s) => s.removedAt == null)) {
-    sizes[s.classListId] = (sizes[s.classListId] ?? 0) + 1;
+    (onList[s.classListId] ??= []).add(s);
   }
   final out = <QuizSummary>[];
   for (final q in only != null ? [only] : await db.allQuizzes()) {
@@ -267,15 +268,20 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       onBad('q${q.id}');
       continue;
     }
-    final sheets = await sheetViews(db, q, students: students, onBad: onBad);
+    // the quiz's own sheets and its retake quizzes': a student with 2 tries is 1 scanned
+    final sheets = await triesOfQuiz(db, q, students: students, onBad: onBad);
+    final marks = await db.marksFor(q.id);
+    // students on the list, less the excused and exempt ones who have no sheet
+    int totalOf(int classId) =>
+        (onList[classId]?.length ?? 0) - markedStudents(marks, onList[classId] ?? const [], sheets.where((s) => s.row.classListId == classId));
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId]?.name ?? '',
-        scanned: sheets.where((s) => s.row.classListId == last.classListId && s.onList).length,
-        total: (await db.studentsIn(last.classListId)).length,
+        scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
+        total: totalOf(last.classListId),
       );
     }
     out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, latestClass: latest, classes: [
@@ -283,8 +289,8 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         if (lists[id] case final list?)
           ClassProgress(
             list: list,
-            scanned: sheets.where((s) => s.row.classListId == id && s.onList).length,
-            total: sizes[id] ?? 0,
+            scanned: scannedStudents(sheets.where((s) => s.row.classListId == id)),
+            total: totalOf(id),
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
           )
     ]));

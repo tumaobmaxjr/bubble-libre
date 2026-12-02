@@ -29,6 +29,8 @@ class Quizzes extends Table {
   DateTimeColumn get quizDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().nullable()();
   IntColumn get passPercent => integer().withDefault(const Constant(70))();
+  IntColumn get retakeOf => integer().nullable()(); // the original quiz, when this one is a retake quiz
+  TextColumn get retakeRule => text().nullable()(); // 'highest' | 'latest': which try counts; kept on the original quiz
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -84,6 +86,15 @@ class QuizClasses extends Table {
   IntColumn get classListId => integer().references(ClassLists, #id, onDelete: KeyAction.cascade)();
   @override
   Set<Column> get primaryKey => {quizId, classListId};
+}
+
+/// A student excused or exempt from a quiz; ignored while the student has a sheet on it. Deleted with the quiz or the student.
+class StudentMarks extends Table {
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  IntColumn get studentRowId => integer().references(Students, #id, onDelete: KeyAction.cascade)();
+  TextColumn get mark => text()(); // 'excused' | 'exempt'
+  @override
+  Set<Column> get primaryKey => {quizId, studentRowId};
 }
 
 class Prefs extends Table {
@@ -155,14 +166,14 @@ String? clearlyReadId(SheetRow sheet) {
   return flagged || id is! String || id.isEmpty ? null : id;
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, Prefs])
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, StudentMarks, Prefs])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -190,6 +201,11 @@ class AppDb extends _$AppDb {
               if (from < 6) {
                 await m.addColumn(students, students.removedAt);
                 await m.addColumn(sheets, sheets.movedFrom);
+              }
+              if (from < 7) {
+                await m.addColumn(quizzes, quizzes.retakeOf);
+                await m.addColumn(quizzes, quizzes.retakeRule);
+                await m.createTable(studentMarks);
               }
               await customStatement('PRAGMA user_version = $to');
             }),
@@ -220,6 +236,7 @@ class AppDb extends _$AppDb {
         if (version >= 2) 'prefs',
         if (version >= 3) 'sheet_photos',
         if (version >= 4) 'quiz_classes',
+        if (version >= 7) 'student_marks',
       ]) {
         await customSelect('SELECT * FROM backup.$table LIMIT 0').get();
       }
@@ -228,6 +245,7 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT removed_at FROM backup.students LIMIT 0').get();
         await customSelect('SELECT moved_from FROM backup.sheets LIMIT 0').get();
       }
+      if (version >= 7) await customSelect('SELECT retake_of, retake_rule FROM backup.quizzes LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -400,8 +418,34 @@ class AppDb extends _$AppDb {
             [quizId]);
       });
 
-  /// Deletes the quiz and its sheets; the database deletes their photos and the quiz's assignments.
+  /// Which try counts for the quiz and its retake quizzes: 'highest' or 'latest'; null until the teacher picks.
+  Future<void> setRetakeRule(int quizId, String? rule) async {
+    if (rule != null && rule != 'highest' && rule != 'latest') throw ArgumentError.value(rule, 'rule', "must be 'highest' or 'latest'");
+    await (update(quizzes)..where((q) => q.id.equals(quizId))).write(QuizzesCompanion(retakeRule: Value(rule)));
+  }
+
+  /// The quizzes made as retakes of [quizId].
+  Future<List<Quiz>> retakesOf(int quizId) => (select(quizzes)
+        ..where((q) => q.retakeOf.equals(quizId))
+        ..orderBy([(q) => OrderingTerm.asc(q.createdAt), (q) => OrderingTerm.asc(q.name), (q) => OrderingTerm.asc(q.id)]))
+      .get();
+
+  /// The marks on the quiz: student row id to 'excused' or 'exempt'.
+  Future<Map<int, String>> marksFor(int quizId) async =>
+      {for (final m in await (select(studentMarks)..where((m) => m.quizId.equals(quizId))).get()) m.studentRowId: m.mark};
+
+  /// The marks of the class's students: (quiz id, student row id) to 'excused' or 'exempt'.
+  Future<Map<(int, int), String>> marksOfClass(int classListId) async {
+    final q = select(studentMarks).join([innerJoin(students, students.id.equalsExp(studentMarks.studentRowId))])
+      ..where(students.classListId.equals(classListId));
+    return {for (final r in await q.get()) (r.read(studentMarks.quizId)!, r.read(studentMarks.studentRowId)!): r.read(studentMarks.mark)!};
+  }
+
+  /// Deletes the quiz and its sheets; the database deletes their photos, marks and assignments.
+  /// Its retake quizzes stay, as quizzes of their own with their tries.
   Future<void> deleteQuiz(int quizId) => transaction(() async {
+        await (update(quizzes)..where((q) => q.retakeOf.equals(quizId)))
+            .write(const QuizzesCompanion(retakeOf: Value(null), retakeRule: Value(null)));
         await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
         await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
         await keepTemplateIds(0, {quizId});

@@ -162,6 +162,8 @@ String _result(ReportResult r) => switch (r) {
       ReportResult.below => 'Below pass mark',
       ReportResult.missed || ReportResult.notScanned => 'Not scanned',
       ReportResult.toCheck || ReportResult.noKey || ReportResult.notMatched => 'To check',
+      ReportResult.excused => 'Excused',
+      ReportResult.exempt => 'Exempt',
     };
 
 /// The title, School, Teacher and date lines every readable tab starts with, one label and value to a line so a long name has room.

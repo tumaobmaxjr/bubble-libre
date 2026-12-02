@@ -3,6 +3,7 @@ import '../../data/db.dart';
 import '../../data/quiz_data.dart';
 import '../../data/report.dart';
 import '../../data/stats.dart';
+import '../../data/tries.dart';
 import 'parts.dart';
 
 /// A quiz's hardest question for the Hard questions tab; [top] is null when nothing is scored yet.
@@ -40,17 +41,21 @@ Future<DashboardData> loadDashboard(AppDb db, int classListId) async {
   // Every student has a row for every quiz of the class, oldest first: that is the list.
   final all = reports.isEmpty ? <Quiz>[] : [for (final r in reports.first.rows) r.quiz];
   final sheetsOf = [for (final quiz in all) await sheetViews(db, quiz, classListId: classListId, students: byId)];
+  // every try, on the quiz and on its retake quizzes
+  final triesOf = [for (final quiz in all) await triesOfQuiz(db, quiz, classListId: classListId, students: byId)];
   for (final (i, quiz) in all.indexed) {
-    final sheets = sheetsOf[i];
+    // a student with 2 tries is analysed once: on the quiz where their counted try is, if it is this one
+    final sheets = [for (final s in countedSheets(triesOf[i], quiz.retakeRule)) if (s.row.quizId == quiz.id) s];
     // A newer quiz with no sheet from the class yet does not make an older one Done.
     final newer = sheetsOf.skip(i + 1).any((s) => s.isNotEmpty);
-    quizzes.add((number: i + 1, quiz: quiz, summary: summarize(sheets, reports.length, quiz.passPercent), newerExists: newer));
+    final marked = reports.where((r) => r.rows[i].result == ReportResult.excused || r.rows[i].result == ReportResult.exempt).length;
+    quizzes.add((number: i + 1, quiz: quiz, summary: summarize(triesOf[i], reports.length, quiz.passPercent, marked: marked, rule: quiz.retakeRule), newerExists: newer));
     final items = itemAnalysisOrEmpty(quiz, sheets);
     final hardest = hardestFirst(items);
     hard[quiz.id] = (
       top: hardest.isEmpty ? null : finding(hardest.first, quiz.keyJson),
       below: items.where((s) => s.percent < DashboardData.hardTarget).length,
-      sheets: sheets.length,
+      sheets: sheetsOf[i].length,
     );
   }
   return DashboardData(list, reports, quizzes, hard, (await db.quizzesOfClass(classListId)).length);

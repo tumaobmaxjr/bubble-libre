@@ -717,6 +717,9 @@ void main() {
     final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'Before photos');
     // Everything v2 did not have yet, as a real file of that age.
     await tamper(tester, backup, [
+      'DROP TABLE student_marks',
+      'ALTER TABLE quizzes DROP COLUMN retake_of',
+      'ALTER TABLE quizzes DROP COLUMN retake_rule',
       'DROP TABLE quiz_classes',
       'ALTER TABLE quizzes DROP COLUMN pass_percent',
       'ALTER TABLE class_lists DROP COLUMN color',
