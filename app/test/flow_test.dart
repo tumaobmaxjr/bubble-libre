@@ -52,6 +52,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         dbProvider.overrideWithValue(db),
+        sheetRasterProvider.overrideWithValue(fakeSheetRaster),
         printPdfProvider.overrideWithValue((pdf, name) async {
           printed.add(name);
           return true;

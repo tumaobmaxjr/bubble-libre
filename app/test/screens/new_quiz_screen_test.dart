@@ -10,6 +10,7 @@ import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/quiz_form.dart';
+import 'package:bubblelibre/widgets/sheet_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -706,6 +707,67 @@ void main() {
       await settle(tester);
       expect(find.textContaining("doesn't fit"), findsNothing);
       expect(tester.widget<FilledButton>(_primary('Create and print')).onPressed, isNotNull);
+    });
+  });
+
+  group('sheet preview', () {
+    setUp(clearSheetPreviewCache);
+
+    /// Waits for the real PDF to be made (asset I/O), then for the debounce.
+    Future<void> rendered(WidgetTester tester) async {
+      await tester.pump(); // builds the frame that starts the debounce
+      await tester.pump(const Duration(milliseconds: 350));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+    }
+
+    for (final on in [true, false]) {
+      testWidgets('New quiz shows the sheet ${on ? 'under Sheets per A4 page' : 'under More options'} and it follows the form', (tester) async {
+        multiUpOverride = on;
+        addTearDown(() => multiUpOverride = null);
+        final asked = <int>[];
+        final db = testDb(tester);
+        await tester.runAsync(() => db.setPref('paper', 'a4'));
+        await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async {
+          asked.add(pdf.length);
+          return fakeSheetRaster(pdf);
+        });
+        if (on) await _tap(tester, 'More options');
+        await rendered(tester);
+        expect(find.byType(SheetPreview), findsOneWidget);
+        expect(asked, hasLength(1));
+        if (on) {
+          final preview = tester.getTopLeft(find.byType(SheetPreview)).dy;
+          expect(preview, greaterThan(tester.getBottomLeft(find.text('Sheets per A4 page')).dy));
+          await _tap(tester, 'cut in half');
+          await rendered(tester);
+          expect(asked, hasLength(2));
+        }
+        await tester.enterText(_name(), 'Math Quiz 4');
+        await rendered(tester);
+        expect(asked, hasLength(on ? 3 : 2));
+      });
+    }
+
+    testWidgets('when the sheet cannot be shown the quiz can still be saved and printed', (tester) async {
+      final db = testDb(tester);
+      final printed = <String>[];
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async => throw Exception('no renderer'), overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async {
+          printed.add(name);
+          return true;
+        }),
+      ]);
+      await tester.enterText(_name(), 'Quiz');
+      await rendered(tester);
+      expect(find.text("Can't show the preview"), findsOneWidget);
+      await _tap(tester, 'Answer key');
+      await _tap(tester, 'Set it later');
+      await _tap(tester, 'Create and print');
+      expect(find.byType(QuizScreen), findsOneWidget);
+      expect(printed, ['Quiz']);
     });
   });
 }

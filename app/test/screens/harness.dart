@@ -23,14 +23,19 @@ Future<void> loadBundledFont() async {
   await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
 }
 
+/// A white pixel for the sheet preview: the real renderer needs the phone's PDF engine, which flutter test has not got.
+Future<Uint8List> fakeSheetRaster(Uint8List pdf) async => base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC');
+
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
-    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
+    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light,
+    Future<Uint8List> Function(Uint8List) raster = fakeSheetRaster}) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [dbProvider.overrideWithValue(db), ...overrides],
+    overrides: [dbProvider.overrideWithValue(db), sheetRasterProvider.overrideWithValue(raster), ...overrides],
     child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(brightness), home: screen),
   ));
   await settle(tester);
