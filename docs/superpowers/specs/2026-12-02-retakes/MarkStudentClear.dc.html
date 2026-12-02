@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clear mark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#8C8E8C}
+a{color:inherit;text-decoration:none}
+button{white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #8C8E8C; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #FBFBF8; color: #1B1E21; border-radius: 26px 26px 0 0; padding: 14px 20px 30px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding-bottom: 26px">
+    <div style="align-self: center; width: 44px; height: 5px; border-radius: 3px; background: #C9CCD0"></div>
+    <div style="display: flex; align-items: flex-start; margin-right: -8px"><div style="flex: 1"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Math Quiz 2 · Oct 24</div>
+      <h2 style="margin: 6px 0 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em">Lim, Dan</h2>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #5A5F65; margin-top: 6px"><span style="display: inline-flex; align-items: center; height: 26px; padding: 0 9px; box-sizing: border-box; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; flex: 0 0 auto; background: #F2F3F0; color: #5A5F65">Excused</span></div></div>
+      <button aria-label="Close" style="width: 48px; height: 48px; border: 0; background: transparent; color: #1B1E21; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div style="margin: 0 -20px; border-bottom: 1px solid #E3E5E1">
+    <button style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 20px; border: 0; border-top: 1px solid #E3E5E1; background: transparent; font-family: inherit; text-align: left; color: #1B1E21"><span style="flex: 1"><span style="display: block; font-size: 17px; font-weight: 700">Clear mark</span><span style="display: block; font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">Back to Missed: counts as missing again.</span></span></button>
+    <button style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 20px; border: 0; border-top: 1px solid #E3E5E1; background: transparent; font-family: inherit; text-align: left; color: #1B1E21"><span style="flex: 1"><span style="display: block; font-size: 17px; font-weight: 700">Mark exempt instead</span><span style="display: block; font-size: 13px; color: #5A5F65; line-height: 1.4; margin-top: 2px">Doesn't have to take this quiz.</span></span></button>
+    </div>
+    <div style="font-size: 13px; color: #5A5F65; line-height: 1.45">Excused and exempt students are not missing or absent, and are left out of the average. If a sheet is scanned later, it counts.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
