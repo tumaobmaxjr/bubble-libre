@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 
@@ -753,6 +754,36 @@ void main() {
         expect(asked, hasLength(on ? 3 : 2));
       });
     }
+
+    testWidgets('the sheet previewed is the sheet printed: same id, date, class and note', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        await db.setPref('paper', 'a4');
+        await db.addClassList('Kamagong');
+      });
+      final shown = <Uint8List>[], printed = <Uint8List>[];
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async {
+        shown.add(pdf);
+        return fakeSheetRaster(pdf);
+      }, overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async {
+          printed.add(pdf);
+          return true;
+        }),
+      ]);
+      await tester.enterText(_name(), 'Math Quiz 4');
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Kamagong');
+      await _tap(tester, 'More options');
+      await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Bring a pencil.');
+      await rendered(tester);
+      await _tap(tester, 'Answer key');
+      await _tap(tester, 'Set it later');
+      await rendered(tester);
+      final last = shown.last;
+      await _tap(tester, 'Create and print');
+      expect(withoutId(last), withoutId(printed.single));
+    });
 
     testWidgets('when the sheet cannot be shown the quiz can still be saved and printed', (tester) async {
       final db = testDb(tester);

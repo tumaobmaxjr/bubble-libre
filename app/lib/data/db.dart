@@ -271,6 +271,12 @@ class AppDb extends _$AppDb {
         if (!oldUsed.containsAll(used)) await setPref('used_template_ids', jsonEncode(({...oldUsed, ...used}.toList()..sort())));
       });
 
+  /// Whether [id] is still unused: not a live quiz, not remembered as used or deleted.
+  Future<bool> templateIdFree(int id) async {
+    final (floor, used) = await templateIdMemory();
+    return id > floor && !used.contains(id);
+  }
+
   /// A random id within 1..62499 that was never used. The top markers carry `id ~/ 250` and the bottom ones
   /// `id % 250`, so the top of one sheet over the bottom of another (a folded sheet on another, in one camera
   /// pose) decodes to an id that is a quiz when both sheets share a block. To keep that from happening:

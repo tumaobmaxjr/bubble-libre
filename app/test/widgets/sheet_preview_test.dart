@@ -43,6 +43,8 @@ Future<void> _edit(WidgetTester tester, ValueNotifier<(Map<String, dynamic>, She
   await tester.pump(Duration(milliseconds: ms));
 }
 
+final _info = SheetInfo(date: DateTime(2026, 1, 7), classes: const [('Kamagong', 0x2E7D32)], instructions: 'Bring a pencil.');
+
 void main() {
   late List<Uint8List> asked;
   Future<Uint8List> Function(Uint8List) raster = (_) async => _png;
@@ -53,8 +55,8 @@ void main() {
     raster = (pdf) async => _png;
   });
 
-  Future<ValueNotifier<(Map<String, dynamic>, SheetInfo)>> pump(WidgetTester tester, {Brightness brightness = Brightness.light}) async {
-    final form = ValueNotifier((_spec(), const SheetInfo()));
+  Future<ValueNotifier<(Map<String, dynamic>, SheetInfo)>> pump(WidgetTester tester, {Brightness brightness = Brightness.light, SheetInfo info = const SheetInfo()}) async {
+    final form = ValueNotifier((_spec(), info));
     await tester.pumpWidget(ProviderScope(
       overrides: [sheetRasterProvider.overrideWithValue((pdf) {
         asked.add(pdf);
@@ -75,9 +77,9 @@ void main() {
   }
 
   testWidgets('asks the renderer for exactly the bytes sheetPdf makes for the form values', (tester) async {
-    await pump(tester);
-    final info = const SheetInfo();
-    final want = (await tester.runAsync(() => sheetPdf(_template(_spec()), info: info)))!;
+    await pump(tester, info: _info);
+    final want = (await tester.runAsync(() => sheetPdf(_template(_spec()), info: _info)))!;
+    expect(_withoutId(want), isNot(_withoutId((await tester.runAsync(() => sheetPdf(_template(_spec()))))!))); // the info shows
     expect(asked, hasLength(1));
     expect(_withoutId(asked.single), _withoutId(want));
     expect(find.byType(Image), findsOneWidget);

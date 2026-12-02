@@ -41,6 +41,9 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     super.dispose();
   }
 
+  /// The id the quiz is created with, picked when the form loads so the preview shows its markers and footer.
+  int? _nextId;
+
   QuizFormValues _start(String paper, List<int> classes) {
     final d = widget.today ?? DateTime.now();
     if (widget.from case final q?) {
@@ -72,7 +75,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<int> _create(QuizFormValues v) {
     final db = ref.read(dbProvider);
     return db.transaction(() async {
-      final id = await createQuiz(db, v.spec, quizDate: v.date);
+      final id = await createQuiz(db, v.spec, quizDate: v.date, id: _nextId);
       await db.setPassPercent(id, v.passPercent);
       await db.setQuizClasses(id, v.classIds.toList());
       if (_keepsKey(v)) await db.setKey(id, jsonEncode({...jsonDecode(widget.from!.keyJson!) as Map<String, dynamic>, 'template_id': id}));
@@ -124,10 +127,12 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
             for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length),
           ],
           widget.from == null ? <int>[] : await db.classesOf(widget.from!.id),
+          await db.nextTemplateId(), // what createQuiz will pick, so the preview has the real markers and footer
         );
       },
-      builder: (context, (String?, List<(ClassList, int)>, List<int>) data) {
-        final (savedPaper, lists, fromClasses) = data;
+      builder: (context, (String?, List<(ClassList, int)>, List<int>, int) data) {
+        final (savedPaper, lists, fromClasses, nextId) = data;
+        _nextId = nextId;
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
         final v = _values ??= _start(savedPaper ?? region, fromClasses);
         return ListenableBuilder(
@@ -146,6 +151,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               children: [
                 QuizForm(
                   values: v,
+                  templateId: nextId,
                   heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,

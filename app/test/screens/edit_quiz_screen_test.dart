@@ -545,6 +545,7 @@ void main() {
       });
       await _sheet(tester, db, id, cls!);
       await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: _tall, brightness: brightness);
+      await settlePreview(tester);
       await expectGuidelines(tester);
       await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$golden.png'));
     });

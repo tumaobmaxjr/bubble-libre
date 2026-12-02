@@ -548,9 +548,13 @@ class QuizForm extends StatefulWidget {
     this.answerKey,
     this.keyMethod,
     this.keySummary = '',
+    this.templateId = 0,
   });
 
   final QuizFormValues values;
+
+  /// The id the sheet prints with (its corner markers and footer): the quiz's own, or the one New quiz will give.
+  final int templateId;
 
   /// Above the title on Sections, such as "New quiz · Math Quiz 4".
   final String heading;
@@ -739,9 +743,9 @@ class _QuizFormState extends State<QuizForm> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: SheetPreview(
-        specKey: '${v.noteOk}${jsonEncode(v.spec)}',
+        specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}',
         // a note the half page may not hold is being checked, or has no room: sheetPdf refuses it, so keep the last page
-        template: () => v.noteOk ? Template.fromJson(layoutSheet({...v.spec, 'id': 0})) : null,
+        template: () => v.noteOk ? Template.fromJson(layoutSheet({...v.spec, 'id': widget.templateId})) : null,
         info: SheetInfo(
           date: v.date,
           classes: [for (final c in widget.classes) if (v.classIds.contains(c.id)) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)],

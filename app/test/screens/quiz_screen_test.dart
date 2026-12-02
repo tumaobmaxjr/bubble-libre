@@ -276,6 +276,47 @@ void main() {
       expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
     });
 
+    for (final screen in ['Quiz page', 'Edit quiz']) {
+      testWidgets('$screen: the sheet previewed is the sheet printed (same id, date, class and note)', (tester) async {
+        clearSheetPreviewCache();
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+        await tester.runAsync(() async {
+          await db.updateQuiz(id, name: 'Math Quiz 3', templateJson: jsonEncode(templateFor({
+            'name': 'Math Quiz 3', 'paper': 'a4', 'student_id_digits': 6, 'instructions': 'Bring a pencil.', 'sections': [{...abcd, 'count': 20}],
+          }, id)));
+          await db.setQuizDate(id, DateTime(2026, 1, 7));
+          await db.setQuizClasses(id, [await db.addClassList('Kamagong')]);
+        });
+        final shown = <Uint8List>[], printed = <Uint8List>[];
+        Future<void> pump(Widget w) async {
+          clearSheetPreviewCache();
+          await pumpScreen(tester, db, w, height: 2200, raster: (pdf) async {
+            shown.add(pdf);
+            return fakeSheetRaster(pdf);
+          }, overrides: [
+            printPdfProvider.overrideWithValue((pdf, name) async {
+              printed.add(pdf);
+              return true;
+            }),
+          ]);
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+          await tester.pump();
+        }
+
+        if (screen == 'Edit quiz') {
+          await pump(EditQuizScreen(quizId: id));
+          expect(shown, isNotEmpty);
+        }
+        await pump(QuizScreen(quizId: id));
+        await tester.tap(find.byTooltip('Print answer sheets'));
+        await settle(tester);
+        expect(withoutId(shown.first), withoutId(printed.single));
+        expect(withoutId(shown.last), withoutId(printed.single));
+      });
+    }
+
     for (final (what, printer) in [
       ('returns false', (Uint8List pdf, String name) async => false),
       ('throws', (Uint8List pdf, String name) async => throw Exception('no printer')),
@@ -759,6 +800,7 @@ void main() {
     final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
     await tester.runAsync(() => db.markPrinted(id));
     await pumpScreen(tester, db, QuizScreen(quizId: id), height: 800, brightness: Brightness.dark);
+    await settlePreview(tester);
     await expectLater(find.byType(QuizScreen), matchesGoldenFile('goldens/quiz_screen_empty_dark.png'));
   });
 
