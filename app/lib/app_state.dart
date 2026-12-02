@@ -80,6 +80,14 @@ final captureProvider = Provider<Future<CaptureSource> Function()>((ref) => Came
 final printPdfProvider = Provider<Future<bool> Function(Uint8List pdf, String name)>(
     (ref) => (pdf, name) => Printing.layoutPdf(onLayout: (_) async => pdf, name: name));
 
+/// Page 1 of a PDF as PNG bytes, for the sheet preview. Tests swap in a fake: the real one needs the phone's PDF renderer.
+final sheetRasterProvider = Provider<Future<Uint8List> Function(Uint8List pdf)>((ref) => (pdf) async {
+      await for (final page in Printing.raster(pdf, pages: [0], dpi: 96)) {
+        return page.toPng();
+      }
+      throw StateError('The sheet has no page');
+    });
+
 /// A class list file the teacher picked, as it is on the phone.
 typedef PickedFile = ({String name, Uint8List bytes});
 

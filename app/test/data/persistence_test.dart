@@ -233,6 +233,18 @@ void main() {
       }
     });
 
+    test('an id picked earlier is used only while nextTemplateId could still hand it out', () async {
+      db.random = Random(4);
+      final picked = await db.nextTemplateId();
+      expect(await createQuiz(db, {'name': 'Kept'}, id: picked), picked);
+      // another quiz made meanwhile shares the picked id's marker block: the earlier pick is no longer safe
+      final next = await db.nextTemplateId();
+      await _quiz(db, (next ~/ 250) * 250 + (next % 250 == 0 ? 1 : 0));
+      expect(await db.templateIdFree(next), isFalse);
+      final made = await createQuiz(db, {'name': 'Late'}, id: next);
+      expect(made, isNot(next));
+    });
+
     test('two phones (seeds) get different first ids', () async {
       db.random = Random(1);
       final one = await db.nextTemplateId();

@@ -10,12 +10,13 @@ import '../data/quiz_data.dart' show plural;
 import '../screens/class_lists_screen.dart';
 import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
-import '../sheet/pdf.dart' show halfNoteFits, halfNoteLimit;
+import '../sheet/pdf.dart' show SheetInfo, halfNoteFits, halfNoteLimit;
 import '../sheet/template.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 import 'class_dot.dart';
 import 'page.dart';
+import 'sheet_preview.dart';
 
 /// "Sheets per A4 page" stays off until 2 per page has passed the paper gate (docs/adr/0009-multi-up-sheets.md).
 /// The paper-gate build turns it on with --dart-define=MULTI_UP_SHEETS=true.
@@ -547,9 +548,13 @@ class QuizForm extends StatefulWidget {
     this.answerKey,
     this.keyMethod,
     this.keySummary = '',
+    this.templateId = 0,
   });
 
   final QuizFormValues values;
+
+  /// The id the sheet prints with (its corner markers and footer): the quiz's own, or the one New quiz will give.
+  final int templateId;
 
   /// Above the title on Sections, such as "New quiz · Math Quiz 4".
   final String heading;
@@ -726,8 +731,28 @@ class _QuizFormState extends State<QuizForm> {
           if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FormError(_v.noteError!)),
         ]),
         if (multiUpOn) _perPage(p),
+        if (multiUpOn) _preview(),
       ])),
+      if (!multiUpOn) _gap(_preview()),
     ]);
+  }
+
+  /// The page as it will print, for what is filled in now.
+  Widget _preview() {
+    final v = _v;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SheetPreview(
+        specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}',
+        // a note the half page may not hold is being checked, or has no room: sheetPdf refuses it, so keep the last page
+        template: () => v.noteOk ? Template.fromJson(layoutSheet({...v.spec, 'id': widget.templateId})) : null,
+        info: SheetInfo(
+          date: v.date,
+          classes: [for (final c in widget.classes) if (v.classIds.contains(c.id)) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)],
+          instructions: v.instructions.text.trim(),
+        ),
+      ),
+    );
   }
 
   /// "Sheets per A4 page", as the New quiz board draws it. An option that does not fit is greyed, and its reason is

@@ -23,14 +23,22 @@ Future<void> loadBundledFont() async {
   await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
 }
 
+/// A real page for the sheet preview (pdftoppm of a 20-question sheet): the real renderer needs the phone's PDF engine,
+/// which flutter test has not got.
+Future<Uint8List> fakeSheetRaster(Uint8List pdf) async => File('test/screens/assets/sheet_page.png').readAsBytes();
+
+/// A PDF's trailer carries a random document ID: two calls for the same sheet differ only there.
+String withoutId(List<int> pdf) => latin1.decode(pdf).replaceAll(RegExp(r'/ID\s*\[[^\]]*\]'), '');
+
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
-    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light}) async {
+    {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light,
+    Future<Uint8List> Function(Uint8List) raster = fakeSheetRaster}) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [dbProvider.overrideWithValue(db), ...overrides],
+    overrides: [dbProvider.overrideWithValue(db), sheetRasterProvider.overrideWithValue(raster), ...overrides],
     child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(brightness), home: screen),
   ));
   await settle(tester);
@@ -43,6 +51,13 @@ Future<void> settle(WidgetTester tester) async {
     await tester.pump();
   }
   await tester.pumpAndSettle();
+}
+
+/// Waits for the sheet preview's real PDF (asset I/O), then decodes its page, so a golden shows it.
+Future<void> settlePreview(WidgetTester tester) async {
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+  await tester.pump();
+  await settleImages(tester);
 }
 
 /// Decodes every image on screen (real I/O), so goldens show them.

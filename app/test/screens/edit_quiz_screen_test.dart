@@ -7,6 +7,7 @@ import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_form.dart';
+import 'package:bubblelibre/widgets/sheet_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -544,6 +545,7 @@ void main() {
       });
       await _sheet(tester, db, id, cls!);
       await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: _tall, brightness: brightness);
+      await settlePreview(tester);
       await expectGuidelines(tester);
       await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$golden.png'));
     });
@@ -614,5 +616,15 @@ void main() {
       await settle(tester);
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNotNull);
     });
+  });
+
+  testWidgets('Edit quiz shows the sheet that will print under More options', (tester) async {
+    clearSheetPreviewCache();
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+    await _pump(tester, db, id);
+    await _tap(tester, 'More options');
+    expect(find.byType(SheetPreview), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions for students')).dy));
   });
 }
