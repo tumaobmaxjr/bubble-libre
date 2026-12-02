@@ -30,9 +30,11 @@ class _MarkSheet extends StatelessWidget {
             final nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
             try {
               // false: a sheet came in since this opened, so the mark is refused. Say so and leave things as they are.
-              if (await db.setMark(quiz.id, student.id, to)) return nav.pop();
-              messenger.showSnackBar(SnackBar(content: Text("${lastFirst(student.name)} has a sheet now, so it can't be marked.")));
+              final ok = await db.setMark(quiz.id, student.id, to);
+              nav.pop(); // close first: the screen's snackbar would sit hidden behind the sheet
+              if (!ok) messenger.showSnackBar(SnackBar(content: Text("${lastFirst(student.name)} has a sheet now, so it can't be marked.")));
             } catch (_) {
+              nav.pop();
               messenger.showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
             }
           },

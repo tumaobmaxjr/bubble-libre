@@ -69,17 +69,17 @@ void main() {
       await settle(tester);
       await _tapMark(tester, 'Mark excused');
       expect(find.text("Tan, Dan has a sheet now, so it can't be marked."), findsOneWidget);
-      expect(find.text('No sheet scanned'), findsOneWidget); // the sheet stays open
+      expect(find.text('No sheet scanned'), findsNothing); // the sheet closes so the snackbar is seen, not hidden behind it
       expect(await tester.runAsync(() => db.marksFor(q2)), isEmpty);
     });
 
-    testWidgets('an error says "Couldn\'t do that. Try again." and the sheet stays', (tester) async {
+    testWidgets('an error says "Couldn\'t do that. Try again." where it can be seen', (tester) async {
       final db = _MarkFailsDb();
       addTearDown(() => tester.runAsync(db.close));
       await openMark(tester, db);
       await _tapMark(tester, 'Mark excused');
       expect(find.text("Couldn't do that. Try again."), findsOneWidget);
-      expect(find.text('No sheet scanned'), findsOneWidget);
+      expect(find.text('No sheet scanned'), findsNothing);
     });
   });
 
