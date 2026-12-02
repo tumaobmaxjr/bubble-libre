@@ -234,8 +234,11 @@ class QuizSummary {
 
   DateTime? get day => quizDay(quiz);
 
-  /// Sheets with something left to check.
-  int get toCheck => sheets.where((s) => s.toCheck > 0).length;
+  /// This quiz's own sheets, without its retake quizzes' (which [sheets] adds for counting tries).
+  List<SheetView> get own => [for (final s in sheets) if (s.row.quizId == quiz.id) s];
+
+  /// Own sheets with something left to check.
+  int get toCheck => own.where((s) => s.toCheck > 0).length;
 
   /// Mean percent of the counted try of each student with a final score, or null if there are none.
   double? get average {
@@ -320,7 +323,9 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
   final open = [for (final q in all) if (q.sheets.isNotEmpty && q.classes.any((c) => c.unfinished)) q];
   final last = latestSheet([for (final q in open) ...q.sheets]);
   if (last == null) return null;
-  final quiz = open.firstWhere((q) => q.quiz.id == last.quizId);
+  bool has(Iterable<SheetView> of) => of.any((s) => s.row.id == last.id);
+  // the quiz the sheet belongs to, else the original whose tries it joins (a retake quiz that is not open itself)
+  final quiz = open.where((q) => has(q.own)).firstOrNull ?? open.firstWhere((q) => has(q.sheets));
   return (quiz: quiz, cls: classToGoOn(quiz)!);
 }
 
@@ -328,7 +333,7 @@ ClassProgress? classToGoOn(QuizSummary quiz) {
 String homeLine(QuizSummary q) {
   final n = q.classNames.length;
   final line = q.sheets.isNotEmpty
-      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.sheets.length, 'sheet')}'
+      ? '${n == 1 ? q.classNames.single : plural(n, 'class', 'classes')} · ${plural(q.own.length, 'sheet')}'
       : '${plural(q.questions, 'question')} · ${todo(q).toLowerCase()}';
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
 }

@@ -30,7 +30,7 @@ class QuizOptionsSheet extends StatelessWidget {
     final q = summary;
     final total = q.classes.fold(0, (n, c) => n + c.total);
     final left = q.classes.fold(0, (n, c) => n + c.left);
-    final n = q.sheets.length;
+    final n = q.own.length;
 
     Widget row(IconData icon, String title, VoidCallback onTap, {String? subtitle, String? say, Color? color, BoardIcon? board}) {
       final c = color ?? p.ink;

@@ -244,7 +244,7 @@ Future<Map<String, _Tab>> _sheets(AppDb db, String? school, String? teacher) asy
       for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
-          q.quiz.keyJson == null ? 'Not set' : 'Set', q.sheets.length,
+          q.quiz.keyJson == null ? 'Not set' : 'Set', q.own.length,
         ],
     ]),
     'Scores': tab('Scores', scores, percent: 8),

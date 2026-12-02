@@ -97,7 +97,8 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets, String? 
     quiz,
     toCheck != null
         ? ReportResult.toCheck
-        : percent == null
+        // a try waiting for a key is open too, as in the dashboard: the counted score may still change
+        : percent == null || mine.any((s) => s.toCheck == 0 && s.percent == null)
             ? ReportResult.noKey
             : percent >= quiz.passPercent
                 ? ReportResult.passed

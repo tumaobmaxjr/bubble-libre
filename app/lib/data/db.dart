@@ -444,8 +444,9 @@ class AppDb extends _$AppDb {
   /// Deletes the quiz and its sheets; the database deletes their photos, marks and assignments.
   /// Its retake quizzes stay, as quizzes of their own with their tries.
   Future<void> deleteQuiz(int quizId) => transaction(() async {
+        // the freed quizzes keep the rule their tries were counted under
         await (update(quizzes)..where((q) => q.retakeOf.equals(quizId)))
-            .write(const QuizzesCompanion(retakeOf: Value(null), retakeRule: Value(null)));
+            .write(QuizzesCompanion(retakeOf: const Value(null), retakeRule: Value((await getQuiz(quizId))?.retakeRule)));
         await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
         await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
         await keepTemplateIds(0, {quizId});

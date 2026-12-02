@@ -171,6 +171,70 @@ void main() {
       expect((await studentReport(db, zed)).rows.map((x) => x.quiz.name), ['Solo retake']);
     });
 
+    test('a try waiting for a key keeps the row open, as Done is held back: the 80% is not final', () async {
+      final noKey = await _quiz(db, 'No key', cls, DateTime(2026, 11, 20), retakeOf: q1);
+      await db.customStatement('UPDATE quizzes SET key_json = NULL WHERE id = ?', [noKey]);
+      await _sheet(db, q1, cls, ana, 16, at: DateTime(2026, 11, 4)); // 80
+      await _sheet(db, noKey, cls, ana, 20, at: DateTime(2026, 11, 20));
+      final r = await studentReport(db, ana);
+      expect(r.rows.single.result, ReportResult.noKey);
+      expect(r.hasOpenRows, isTrue);
+      expect((await loadDashboard(db, cls)).quizzes.single.summary.done(newerQuizExists: false), isFalse);
+    });
+
+    test('a quiz\'s own screens count only its own sheets; the retake quiz\'s join its tries', () async {
+      await _sheet(db, q1, cls, ana, 18, at: DateTime(2026, 11, 4));
+      await _sheet(db, retake, cls, ana, 20, questions: 25, flagged: true, at: DateTime(2026, 11, 18));
+      final q = (await quizSummaries(db)).firstWhere((q) => q.quiz.id == q1);
+      expect(q.sheets, hasLength(2));
+      expect(q.own.map((s) => s.row.quizId), [q1]);
+      expect(q.toCheck, 0); // the retake quiz's sheet to check is its own row's
+      expect(homeLine(q), contains('1 sheet'));
+      expect(homeLine(q), isNot(contains('to check')));
+    });
+
+    test('item analysis of a quiz takes the sheets that count there, not every try', () async {
+      await _sheet(db, q1, cls, ana, 10, at: DateTime(2026, 11, 4)); // 50
+      await _sheet(db, retake, cls, ana, 25, questions: 25, at: DateTime(2026, 11, 18)); // 100 counts
+      final d = await loadDashboard(db, cls);
+      expect(d.hard[q1]!.top, isNull);
+      expect(d.hard[retake], isNull); // not a column
+    });
+
+    test('Home: a retake quiz is not a newer quiz that makes the originals absent Done', () async {
+      await db.setPassPercent(q1, 50);
+      await _sheet(db, q1, cls, ana, 18);
+      await _sheet(db, retake, cls, ana, 18, questions: 25); // ben has no sheet
+      final all = await quizSummaries(db);
+      expect(doneOnHome(all.firstWhere((q) => q.quiz.id == q1), all), isFalse);
+    });
+
+    test('Home: a student with a mark and a sheet still counts in the total', () async {
+      await _sheet(db, q1, cls, ben, 10);
+      await _mark(db, q1, ben, 'excused');
+      final c = (await quizSummaries(db)).firstWhere((q) => q.quiz.id == q1).classes.single;
+      expect((c.scanned, c.total), (1, 2));
+    });
+
+    test('markedStudents: a removed student is not counted', () async {
+      await _mark(db, q1, ben, 'exempt');
+      await db.removeStudent(ben);
+      final students = await db.allStudents(includeRemoved: true);
+      expect(markedStudents(await db.marksFor(q1), students, const []), 0);
+    });
+
+    test('Home: a retake quiz newest in a class does not crash the card of an unfinished original', () async {
+      final other = await db.addClassList('Grade 9');
+      await db.addStudent(classListId: other, studentId: '004299', name: 'Cy Lim');
+      await db.setQuizClasses(q1, [cls, other]);
+      await _sheet(db, q1, cls, ana, 18, at: DateTime(2026, 11, 4));
+      await _sheet(db, q1, cls, ben, 18, at: DateTime(2026, 11, 4));
+      await _sheet(db, retake, cls, ana, 20, questions: 25, at: DateTime(2026, 11, 18));
+      await _sheet(db, retake, cls, ben, 20, questions: 25, at: DateTime(2026, 11, 19)); // the retake is finished, the original is not
+      final card = inProgress(await quizSummaries(db));
+      expect((card!.quiz.quiz.id, card.cls.id), (q1, other));
+    });
+
     test('dashboard: 2 tries make 1 scanned, the class average counts the counted try once', () async {
       await _sheet(db, q1, cls, ana, 18, at: DateTime(2026, 11, 4));
       await _sheet(db, q1, cls, ana, 12, at: DateTime(2026, 11, 5));
@@ -321,7 +385,7 @@ void main() {
     test('deleting the original frees its retake quiz as a quiz of its own: no orphan tries, no broken report', () async {
       await db.deleteQuiz(q1);
       final r = (await db.getQuiz(retake))!;
-      expect((r.retakeOf, r.retakeRule), (null, null));
+      expect((r.retakeOf, r.retakeRule), (null, 'highest')); // the rule its tries were counted under
       final report = await studentReport(db, ana);
       expect(report.rows.map((x) => (x.quiz.name, x.result, x.tries)), [('Math Quiz 1 retake', ReportResult.passed, 1)]);
       expect(await db.sheetsFor(retake), hasLength(1));

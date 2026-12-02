@@ -41,7 +41,7 @@ class DeleteQuizSheet extends ConsumerWidget {
       builder: (context, q) {
         if (q == null) return const SizedBox.shrink(); // just deleted, on its way Home
         final p = context.palette;
-        final n = q.sheets.length;
+        final n = q.own.length;
         final notScanned = [for (final c in q.classes) if (!q.hasSheets(c)) c.name];
         final scanned = [for (final c in q.classes) if (q.hasSheets(c)) c];
 

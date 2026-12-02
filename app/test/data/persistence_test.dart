@@ -694,6 +694,18 @@ void main() {
       expect(await phone.backupContents(await file(['ALTER TABLE class_lists DROP COLUMN color'])), isNull);
     });
 
+    test('a v7 file without student_marks is refused', () async {
+      expect(await phone.backupContents(await file(['DROP TABLE student_marks'])), isNull);
+    });
+
+    test('a v7 file without retake_of is refused', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE quizzes DROP COLUMN retake_of'])), isNull);
+    });
+
+    test('a v7 file without retake_rule is refused', () async {
+      expect(await phone.backupContents(await file(['ALTER TABLE quizzes DROP COLUMN retake_rule'])), isNull);
+    });
+
     test('a v6 file without the removed-student column is refused', () async {
       expect(await phone.backupContents(await file(['ALTER TABLE students DROP COLUMN removed_at'])), isNull);
     });

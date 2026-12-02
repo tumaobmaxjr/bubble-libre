@@ -114,7 +114,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final printed = quiz.printedAt != null;
         final hasKey = quiz.keyJson != null;
         final editable = specOf(quiz) != null;
-        final sheets = q.sheets;
+        final sheets = q.own;
         final classes = q.classes;
 
         final scanned = classes.fold(0, (n, c) => n + c.scanned);

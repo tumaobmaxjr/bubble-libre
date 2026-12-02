@@ -134,7 +134,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         if (q.classes.isNotEmpty) ClassDots([for (final c in q.classes) c.list]),
         if (marked) ...[
           Text(n == 1 ? shortClassName(q.classNames.single) : plural(n, 'class', 'classes'), style: style),
-          IconCount(BoardIcons.doc, '${q.sheets.length}', label: plural(q.sheets.length, 'sheet')),
+          IconCount(BoardIcons.doc, '${q.own.length}', label: plural(q.own.length, 'sheet')),
         ] else
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
         if (q.quiz.keyJson == null)
