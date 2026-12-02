@@ -19,10 +19,11 @@ String defaultPaper(Locale locale) =>
 /// Lays out [spec] (a quiz spec without an id) as a new quiz and returns its template id.
 /// The spec is kept in the template under `spec`, so the quiz can be edited (or copied) later;
 /// the engine ignores keys it does not know.
+/// [retakeOf] makes it a retake quiz of that original.
 /// [id] is one picked earlier (New quiz shows it on the preview); it is used while it is still free, else a new one is picked.
-Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate, int? id}) async {
+Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate, int? id, int? retakeOf}) async {
   id = id != null && await db.templateIdFree(id) ? id : await db.nextTemplateId();
-  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)), quizDate: quizDate);
+  await db.addQuiz(id: id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)), quizDate: quizDate, retakeOf: retakeOf);
   return id;
 }
 

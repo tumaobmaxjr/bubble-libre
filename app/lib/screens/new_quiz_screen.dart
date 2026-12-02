@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
+import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
@@ -16,12 +17,15 @@ enum _KeyMethod { typeIn, scan, later }
 
 /// A new quiz: its questions, pass mark, classes, date and how the key will be set.
 class NewQuizScreen extends ConsumerStatefulWidget {
-  const NewQuizScreen({super.key, @visibleForTesting this.today, this.from, this.initialClassId});
+  const NewQuizScreen({super.key, @visibleForTesting this.today, this.from, this.initialClassId, this.retake = false});
 
   final DateTime? today;
 
   /// Duplicate: start from this quiz's questions, key, pass mark and classes. Nothing exists until it is saved.
   final Quiz? from;
+
+  /// With [from]: a retake quiz of its original (itself, or the original it is a retake of), not a plain copy.
+  final bool retake;
 
   /// A class to start with ticked: New quiz from a class.
   final int? initialClassId;
@@ -44,12 +48,21 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   /// The id the quiz is created with, picked when the form loads so the preview shows its markers and footer.
   int? _nextId;
 
+  /// The original this is a retake quiz of, and how many retake quizzes it has, once loaded.
+  ({Quiz original, int made})? _retakeOf;
+
+  String _name(Quiz q) {
+    final r = _retakeOf;
+    if (r == null) return '${q.name} (copy)';
+    return r.made == 0 ? '${r.original.name} retake' : '${r.original.name} retake ${r.made + 1}';
+  }
+
   QuizFormValues _start(String paper, List<int> classes) {
     final d = widget.today ?? DateTime.now();
     if (widget.from case final q?) {
       final spec = specOf(q)!;
       return QuizFormValues(
-        name: '${q.name} (copy)',
+        name: _name(q),
         base: {...spec}..remove('name')..remove('sections'),
         sections: [for (final x in spec['sections'] as List) (x as Map).cast<String, dynamic>()],
         passPercent: q.passPercent,
@@ -75,12 +88,20 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<int> _create(QuizFormValues v) {
     final db = ref.read(dbProvider);
     return db.transaction(() async {
-      final id = await createQuiz(db, v.spec, quizDate: v.date, id: _nextId);
+      final id = await createQuiz(db, v.spec, quizDate: v.date, id: _nextId, retakeOf: _retakeOf?.original.id);
       await db.setPassPercent(id, v.passPercent);
       await db.setQuizClasses(id, v.classIds.toList());
       if (_keepsKey(v)) await db.setKey(id, jsonEncode({...jsonDecode(widget.from!.keyJson!) as Map<String, dynamic>, 'template_id': id}));
       return id;
     });
+  }
+
+  /// A retake quiz points at the original, never at another retake quiz.
+  Future<({Quiz original, int made})?> _loadRetake(AppDb db) async {
+    final from = widget.from;
+    if (!widget.retake || from == null) return null;
+    final original = (from.retakeOf == null ? null : await db.getQuiz(from.retakeOf!)) ?? await db.getQuiz(from.id) ?? from;
+    return (original: original, made: (await db.retakesOf(original.id)).length);
   }
 
   Future<void> _guarded(Future<void> Function() action) async {
@@ -128,11 +149,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           ],
           widget.from == null ? <int>[] : await db.classesOf(widget.from!.id),
           await db.nextTemplateId(), // what createQuiz will pick, so the preview has the real markers and footer
+          await _loadRetake(db),
         );
       },
-      builder: (context, (String?, List<(ClassList, int)>, List<int>, int) data) {
-        final (savedPaper, lists, fromClasses, nextId) = data;
+      builder: (context, (String?, List<(ClassList, int)>, List<int>, int, ({Quiz original, int made})?) data) {
+        final (savedPaper, lists, fromClasses, nextId, retake) = data;
         _nextId = nextId;
+        _retakeOf ??= retake; // the name and the original are fixed when the form starts
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
         final v = _values ??= _start(savedPaper ?? region, fromClasses);
         return ListenableBuilder(
@@ -149,6 +172,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               primary: 'Create and print',
               onPrimary: ready ? () => _createAndPrint(v) : null,
               children: [
+                if (_retakeOf case final r?) _RetakeNote(r.original, [for (final (c, _) in lists) if (v.classIds.contains(c.id)) c.name]),
                 QuizForm(
                   values: v,
                   templateId: nextId,
@@ -163,7 +187,9 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   keySummary: switch (_keyMethod) {
                     _KeyMethod.typeIn => 'Type it in now',
                     _KeyMethod.scan => 'Scan a key sheet',
-                    _KeyMethod.later => _keepsKey(v) ? 'Copied from ${widget.from!.name}' : 'Set it later',
+                    _KeyMethod.later => _keepsKey(v)
+                        ? 'Copied from ${widget.from!.name}${_retakeOf == null ? '' : ' · change it if the questions change'}'
+                        : 'Set it later',
                   },
                 ),
               ],
@@ -211,6 +237,34 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         row(_KeyMethod.typeIn, 'Type it in now', 'Tap the correct letter for each question'),
         row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet yourself and photograph it'),
         row(_KeyMethod.later, 'Set it later', 'Print now, add the key before scanning'),
+      ]),
+    );
+  }
+}
+
+/// "Retake of {Quiz}." and where its scores count, above the form.
+class _RetakeNote extends StatelessWidget {
+  const _RetakeNote(this.original, this.classes);
+  final Quiz original;
+  final List<String> classes;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rule = switch (original.retakeRule) { 'highest' => ' Highest counts.', 'latest' => ' Latest counts.', _ => '' };
+    final style = sheetText(14, color: p.ink).copyWith(height: 1.45);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: BoardIcons.retake(size: 18, color: p.ink)),
+        Expanded(
+          child: Text.rich(TextSpan(style: style, children: [
+            TextSpan(text: 'Retake of ${original.name}.', style: style.copyWith(fontWeight: FontWeight.w700)),
+            TextSpan(text: ' Scores count as tries for the same students${classes.isEmpty ? '' : ' in ${joinNames(classes)}'}.$rule'),
+          ])),
+        ),
       ]),
     );
   }

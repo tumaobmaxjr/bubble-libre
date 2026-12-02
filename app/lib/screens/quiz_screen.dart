@@ -13,6 +13,7 @@ import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/quiz_options_sheet.dart';
+import '../widgets/retake_rule_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/sheet_preview.dart';
 import 'edit_quiz_screen.dart';
@@ -57,6 +58,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   /// The copy exists only once its New quiz form is saved.
   void _duplicate(Quiz quiz) => _open(NewQuizScreen(from: quiz));
+
+  /// A retake quiz of the original: its rule is asked first, and Back makes nothing. The quiz exists only once its form is saved.
+  Future<void> _makeRetake(Quiz quiz) async {
+    final db = ref.read(dbProvider);
+    try {
+      if (!await ensureRetakeRule(context, db, quiz, action: 'Make retake quiz')) return;
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
+      return;
+    }
+    if (mounted) _open(NewQuizScreen(from: quiz, retake: true));
+  }
 
   /// The class Scan goes to when the teacher picked another than the suggested one.
   int? _scanClass;
@@ -165,6 +178,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     onEdit: editable ? () => _open(EditQuizScreen(quizId: quiz.id)) : null,
                     onPrint: () => _print(quiz),
                     onDuplicate: editable ? () => _duplicate(quiz) : null,
+                    onRetake: editable ? () => _makeRetake(quiz) : null,
                     onExport: sheets.isEmpty
                         ? null
                         : () => openResultsToExport(this.context, quiz.id, [for (final c in classes) if (q.hasSheets(c)) c]),

@@ -53,6 +53,7 @@ class BoardIcons {
   static final warning = BoardIcon._(['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5M12 17.5h.01']);
   static final person = BoardIcon._([_circle(12, 8, 3.6), 'M5 20c0-3.8 3.1-6.3 7-6.3s7 2.5 7 6.3']);
   static final copy = BoardIcon._([_rect(9, 9, 11, 11, 2), 'M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15']);
+  static final retake = BoardIcon._(['M20 12a8 8 0 1 1-2.3-5.7', 'M20 4v5h-5']);
   static final shield = BoardIcon._(['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z']);
   static final image = BoardIcon._([_rect(3, 5, 18, 14, 2), _circle(9, 10, 1.8), 'M21 16l-5-5-8 8']);
   static final chevronUp = BoardIcon._(['M6 15l6-6 6 6']);

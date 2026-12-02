@@ -15,13 +15,14 @@ class QuizOptionsSheet extends StatelessWidget {
     required this.summary,
     this.onEdit,
     this.onDuplicate,
+    this.onRetake,
     this.onExport,
     required this.onPrint,
     required this.onDelete,
   });
 
   final QuizSummary summary;
-  final VoidCallback? onEdit, onDuplicate, onExport;
+  final VoidCallback? onEdit, onDuplicate, onRetake, onExport;
   final VoidCallback onPrint, onDelete;
 
   @override
@@ -77,6 +78,9 @@ class QuizOptionsSheet extends StatelessWidget {
             say: left == 0 ? null : 'Print sheets, ${plural(left, 'student has', 'students have')} not handed one in'),
         if (onDuplicate case final duplicate?)
           row(Icons.copy_outlined, 'Duplicate', duplicate, board: BoardIcons.copy, say: 'Duplicate for another class, copies the questions and the key'),
+        if (onRetake case final retake?)
+          row(Icons.replay, q.quiz.retakeOf == null ? 'Make a retake quiz' : 'Make another retake quiz', retake,
+              board: BoardIcons.retake, subtitle: 'New questions or key, same students. Scores count as tries.'),
         if (onExport case final export?) row(Icons.file_download_outlined, 'Export results', export, board: BoardIcons.export),
         row(Icons.delete_outline, 'Delete quiz', onDelete, board: BoardIcons.trash,
             subtitle: n == 0 ? null : 'Removes ${plural(n, 'scanned sheet')}', color: p.red),

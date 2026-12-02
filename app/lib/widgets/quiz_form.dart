@@ -546,6 +546,7 @@ class QuizForm extends StatefulWidget {
     this.digitsLocked = false,
     this.perPageLocked = false,
     this.answerKey,
+    this.moreExtra,
     this.keyMethod,
     this.keySummary = '',
     this.templateId = 0,
@@ -573,6 +574,9 @@ class QuizForm extends StatefulWidget {
 
   /// Edit quiz's row, below the classes.
   final Widget? answerKey;
+
+  /// A field at the end of More options, such as which retake score counts.
+  final Widget? moreExtra;
 
   /// New quiz's rows, in a box below the classes.
   final Widget? keyMethod;
@@ -731,6 +735,7 @@ class _QuizFormState extends State<QuizForm> {
           if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FormError(_v.noteError!)),
         ]),
         if (multiUpOn) _perPage(p),
+        if (widget.moreExtra != null) widget.moreExtra!,
         if (multiUpOn) _preview(),
       ])),
       if (!multiUpOn) _gap(_preview()),

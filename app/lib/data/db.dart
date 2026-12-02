@@ -328,12 +328,14 @@ class AppDb extends _$AppDb {
     return [for (var id = 1; id <= maxTemplateId; id++) if (free(id)) id];
   }
 
-  Future<void> addQuiz({required int id, required String name, required String templateJson, DateTime? quizDate}) =>
+  /// [retakeOf] is the original quiz when this one is a retake quiz.
+  Future<void> addQuiz({required int id, required String name, required String templateJson, DateTime? quizDate, int? retakeOf}) =>
       into(quizzes).insert(QuizzesCompanion.insert(
           id: Value(id),
           name: name,
           templateJson: templateJson,
           quizDate: Value(quizDate),
+          retakeOf: Value(retakeOf),
           createdAt: Value(DateTime.now())));
 
   Future<Quiz?> getQuiz(int id) => (select(quizzes)..where((q) => q.id.equals(id))).getSingleOrNull();
@@ -450,8 +452,15 @@ class AppDb extends _$AppDb {
   }
 
   /// Deletes the quiz and its sheets; the database deletes their photos, marks and assignments.
-  /// Its retake quizzes stay, as quizzes of their own with their tries.
-  Future<void> deleteQuiz(int quizId) => transaction(() async {
+  /// Its retake quizzes stay, as quizzes of their own with their tries, or with [withRetakes] go too, with their sheets.
+  Future<void> deleteQuiz(int quizId, {bool withRetakes = false}) => transaction(() async {
+        if (withRetakes) {
+          for (final r in await retakesOf(quizId)) {
+            await (delete(sheets)..where((s) => s.quizId.equals(r.id))).go();
+            await (delete(quizzes)..where((q) => q.id.equals(r.id))).go();
+            await keepTemplateIds(0, {r.id});
+          }
+        }
         // the freed quizzes keep the rule their tries were counted under
         await (update(quizzes)..where((q) => q.retakeOf.equals(quizId)))
             .write(QuizzesCompanion(retakeOf: const Value(null), retakeRule: Value((await getQuiz(quizId))?.retakeRule)));

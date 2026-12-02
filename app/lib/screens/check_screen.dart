@@ -100,9 +100,9 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Future<void> _pick(SheetView s, Student student) async {
-    final others = inTryOrder((await _db.sheetsFor(widget.quizId))
-        .where((r) => r.id != s.row.id && r.classListId == widget.classListId && r.studentRowId == student.id));
-    if (others.isNotEmpty) {
+    // the tries are the student's across the original and its retake quizzes; the question is about this quiz only
+    final others = [for (final r in await sheetsOfStudent(_db, widget.quizId, student.id)) if (r.id != s.row.id) r];
+    if (others.any((r) => r.quizId == widget.quizId)) {
       if (!mounted) return;
       final choice = await askReplace(context, lastFirst(student.name),
           firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length);

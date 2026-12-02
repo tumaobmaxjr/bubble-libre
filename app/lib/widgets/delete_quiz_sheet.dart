@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../screens/results_screen.dart';
 import '../theme.dart';
@@ -20,11 +21,11 @@ class DeleteQuizSheet extends ConsumerWidget {
   final int quizId;
   final void Function(List<ClassProgress> classes) onExport;
 
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+  Future<void> _delete(BuildContext context, WidgetRef ref, {bool withRetakes = false}) async {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(dbProvider).deleteQuiz(quizId);
+      await ref.read(dbProvider).deleteQuiz(quizId, withRetakes: withRetakes);
       nav.popUntil((route) => route.isFirst);
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not delete the quiz. Try again.')));
@@ -33,13 +34,14 @@ class DeleteQuizSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Live<QuizSummary?>(
+    return Live<(QuizSummary, List<Quiz>)?>(
       load: (db) async {
         final quiz = await db.getQuiz(quizId);
-        return quiz == null ? null : (await quizSummaries(db, only: quiz)).single;
+        return quiz == null ? null : ((await quizSummaries(db, only: quiz)).single, await db.retakesOf(quizId));
       },
-      builder: (context, q) {
-        if (q == null) return const SizedBox.shrink(); // just deleted, on its way Home
+      builder: (context, loaded) {
+        if (loaded == null) return const SizedBox.shrink(); // just deleted, on its way Home
+        final (q, retakes) = loaded;
         final p = context.palette;
         final n = q.own.length;
         final notScanned = [for (final c in q.classes) if (!q.hasSheets(c)) c.name];
@@ -83,6 +85,12 @@ class DeleteQuizSheet extends ConsumerWidget {
                 '${joinNames(notScanned)} ${notScanned.length == 1 ? 'has' : 'have'} not been scanned yet. Deleting now also cancels the quiz for them.',
                 margin: const EdgeInsets.only(top: 12),
               ),
+            if (retakes.isNotEmpty)
+              NoteBox(
+                '${q.quiz.name} has ${plural(retakes.length, 'retake quiz', 'retake quizzes')}: ${joinNames([for (final r in retakes) r.name])}. '
+                'Delete them too, or keep them as plain quizzes: their sheets stay, but they stop counting as tries of this quiz.',
+                margin: const EdgeInsets.only(top: 12),
+              ),
             if (n > 0) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 14),
@@ -103,7 +111,13 @@ class DeleteQuizSheet extends ConsumerWidget {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Keep this quiz')),
             const SizedBox(height: 8),
-            DangerButton(n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}', onPressed: () => _delete(context, ref)),
+            DangerButton(
+                retakes.isNotEmpty ? 'Delete quiz, keep retake quizzes' : n == 0 ? 'Delete quiz' : 'Delete quiz and ${plural(n, 'sheet')}',
+                onPressed: () => _delete(context, ref)),
+            if (retakes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DangerButton('Delete quiz and ${plural(retakes.length, 'retake quiz', 'retake quizzes')}', onPressed: () => _delete(context, ref, withRetakes: true)),
+            ],
           ]),
         );
       },

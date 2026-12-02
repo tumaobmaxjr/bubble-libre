@@ -376,7 +376,8 @@ class ScanFlow extends ChangeNotifier {
   Future<void> _commit(_Held held, ClassList list, Student? student, MovedFrom? moved) async {
     final quizId = held.outcome.templateId;
     final answers = jsonEncode(held.outcome.responses);
-    final earlier = inTryOrder([
+    // The question is about this quiz only: a student scanned on the original is not "already scanned" on its retake quiz.
+    final here = inTryOrder([
       for (final s in await _db.sheetsFor(quizId))
         if (s.classListId == list.id &&
             (student != null
@@ -388,9 +389,12 @@ class ScanFlow extends ChangeNotifier {
                           : s.responsesJson == answers)))
           s,
     ]);
+    // The tries are the student's across the original and its retake quizzes, so the numbers and Replace follow the whole record.
+    final earlier = student == null ? here : await sheetsOfStudent(_db, quizId, student.id);
     // Replace replaces the latest try only; with no student there are no tries, and it replaces what matched
-    Future<void> save() => _insert(held, list, student, moved, replacing: student == null ? earlier : earlier.reversed.take(1).toList());
-    if (earlier.isEmpty) return save();
+    Future<void> save() => _insert(held, list, student, moved,
+        replacing: here.isEmpty ? const [] : student == null ? earlier : earlier.reversed.take(1).toList());
+    if (here.isEmpty) return save();
     _show(AlreadyScanned(
       (student == null ? null : lastFirst(student.name)) ?? (held.sentId == null ? 'a sheet with no student ID' : 'ID ${held.sentId}'),
       earlier.first.createdAt,
@@ -404,7 +408,14 @@ class ScanFlow extends ChangeNotifier {
     ));
     _keep = null;
     _replace = save;
-    _retake = student == null ? null : () => _insert(held, list, student, moved, replacing: const [], tryNo: earlier.length + 1);
+    _retake = student == null ? null : () => _insert(held, list, student, moved, replacing: const []);
+  }
+
+  /// "Saved as try N": the sheet's place among the student's tries on the quiz and its retake quizzes; null when it is the only one.
+  Future<int?> _tryNo(int quizId, Student? student, int sheetId) async {
+    if (student == null) return null;
+    final all = await sheetsOfStudent(_db, quizId, student.id);
+    return all.length > 1 ? all.indexWhere((s) => s.id == sheetId) + 1 : null;
   }
 
   Future<void> _insert(
@@ -413,7 +424,6 @@ class ScanFlow extends ChangeNotifier {
     Student? student,
     MovedFrom? moved, {
     required List<SheetRow> replacing,
-    int? tryNo,
   }) async {
     final o = held.outcome;
     final id = await _db.transaction(() async {
@@ -440,19 +450,18 @@ class ScanFlow extends ChangeNotifier {
     _savedIds.add(id);
     _moved.removeWhere((m) => replacing.any((s) => s.id == m));
     if (moved != null) _moved.add(id); // before the card, so a card that fails can't leave a moved sheet unlisted
-    await _finish(id, o.templateId, list.id, moved: moved, noId: held.sentId == null, left: held.left, tryNo: tryNo);
+    await _finish(id, o.templateId, list.id,
+        moved: moved, noId: held.sentId == null, left: held.left, tryNo: replacing.isEmpty ? await _tryNo(o.templateId, student, id) : null);
   }
 
   /// Gives the saved [sheet] to [student], moving it to their class, after the duplicate question there.
   /// A class is never added to the quiz here: Pick student lists only classes already on it.
   Future<void> _assign(SheetView sheet, Student student) async {
     final row = sheet.row;
-    final earlier = inTryOrder([
-      for (final s in await _db.sheetsFor(row.quizId))
-        if (s.id != row.id && s.classListId == student.classListId && s.studentRowId == student.id) s,
-    ]);
+    final earlier = [for (final s in await sheetsOfStudent(_db, row.quizId, student.id)) if (s.id != row.id) s];
+    final here = earlier.where((s) => s.quizId == row.quizId).toList(); // the question is about this quiz only
     Future<void> link({bool retake = false}) async {
-      final replaced = retake ? const <SheetRow>[] : earlier.reversed.take(1).toList(); // Replace replaces the latest try only
+      final replaced = retake || here.isEmpty ? const <SheetRow>[] : earlier.reversed.take(1).toList(); // Replace replaces the latest try only
       await _db.transaction(() async {
         for (final s in replaced) {
           await _db.deleteSheet(s.id);
@@ -465,10 +474,11 @@ class ScanFlow extends ChangeNotifier {
       });
       _moved.removeWhere((m) => replaced.any((s) => s.id == m));
       _savedIds.removeAll([for (final s in replaced) s.id]);
-      await _finish(row.id, row.quizId, student.classListId, moved: null, noId: false, tryNo: retake ? earlier.length + 1 : null);
+      await _finish(row.id, row.quizId, student.classListId,
+          moved: null, noId: false, tryNo: replaced.isEmpty ? await _tryNo(row.quizId, student, row.id) : null);
     }
 
-    if (earlier.isEmpty) return link();
+    if (here.isEmpty) return link();
     _show(AlreadyScanned(
       lastFirst(student.name),
       earlier.first.createdAt,

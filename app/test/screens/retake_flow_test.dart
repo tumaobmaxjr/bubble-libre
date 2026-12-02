@@ -190,4 +190,65 @@ void main() {
       expect([for (final r in await rows()) await q1(r)], ['A']);
     });
   });
+
+  group('across a retake quiz', () {
+    late int again;
+
+    ScanOutcome onAgain(String a) =>
+        ScanOutcome(templateId: again, responses: {'student_id': '111111', 'q1': a, 'q2': 'A', 'q3': 'A'}, flags: const []);
+
+    Future<int> seedAgain(String answer, {int days = 0}) async {
+      final id = await db.addSheet(
+          quizId: again,
+          classListId: malunggay,
+          studentRowId: ana.id,
+          responsesJson: jsonEncode({'student_id': '111111', 'q1': answer, 'q2': 'A', 'q3': 'A'}),
+          flagsJson: '[]',
+          resolvedJson: '{}');
+      await db.customStatement('UPDATE sheets SET created_at = ? WHERE id = ?',
+          [DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch ~/ 1000, id]);
+      return id;
+    }
+
+    setUp(() async {
+      again = await createQuiz(db, {
+        'name': 'Math Quiz 3 retake',
+        'paper': 'a4',
+        'student_id_digits': 6,
+        'sections': [{'type': 'options', 'options': 4, 'count': 3}],
+      }, retakeOf: math);
+      await db.setKey(again, jsonEncode({'template_id': again, 'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}}));
+      await db.setQuizClasses(again, [malunggay]);
+    });
+
+    test('a sheet on the retake quiz is not "already scanned" because of the original, and is numbered try 2', () async {
+      final first = await seed('A', days: 7);
+      final f = ScanFlow(db, quizId: again, classId: malunggay);
+      await f.handle(onAgain('B'));
+      expect(f.card, isA<Saved>());
+      expect((f.card as Saved).tryNo, 2);
+      expect((await rows()).single.id, first); // the original's sheet is untouched
+      expect(await db.sheetsFor(again), hasLength(1));
+    });
+
+    test('with a sheet on each quiz the card counts 2 tries, Replace takes the latest of them, Save as try 3 adds one', () async {
+      await seed('A', days: 14);
+      final second = await seedAgain('B', days: 7);
+      var f = ScanFlow(db, quizId: again, classId: malunggay);
+      await f.handle(onAgain('C'));
+      expect((f.card as AlreadyScanned).tries, 2);
+      await f.answer(ScanAnswer.saveRetake);
+      expect((f.card as Saved).tryNo, 3);
+      expect(await db.sheetsFor(again), hasLength(2));
+
+      // Replace on the original: the latest try overall goes, wherever it is
+      f = ScanFlow(db, quizId: math, classId: malunggay);
+      await f.handle(sheet('111111', 'D'));
+      expect((f.card as AlreadyScanned).tries, 3);
+      await f.answer(ScanAnswer.replace);
+      expect(await db.sheetsFor(again), hasLength(1));
+      expect((await db.sheetsFor(again)).single.id, second);
+      expect((await rows()).length, 2);
+    });
+  });
 }

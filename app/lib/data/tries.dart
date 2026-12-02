@@ -40,6 +40,16 @@ List<SheetRow> inTryOrder(Iterable<SheetRow> sheets) => sheets.toList()
     return c != 0 ? c : a.id.compareTo(b.id);
   });
 
+/// The student's sheets in try order across the original of [quizId] (itself, if it is not a retake quiz) and all its retake quizzes.
+Future<List<SheetRow>> sheetsOfStudent(AppDb db, int quizId, int studentRowId) async {
+  final root = (await db.getQuiz(quizId))?.retakeOf ?? quizId;
+  return inTryOrder([
+    for (final id in [root, for (final q in await db.retakesOf(root)) q.id])
+      for (final r in await db.sheetsFor(id))
+        if (r.studentRowId == studentRowId) r
+  ]);
+}
+
 /// The student's sheets on the quiz and on every quiz with `retake_of == quizId`, oldest first.
 Future<List<Try>> triesFor(AppDb db, int quizId, int studentRowId) async {
   final student = await (db.select(db.students)..where((s) => s.id.equals(studentRowId))).getSingleOrNull();
