@@ -13,6 +13,13 @@ Use the superpowers skills for all development work: `brainstorming` → `writin
 `test-driven-development` → `requesting-code-review` → `verification-before-completion` →
 `finishing-a-development-branch`. Bugs and failing tests start with `systematic-debugging`.
 
+### Website
+
+The public site lives in its own repo, `tumaobmaxjr/bubblelibre-website`. Its `docs/app-facts.md` lists every
+claim it makes about this app, with the file here each claim rests on. When a change alters something users see
+(features, screens, limits, permissions, privacy, backups), open an issue in that repo naming what changed and the
+golden screenshots touched, so the site can be synced with its `sync-with-app` skill.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
