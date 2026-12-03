@@ -43,7 +43,7 @@ Future<(int, int, int, int)> seedAna(WidgetTester tester, AppDb db, {bool flagTh
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('the report: strip, a row per quiz, the missed note, Share PDF and Print', (tester) async {
+  testWidgets('the report: strip, a row per quiz, the Missed 0 note, Share PDF and Print', (tester) async {
     final db = testDb(tester);
     final (_, ana, _, _) = await seedAna(tester, db);
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 844);
@@ -51,7 +51,7 @@ void main() {
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('ID 004217 · Grade 8 Malunggay'), findsOneWidget);
     expect(find.text('Average'), findsOneWidget);
-    expect(find.text('85%'), findsOneWidget);
+    expect(find.text('56%'), findsOneWidget); // (80 + 0 + 90) / 3: Quiz 3 has sheets, so Quiz 2 is Done
     expect(find.text('Quizzes taken'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
     expect(find.text('Pass mark'), findsOneWidget);
@@ -60,13 +60,13 @@ void main() {
     expect(find.text('16/20', findRichText: true), findsOneWidget);
     expect(find.text('80% · Passed'), findsOneWidget);
     expect(find.text('90% · Passed'), findsOneWidget);
-    expect(find.text('Oct 24 · no sheet scanned'), findsOneWidget);
-    expect(find.text('Missed'), findsOneWidget);
-    expect(find.text('A missed quiz has no score and is left out of the average.'), findsOneWidget);
+    expect(find.text('Oct 24'), findsOneWidget);
+    expect(find.text('0% · Missed'), findsOneWidget);
+    expect(find.text('Missed counts as 0. Mark Excused if there was a good reason.'), findsOneWidget);
     expect(find.text(privacy), findsOneWidget);
     expect(find.textContaining('lass average'), findsNothing);
     await expectLater(find.byType(StudentReportScreen), matchesGoldenFile('goldens/student_report_screen.png'));
-    await expectGuidelines(tester);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
   });
 
   testWidgets('To check shows on the row, stays out of the average, and is explained', (tester) async {
@@ -76,7 +76,7 @@ void main() {
     expect(find.text('To check'), findsOneWidget);
     expect(find.text('Nov 4 · sheet needs a check'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
-    expect(find.text('80%'), findsOneWidget); // the average: the sheet to check does not count
+    expect(find.text('40%'), findsOneWidget); // (80 + 0) / 2: the sheet to check does not count, the Missed 0 does
     expect(find.text('80% · Passed'), findsOneWidget);
     expect(find.text('A quiz still to check is left out of the average.'), findsOneWidget);
     await expectGuidelines(tester);
@@ -129,7 +129,7 @@ void main() {
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
     expect(find.text('Not scanned yet'), findsOneWidget);
     expect(find.text('Nov 5 · not scanned yet'), findsOneWidget);
-    expect(find.text('Missed'), findsOneWidget); // only Quiz 2's
+    expect(find.text('0% · Missed'), findsOneWidget); // only Quiz 2's
     expect(find.text('2 of 3'), findsOneWidget);
   });
 
@@ -141,8 +141,8 @@ void main() {
     expect(find.text('Varies'), findsOneWidget);
     expect(find.text('80% · Below pass (85%)'), findsOneWidget);
     expect(find.text('90% · Passed (70%)'), findsOneWidget);
-    expect(find.text('Missed'), findsOneWidget);
-    await expectGuidelines(tester);
+    expect(find.text('0% · Missed'), findsOneWidget);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
   });
 
   testWidgets('a sheet not matched: the row, an open highlight, out of the average, and the note', (tester) async {

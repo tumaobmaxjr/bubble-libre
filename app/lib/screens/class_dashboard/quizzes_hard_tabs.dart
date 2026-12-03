@@ -62,6 +62,8 @@ class _QuizRow extends StatelessWidget {
     final p = context.palette;
     final s = e.summary;
     final avg = s.average(newerQuizExists: e.newerExists);
+    final zeros = s.zeros(newerQuizExists: e.newerExists);
+    final missed = zeros == 0 ? '' : ' · $zeros missed ${zeros == 1 ? 'counts' : 'count'} as 0';
     final below = avg != null && avg < e.quiz.passPercent;
     final shown = avg == null ? null : (avg < e.quiz.passPercent ? avg.floor() : avg.round());
     return TabRow(
@@ -91,12 +93,13 @@ class _QuizRow extends StatelessWidget {
           else ...[
             Text.rich(TextSpan(children: [
               TextSpan(text: '${s.passed}', style: sheetText(13, weight: FontWeight.w700, color: p.ink)),
-              TextSpan(text: ' of ${s.counted} passed'),
+              TextSpan(text: ' of ${s.passedOutOf(newerQuizExists: e.newerExists)} passed'),
             ]), style: sheetText(13, color: p.ink)),
             Text.rich(TextSpan(children: [
               const TextSpan(text: 'Class average '),
               TextSpan(text: '$shown%', style: sheetText(13, weight: FontWeight.w700, color: below ? p.red : p.ink)),
-            ]), style: sheetText(13, color: p.muted), semanticsLabel: 'Class average $shown percent${below ? ', below the pass mark' : ''}'),
+              TextSpan(text: missed),
+            ]), style: sheetText(13, color: p.muted), semanticsLabel: 'Class average $shown percent${below ? ', below the pass mark' : ''}$missed'),
           ],
         ]),
       ]),

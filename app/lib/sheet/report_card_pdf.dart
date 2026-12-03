@@ -107,6 +107,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
           padding: const pw.EdgeInsets.only(top: 4),
           child: pw.Text('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.', style: style(10)),
         ),
+      if (r.rows.any((q) => q.countsAsZero)) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.Text('Missed counts as 0.', style: style(10))),
       heading("Teacher's remarks"),
       pw.Container(
         height: 110,

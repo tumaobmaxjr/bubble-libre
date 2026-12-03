@@ -161,6 +161,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         child: Text('With ${root.name}: every try counts there.', style: sheetText(14, color: p.muted)),
                       ),
                     if (tries.isNotEmpty) _strip(context, root, st, checking, toCheck, quiz),
+                    if (zeros > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
+                        child: Text('Missed counts as 0 in the average. Mark Excused if there was a good reason.', style: sheetText(13, color: p.muted).copyWith(height: 1.45)),
+                      ),
                     if (st.counted > 0)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),

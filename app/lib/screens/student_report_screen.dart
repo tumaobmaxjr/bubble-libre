@@ -80,7 +80,8 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                       child: Text('Quizzes', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
                     ),
                     RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
-                    if (r.rows.any((q) => q.result == ReportResult.missed)) _note(context, 'A missed quiz has no score and is left out of the average.'),
+                    if (r.rows.any((q) => q.countsAsZero)) const InfoNote(missedZeroNote),
+                    if (r.rows.any((q) => q.result == ReportResult.missed && !q.countsAsZero)) const InfoNote('A missed quiz counts as 0 once its class is Done.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.noKey)) _note(context, 'A quiz with no answer key is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
@@ -174,8 +175,9 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     final below = q.result == ReportResult.below;
     final scored = q.result == ReportResult.passed || below;
     final marked = markOf(q.result) != null;
+    final zero = q.countsAsZero;
     final label = r.resultLabel(q);
-    final tint = below ? p.red : p.ink;
+    final tint = below || zero ? p.red : p.ink;
     final big = largeText(context);
     Widget dateLine(String text) => tries == 0
         ? Text(text, style: sheetText(13, color: p.muted))
@@ -198,12 +200,12 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               ? MarkPill(markOf(q.result)!)
               : q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
-              : Text(scored && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
+              : Text((scored || zero) && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
                   style: q.result == ReportResult.missed
                       ? sheetText(12, weight: FontWeight.w800, color: p.red)
                       : sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
         ]),
-        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked) const SizedBox(width: 17),
+        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked || q.result == ReportResult.missed) const SizedBox(width: 17),
       ]);
     return RuledRow(
       vertical: 13,
@@ -212,9 +214,9 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       // A scored row's detail is in its number ("16/20"), so its subtitle is the date alone.
       subtitle: big
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [dateLine(d == null ? detail : '${months[d.month - 1]} ${d.day}'), result])
-          : (scored || marked) && d == null && tries == 0
+          : (scored || marked || zero) && d == null && tries == 0
               ? null
-              : dateLine(d == null ? detail : scored || marked ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail'),
+              : dateLine(d == null ? detail : scored || marked || zero ? '${months[d.month - 1]} ${d.day}' : '${months[d.month - 1]} ${d.day} · $detail'),
       trailing: big ? null : result,
       tapHint: sheetId == null && markable(q) ? 'Mark excused or exempt' : null,
       // a row with no sheet is where a student is marked; one with a sheet opens it
