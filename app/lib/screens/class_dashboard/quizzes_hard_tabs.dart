@@ -61,7 +61,7 @@ class _QuizRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = e.summary;
-    final avg = s.average;
+    final avg = s.average(newerQuizExists: e.newerExists);
     final below = avg != null && avg < e.quiz.passPercent;
     final shown = avg == null ? null : (avg < e.quiz.passPercent ? avg.floor() : avg.round());
     return TabRow(

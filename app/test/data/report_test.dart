@@ -76,7 +76,7 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('a student added after a quiz was scanned shows it as Missed and it is left out of the average', () async {
+  test('a student added after a quiz was scanned shows it as Missed, a 0 since that quiz is Done', () async {
     final q1 = await quizFor(db, 'Math Quiz 1', cls, DateTime(2026, 9, 19));
     await sheetFor(db, q1, cls, ana, 16);
     final late = await db.addStudent(classListId: cls, studentId: '009999', name: 'Late Comer');
@@ -89,9 +89,8 @@ void main() {
       ('Math Quiz 1', ReportResult.missed),
       ('Math Quiz 2', ReportResult.below),
     ]);
-    expect(r.rows.first.right, isNull); // no score, not a zero
-    expect(r.rows.first.percent, isNull);
-    expect(r.average, 50);
+    expect((r.rows.first.right, r.rows.first.percent), (0, 0)); // Math Quiz 2 has sheets, so Math Quiz 1 is Done
+    expect(r.average, 25);
     expect(r.taken, 1);
     expect(r.assigned, 2);
   });

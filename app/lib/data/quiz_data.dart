@@ -165,6 +165,9 @@ List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 
+/// The most a sheet can score on [key].
+double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore;
+
 Map<String, dynamic>? keyOf(Quiz quiz) => quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
 
 /// True if the quiz's template and key can be read.
@@ -247,12 +250,6 @@ class QuizSummary {
 
   /// Own sheets with something left to check.
   int get toCheck => own.where((s) => s.toCheck > 0).length;
-
-  /// Mean percent of the counted try of each student with a final score, or null if there are none.
-  double? get average {
-    final p = [for (final s in countedSheets(sheets, quiz.retakeRule)) ?s.percent];
-    return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
-  }
 
   bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }

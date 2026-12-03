@@ -197,6 +197,42 @@ void main() {
           contains('3 rows could not be shown here. They are still in the backup.'));
     });
 
+    test('a Missed student on a Done quiz scores 0, and one whose class is not Done reads Not scanned', () async {
+      final db = AppDb.open(source);
+      final cls = (await db.allClassLists()).single.id;
+      final next = await createQuiz(db, {'name': 'Math Quiz 4', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections}, quizDate: DateTime(2026, 9, 20));
+      await db.setKey(next, jsonEncode({'template_id': next, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+      await db.setQuizClasses(next, [cls]);
+      await db.addSheet(quizId: next, classListId: cls, studentRowId: ana, flagsJson: '[]', resolvedJson: '{}',
+          responsesJson: jsonEncode({'student_id': '004217', for (var q = 1; q <= 10; q++) 'q$q': 'A'}));
+      final file = '${tmp.path}/missed.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final ben = [for (final r in _body(file, 'Scores')) if (r.length > 9 && r[3] == '000018') [r[4], ...r.sublist(6)]];
+      expect(ben, [
+        ['Math Quiz 3', '0', '10', '0', 'Missed'],
+        ['Math Quiz 4', '', '10', '', 'Not scanned'],
+      ]);
+      final readMe = _rows(file, 'Read me').expand((r) => r).join(' ');
+      expect(readMe, contains("Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz's own pass mark. "
+          "Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. A sheet with anything still to check"));
+    });
+
+    test('a quiz with a sheet that cannot be read makes no 0: that sheet may be the Missed student\'s', () async {
+      final db = AppDb.open(source);
+      final cls = (await db.allClassLists()).single.id;
+      final ben = (await db.allStudents()).firstWhere((s) => s.studentId == '000018').id;
+      await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ben, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{not json');
+      final next = await createQuiz(db, {'name': 'Math Quiz 4', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections}, quizDate: DateTime(2026, 9, 20));
+      await db.setQuizClasses(next, [cls]);
+      await db.addSheet(quizId: next, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      final file = '${tmp.path}/unread.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final row = _body(file, 'Scores').firstWhere((r) => r.length > 9 && r[3] == '000018' && r[4] == 'Math Quiz 3');
+      expect(row.sublist(6), ['', '10', '', 'Not scanned']);
+    });
+
     test('characters XML cannot hold are left out of the sheet, not fatal to the backup', () async {
       final db = AppDb.open(source);
       final cls = await db.addClassList('Bad\u0007name\u{1F600}');

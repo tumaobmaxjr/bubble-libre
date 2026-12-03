@@ -17,12 +17,11 @@ class ClassStats {
   List<int> get resultBands => [bands.take(5).fold(0, (a, b) => a + b), bands[5] + bands[6], bands[7], bands[8], bands[9]];
 }
 
-ClassStats classStats(List<SheetView> sheets, int passPercent) {
+/// [zeros] are the Missed students who count as 0: scored 0 in every number, so below pass too.
+ClassStats classStats(List<SheetView> sheets, int passPercent, {int zeros = 0}) {
   final bands = List.filled(10, 0);
   final percents = <double>[];
-  for (final s in sheets) {
-    final p = s.percent;
-    if (p == null) continue;
+  for (final p in [for (final s in sheets) ?s.percent, ...List.filled(zeros, 0.0)]) {
     percents.add(p);
     bands[(p ~/ 10).clamp(0, 9)]++;
   }

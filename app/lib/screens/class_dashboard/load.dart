@@ -47,9 +47,9 @@ Future<DashboardData> loadDashboard(AppDb db, int classListId) async {
     // a student with 2 tries is analysed once: on the quiz where their counted try is, if it is this one
     final sheets = [for (final s in countedSheets(triesOf[i], quiz.retakeRule)) if (s.row.quizId == quiz.id) s];
     // A newer quiz with no sheet from the class yet does not make an older one Done.
-    final newer = sheetsOf.skip(i + 1).any((s) => s.isNotEmpty);
+    final newer = hasNewer(quiz, [for (final (j, o) in all.indexed) if (sheetsOf[j].isNotEmpty) o]);
     final marked = reports.where((r) => r.rows[i].result == ReportResult.excused || r.rows[i].result == ReportResult.exempt).length;
-    quizzes.add((number: i + 1, quiz: quiz, summary: summarize(triesOf[i], reports.length, quiz.passPercent, marked: marked, rule: quiz.retakeRule), newerExists: newer));
+    quizzes.add((number: i + 1, quiz: quiz, summary: summarize(triesOf[i], reports.length, quiz.passPercent, marked: marked, rule: quiz.retakeRule, retake: quiz.retakeOf != null), newerExists: newer));
     final items = itemAnalysisOrEmpty(quiz, sheets);
     final hardest = hardestFirst(items);
     hard[quiz.id] = (
