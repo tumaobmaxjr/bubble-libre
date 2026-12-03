@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/class_dashboard/load.dart';
 import 'package:bubblelibre/screens/class_dashboard/parts.dart';
 import 'package:bubblelibre/screens/class_dashboard/students_tab.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
@@ -14,6 +15,7 @@ import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../data/report_test.dart' show joinsTomorrow;
 import 'harness.dart';
 
 const zeroNote = 'Missed counts as 0. Mark Excused if there was a good reason.';
@@ -207,9 +209,12 @@ void main() {
       final db = testDb(tester);
       final s = await seed(tester, db);
       await open(tester, db, s.cls);
-      expect(find.text('Class average 45% · 1 missed counts as 0', findRichText: true), findsOneWidget);
+      expect(find.text('Class average 45% · 1 absent counts as 0', findRichText: true), findsOneWidget);
+      // said with a comma, so no screen reader says "dot"
+      expect(find.bySemanticsLabel(RegExp('Class average 45 percent, below the pass mark, 1 absent counts as 0')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Math Quiz 2: 1 passed, 0 below pass, 1 absent, counted as 0, 1 excused or exempt')), findsOneWidget);
       expect(find.text('1 of 2 passed', findRichText: true), findsNWidgets(2)); // Math Quiz 2 (90 and a 0) and Math Quiz 3
-      expect(find.textContaining('missed count', findRichText: true), findsOneWidget); // only the Done quiz with one
+      expect(find.textContaining('absent count', findRichText: true), findsOneWidget); // only the Done quiz with one
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/missed_dashboard.png'));
     });
 
@@ -217,9 +222,41 @@ void main() {
       final db = testDb(tester);
       final s = await seed(tester, db, danMissesToo: true);
       await open(tester, db, s.cls);
-      expect(find.text('Class average 30% · 2 missed count as 0', findRichText: true), findsOneWidget);
+      expect(find.text('Class average 30% · 2 absent count as 0', findRichText: true), findsOneWidget);
       expect(find.text('1 of 3 passed', findRichText: true), findsWidgets);
     });
+  });
+
+  testWidgets('the card bar: a Done quiz says its absent count as 0, one not Done says not scanned', (tester) async {
+    final db = testDb(tester);
+    final s = await seed(tester, db);
+    final data = (await tester.runAsync(() => loadDashboard(db, s.cls)))!;
+    final done = data.quizzes.singleWhere((e) => e.quiz.id == s.q2), open = data.quizzes.singleWhere((e) => e.quiz.id == s.q3);
+    expect(barLabel('Q', done.summary, newerQuizExists: done.newerExists), 'Q: 1 passed, 0 below pass, 1 absent, counted as 0, 1 excused or exempt');
+    expect(barLabel('Q', open.summary, newerQuizExists: open.newerExists), 'Q: 1 passed, 1 below pass, 1 not scanned yet');
+    for (final (e, words) in [(done, '1 absent: counts as 0'), (open, '1 not scanned')]) {
+      await tester.pumpWidget(MaterialApp(theme: bubbleLibreTheme(Brightness.light), home: Scaffold(body: BarLegend(e.summary, newerQuizExists: e.newerExists))));
+      expect(find.text(words, findRichText: true), findsOneWidget);
+    }
+  });
+
+  testWidgets('a late joiner: not on the list on the summary, and not counted on Results', (tester) async {
+    final db = testDb(tester);
+    final s = await seed(tester, db);
+    final late = (await tester.runAsync(() async {
+      final id = await db.addStudent(classListId: s.cls, studentId: '260199', name: 'Zed Uy');
+      await joinsTomorrow(db, id);
+      return id;
+    }))!;
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, db, StudentReportScreen(studentRowId: late), height: 844);
+    expect(find.text('Not on the list yet'), findsNWidgets(3));
+    expect(find.textContaining('not scanned yet'), findsNothing);
+    expect(find.text(zeroNote), findsNothing);
+    await pumpScreen(tester, db, ResultsScreen(quizId: s.q2, classListId: s.cls), height: 844, width: 390);
+    expect(find.bySemanticsLabel('1 of 2 sheets scanned'), findsOneWidget);
+    expect(find.text('45%'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('Clear mark says what Missed will do', (tester) async {

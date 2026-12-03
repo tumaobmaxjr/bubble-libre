@@ -52,7 +52,7 @@ void main() {
       'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
       'Math Quiz 2', 'Oct 24, 2026', 'Missed',
       'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
-      'Average of quizzes taken: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
+      'Average: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
       "Teacher's remarks", "Adviser's signature", "Parent or guardian's signature",
     ]) {
       expect(text, contains(s));
@@ -82,7 +82,7 @@ void main() {
           responsesJson: jsonEncode({'student_id': 'x', for (var n = 1; n <= 20; n++) 'q$n': n <= 18 ? 'A' : 'B'}));
     }
     final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-missed');
-    for (final s in ['0 / 20', '0%', 'Missed', 'Average of quizzes taken: 45%', 'Missed counts as 0.']) {
+    for (final s in ['0 / 20', '0%', 'Missed', 'Average: 45%', 'Missed counts as 0.']) {
       expect(text, contains(s));
     }
   });
@@ -132,7 +132,7 @@ void main() {
     final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-floor');
     expect(text, contains('39 / 56'));
     expect(text, contains('Below pass'));
-    expect(text, contains('Average of quizzes taken: 69%'));
+    expect(text, contains('Average: 69%'));
     expect('%'.allMatches(text.replaceFirst('Pass mark: 70%', '')).length, 2); // the row and the average...
     expect(text.replaceFirst('Pass mark: 70%', ''), isNot(contains('70%'))); // ...neither rounds up
   });
@@ -146,7 +146,7 @@ void main() {
     expect(text, contains('Sheet not matched'));
     expect(text, isNot(contains('Missed')));
     expect(text, contains('Quizzes taken: 2 of 3'));
-    expect(text, contains('Average of quizzes taken: 85%'));
+    expect(text, contains('Average: 85%'));
     expect(text, contains('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.'));
   });
 

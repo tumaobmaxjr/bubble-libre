@@ -99,7 +99,7 @@ void main() {
 
   test('the bar says how many are excused or exempt to a screen reader', () {
     const s = ClassQuizSummary(total: 3, scanned: 1, toCheck: 0, counted: 1, passed: 1, unscored: 0, marked: 2);
-    expect(barLabel('Quiz', s), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
+    expect(barLabel('Quiz', s, newerQuizExists: false), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
   });
 
   group('Students tab', () {

@@ -221,7 +221,7 @@ void main() {
       expect(find.text('3/4'), findsNothing);
       expect(find.descendant(of: find.byType(TabRow), matching: find.text('1 to check')), findsNWidgets(2)); // Quiz 4 and Quiz 2
       expect(find.textContaining('1 of 4 passed', findRichText: true), findsOneWidget); // Quiz 3: the 2 absent are below pass
-      expect(find.textContaining('· 2 missed count as 0', findRichText: true), findsOneWidget);
+      expect(find.textContaining('· 2 absent count as 0', findRichText: true), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await settle(tester);
       expect(find.text('Class totals only. Open a quiz to see each student.'), findsOneWidget);

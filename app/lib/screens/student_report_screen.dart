@@ -167,7 +167,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       ReportResult.toCheck => 'sheet needs a check',
       ReportResult.noKey => 'answer key not set',
       ReportResult.notMatched => 'a sheet here has an unclear ID',
-      ReportResult.notScanned => 'not scanned yet',
+      ReportResult.notScanned => q.notOnList ? 'not on the list yet' : 'not scanned yet',
       ReportResult.excused => 'excused',
       ReportResult.exempt => 'exempt',
     };

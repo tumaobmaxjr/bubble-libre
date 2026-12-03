@@ -224,6 +224,23 @@ DateTime? quizDay(Quiz quiz) {
   return d == null ? null : DateTime(d.year, d.month, d.day);
 }
 
+/// A sheet that puts its class on [quiz]: its own, not moved in from another quiz or class.
+bool isOwnScan(SheetView s, Quiz quiz) => s.row.quizId == quiz.id && s.row.movedFrom == null;
+
+/// Was [s] on the class list when the class took [quiz]? [classSheets] are every try of the class on it and its retake quizzes.
+/// The class took it at its first own scan, else on the quiz's day. A student with a sheet was there.
+bool wasOnList(Quiz quiz, Student s, Iterable<SheetView> classSheets) {
+  final added = s.addedAt;
+  // no sheets, or only moved-in ones: the class has not taken it
+  if (added == null || classSheets.every((c) => c.row.movedFrom != null) || classSheets.any((c) => c.row.studentRowId == s.id)) return true;
+  DateTime? first;
+  for (final c in classSheets) {
+    if (isOwnScan(c, quiz) && (first == null || c.row.createdAt.isBefore(first))) first = c.row.createdAt;
+  }
+  final taken = first ?? quizDay(quiz);
+  return taken == null || !added.isAfter(taken);
+}
+
 class QuizSummary {
   QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName});
   final Quiz quiz;
@@ -279,9 +296,12 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
     // the quiz's own sheets and its retake quizzes': a student with 2 tries is 1 scanned
     final sheets = await triesOfQuiz(db, q, students: students, onBad: onBad);
     final marks = await db.marksFor(q.id);
-    // students on the list, less the excused and exempt ones who have no sheet
-    int totalOf(int classId) =>
-        (onList[classId]?.length ?? 0) - markedStudents(marks, onList[classId] ?? const [], sheets.where((s) => s.row.classListId == classId));
+    // students on the list when the class took it, less the excused and exempt ones who have no sheet
+    int totalOf(int classId) {
+      final mine = sheets.where((s) => s.row.classListId == classId).toList();
+      final there = [for (final s in onList[classId] ?? const <Student>[]) if (wasOnList(q, s, mine)) s];
+      return there.length - markedStudents(marks, there, mine);
+    }
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {

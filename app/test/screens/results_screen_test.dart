@@ -45,6 +45,7 @@ Future<(int, int)> seed(WidgetTester tester, AppDb db, List<(String, String, int
               : '[]',
           resolvedJson: '{}');
     }
+    await wereThere(db);
     return l;
   }))!;
   return (quiz, list);

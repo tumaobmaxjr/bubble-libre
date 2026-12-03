@@ -141,6 +141,7 @@ void main() {
           'DROP TABLE student_marks',
           'ALTER TABLE quizzes DROP COLUMN retake_of',
           'ALTER TABLE quizzes DROP COLUMN retake_rule',
+          'ALTER TABLE students DROP COLUMN added_at',
           'ALTER TABLE students DROP COLUMN removed_at',
           'ALTER TABLE sheets DROP COLUMN moved_from',
           'PRAGMA user_version = 5'
@@ -153,7 +154,7 @@ void main() {
 
       Future<void> expectKept(ProviderContainer phone) async {
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 7);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 8);
         expect((await db.allQuizzes()).single.name, 'Old');
         final students = await db.allStudents(includeRemoved: true);
         expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);

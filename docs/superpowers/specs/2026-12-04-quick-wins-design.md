@@ -203,9 +203,14 @@ as `today`.
    student the dashboard already calls **absent**. One shared function decides it, and every screen calls it.
 3. **Per class.** A quiz shared by several classes is Done class by class. A Missed student in a class that is Done
    counts as 0, while the same quiz in another class that is not Done yet doesn't.
-4. **Averages only.** A Missed 0 is in every average: the student's average, the class average on the dashboard, and the
-   Average on Results. It does **not** change "passed of" counts, the score bands or the stacked bar. The bar already
-   shows the absent students in their own segment.
+4. **Every number.** A Missed 0 is in every average (the student's, the class average on the dashboard, the Average on
+   Results) and counts as below pass: in "N of M passed" and in the Results score bands. The stacked bar keeps the
+   absent students in their own segment, and its legend reads `{n} absent: counts as 0`.
+4b. **Only students who were there.** A Missed 0 is only for a student who was on the class list when the class took
+   the quiz: the time of the class's first own sheet on it, else the quiz's day. `Students.addedAt` (schema v8) is set
+   when a student is added, or added again after removal; students from before v8 were there. Anyone added later reads
+   `Not on the list yet` (a dash) and is out of that quiz's numbers; a sheet of theirs counts as anyone's.
+4c. **Newer quiz.** A quiz makes older ones Done only if the class has a sheet of its own on it that was not moved in.
 5. **Where it shows.** The row shows `0/20` in red with `0% · Missed` under it. The note
    `Missed counts as 0. Mark Excused if there was a good reason.` shows wherever an average includes a Missed 0:
    - **Student summary:** the note replaces "A missed quiz has no score and is left out of the average." A Missed row
@@ -214,7 +219,7 @@ as `today`.
      The note shows under the legend when any cell is a Missed 0. With scores hidden, the cell stays `Missed`.
    - **Results:** a line under the Average/Passed/Check strip, shown when the Missing list has Missed students and the class
      is Done: `Missed counts as 0 in the average. Mark Excused if there was a good reason.`
-   - **Dashboard, Quizzes tab:** the row's `Class average {N}%` gets ` · {2} missed count as 0`.
+   - **Dashboard, Quizzes tab:** the row's `Class average {N}%` gets ` · {2} absent count as 0`.
    - **Printed report card:** the row prints `0 / 20`, `0%`, `Missed` (bold, as today), and the average includes it.
      This needs no change in `app/lib/sheet/`: the row now has `right`, `total` and `percent` set. See the questions at
      the end for the note line.
@@ -242,7 +247,10 @@ as `today`.
 | Summary row, Missed 0 | big `0/20` (red), small `0% · Missed` (red) |
 | Students cell | `0` (red, 16/800) over `Missed` (11, muted); screen reader `Missed, counts as 0` |
 | Students legend | adds `0 Missed: counts as 0` |
-| Dashboard quiz row | `Class average {68}% · {2} missed count as 0` (`1 missed counts as 0`) |
+| Dashboard quiz row | `Class average {68}% · {2} absent count as 0` (`1 absent counts as 0`) |
+| Dashboard card legend, Done with zeros | `{2} absent: counts as 0`; screen reader `{2} absent, counted as 0` |
+| Printed card average label | `Average` (was `Average of quizzes taken`) |
+| Row of a student added after the quiz | `Not on the list yet` |
 | Mark sheet row `Clear mark` | `Back to Missed: counts as 0 once the quiz is Done.` (was `Back to Missed: counts as missing again.`) |
 | Excel Result | `Missed` (Done) · `Not scanned` (not Done) |
 | Excel Read me, results line | `Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz's own pass mark. Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. …` (the rest unchanged) |
@@ -266,6 +274,11 @@ as `today`.
 
 1. **Done:** as designed. A newer quiz with a sheet from the class makes the rest absent, and those count as 0. No "Finish this quiz" button.
 2. **Passed counts:** yes. A Missed 0 also counts as below pass in "N of M passed" and in the Results bands. This overrides the spec's "averages only".
-3. **Printed report card:** allowed. Add the one "Missed counts as 0" line in `report_card_pdf.dart`; it is the only change to `app/lib/sheet/`.
+3. **Printed report card:** allowed. Add the one "Missed counts as 0" line in `report_card_pdf.dart`; it is the only change to `app/lib/sheet/`. After review: the average's label there is also changed, to `Average`.
 4. **After an upgrade:** show "Last backup: not recorded yet" until the first backup made with this version; "never" only on a fresh install with no data.
 5. **First reminder:** waits until the oldest sheet not in a backup is 7 days old, even if there was never a backup.
+
+### After review (2026-12-04)
+
+6. **Late joiners:** a Missed 0 only for a student on the list when the class took the quiz (schema v8, `addedAt`).
+7. **Bar and legend:** the absent segment stays; the legend says `{n} absent: counts as 0`. One word, "absent", on the dashboard row.

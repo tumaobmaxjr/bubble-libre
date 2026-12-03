@@ -29,11 +29,11 @@ int compareQuizzes(Quiz a, Quiz b) {
   return c != 0 ? c : compareMade(a, b);
 }
 
-/// A quiz newer than [quiz] is among [scanned], the class's quizzes with a sheet of their own from it: the class has moved on.
+/// A quiz newer than [quiz] is among [scanned], the class's quizzes with an [isOwnScan]: the class has moved on.
 bool hasNewer(Quiz quiz, Iterable<Quiz> scanned) => scanned.any((o) => compareQuizzes(o, quiz) > 0);
 
 class ReportRow {
-  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent, this.tries = 0, this.sheetQuizId, this.asPercent = false, this.countedAt});
+  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent, this.tries = 0, this.sheetQuizId, this.asPercent = false, this.countedAt, this.notOnList = false});
   final Quiz quiz;
   final ReportResult result;
 
@@ -57,6 +57,9 @@ class ReportRow {
   DateTime? get shownDate => tries > 1 && countedAt != null ? countedAt : date;
 
   DateTime? get date => quizDay(quiz);
+
+  /// No sheet, and added after the class took the quiz: a mark still shows, but they are in none of the quiz's numbers.
+  final bool notOnList;
 
   /// Missed on a quiz that is Done for the class: [right] and [percent] are 0.
   bool get countsAsZero => result == ReportResult.missed && percent != null;
@@ -93,7 +96,9 @@ class StudentReport {
   /// With different pass marks, a passed or below row says which mark it was held to.
   String resultLabel(ReportRow r) => passPercents.length > 1 && (r.result == ReportResult.passed || r.result == ReportResult.below)
       ? '${r.result.label} (${r.quiz.passPercent}%)'
-      : r.result.label;
+      : r.notOnList && r.result == ReportResult.notScanned
+          ? 'Not on the list yet'
+          : r.result.label;
 
   bool get hasOpenRows => rows.any((r) => const {ReportResult.toCheck, ReportResult.noKey, ReportResult.notMatched}.contains(r.result));
 }
@@ -108,8 +113,11 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets, String? 
     // Only sheets moved in from another quiz or class: the class is not really on this quiz, so nobody else missed it.
     if (classSheets.isEmpty || classSheets.every((c) => c.row.movedFrom != null)) return ReportRow(quiz, marked ?? ReportResult.notScanned);
     // An unmatched sheet that may be theirs: telling a parent "Missed" could be false.
-    final result = mayBeTheirs(classSheets, student) ? ReportResult.notMatched : marked ?? ReportResult.missed;
-    return result == ReportResult.missed && zeroOf != null ? ReportRow(quiz, result, right: 0, total: zeroOf, percent: 0) : ReportRow(quiz, result);
+    final there = wasOnList(quiz, student, classSheets);
+    final result = mayBeTheirs(classSheets, student) ? ReportResult.notMatched : marked ?? (there ? ReportResult.missed : ReportResult.notScanned);
+    return result == ReportResult.missed && zeroOf != null
+        ? ReportRow(quiz, result, right: 0, total: zeroOf, percent: 0)
+        : ReportRow(quiz, result, notOnList: !there);
   }
   final counted = countedTry(mine.map(tryOf).toList(), quiz.retakeRule);
   final shown = counted == null ? null : mine.firstWhere((s) => s.row.id == counted.sheetId);
@@ -185,12 +193,13 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final sizes = {for (final q in [...quizzes, ...retakes]) q.id: questionsOf(q)};
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   final active = [for (final s in students) if (s.removedAt == null) s];
-  final scanned = [for (final q in quizzes) if (sheets[q.id]!.any((s) => s.row.quizId == q.id)) q];
+  final scanned = [for (final q in quizzes) if (sheets[q.id]!.any((s) => isOwnScan(s, q))) q];
   double? zeroOf(Quiz q) {
     final key = keys[q.id];
     if (key == null || unsure.contains(q.id)) return null;
-    final marked = markedStudents({for (final s in active) s.id: ?marks[(q.id, s.id)]}, active, sheets[q.id]!);
-    final summary = summarize(sheets[q.id]!, active.length, q.passPercent, marked: marked, rule: q.retakeRule, retake: q.retakeOf != null);
+    final there = [for (final s in active) if (wasOnList(q, s, sheets[q.id]!)) s];
+    final marked = markedStudents({for (final s in there) s.id: ?marks[(q.id, s.id)]}, there, sheets[q.id]!);
+    final summary = summarize(sheets[q.id]!, there.length, q.passPercent, marked: marked, rule: q.retakeRule, retake: q.retakeOf != null);
     return missedCountsAsZero(summary, newerQuizExists: hasNewer(q, scanned)) ? maxScoreOf(key) : null;
   }
 

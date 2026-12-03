@@ -181,6 +181,9 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
     }
   }
 
+  // the sample's sheets are dated in the past: its students were on the lists then
+  await db.update(db.students).write(const StudentsCompanion(addedAt: Value(null)));
+
   Future<void> dateSheets(_Quiz q, int offset) => (db.update(db.sheets)..where((s) => s.quizId.equals(q.id)))
       .write(SheetsCompanion(createdAt: Value(DateTime(today.year, today.month, today.day + offset, 10))));
 

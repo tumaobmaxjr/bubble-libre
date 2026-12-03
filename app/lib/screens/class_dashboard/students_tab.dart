@@ -222,7 +222,7 @@ class StudentCell extends StatelessWidget {
       Cell.score => '${row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)} percent' : '${fmtNum(row.right!)} of ${fmtNum(row.total!)}'}${v.below ? ', below pass' : ''}',
       Cell.tile => 'to check',
       Cell.missed => scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
-      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : 'not scanned yet',
+      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned yet',
       Cell.excused => 'excused',
       Cell.exempt => 'exempt',
     };

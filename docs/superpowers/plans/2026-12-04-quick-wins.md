@@ -11,7 +11,7 @@
 - A Missed quiz counts as 0 once its class's quiz is Done.
 
 **Architecture:**
-- No schema change. Two new prefs (`last_backup_at`, `backup_card_closed_at`) live in the existing `Prefs` table.
+- Schema v8 adds only `Students.addedAt` (owner's choice after review). Two new prefs (`last_backup_at`, `backup_card_closed_at`) live in the existing `Prefs` table.
 - Missed = 0 is worked out when shown: one shared rule, called everywhere an average is made.
 - ID digits are checked from the students already loaded by New quiz and Edit quiz.
 - The scan hint is text in the capture gate, plus one new hint value. The firing logic doesn't change.
@@ -94,7 +94,7 @@ Unlimited native builds have OOM-killed the owner's desktop. Branch: `quick-wins
   - `app/lib/screens/student_report_screen.dart`: the row and the notes.
   - `app/lib/screens/class_dashboard/students_tab.dart`: the cell and the legend.
   - `app/lib/screens/results_screen.dart`: the line under the strip.
-  - `app/lib/screens/class_dashboard/quizzes_hard_tabs.dart`: ` · {N} missed count as 0`.
+  - `app/lib/screens/class_dashboard/quizzes_hard_tabs.dart`: ` · {N} absent count as 0`.
   - `app/lib/widgets/mark_sheet.dart`: the Clear mark line.
 - **Behaviour:**
   - Exactly as the spec, section 5, "Where it shows", and its copy table.
@@ -107,7 +107,7 @@ Unlimited native builds have OOM-killed the owner's desktop. Branch: `quick-wins
 - **Tests (write first):**
   - Widget tests for each note: shown, and not shown.
   - The cell, in light and dark, and with scores hidden.
-  - The Results line and the dashboard suffix (`1 missed counts as 0`, `2 missed count as 0`).
+  - The Results line and the dashboard suffix (`1 absent counts as 0`, `2 absent count as 0`).
   - Goldens of the summary row and the cell in light and dark, viewed against the boards.
 
 ## Task 3: ID digits follow the class, and the no-class note (Sonnet)

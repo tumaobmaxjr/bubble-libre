@@ -3,7 +3,7 @@
 library;
 
 import 'db.dart' show foldName, lastNameKey;
-import 'quiz_data.dart' show QuizSummary, SheetView;
+import 'quiz_data.dart' show QuizSummary, SheetView, isOwnScan;
 import 'report.dart';
 import 'stats.dart';
 import 'tries.dart';
@@ -193,7 +193,7 @@ bool doneOnHome(QuizSummary q, List<QuizSummary> all) {
       for (final o in all)
         if (o.classes.any((x) => x.id == c.id) &&
             !all.any((r) => r.quiz.id == o.quiz.retakeOf && r.classes.any((x) => x.id == c.id)) &&
-            o.own.any((s) => s.row.classListId == c.id))
+            o.own.any((s) => s.row.classListId == c.id && isOwnScan(s, o.quiz)))
           o.quiz
     ];
     final s = summarize(mine, c.total, q.quiz.passPercent, rule: q.quiz.retakeRule); // c.total has the marks out already

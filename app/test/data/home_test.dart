@@ -2,6 +2,8 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../screens/harness.dart' show wereThere;
+
 QuizSummary q(int id, {DateTime? date, DateTime? created, DateTime? printed, String? key, List<SheetView> sheets = const [], latestClass, List<ClassProgress> classes = const []}) =>
     QuizSummary(Quiz(id: id, name: 'Q$id', templateJson: '{}', keyJson: key, printedAt: printed, quizDate: date, createdAt: created, passPercent: 70), 0, const [], sheets,
         latestClass: latestClass, classes: classes);
@@ -80,6 +82,7 @@ void main() {
       }
     }
     await db.addSheet(quizId: id, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    await wereThere(db);
     final s = (await quizSummaries(db)).single;
     expect(s.latestClass, (name: 'P', scanned: 38, total: 40));
     expect(todo(s), '38 of 40 scanned');

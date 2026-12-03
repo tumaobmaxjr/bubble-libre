@@ -49,6 +49,7 @@ class Students extends Table {
   TextColumn get studentId => text()(); // text: "004217" stays "004217"
   TextColumn get name => text()();
   DateTimeColumn get removedAt => dateTime().nullable()(); // off the class list, sheets and scores kept
+  DateTimeColumn get addedAt => dateTime().nullable()(); // when they joined the list, or came back; null (before v8) = was there
   @override
   List<Set<Column>> get uniqueKeys => [
         {classListId, studentId},
@@ -173,7 +174,7 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -207,6 +208,7 @@ class AppDb extends _$AppDb {
                 await m.addColumn(quizzes, quizzes.retakeRule);
                 await m.createTable(studentMarks);
               }
+              if (from < 8) await m.addColumn(students, students.addedAt);
               await customStatement('PRAGMA user_version = $to');
             }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -246,6 +248,7 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT moved_from FROM backup.sheets LIMIT 0').get();
       }
       if (version >= 7) await customSelect('SELECT retake_of, retake_rule FROM backup.quizzes LIMIT 0').get();
+      if (version >= 8) await customSelect('SELECT added_at FROM backup.students LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -570,9 +573,9 @@ class AppDb extends _$AppDb {
           if (gone != null) {
             ids.add(gone.id);
             removed.remove(gone);
-            await (update(students)..where((r) => r.id.equals(gone.id))).write(StudentsCompanion(name: Value(s.name), removedAt: const Value(null)));
+            await (update(students)..where((r) => r.id.equals(gone.id))).write(StudentsCompanion(name: Value(s.name), removedAt: const Value(null), addedAt: Value(DateTime.now())));
           } else {
-            ids.add(await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: s.studentId, name: s.name)));
+            ids.add(await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: s.studentId, name: s.name, addedAt: Value(DateTime.now()))));
           }
         }
         await _relinkSheets(classListId, ids.toSet());

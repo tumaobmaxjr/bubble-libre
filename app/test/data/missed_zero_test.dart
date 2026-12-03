@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/class_dashboard.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -12,7 +13,8 @@ import 'package:bubblelibre/screens/class_dashboard/load.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'report_test.dart' show quizFor, sheetFor;
+import '../screens/harness.dart' show wereThere;
+import 'report_test.dart' show joinsTomorrow, quizFor, sheetFor;
 
 void main() {
   late AppDb db;
@@ -99,6 +101,7 @@ void main() {
 
   test('Missed then scanned: the score replaces the 0; a make-up still to check takes the others out again', () async {
     final dee = await db.addStudent(classListId: cls, studentId: '004220', name: 'Dee Tan');
+    await wereThere(db);
     await newer();
     expect((await rowOf(dee, q1)).countsAsZero, isTrue);
     final late = await sheetFor(db, q1, cls, cy, 18, flagged: true);
@@ -163,5 +166,97 @@ void main() {
     final old = AppDb.open(file);
     addTearDown(old.close);
     expect((await studentReport(old, cy)).average, 0);
+  });
+
+  test('a late joiner is never a 0: a dash, out of that quiz\'s total on the dashboard and Home', () async {
+    final dee = await db.addStudent(classListId: cls, studentId: '004220', name: 'Dee Tan');
+    await joinsTomorrow(db, dee);
+    await newer();
+    final row = await rowOf(dee, q1);
+    expect((row.result, row.notOnList, row.countsAsZero), (ReportResult.notScanned, true, false));
+    expect((await studentReport(db, dee)).average, isNull);
+    final (s, n) = await dash(q1);
+    expect((s.total, s.zeros(newerQuizExists: n), s.passedOutOf(newerQuizExists: n)), (3, 1, 3));
+    var all = await quizSummaries(db);
+    var home = all.singleWhere((q) => q.quiz.id == q1);
+    expect((home.classes.single.total, doneOnHome(home, all)), (3, true));
+    // everyone who was there has a sheet: Done with no newer quiz needed, and nobody Missed
+    await sheetFor(db, q1, cls, cy, 18);
+    all = await quizSummaries(db);
+    home = all.singleWhere((q) => q.quiz.id == q1);
+    expect((home.classes.single.total, home.classes.single.left), (3, 0));
+    // a make-up sheet counts like anyone's
+    await sheetFor(db, q1, cls, dee, 20);
+    expect((await rowOf(dee, q1)).percent, 100);
+    expect((await dash(q1)).$1.total, 4);
+  });
+
+  test('a late joiner\'s mark is kept and counted in neither number', () async {
+    final dee = await db.addStudent(classListId: cls, studentId: '004220', name: 'Dee Tan');
+    await joinsTomorrow(db, dee);
+    await db.setMark(q1, dee, 'excused');
+    expect((await rowOf(dee, q1)).result, ReportResult.excused);
+    final (s, _) = await dash(q1);
+    expect((s.total, s.marked), (3, 0));
+    expect((await quizSummaries(db)).single.classes.single.total, 3);
+  });
+
+  test('removed, then added again: not on the list for the quizzes taken while away', () async {
+    await db.removeStudent(cy);
+    await (db.update(db.sheets)).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 1, 10))));
+    expect(await db.addStudent(classListId: cls, studentId: '004219', name: 'Cy Lim'), cy);
+    await newer();
+    expect((await rowOf(cy, q1)).notOnList, isTrue);
+    expect((await dash(q1)).$1.total, 2);
+  });
+
+  test('a student from before addedAt (null) was there', () async {
+    await (db.update(db.sheets)).write(SheetsCompanion(createdAt: Value(DateTime(2020))));
+    await db.update(db.students).write(const StudentsCompanion(addedAt: Value(null)));
+    await newer();
+    expect((await rowOf(cy, q1)).countsAsZero, isTrue);
+  });
+
+  test('when the class took the quiz: its first own sheet, else the quiz day', () async {
+    Student added(DateTime at) => Student(id: 99, classListId: cls, studentId: '1', name: 'X', addedAt: at);
+    final quiz = (await db.getQuiz(q1))!;
+    await (db.update(db.sheets)..where((s) => s.studentRowId.equals(ana))).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 3))));
+    await (db.update(db.sheets)..where((s) => s.studentRowId.equals(ben))).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 5))));
+    final own = await sheetViews(db, quiz);
+    expect(wasOnList(quiz, added(DateTime(2026, 9, 3)), own), isTrue);
+    expect(wasOnList(quiz, added(DateTime(2026, 9, 4)), own), isFalse);
+    final retake = await quizFor(db, 'Retake 1', cls, DateTime(2026, 9, 6));
+    await sheetFor(db, retake, cls, ana, 20);
+    final tries = await sheetViews(db, (await db.getQuiz(retake))!); // no own sheet on quiz 1: its day, Sep 1
+    expect(wasOnList(quiz, added(DateTime(2026, 8, 31)), tries), isTrue);
+    expect(wasOnList(quiz, added(DateTime(2026, 9, 2)), tries), isFalse);
+    expect(wasOnList(quiz, added(DateTime(2026, 9, 2)), const []), isTrue); // not taken yet
+  });
+
+  test('a newer quiz holding only moved-in sheets does not make an older one Done, anywhere', () async {
+    final q2 = await newer();
+    await (db.update(db.sheets)..where((s) => s.quizId.equals(q2))).write(const SheetsCompanion(movedFrom: Value('class')));
+    expect((await rowOf(cy, q1)).countsAsZero, isFalse);
+    final (s, n) = await dash(q1);
+    expect((n, s.zeros(newerQuizExists: n)), (false, 0));
+    final all = await quizSummaries(db);
+    expect(doneOnHome(all.singleWhere((q) => q.quiz.id == q1), all), isFalse);
+    // one sheet of its own is enough
+    await sheetFor(db, q2, cls, ben, 20);
+    expect((await rowOf(cy, q1)).countsAsZero, isTrue);
+  });
+
+  test('addedAt goes through the Excel backup and back', () async {
+    final added = (await db.studentsIn(cls)).first.addedAt;
+    expect(added, isNotNull);
+    await (db.update(db.students)..where((s) => s.id.equals(ben))).write(const StudentsCompanion(addedAt: Value(null)));
+    final dir = Directory.systemTemp.createTempSync('added_at');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    await writeBackupXlsx(db, '${dir.path}/b.xlsx');
+    expect(await extractBackupDb('${dir.path}/b.xlsx', '${dir.path}/r.sqlite'), isTrue);
+    expect(await db.backupContents('${dir.path}/r.sqlite'), isNotNull);
+    final restored = AppDb.open(File('${dir.path}/r.sqlite'));
+    addTearDown(restored.close);
+    expect({for (final s in await restored.studentsIn(cls)) s.id: s.addedAt}, {ana: added, ben: null, cy: (await db.studentsIn(cls)).last.addedAt});
   });
 }

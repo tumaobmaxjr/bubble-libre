@@ -85,12 +85,13 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final quiz = (await db.getQuiz(widget.quizId))!;
         // Results are of the family: the original, its retake quizzes, one row per student. Marks and the rule live on the original.
         final root = quiz.retakeOf == null ? quiz : (await db.getQuiz(quiz.retakeOf!)) ?? quiz;
+        final tries = await triesOfQuiz(db, root, classListId: widget.classListId);
         return (
           quiz,
           root,
           await db.getClassList(widget.classListId),
-          await triesOfQuiz(db, root, classListId: widget.classListId),
-          await db.studentsIn(widget.classListId),
+          tries,
+          [for (final s in await db.studentsIn(widget.classListId)) if (wasOnList(root, s, tries)) s], // a later joiner is not Missed
           await db.marksFor(root.id),
           {for (final q in [root, ...await db.retakesOf(root.id)]) q.id: questionsOf(q)}, // to tell a try of another length
           // Missed students who count as 0, as their summaries say
