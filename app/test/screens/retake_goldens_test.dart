@@ -17,7 +17,8 @@ import 'scan_helpers.dart';
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('ScanAlready: the four cards', (tester) async {
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')])
+  testWidgets('ScanAlready: the four cards$suffix', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     final q = (await tester.runAsync(() => db.getQuiz(quiz)))!;
@@ -50,8 +51,8 @@ void main() {
         view(card('Cruz, Ben', nov4, nov11, 2), anyQuiz),
         view(saved),
       ])),
-    ), height: 1090, width: 390);
-    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/scan_already.png'));
+    ), height: 1090, width: 390, brightness: brightness);
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/scan_already$suffix.png'));
   });
 
   testWidgets('the any-quiz scanner tells the try on the Saved card too', (tester) async {

@@ -79,30 +79,36 @@ void main() {
     await golden(tester, 'scan_card_which_class');
   });
 
-  testWidgets('the any-quiz scanner names the quiz and class on a saved sheet', (tester) async {
-    final db = testDb(tester);
-    await seedClassQuiz(tester, db);
-    await scan(tester, db, const ScanScreen(), [() => outcome('004217', answers)]);
-    await golden(tester, 'scan_card_saved_any');
-  });
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('the any-quiz scanner names the quiz and class on a saved sheet$suffix', (tester) async {
+      final db = testDb(tester);
+      await seedClassQuiz(tester, db);
+      await scan(tester, db, const ScanScreen(), [() => outcome('004217', answers)], brightness: brightness);
+      await golden(tester, 'scan_card_saved_any$suffix');
+    });
+  }
 
   for (final (name, make) in <(String, ScanOutcome Function())>[
     ('no_id', () => outcome('', answers, flags: [Flag(questionId: 'student_id', reason: 'blank', cells: const [])])),
     ('unknown_id', () => outcome('999999', answers)),
   ]) {
-    testWidgets('problem card: $name', (tester) async {
-      final db = testDb(tester);
-      final (quiz, list) = await seedClassQuiz(tester, db);
-      await scan(tester, db, ScanScreen(quizId: quiz, classListId: list), [make]);
-      await golden(tester, 'scan_card_$name');
-    });
+    for (final (brightness, suffix) in [(Brightness.light, ''), if (name == 'no_id') (Brightness.dark, '_dark')]) {
+      testWidgets('problem card: $name$suffix', (tester) async {
+        final db = testDb(tester);
+        final (quiz, list) = await seedClassQuiz(tester, db);
+        await scan(tester, db, ScanScreen(quizId: quiz, classListId: list), [make], brightness: brightness);
+        await golden(tester, 'scan_card_$name$suffix');
+      });
+    }
   }
 
-  testWidgets('problem cards: already scanned and can\'t read', (tester) async {
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')])
+  testWidgets('problem cards: already scanned and can\'t read$suffix', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     await scan(tester, db, ScanScreen(quizId: quiz, classListId: list),
-        [() => outcome('004217', answers), () => outcome('004217', answers), () => throw ScanFailure('no markers')]);
+        [() => outcome('004217', answers), () => outcome('004217', answers), () => throw ScanFailure('no markers')],
+        brightness: brightness);
     await tester.pump(const Duration(seconds: 2)); // the saved card goes by itself
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
@@ -111,6 +117,6 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
-    await golden(tester, 'scan_card_cant_read');
+    await golden(tester, 'scan_card_cant_read$suffix');
   });
 }

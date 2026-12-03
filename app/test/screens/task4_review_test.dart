@@ -6,6 +6,7 @@ import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/import_guide_screen.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/backup_sheet.dart';
 import 'package:bubblelibre/widgets/board_icons.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
@@ -165,12 +166,14 @@ void main() {
     expect(find.text('Could not save. Try again.'), findsOneWidget); // asked again, not a dead button
   });
 
-  testWidgets('golden: the Backup sheet', (tester) async {
-    final db = testDb(tester);
-    await pumpScreen(tester, db, const Scaffold(body: Align(alignment: Alignment.bottomCenter, child: Material(color: Color(0xFFFBFBF8), child: BackupSheet()))), height: 640, width: 390);
-    await expectLater(find.byType(BackupSheet), matchesGoldenFile('goldens/backup_sheet.png'));
-    // no expectGuidelines: it misreads the 13 px muted line here (5.9:1 on paper), as it did on the Import guide
-  });
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('golden: the Backup sheet$suffix', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, Scaffold(body: Align(alignment: Alignment.bottomCenter, child: Builder(builder: (context) => Material(color: context.palette.paper, child: const BackupSheet())))), height: 640, width: 390, brightness: brightness);
+      await expectLater(find.byType(BackupSheet), matchesGoldenFile('goldens/backup_sheet$suffix.png'));
+      // no expectGuidelines: it misreads the 13 px muted line here (5.9:1 on paper), as it did on the Import guide
+    });
+  }
 
   testWidgets('golden: Import guide and Import check', (tester) async {
     final db = testDb(tester);
@@ -187,5 +190,7 @@ void main() {
     expect(find.text('Already on the class · 260107'), findsOneWidget);
     expect(tester.getSize(find.text('Already on the class · 260107')).height, lessThan(20)); // one line
     await expectLater(find.byType(ImportCheckScreen), matchesGoldenFile('goldens/import_check_screen.png'));
+    await pumpScreen(tester, db, ImportCheckScreen(fileName: 'Malunggay list.xlsx', tabs: {'Section Malunggay': rows}, existingIdKeys: {studentIdKey('260107')}), height: 844, width: 390, brightness: Brightness.dark);
+    await expectLater(find.byType(ImportCheckScreen), matchesGoldenFile('goldens/import_check_screen_dark.png'));
   });
 }

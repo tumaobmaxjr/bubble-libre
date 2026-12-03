@@ -51,6 +51,7 @@ void main() {
     await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list), brightness: Brightness.dark);
     await settleImages(tester);
     await expectGuidelines(tester);
+    await expectLater(find.byType(CheckScreen), matchesGoldenFile('goldens/check_screen_dark.png'));
 
     await tester.tap(find.text('Next (1 left)'));
     await settle(tester);

@@ -106,7 +106,7 @@ void main() {
     });
   }
 
-  for (final (clear, file) in [(false, 'mark_student'), (true, 'mark_student_clear')]) {
+  for (final (clear, file, brightness) in [(false, 'mark_student', Brightness.light), (true, 'mark_student_clear', Brightness.light), (false, 'mark_student_dark', Brightness.dark)]) {
     testWidgets('$file: the mark sheet', (tester) async {
       final db = testDb(tester);
       final (c, _, q2) = await _seed(tester, db);
@@ -114,7 +114,7 @@ void main() {
       await pumpScreen(tester, db, Builder(builder: (context) => Scaffold(
         backgroundColor: const Color(0xFF8C8E8C),
         body: Center(child: TextButton(onPressed: () => showMarkSheet(context, db, quiz: q2, student: who, mark: clear ? 'excused' : null), child: const Text('open'))),
-      )), height: 844, width: 390);
+      )), height: 844, width: 390, brightness: brightness);
       await tester.tap(find.text('open'));
       await settle(tester);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$file.png'));
