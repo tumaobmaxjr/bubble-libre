@@ -261,3 +261,11 @@ as `today`.
    Keep `never`, or say `Last backup: not recorded yet` until the first backup with this version?
 5. **The reminder before the first backup:** the card shows after the very first scan if there was never a backup.
    Fine, or wait until the oldest unsaved sheet is 7 days old?
+
+## Owner's answers (2026-12-04)
+
+1. **Done:** as designed. A newer quiz with a sheet from the class makes the rest absent, and those count as 0. No "Finish this quiz" button.
+2. **Passed counts:** yes. A Missed 0 also counts as below pass in "N of M passed" and in the Results bands. This overrides the spec's "averages only".
+3. **Printed report card:** allowed. Add the one "Missed counts as 0" line in `report_card_pdf.dart`; it is the only change to `app/lib/sheet/`.
+4. **After an upgrade:** show "Last backup: not recorded yet" until the first backup made with this version; "never" only on a fresh install with no data.
+5. **First reminder:** waits until the oldest sheet not in a backup is 7 days old, even if there was never a backup.
