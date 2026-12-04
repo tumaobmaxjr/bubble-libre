@@ -280,7 +280,7 @@ void main() {
     testWidgets('never backed up: shows once the oldest sheet is 7 days old', (tester) async {
       final db = await backedUp(tester);
       await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 7))), height: 900);
-      expect(find.text("You haven't made a backup yet. A backup file keeps your 3 scanned sheets if this phone is lost."), findsOneWidget);
+      expect(find.text("No backup recorded yet. A backup file keeps your 3 scanned sheets if this phone is lost."), findsOneWidget);
     });
 
     testWidgets('Not now closes it for 7 days', (tester) async {
@@ -290,6 +290,18 @@ void main() {
       await settle(tester);
       expect(find.text(title), findsNothing);
       await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 8))), height: 900);
+      expect(find.text(title), findsOneWidget);
+    });
+
+    testWidgets('Not now that cannot be saved says so and keeps the card', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      await tester.runAsync(() => db.customStatement(
+          "CREATE TRIGGER no_close BEFORE INSERT ON prefs WHEN NEW.key = 'backup_card_closed_at' BEGIN SELECT RAISE(ABORT, 'full'); END"));
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Could not save. Try again.'), findsOneWidget);
       expect(find.text(title), findsOneWidget);
     });
 

@@ -68,9 +68,9 @@ void main() {
     expect(backupCardBody(state(last: 12, sheets: 1), now),
         'Your last backup was 12 days ago. 1 sheet was scanned since. A backup file keeps it if this phone is lost.');
     expect(backupCardBody(state(sheets: 85), now),
-        "You haven't made a backup yet. A backup file keeps your 85 scanned sheets if this phone is lost.");
+        "No backup recorded yet. A backup file keeps your 85 scanned sheets if this phone is lost.");
     expect(backupCardBody(state(sheets: 1), now),
-        "You haven't made a backup yet. A backup file keeps your 1 scanned sheet if this phone is lost.");
+        "No backup recorded yet. A backup file keeps your 1 scanned sheet if this phone is lost.");
   });
 
   test('backupState counts the sheets saved after the last backup; markBackedUp starts over', () async {

@@ -533,6 +533,8 @@ void _hintPills() {
       }
 
       await say(CaptureGate.taken);
+      // wrapped, the pill hugs its longest line instead of filling the board's 320
+      expect(tester.getSize(find.text(CaptureGate.taken)).width, lessThan(320 - 2 * 14 - 18 - 8));
       expect(fill(CaptureGate.taken), Colors.black54);
       expect(glyph(CaptureGate.taken).size, 18);
       expect(tester.getSemantics(find.text(CaptureGate.taken)).flagsCollection.isLiveRegion, isFalse);

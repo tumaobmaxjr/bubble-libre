@@ -32,7 +32,7 @@ String lastBackupLine(BackupState s, DateTime now) {
 String backupCardBody(BackupState s, DateTime now) {
   final n = s.sheetsSince;
   final last = s.lastBackup;
-  if (last == null) return "You haven't made a backup yet. A backup file keeps your ${plural(n, 'scanned sheet')} if this phone is lost.";
+  if (last == null) return 'No backup recorded yet. A backup file keeps your ${plural(n, 'scanned sheet')} if this phone is lost.';
   return 'Your last backup was ${daysAgo(last, now)} days ago. ${plural(n, 'sheet was', 'sheets were')} scanned since. '
       'A backup file keeps ${n == 1 ? 'it' : 'them'} if this phone is lost.';
 }

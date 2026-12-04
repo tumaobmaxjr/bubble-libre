@@ -145,7 +145,7 @@ Step 2 (re-arm when the sheet's content changes) waits for a real stack video, s
 | Settings row, line 2, over 7 days with sheets since | `Last backup: {12} days ago · {85} sheets since` (`1 sheet since`) |
 | Home card title | `Back up this week's scores` |
 | Home card body | `Your last backup was {12} days ago. {85} sheets were scanned since. A backup file keeps them if this phone is lost.` |
-| Home card body, never | `You haven't made a backup yet. A backup file keeps your {85} scanned sheets if this phone is lost.` |
+| Home card body, never | `No backup recorded yet. A backup file keeps your {85} scanned sheets if this phone is lost.` |
 | Home card buttons | `Back up now` (filled) · `Not now` (text) |
 | Screen reader, card | `Back up this week's scores. {body}` |
 | Share dismissed (snack bar) | `The backup wasn't shared, so it isn't counted. Try again when you're ready.` |

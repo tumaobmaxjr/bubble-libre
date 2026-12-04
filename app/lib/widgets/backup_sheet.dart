@@ -72,11 +72,15 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
           final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
           await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
           final status = await share(path);
-          // "unavailable": the phone cannot tell what the teacher did
-          if (status != ShareResultStatus.dismissed) await db.markBackedUp();
           // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
           // one and may still be reading it, so it stays until the next launch clears it.
           keep = defaultTargetPlatform != TargetPlatform.android;
+          // "unavailable": the phone cannot tell what the teacher did
+          if (status != ShareResultStatus.dismissed) {
+            try {
+              await db.markBackedUp();
+            } catch (_) {} // the file was handed off: a date that cannot be saved is not a failed backup
+          }
           return status;
         });
         if (status == ShareResultStatus.dismissed) say("The backup wasn't shared, so it isn't counted. Try again when you're ready.");

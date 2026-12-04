@@ -229,7 +229,7 @@ class _HintPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final ready = text == CaptureGate.ready;
     final colour = ready ? Palette.light.ink : Colors.white;
-    final words = Text(text, textAlign: TextAlign.center, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
+    final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
     final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : null;
     final pill = Container(
       constraints: const BoxConstraints(maxWidth: 320), // the board's

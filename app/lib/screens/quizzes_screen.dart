@@ -286,7 +286,14 @@ class _BackupCard extends ConsumerWidget {
           Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.ink, textStyle: sheetText(14, weight: FontWeight.w700)),
-              onPressed: () => ref.read(dbProvider).setPref('backup_card_closed_at', now.toIso8601String()),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await ref.read(dbProvider).setPref('backup_card_closed_at', now.toIso8601String());
+                } catch (_) {
+                  messenger.showSnackBar(const SnackBar(content: Text('Could not save. Try again.')));
+                }
+              },
               child: const Text('Not now'),
             ),
             FilledButton(

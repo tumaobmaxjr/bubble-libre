@@ -393,6 +393,35 @@ void main() {
     }
   });
 
+  testWidgets('a date that cannot be saved after a good share is not a failed backup', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS; // where our copy must outlive the share
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final db = testDb(tester);
+    await tester.runAsync(() => db.customStatement(
+        "CREATE TRIGGER no_date BEFORE INSERT ON prefs WHEN NEW.key = 'last_backup_at' BEGIN SELECT RAISE(ABORT, 'full'); END"));
+    String? shared;
+    await pumpApp(tester, [
+      dbProvider.overrideWithValue(db),
+      tempDirProvider.overrideWithValue(() async => tmp),
+      shareBackupProvider.overrideWithValue((path) async {
+        shared = path;
+        return ShareResultStatus.success;
+      }),
+    ]);
+    await tester.tap(find.text('Back up to a file'));
+    await waitFor(tester, find.text('Save file'));
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    await tester.tap(find.text('Save file'));
+    for (var i = 0; i < 100 && shared == null; i++) {
+      await frames(tester);
+    }
+    await settle(tester);
+    debugDefaultTargetPlatformOverride = null;
+    expect(find.text('Could not make the backup. Try again.'), findsNothing);
+    expect(File(shared!).existsSync(), isTrue);
+    expect(await tester.runAsync(() => db.getPref('last_backup_at')), isNull);
+  });
+
   group('the Back up row says when the last backup was', () {
     testWidgets('never on a fresh install, not recorded yet once there is data', (tester) async {
       final db = testDb(tester);
