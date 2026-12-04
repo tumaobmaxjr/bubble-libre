@@ -178,7 +178,6 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         final restored = ref.read(dbProvider);
         // opening it runs the migrations
         await restored.keepTemplateIds(memory.$1, memory.$2);
-        await restored.markBackedUp(); // everything on the phone now came from a file
       } catch (_) {
         if (swapped) {
           try {
@@ -198,6 +197,9 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
       } finally {
         await _deleteQuietly(incoming);
       }
+      try {
+        await ref.read(dbProvider).markBackedUp(); // everything on the phone now came from a file
+      } catch (_) {} // a date that cannot be saved must not fail a good restore
       await _deleteQuietly(old);
     });
 
