@@ -154,12 +154,14 @@ int questionsOf(Quiz q) {
   }
 }
 
+/// The class's quizzes that are columns: a retake quiz is not one, its sheets are tries on its original, if the class is on that too.
+List<Quiz> columnQuizzes(List<Quiz> onClass) => [for (final q in onClass) if (q.retakeOf == null || !onClass.any((o) => o.id == q.retakeOf)) q];
+
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
 Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool includeRemoved = false, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
   final onClass = await db.quizzesOfClass(classListId);
-  // A retake quiz is not a column: its sheets are tries on its original, if the class is on that too.
-  final quizzes = [for (final q in onClass) if (q.retakeOf == null || !onClass.any((o) => o.id == q.retakeOf)) q];
+  final quizzes = columnQuizzes(onClass);
   final retakes = [for (final q in onClass) if (!quizzes.contains(q)) q];
   if (onBad != null) {
     bool bad(Quiz q) {
