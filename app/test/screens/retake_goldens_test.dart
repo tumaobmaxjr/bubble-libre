@@ -17,43 +17,44 @@ import 'scan_helpers.dart';
 void main() {
   setUpAll(loadBundledFont);
 
-  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')])
-  testWidgets('ScanAlready: the four cards$suffix', (tester) async {
-    final db = testDb(tester);
-    final (quiz, list) = await seedClassQuiz(tester, db);
-    final q = (await tester.runAsync(() => db.getQuiz(quiz)))!;
-    final l = (await tester.runAsync(() => db.getClassList(list)))!;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day, 9, 42);
-    final nov4 = DateTime(2026, 11, 4, 9, 42), nov11 = DateTime(2026, 11, 11, 9, 42);
-    final flow = ScanFlow(db, quizId: quiz, classId: list);
-    final saved = (await tester.runAsync(() async {
-      final ana = (await db.studentsIn(list)).first;
-      await db.addSheet(
-          quizId: quiz, classListId: list, studentRowId: ana.id,
-          responsesJson: jsonEncode({'student_id': '004217', for (var i = 1; i <= 20; i++) 'q$i': 'A'}), flagsJson: '[]', resolvedJson: '{}');
-      return Saved((await sheetViews(db, q, classListId: list)).single, q, l, tryNo: 2);
-    }))!;
-    AlreadyScanned card(String name, DateTime first, DateTime last, int tries) =>
-        AlreadyScanned(name, first, last, DateTime.now(), q, l, sheetSaved: false, tries: tries, canRetake: true);
-    // the board's Cruz card comes from the any-quiz scanner, which names the quiz and class
-    final anyQuiz = ScanFlow(db);
-    Widget view(ScanCard c, [ScanFlow? f]) =>
-        Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: f ?? flow, db: db, onFix: (_) {}));
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('ScanAlready: the four cards$suffix', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      final q = (await tester.runAsync(() => db.getQuiz(quiz)))!;
+      final l = (await tester.runAsync(() => db.getClassList(list)))!;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 9, 42);
+      final nov4 = DateTime(2026, 11, 4, 9, 42), nov11 = DateTime(2026, 11, 11, 9, 42);
+      final flow = ScanFlow(db, quizId: quiz, classId: list);
+      final saved = (await tester.runAsync(() async {
+        final ana = (await db.studentsIn(list)).first;
+        await db.addSheet(
+            quizId: quiz, classListId: list, studentRowId: ana.id,
+            responsesJson: jsonEncode({'student_id': '004217', for (var i = 1; i <= 20; i++) 'q$i': 'A'}), flagsJson: '[]', resolvedJson: '{}');
+        return Saved((await sheetViews(db, q, classListId: list)).single, q, l, tryNo: 2);
+      }))!;
+      AlreadyScanned card(String name, DateTime first, DateTime last, int tries) =>
+          AlreadyScanned(name, first, last, DateTime.now(), q, l, sheetSaved: false, tries: tries, canRetake: true);
+      // the board's Cruz card comes from the any-quiz scanner, which names the quiz and class
+      final anyQuiz = ScanFlow(db);
+      Widget view(ScanCard c, [ScanFlow? f]) =>
+          Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: f ?? flow, db: db, onFix: (_) {}));
 
-    tester.view.physicalSize = const Size(390, 1090);
-    await pumpScreen(tester, db, Scaffold(
-      backgroundColor: const Color(0xFF0E1012),
-      body: SingleChildScrollView(child: Column(children: [
-        const SizedBox(height: 40),
-        view(card('Reyes, Ana', nov4, nov4, 1)),
-        view(card('Lim, Dan', today, today, 1)),
-        view(card('Cruz, Ben', nov4, nov11, 2), anyQuiz),
-        view(saved),
-      ])),
-    ), height: 1090, width: 390, brightness: brightness);
-    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/scan_already$suffix.png'));
-  });
+      tester.view.physicalSize = const Size(390, 1090);
+      await pumpScreen(tester, db, Scaffold(
+        backgroundColor: const Color(0xFF0E1012),
+        body: SingleChildScrollView(child: Column(children: [
+          const SizedBox(height: 40),
+          view(card('Reyes, Ana', nov4, nov4, 1)),
+          view(card('Lim, Dan', today, today, 1)),
+          view(card('Cruz, Ben', nov4, nov11, 2), anyQuiz),
+          view(saved),
+        ])),
+      ), height: 1090, width: 390, brightness: brightness);
+      await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/scan_already$suffix.png'));
+    });
+  }
 
   testWidgets('the any-quiz scanner tells the try on the Saved card too', (tester) async {
     final db = testDb(tester);
