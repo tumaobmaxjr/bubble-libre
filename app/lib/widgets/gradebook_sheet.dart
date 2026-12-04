@@ -20,8 +20,18 @@ String? gradebookNote(({int toCheck, List<String> toCheckQuizzes, List<String> n
     if (noKey.isNotEmpty) noKey.length == 1 ? '${noKey.single} has no answer key yet.' : '${noKey.length} quizzes have no answer key yet.',
   ];
   if (parts.isEmpty) return null;
-  return '${parts.join(' ')} Those cells say To check or No key yet, not a number, and those students have no average yet. '
-      'Check them first if you need final grades.';
+  final (cells, first) = noKey.isEmpty
+      ? toCheck == 1
+          ? ('Its cell says To check', 'Check it')
+          : ('Those cells say To check', 'Check them')
+      : toCheck > 0
+          ? ('Those cells say To check or No key yet', 'Check them')
+          : noKey.length == 1
+              ? ('Its cells say No key yet', 'Add the key')
+              : ('Their cells say No key yet', 'Add the keys');
+  // one score is one student's; a quiz with no key is many students'
+  final who = noKey.isEmpty && toCheck == 1 ? 'that student has' : 'those students have';
+  return '${parts.join(' ')} $cells, not a number, and $who no average yet. $first first if you need final grades.';
 }
 
 /// Asks first, saying what is not final, then writes the gradebook of one class, or of every class when
@@ -35,6 +45,7 @@ Future<void> exportGradebook(BuildContext context, WidgetRef ref, {int? classLis
       final share = ref.read(shareGradebookProvider);
       try {
         final books = await gradebooks(db, classListId: classListId);
+        if (books.isEmpty) return; // every class deleted since the tap: a workbook with no tabs won't open
         final open = openCells(books);
         final one = classListId == null ? null : books.single;
         final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
@@ -47,7 +58,8 @@ Future<void> exportGradebook(BuildContext context, WidgetRef ref, {int? classLis
             note: gradebookNote(open),
             softNote: !open.noColumns
                 ? null
-                : 'No quiz has sheets${one == null ? '' : ' from this class'} yet. The file will list the students, with no scores.',
+                : 'No quiz has sheets${one == null ? '' : ' from this class'} yet.'
+                    '${books.every((b) => b.rows.isEmpty) ? '' : ' The file will list the students, with no scores.'}',
             school: school,
             teacher: teacher,
           ),
@@ -61,7 +73,8 @@ Future<void> exportGradebook(BuildContext context, WidgetRef ref, {int? classLis
           return share(bytes, gradebookFileName(one?.list.name, now));
         });
         if (status != ShareResultStatus.dismissed) say(status == ShareResultStatus.success ? 'Gradebook shared' : 'Sent to the share menu');
-      } catch (_) {
+      } catch (e) {
+        debugPrint('Gradebook export failed: $e');
         say('Could not make the gradebook. Try again.');
       }
     });

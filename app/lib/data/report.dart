@@ -82,9 +82,15 @@ class StudentReport {
   /// The quizzes Done for the class by the dashboard's rule, never one with an unreadable sheet or retake.
   final Set<int> doneQuizzes;
 
+  /// The rows in the average; no key yet: the score may still change.
+  List<ReportRow> get _scored => [for (final r in rows) if (r.result != ReportResult.noKey && r.percent != null) r];
+
+  /// The pass mark the average is held to: the mean of the marks of the quizzes in it, 0 with none.
+  int get averageMark => _scored.isEmpty ? 0 : (_scored.fold(0, (a, r) => a + r.quiz.passPercent) / _scored.length).round();
+
   /// Mean percent of the scored rows.
   double? get average {
-    final p = [for (final r in rows) if (r.result != ReportResult.noKey) ?r.percent]; // no key yet: the score may still change
+    final p = [for (final r in _scored) r.percent!];
     // to 1e-9: a mean of exactly the pass mark can come out a hair under it in floating point
     return p.isEmpty ? null : (p.reduce((a, b) => a + b) / p.length * 1e9).round() / 1e9;
   }
@@ -185,8 +191,12 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final home = {for (final q in quizzes) q.id: q.id, for (final q in retakes) q.id: q.retakeOf!};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
   // quizzes with a sheet of the class that is left out as unreadable: it may be anyone's, so nobody there counts as 0
-  final unsure = <int>{for (final q in onClass) if (!quizzes.contains(q) && !retakes.contains(q)) ?q.retakeOf};
-  for (final r in await db.sheetsOfClass(classListId)) {
+  final classSheets = await db.sheetsOfClass(classListId);
+  final unsure = <int>{
+    for (final q in onClass)
+      if (!quizzes.contains(q) && !retakes.contains(q) && classSheets.any((s) => s.quizId == q.id)) ?q.retakeOf
+  };
+  for (final r in classSheets) {
     final into = sheets[home[r.quizId]]; // null: a quiz the class is not on, or one that can't be read
     if (into == null) continue;
     if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) {

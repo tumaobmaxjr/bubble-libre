@@ -27,7 +27,7 @@ List<List<Object?>> _problems(ClassGradebook b) {
       line('To check', '${plural(open, 'score')} on $where ${open == 1 ? 'is' : 'are'} still to check. Check ${open == 1 ? 'it' : 'them'} in the app, then export again for final grades.'),
     for (final quiz in b.noKey) line('No key yet', '$quiz has no answer key yet, so it has no scores. Add the key in the app.'),
     for (final MapEntry(key: quiz, value: n) in b.notMatched.entries)
-      line('Not matched', '${plural(n, 'sheet')} on $quiz ${n == 1 ? 'is' : 'are'} not matched to a student yet. Match them in the app.'),
+      line('Not matched', '${plural(n, 'sheet')} on $quiz ${n == 1 ? 'is' : 'are'} not matched to a student yet. Match ${n == 1 ? 'it' : 'them'} in the app.'),
     if (b.notTaken.isNotEmpty) line('Left out', '${b.notTaken.join(', ')}: no sheets from this class yet.'),
     if (b.unreadable > 0) line('Left out', '${plural(b.unreadable, 'quiz', 'quizzes')} could not be read. They are still in the app.'),
     if (b.unreadableSheets > 0) line('Left out', '${plural(b.unreadableSheets, 'sheet')} could not be read. They are still in the app.'),

@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/read_xlsx.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/backup_sheet.dart';
 import 'package:bubblelibre/widgets/gradebook_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,17 +47,32 @@ void main() {
   setUpAll(loadBundledFont);
 
   group('gradebookNote', () {
-    test('cells to check on one quiz', () {
-      expect(gradebookNote(open(toCheck: 1, quizzes: ['Math Quiz 3'])), '1 score is still to check on Math Quiz 3.$_rest');
+    test('one score to check', () {
+      expect(
+          gradebookNote(open(toCheck: 1, quizzes: ['Math Quiz 3'])),
+          '1 score is still to check on Math Quiz 3. Its cell says To check, not a number, and that student has no average yet. '
+          'Check it first if you need final grades.');
     });
 
-    test('cells to check on several quizzes name none', () {
-      expect(gradebookNote(open(toCheck: 3, quizzes: ['Math Quiz 1', 'Math Quiz 3'])), '3 scores are still to check.$_rest');
+    test('several scores to check, on one quiz or on several', () {
+      const rest = ' Those cells say To check, not a number, and those students have no average yet. '
+          'Check them first if you need final grades.';
+      expect(gradebookNote(open(toCheck: 2, quizzes: ['Math Quiz 3'])), '2 scores are still to check on Math Quiz 3.$rest');
+      expect(gradebookNote(open(toCheck: 3, quizzes: ['Math Quiz 1', 'Math Quiz 3'])), '3 scores are still to check.$rest');
     });
 
-    test('a missing key, alone and with cells to check', () {
-      expect(gradebookNote(open(noKey: ['Quiz 4'])), 'Quiz 4 has no answer key yet.$_rest');
-      expect(gradebookNote(open(noKey: ['Quiz 4', 'Quiz 5'])), '2 quizzes have no answer key yet.$_rest');
+    test('a missing key, one quiz or several', () {
+      expect(
+          gradebookNote(open(noKey: ['Quiz 4'])),
+          'Quiz 4 has no answer key yet. Its cells say No key yet, not a number, and those students have no average yet. '
+          'Add the key first if you need final grades.');
+      expect(
+          gradebookNote(open(noKey: ['Quiz 4', 'Quiz 5'])),
+          '2 quizzes have no answer key yet. Their cells say No key yet, not a number, and those students have no average yet. '
+          'Add the keys first if you need final grades.');
+    });
+
+    test('cells to check and a missing key', () {
       expect(gradebookNote(open(toCheck: 1, quizzes: ['Math Quiz 3'], noKey: ['Quiz 4'])),
           '1 score is still to check on Math Quiz 3. Quiz 4 has no answer key yet.$_rest');
     });
@@ -243,10 +259,32 @@ void main() {
 
     testWidgets('no quiz anywhere gets the soft note', (tester) async {
       final db = testDb(tester);
-      await tester.runAsync(() => db.addClassList('Grade 7 Narra'));
+      await tester.runAsync(() async => student(db, await db.addClassList('Grade 7 Narra'), '004217', 'Reyes, Ana'));
       await pumpSettings(tester, db, Shares());
       await openSheet(tester, row);
       expect(find.text('No quiz has sheets yet. The file will list the students, with no scores.'), findsOneWidget);
+      await cancel(tester);
+    });
+
+    testWidgets('classes deleted before the tap make no file', (tester) async {
+      final db = testDb(tester);
+      final cls = (await tester.runAsync(() => db.addClassList('Grade 7 Narra')))!;
+      final shares = Shares();
+      await pumpSettings(tester, db, shares);
+      await tester.runAsync(() => db.deleteClassList(cls));
+      await tester.tap(row);
+      await settle(tester);
+      expect(find.byType(GradebookSheet), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(shares.files, isEmpty);
+    });
+
+    testWidgets('classes with no students and no quiz are promised no list', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.addClassList('Grade 7 Narra'));
+      await pumpSettings(tester, db, Shares());
+      await openSheet(tester, row);
+      expect(find.text('No quiz has sheets yet.'), findsOneWidget);
       await cancel(tester);
     });
 
@@ -263,6 +301,41 @@ void main() {
       expect(find.byType(GradebookSheet), findsNothing);
       handle.dispose();
     });
+  });
+
+  for (final scale in [1.5, 2.0]) {
+    for (final (confirm, sheet) in [
+      ('Share file', const GradebookSheet(eyebrow: 'Grade 8 Rizal · 3 quizzes', allClasses: false)),
+      ('Save file', const BackupSheet()),
+    ]) {
+      testWidgets('at ${scale}x text, Cancel and $confirm are stacked and 56 high', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpScreen(tester, testDb(tester), Scaffold(body: SingleChildScrollView(child: sheet)), height: 1600);
+        final share = find.widgetWithText(FilledButton, confirm), no = find.widgetWithText(OutlinedButton, 'Cancel');
+        expect((tester.getSize(share), tester.getSize(no)), (const Size(320, 56), const Size(320, 56)));
+        expect(tester.getBottomLeft(share).dy, lessThan(tester.getTopLeft(no).dy));
+      });
+    }
+  }
+
+  testWidgets('golden: the sheet for every class with no scores', (tester) async {
+    await pumpScreen(
+        tester,
+        testDb(tester),
+        Scaffold(
+            body: Align(
+                alignment: Alignment.bottomCenter,
+                child: Builder(
+                    builder: (context) => Material(
+                        color: context.palette.paper,
+                        child: const GradebookSheet(
+                            eyebrow: 'All classes · 2',
+                            allClasses: true,
+                            softNote: 'No quiz has sheets yet. The file will list the students, with no scores.'))))),
+        height: 640,
+        width: 390);
+    await expectLater(find.byType(GradebookSheet), matchesGoldenFile('goldens/gradebook_sheet_all_empty.png'));
   });
 
   for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {

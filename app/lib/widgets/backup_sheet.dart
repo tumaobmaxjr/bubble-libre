@@ -129,30 +129,30 @@ class SchoolField extends StatelessWidget {
   }
 }
 
-/// Cancel and [confirm], side by side at the foot of those sheets.
+/// Cancel and [confirm], side by side at the foot of those sheets; stacked, [confirm] first, with large text.
 class SheetButtons extends StatelessWidget {
   const SheetButtons(this.confirm, {super.key, required this.onConfirm});
   final String confirm;
   final VoidCallback onConfirm;
 
   @override
-  Widget build(BuildContext context) => Row(spacing: 10, children: [
-        Expanded(
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 56), side: BorderSide(color: context.palette.muted), textStyle: sheetText(17, weight: FontWeight.w700)),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ),
-        Expanded(
-          child: FilledButton(
-            style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-            onPressed: onConfirm,
-            child: Text(confirm),
-          ),
-        ),
-      ]);
+  Widget build(BuildContext context) {
+    const padding = EdgeInsets.symmetric(horizontal: 16); // none above or below: 56 high at any text size
+    final cancel = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+          padding: padding, minimumSize: const Size(48, 56), side: BorderSide(color: context.palette.muted), textStyle: sheetText(17, weight: FontWeight.w700)),
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    );
+    final done = FilledButton(
+      style: FilledButton.styleFrom(padding: padding, textStyle: sheetText(17, weight: FontWeight.w700)),
+      onPressed: onConfirm,
+      child: Text(confirm),
+    );
+    return largeText(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [done, cancel])
+        : Row(spacing: 10, children: [Expanded(child: cancel), Expanded(child: done)]);
+  }
 }
 
 class BackupSheet extends StatefulWidget {

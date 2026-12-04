@@ -113,10 +113,8 @@ GradebookRow _studentRow(StudentReport report, List<Quiz> quizzes, Set<int> unre
   if (cells.any((c) => c.kind == GradeKind.toCheck || c.kind == GradeKind.noKey)) {
     result = 'To check';
   } else if (report.average case final mean?) {
-    final marks = [for (final (i, q) in quizzes.indexed) if (cells[i].percent != null) q.passPercent];
-    final mark = (marks.reduce((a, b) => a + b) / marks.length).round();
-    average = shownPercent(mean, mark);
-    result = average >= mark ? 'Passed' : 'Below';
+    average = shownPercent(mean, report.averageMark);
+    result = average >= report.averageMark ? 'Passed' : 'Below';
   }
   return GradebookRow(
     last: comma < 0 ? name : name.substring(0, comma).trim(),
@@ -156,13 +154,23 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
   final lost = {
     for (final q in quizzes) q.id: [for (final s in tries[q.id]!) if (bad.contains('s${s.id}') || bad.contains('q${s.quizId}')) s]
   };
-  // theirs, or unmatched and so maybe anyone's on the list who has no sheet there
-  Set<int> unreadOf(Student s) => {
-        for (final q in quizzes)
-          if (lost[q.id]!.any((x) =>
-              x.studentRowId == s.id || x.studentRowId == null && s.removedAt == null && !tries[q.id]!.any((t) => t.studentRowId == s.id)))
-            q.id
-      };
+  String? readId(SheetRow x) {
+    try {
+      return clearlyReadId(x);
+    } catch (_) {
+      return null; // the part that can't be read: it may be anyone's
+    }
+  }
+
+  // theirs, or unmatched and so maybe that of anyone on the list who has no sheet there, unless its ID reads as another
+  bool mayBeLost(SheetRow x, Student s, int quiz) {
+    if (x.studentRowId != null) return x.studentRowId == s.id;
+    if (s.removedAt != null || tries[quiz]!.any((t) => t.studentRowId == s.id)) return false;
+    final read = readId(x);
+    return read == null || studentIdKey(read) == studentIdKey(s.studentId);
+  }
+
+  Set<int> unreadOf(Student s) => {for (final q in quizzes) if (lost[q.id]!.any((x) => mayBeLost(x, s, q.id))) q.id};
   final sorted = byLastName(reports);
   final rows = [
     for (final removed in [false, true])

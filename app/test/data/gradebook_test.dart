@@ -173,6 +173,21 @@ void main() {
     expect(book.averageMark, "Each quiz's");
     expect((row(book, 'Reyes').average, row(book, 'Reyes').result), (76, 'Passed'));
     expect((row(book, 'Cruz').average, row(book, 'Cruz').result), (74, 'Below'));
+    // the app's summary and report card hold the average to the same mark
+    for (final r in await classReports(db, cls)) {
+      expect(shownPercent(r.average!, r.averageMark), r.student.id == ana ? 76 : 74);
+      expect(r.averageMark, 75);
+    }
+  });
+
+  test('the average is held to the marks of the scored quizzes, not the latest quiz\'s', () async {
+    final (cls, ana) = await oneStudent();
+    await sheet(db, await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1), questions: 63, pass: 73), cls, ana, 46); // 73.02
+    await sheet(db, await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 2), questions: 32, pass: 80), cls, ana, 23); // 71.9
+    final r = await studentReport(db, ana);
+    final mine = (await classGradebook(db, cls)).rows.single;
+    expect((r.averageMark, mine.average, shownPercent(r.average!, r.averageMark)), (77, 72, 72));
+    expect(shownPercent(r.average!, 70), 72);
   });
 
   test('quiz not taken', () async {
@@ -287,6 +302,33 @@ void main() {
     final book = await classGradebook(db, cls);
     expect(book.notTaken, isEmpty);
     expect((book.rows.single.cells.first.kind, book.rows.single.average), (GradeKind.toCheck, null));
+  });
+
+  test('an unreadable unmatched sheet whose ID reads clearly blocks only that student', () async {
+    final (cls, ana) = await oneStudent();
+    await student(db, cls, '004218', 'Ben Cruz');
+    final q = await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1));
+    final retake = await quiz(db, 'Quiz 1 retake', cls, DateTime(2026, 9, 2), retakeOf: q);
+    await sheet(db, retake, cls, null, 5, read: '004217');
+    await db.setMark(q, ana, 'excused');
+    await db.customStatement("UPDATE quizzes SET template_json = 'x' WHERE id = ?", [retake]);
+    final book = await classGradebook(db, cls);
+    expect(row(book, 'Reyes').cells.single.kind, GradeKind.toCheck);
+    expect(row(book, 'Cruz').cells.single.kind, isNot(GradeKind.toCheck));
+    expect(book.toCheck, {'Quiz 1': 1});
+  });
+
+  test('an unreadable retake quiz with no sheet from the class holds nothing back', () async {
+    final (cls, ana) = await oneStudent();
+    await student(db, cls, '004218', 'Ben Cruz');
+    final q = await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1));
+    await sheet(db, q, cls, ana, 20);
+    final retake = await quiz(db, 'Quiz 1 retake', cls, DateTime(2026, 9, 2), retakeOf: q);
+    await sheet(db, await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 3)), cls, ana, 20);
+    await db.customStatement("UPDATE quizzes SET template_json = 'x' WHERE id = ?", [retake]);
+    final book = await classGradebook(db, cls);
+    expect(book.columns.first.status, 'Done');
+    expect(row(book, 'Cruz').cells.first.kind, GradeKind.missedZero);
   });
 
   test('matches the dashboard: a retake quiz that is its own column, once a newer quiz is scanned', () async {

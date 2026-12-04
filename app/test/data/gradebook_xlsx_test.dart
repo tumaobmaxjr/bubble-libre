@@ -164,8 +164,8 @@ void main() {
     expect(all.sublist(5, all.indexWhere((r) => r.isEmpty)), [
       ['To check', '2 scores on 2 quizzes are still to check. Check them in the app, then export again for final grades.'],
       ['No key yet', 'Quiz 2 has no answer key yet, so it has no scores. Add the key in the app.'],
-      ['Not matched', '1 sheet on Quiz 1 is not matched to a student yet. Match them in the app.'],
-      ['Not matched', '1 sheet on Quiz 2 is not matched to a student yet. Match them in the app.'],
+      ['Not matched', '1 sheet on Quiz 1 is not matched to a student yet. Match it in the app.'],
+      ['Not matched', '1 sheet on Quiz 2 is not matched to a student yet. Match it in the app.'],
       ['Left out', 'Quiz 3, Quiz 4: no sheets from this class yet.'],
       ['Left out', '1 quiz could not be read. They are still in the app.'],
     ]);
