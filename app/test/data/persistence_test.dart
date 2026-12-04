@@ -503,7 +503,7 @@ void main() {
     final db = AppDb.open(file);
     addTearDown(db.close);
     expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 8);
-    expect((await db.allStudents(includeRemoved: true)).map((s) => (s.name, s.addedAt)), [('Ada', null), ('Ben', null)]);
+    expect((await db.allStudents(includeRemoved: true)).map((s) => (s.name, s.addedAt, s.leftAt, s.backAt)), [('Ada', null, null, null), ('Ben', null, null, null)]);
     expect(await db.marksFor(3), {1: 'excused'});
     final id = await db.addStudent(classListId: 1, studentId: '777', name: 'New');
     expect((await db.studentsIn(1)).singleWhere((s) => s.id == id).addedAt, isNotNull);
@@ -733,8 +733,21 @@ void main() {
       expect(await phone.backupContents(await file(['ALTER TABLE students DROP COLUMN added_at'])), isNull);
     });
 
+    for (final column in ['left_at', 'back_at']) {
+      test('a v8 file without $column is refused', () async {
+        expect(await phone.backupContents(await file(['ALTER TABLE students DROP COLUMN $column'])), isNull);
+      });
+    }
+
     test('a v7 file is not asked for what v8 added', () async {
-      expect(await phone.backupContents(await file(['ALTER TABLE students DROP COLUMN added_at', 'PRAGMA user_version = 7'])), isNotNull);
+      expect(
+          await phone.backupContents(await file([
+            'ALTER TABLE students DROP COLUMN added_at',
+            'ALTER TABLE students DROP COLUMN left_at',
+            'ALTER TABLE students DROP COLUMN back_at',
+            'PRAGMA user_version = 7'
+          ])),
+          isNotNull);
     });
 
     test('a v7 file without student_marks is refused', () async {
@@ -760,7 +773,7 @@ void main() {
     test('a v5 file is not asked for what v6 added', () async {
       expect(
           await phone.backupContents(
-              await file(['ALTER TABLE students DROP COLUMN added_at', 'ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5'])),
+              await file(['ALTER TABLE students DROP COLUMN added_at', 'ALTER TABLE students DROP COLUMN left_at', 'ALTER TABLE students DROP COLUMN back_at', 'ALTER TABLE students DROP COLUMN removed_at', 'ALTER TABLE sheets DROP COLUMN moved_from', 'PRAGMA user_version = 5'])),
           isNotNull);
     });
 

@@ -230,15 +230,18 @@ bool isOwnScan(SheetView s, Quiz quiz) => s.row.quizId == quiz.id && s.row.moved
 /// Was [s] on the class list when the class took [quiz]? [classSheets] are every try of the class on it and its retake quizzes.
 /// The class took it at its first own scan, else on the quiz's day. A student with a sheet was there.
 bool wasOnList(Quiz quiz, Student s, Iterable<SheetView> classSheets) {
-  final added = s.addedAt;
+  final added = s.addedAt, left = s.leftAt, back = s.backAt;
   // no sheets, or only moved-in ones: the class has not taken it
-  if (added == null || classSheets.every((c) => c.row.movedFrom != null) || classSheets.any((c) => c.row.studentRowId == s.id)) return true;
+  if (classSheets.every((c) => c.row.movedFrom != null) || classSheets.any((c) => c.row.studentRowId == s.id)) return true;
   DateTime? first;
   for (final c in classSheets) {
     if (isOwnScan(c, quiz) && (first == null || c.row.createdAt.isBefore(first))) first = c.row.createdAt;
   }
   final taken = first ?? quizDay(quiz);
-  return taken == null || !added.isAfter(taken);
+  if (taken == null) return true;
+  // shortcut: one gap only (a second removal overwrites it); keep a history if remove/re-add cycles matter.
+  if (left != null && back != null && !taken.isBefore(left) && taken.isBefore(back)) return false;
+  return added == null || !added.isAfter(taken);
 }
 
 class QuizSummary {

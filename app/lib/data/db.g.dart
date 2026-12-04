@@ -931,6 +931,24 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _leftAtMeta = const VerificationMeta('leftAt');
+  @override
+  late final GeneratedColumn<DateTime> leftAt = GeneratedColumn<DateTime>(
+    'left_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _backAtMeta = const VerificationMeta('backAt');
+  @override
+  late final GeneratedColumn<DateTime> backAt = GeneratedColumn<DateTime>(
+    'back_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -939,6 +957,8 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
     name,
     removedAt,
     addedAt,
+    leftAt,
+    backAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -994,6 +1014,18 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
         addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
       );
     }
+    if (data.containsKey('left_at')) {
+      context.handle(
+        _leftAtMeta,
+        leftAt.isAcceptableOrUnknown(data['left_at']!, _leftAtMeta),
+      );
+    }
+    if (data.containsKey('back_at')) {
+      context.handle(
+        _backAtMeta,
+        backAt.isAcceptableOrUnknown(data['back_at']!, _backAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1031,6 +1063,14 @@ class $StudentsTable extends Students with TableInfo<$StudentsTable, Student> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
       ),
+      leftAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}left_at'],
+      ),
+      backAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}back_at'],
+      ),
     );
   }
 
@@ -1047,6 +1087,8 @@ class Student extends DataClass implements Insertable<Student> {
   final String name;
   final DateTime? removedAt;
   final DateTime? addedAt;
+  final DateTime? leftAt;
+  final DateTime? backAt;
   const Student({
     required this.id,
     required this.classListId,
@@ -1054,6 +1096,8 @@ class Student extends DataClass implements Insertable<Student> {
     required this.name,
     this.removedAt,
     this.addedAt,
+    this.leftAt,
+    this.backAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1067,6 +1111,12 @@ class Student extends DataClass implements Insertable<Student> {
     }
     if (!nullToAbsent || addedAt != null) {
       map['added_at'] = Variable<DateTime>(addedAt);
+    }
+    if (!nullToAbsent || leftAt != null) {
+      map['left_at'] = Variable<DateTime>(leftAt);
+    }
+    if (!nullToAbsent || backAt != null) {
+      map['back_at'] = Variable<DateTime>(backAt);
     }
     return map;
   }
@@ -1083,6 +1133,12 @@ class Student extends DataClass implements Insertable<Student> {
       addedAt: addedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(addedAt),
+      leftAt: leftAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(leftAt),
+      backAt: backAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(backAt),
     );
   }
 
@@ -1098,6 +1154,8 @@ class Student extends DataClass implements Insertable<Student> {
       name: serializer.fromJson<String>(json['name']),
       removedAt: serializer.fromJson<DateTime?>(json['removedAt']),
       addedAt: serializer.fromJson<DateTime?>(json['addedAt']),
+      leftAt: serializer.fromJson<DateTime?>(json['leftAt']),
+      backAt: serializer.fromJson<DateTime?>(json['backAt']),
     );
   }
   @override
@@ -1110,6 +1168,8 @@ class Student extends DataClass implements Insertable<Student> {
       'name': serializer.toJson<String>(name),
       'removedAt': serializer.toJson<DateTime?>(removedAt),
       'addedAt': serializer.toJson<DateTime?>(addedAt),
+      'leftAt': serializer.toJson<DateTime?>(leftAt),
+      'backAt': serializer.toJson<DateTime?>(backAt),
     };
   }
 
@@ -1120,6 +1180,8 @@ class Student extends DataClass implements Insertable<Student> {
     String? name,
     Value<DateTime?> removedAt = const Value.absent(),
     Value<DateTime?> addedAt = const Value.absent(),
+    Value<DateTime?> leftAt = const Value.absent(),
+    Value<DateTime?> backAt = const Value.absent(),
   }) => Student(
     id: id ?? this.id,
     classListId: classListId ?? this.classListId,
@@ -1127,6 +1189,8 @@ class Student extends DataClass implements Insertable<Student> {
     name: name ?? this.name,
     removedAt: removedAt.present ? removedAt.value : this.removedAt,
     addedAt: addedAt.present ? addedAt.value : this.addedAt,
+    leftAt: leftAt.present ? leftAt.value : this.leftAt,
+    backAt: backAt.present ? backAt.value : this.backAt,
   );
   Student copyWithCompanion(StudentsCompanion data) {
     return Student(
@@ -1138,6 +1202,8 @@ class Student extends DataClass implements Insertable<Student> {
       name: data.name.present ? data.name.value : this.name,
       removedAt: data.removedAt.present ? data.removedAt.value : this.removedAt,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+      leftAt: data.leftAt.present ? data.leftAt.value : this.leftAt,
+      backAt: data.backAt.present ? data.backAt.value : this.backAt,
     );
   }
 
@@ -1149,14 +1215,24 @@ class Student extends DataClass implements Insertable<Student> {
           ..write('studentId: $studentId, ')
           ..write('name: $name, ')
           ..write('removedAt: $removedAt, ')
-          ..write('addedAt: $addedAt')
+          ..write('addedAt: $addedAt, ')
+          ..write('leftAt: $leftAt, ')
+          ..write('backAt: $backAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, classListId, studentId, name, removedAt, addedAt);
+  int get hashCode => Object.hash(
+    id,
+    classListId,
+    studentId,
+    name,
+    removedAt,
+    addedAt,
+    leftAt,
+    backAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1166,7 +1242,9 @@ class Student extends DataClass implements Insertable<Student> {
           other.studentId == this.studentId &&
           other.name == this.name &&
           other.removedAt == this.removedAt &&
-          other.addedAt == this.addedAt);
+          other.addedAt == this.addedAt &&
+          other.leftAt == this.leftAt &&
+          other.backAt == this.backAt);
 }
 
 class StudentsCompanion extends UpdateCompanion<Student> {
@@ -1176,6 +1254,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
   final Value<String> name;
   final Value<DateTime?> removedAt;
   final Value<DateTime?> addedAt;
+  final Value<DateTime?> leftAt;
+  final Value<DateTime?> backAt;
   const StudentsCompanion({
     this.id = const Value.absent(),
     this.classListId = const Value.absent(),
@@ -1183,6 +1263,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     this.name = const Value.absent(),
     this.removedAt = const Value.absent(),
     this.addedAt = const Value.absent(),
+    this.leftAt = const Value.absent(),
+    this.backAt = const Value.absent(),
   });
   StudentsCompanion.insert({
     this.id = const Value.absent(),
@@ -1191,6 +1273,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     required String name,
     this.removedAt = const Value.absent(),
     this.addedAt = const Value.absent(),
+    this.leftAt = const Value.absent(),
+    this.backAt = const Value.absent(),
   }) : classListId = Value(classListId),
        studentId = Value(studentId),
        name = Value(name);
@@ -1201,6 +1285,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     Expression<String>? name,
     Expression<DateTime>? removedAt,
     Expression<DateTime>? addedAt,
+    Expression<DateTime>? leftAt,
+    Expression<DateTime>? backAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1209,6 +1295,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
       if (name != null) 'name': name,
       if (removedAt != null) 'removed_at': removedAt,
       if (addedAt != null) 'added_at': addedAt,
+      if (leftAt != null) 'left_at': leftAt,
+      if (backAt != null) 'back_at': backAt,
     });
   }
 
@@ -1219,6 +1307,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     Value<String>? name,
     Value<DateTime?>? removedAt,
     Value<DateTime?>? addedAt,
+    Value<DateTime?>? leftAt,
+    Value<DateTime?>? backAt,
   }) {
     return StudentsCompanion(
       id: id ?? this.id,
@@ -1227,6 +1317,8 @@ class StudentsCompanion extends UpdateCompanion<Student> {
       name: name ?? this.name,
       removedAt: removedAt ?? this.removedAt,
       addedAt: addedAt ?? this.addedAt,
+      leftAt: leftAt ?? this.leftAt,
+      backAt: backAt ?? this.backAt,
     );
   }
 
@@ -1251,6 +1343,12 @@ class StudentsCompanion extends UpdateCompanion<Student> {
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
+    if (leftAt.present) {
+      map['left_at'] = Variable<DateTime>(leftAt.value);
+    }
+    if (backAt.present) {
+      map['back_at'] = Variable<DateTime>(backAt.value);
+    }
     return map;
   }
 
@@ -1262,7 +1360,9 @@ class StudentsCompanion extends UpdateCompanion<Student> {
           ..write('studentId: $studentId, ')
           ..write('name: $name, ')
           ..write('removedAt: $removedAt, ')
-          ..write('addedAt: $addedAt')
+          ..write('addedAt: $addedAt, ')
+          ..write('leftAt: $leftAt, ')
+          ..write('backAt: $backAt')
           ..write(')'))
         .toString();
   }
@@ -3893,6 +3993,8 @@ typedef $$StudentsTableCreateCompanionBuilder = StudentsCompanion Function({
   required String name,
   Value<DateTime?> removedAt,
   Value<DateTime?> addedAt,
+  Value<DateTime?> leftAt,
+  Value<DateTime?> backAt,
 });
 typedef $$StudentsTableUpdateCompanionBuilder = StudentsCompanion Function({
   Value<int> id,
@@ -3901,6 +4003,8 @@ typedef $$StudentsTableUpdateCompanionBuilder = StudentsCompanion Function({
   Value<String> name,
   Value<DateTime?> removedAt,
   Value<DateTime?> addedAt,
+  Value<DateTime?> leftAt,
+  Value<DateTime?> backAt,
 });
 
 final class $$StudentsTableReferences
@@ -3992,6 +4096,16 @@ class $$StudentsTableFilterComposer extends Composer<_$AppDb, $StudentsTable> {
 
   ColumnFilters<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get leftAt => $composableBuilder(
+    column: $table.leftAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get backAt => $composableBuilder(
+    column: $table.backAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4103,6 +4217,16 @@ class $$StudentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get leftAt => $composableBuilder(
+    column: $table.leftAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get backAt => $composableBuilder(
+    column: $table.backAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ClassListsTableOrderingComposer get classListId {
     final $$ClassListsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4150,6 +4274,12 @@ class $$StudentsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get leftAt =>
+      $composableBuilder(column: $table.leftAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get backAt =>
+      $composableBuilder(column: $table.backAt, builder: (column) => column);
 
   $$ClassListsTableAnnotationComposer get classListId {
     final $$ClassListsTableAnnotationComposer composer = $composerBuilder(
@@ -4263,6 +4393,8 @@ class $$StudentsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<DateTime?> removedAt = const Value.absent(),
                 Value<DateTime?> addedAt = const Value.absent(),
+                Value<DateTime?> leftAt = const Value.absent(),
+                Value<DateTime?> backAt = const Value.absent(),
               }) => StudentsCompanion(
                 id: id,
                 classListId: classListId,
@@ -4270,6 +4402,8 @@ class $$StudentsTableTableManager
                 name: name,
                 removedAt: removedAt,
                 addedAt: addedAt,
+                leftAt: leftAt,
+                backAt: backAt,
               ),
           createCompanionCallback:
               ({
@@ -4279,6 +4413,8 @@ class $$StudentsTableTableManager
                 required String name,
                 Value<DateTime?> removedAt = const Value.absent(),
                 Value<DateTime?> addedAt = const Value.absent(),
+                Value<DateTime?> leftAt = const Value.absent(),
+                Value<DateTime?> backAt = const Value.absent(),
               }) => StudentsCompanion.insert(
                 id: id,
                 classListId: classListId,
@@ -4286,6 +4422,8 @@ class $$StudentsTableTableManager
                 name: name,
                 removedAt: removedAt,
                 addedAt: addedAt,
+                leftAt: leftAt,
+                backAt: backAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

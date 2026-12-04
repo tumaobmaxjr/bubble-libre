@@ -201,11 +201,39 @@ void main() {
     expect((await quizSummaries(db)).single.classes.single.total, 3);
   });
 
-  test('removed, then added again: not on the list for the quizzes taken while away', () async {
+  /// Cy joined on [joined], the class took Math Quiz 1 on Sep 1, Cy was removed on [removed] and is added again now.
+  Future<void> rejoins({required DateTime joined, required DateTime removed}) async {
+    await db.update(db.sheets).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 1, 10))));
+    await (db.update(db.students)..where((s) => s.id.equals(cy))).write(StudentsCompanion(addedAt: Value(joined)));
     await db.removeStudent(cy);
-    await (db.update(db.sheets)).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 1, 10))));
+    await (db.update(db.students)..where((s) => s.id.equals(cy))).write(StudentsCompanion(removedAt: Value(removed)));
     expect(await db.addStudent(classListId: cls, studentId: '004219', name: 'Cy Lim'), cy);
+    final back = (await db.studentsIn(cls)).singleWhere((s) => s.id == cy);
+    expect((back.addedAt, back.leftAt, back.backAt != null), (joined, removed, true));
     await newer();
+  }
+
+  test('removed, then added again: a quiz taken before the removal keeps its 0', () async {
+    await rejoins(joined: DateTime(2026, 8, 1), removed: DateTime(2026, 9, 10));
+    expect((await rowOf(cy, q1)).countsAsZero, isTrue);
+    expect((await dash(q1)).$1.total, 3);
+  });
+
+  test('removed, then added again: not on the list for a quiz taken while away', () async {
+    await rejoins(joined: DateTime(2026, 8, 1), removed: DateTime(2026, 8, 15));
+    expect((await rowOf(cy, q1)).notOnList, isTrue);
+    expect((await dash(q1)).$1.total, 2);
+    // a quiz taken after coming back counts again
+    final back = (await db.studentsIn(cls)).singleWhere((s) => s.id == cy);
+    final q = await quizFor(db, 'Math Quiz 3', cls, DateTime(2026, 9, 3));
+    final sheet = await sheetFor(db, q, cls, ana, 20);
+    await (db.update(db.sheets)..where((s) => s.id.equals(sheet))).write(SheetsCompanion(createdAt: Value(back.backAt!.add(const Duration(days: 1)))));
+    final quiz = (await db.getQuiz(q))!;
+    expect(wasOnList(quiz, back, await sheetViews(db, quiz)), isTrue);
+  });
+
+  test('a late joiner removed and added again is still not on the list for the quiz taken before they joined', () async {
+    await rejoins(joined: DateTime(2026, 9, 5), removed: DateTime(2026, 9, 10));
     expect((await rowOf(cy, q1)).notOnList, isTrue);
     expect((await dash(q1)).$1.total, 2);
   });
@@ -272,7 +300,9 @@ void main() {
     expect((await rowOf(cy, q1)).countsAsZero, isTrue);
   });
 
-  test('addedAt goes through the Excel backup and back', () async {
+  test('addedAt, leftAt and backAt go through the Excel backup and back', () async {
+    await db.removeStudent(cy);
+    await db.addStudent(classListId: cls, studentId: '004219', name: 'Cy Lim');
     final added = (await db.studentsIn(cls)).singleWhere((s) => s.id == cy).addedAt;
     expect(added, isNotNull);
     await (db.update(db.students)..where((s) => s.id.equals(ben))).write(const StudentsCompanion(addedAt: Value(null)));
@@ -283,6 +313,9 @@ void main() {
     expect(await db.backupContents('${dir.path}/r.sqlite'), isNotNull);
     final restored = AppDb.open(File('${dir.path}/r.sqlite'));
     addTearDown(restored.close);
-    expect({for (final s in await restored.studentsIn(cls)) s.id: s.addedAt}, {ana: null, ben: null, cy: added});
+    final gap = (await db.studentsIn(cls)).last;
+    expect((gap.id, gap.leftAt != null, gap.backAt != null), (cy, true, true));
+    expect({for (final s in await restored.studentsIn(cls)) s.id: (s.addedAt, s.leftAt, s.backAt)},
+        {ana: (null, null, null), ben: (null, null, null), cy: (added, gap.leftAt, gap.backAt)});
   });
 }

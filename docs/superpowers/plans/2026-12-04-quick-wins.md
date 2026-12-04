@@ -11,7 +11,7 @@
 - A Missed quiz counts as 0 once its class's quiz is Done.
 
 **Architecture:**
-- Schema v8 adds only `Students.addedAt` (owner's choice after review). Two new prefs (`last_backup_at`, `backup_card_closed_at`) live in the existing `Prefs` table.
+- Schema v8 adds only `Students.addedAt`, `leftAt` and `backAt` (owner's choice after review). Two new prefs (`last_backup_at`, `backup_card_closed_at`) live in the existing `Prefs` table.
 - Missed = 0 is worked out when shown: one shared rule, called everywhere an average is made.
 - ID digits are checked from the students already loaded by New quiz and Edit quiz.
 - The scan hint is text in the capture gate, plus one new hint value. The firing logic doesn't change.

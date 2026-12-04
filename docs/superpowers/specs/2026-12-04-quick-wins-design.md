@@ -208,7 +208,8 @@ as `today`.
    absent students in their own segment, and its legend reads `{n} absent: counts as 0`.
 4b. **Only students who were there.** A Missed 0 is only for a student who was on the class list when the class took
    the quiz: the time of the class's first own sheet on it, else the quiz's day. `Students.addedAt` (schema v8) is set
-   when a student is added, or added again after removal; students from before v8, and a class's first roster, were there. Anyone added later reads
+   when a student is first added; students from before v8, and a class's first roster, were there. A student removed and
+   added again keeps it, and is away for quizzes taken from `leftAt` up to `backAt` (the last removal only). Anyone added later reads
    `Not on the list yet` (a dash) and is out of that quiz's numbers; a sheet of theirs counts as anyone's.
 4c. **Newer quiz.** A quiz makes older ones Done only if the class has a sheet of its own on it that was not moved in.
 5. **Where it shows.** The row shows `0/20` in red with `0% · Missed` under it. The note
