@@ -120,6 +120,8 @@ flutter:
 hooks:
   user_defines:
     dartcv4:
+      # the hook ignores CMAKE_BUILD_PARALLEL_LEVEL and uses every core by default; a full-core OpenCV build OOM-killed the dev laptop
+      parallel_jobs: 2
       include_modules:
         - imgcodecs
         - imgproc
