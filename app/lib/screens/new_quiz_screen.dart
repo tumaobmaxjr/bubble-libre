@@ -57,7 +57,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     return r.made == 0 ? '${r.original.name} retake' : '${r.original.name} retake ${r.made + 1}';
   }
 
-  QuizFormValues _start(String paper, List<int> classes) {
+  /// Classes ticked from the start (from a class, or a copy) raise the digits as a tick would.
+  QuizFormValues _start(String paper, List<int> classes, List<ClassChoice> choices) {
+    final v = _prefilled(paper, classes);
+    return v..raiseDigits([for (final c in choices) if (v.classIds.contains(c.id)) c]);
+  }
+
+  QuizFormValues _prefilled(String paper, List<int> classes) {
     final d = widget.today ?? DateTime.now();
     if (widget.from case final q?) {
       final spec = specOf(q)!;
@@ -145,44 +151,47 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         return (
           await db.getPref('paper'),
           [
-            for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length),
+            for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length, longestId(students, c.id)),
           ],
           widget.from == null ? <int>[] : await db.classesOf(widget.from!.id),
           await db.nextTemplateId(), // what createQuiz will pick, so the preview has the real markers and footer
           await _loadRetake(db),
         );
       },
-      builder: (context, (String?, List<(ClassList, int)>, List<int>, int, ({Quiz original, int made})?) data) {
+      builder: (context, (String?, List<(ClassList, int, int)>, List<int>, int, ({Quiz original, int made})?) data) {
         final (savedPaper, lists, fromClasses, nextId, retake) = data;
         _nextId = nextId;
         _retakeOf ??= retake; // the name and the original are fixed when the form starts
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
-        final v = _values ??= _start(savedPaper ?? region, fromClasses);
+        final choices = [
+          for (final (i, (c, size, longest)) in lists.indexed)
+            ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest, shownFirst: i < 3),
+        ];
+        final v = _values ??= _start(savedPaper ?? region, fromClasses, choices);
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final ready = v.error == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
+            final ids = idProblem(v, choices)?.text;
+            final problem = ids ?? v.error;
+            final ready = problem == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
               title: 'New quiz',
-              summary: v.error != null ? FormError(v.error!) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
+              summary: problem != null ? FormError(problem) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
               onSecondary: ready ? () => _saveDraft(v) : null,
               primary: 'Create and print',
               onPrimary: ready ? () => _createAndPrint(v) : null,
               children: [
-                if (_retakeOf case final r?) _RetakeNote(r.original, [for (final (c, _) in lists) if (v.classIds.contains(c.id)) c.name]),
+                if (_retakeOf case final r?) _RetakeNote(r.original, [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]),
                 QuizForm(
                   values: v,
                   templateId: nextId,
                   heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,
-                  classes: [
-                    for (final (i, (c, size)) in lists.indexed)
-                      ClassChoice(list: c, detail: plural(size, 'student'), shownFirst: i < 3),
-                  ],
+                  classes: choices,
                   keyMethod: _keyMethodRows(),
                   keySummary: switch (_keyMethod) {
                     _KeyMethod.typeIn => 'Type it in now',
@@ -201,7 +210,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   }
 
   /// The PDF is one sheet to photocopy, so the footer says that rather than a sheet per student.
-  String _summary(QuizFormValues v, List<(ClassList, int)> lists) {
+  String _summary(QuizFormValues v, List<(ClassList, int, int)> lists) {
     final chosen = lists.where((l) => v.classIds.contains(l.$1.id)); // not classIds: one may be deleted from under the form
     final students = chosen.fold(0, (n, l) => n + l.$2);
     return [

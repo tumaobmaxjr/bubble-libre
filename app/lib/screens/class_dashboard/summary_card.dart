@@ -39,7 +39,7 @@ class ClassSummaryCard extends StatelessWidget {
               ]),
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 7),
-              child: StackedBar(s, height: 12, label: barLabel(latest.quiz.name, s)),
+              child: StackedBar(s, height: 12, label: barLabel(latest.quiz.name, s, newerQuizExists: latest.newerExists)),
             ),
             BarLegend(s, newerQuizExists: latest.newerExists),
           ]),
@@ -52,7 +52,7 @@ class ClassSummaryCard extends StatelessWidget {
             Text('Passed,\nby quiz', style: sheetText(12, weight: FontWeight.w700, color: p.muted).copyWith(height: 1.2)),
             Expanded(
               child: Semantics(
-                label: 'Students passed per quiz: ${[for (final e in strip) '${e.quiz.name}, ${e.summary.passed} of ${e.summary.counted}'].join('; ')}',
+                label: 'Students passed per quiz: ${[for (final e in strip) '${e.quiz.name}, ${e.summary.passed} of ${e.summary.passedOutOf(newerQuizExists: e.newerExists)}'].join('; ')}',
                 excludeSemantics: true,
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   for (final e in strip) Flexible(child: _Mini(e)),
@@ -76,7 +76,8 @@ class _Mini extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = e.summary;
-    final share = s.counted == 0 ? 0.0 : s.passed / s.counted;
+    final of = s.passedOutOf(newerQuizExists: e.newerExists);
+    final share = of == 0 ? 0.0 : s.passed / of;
     return Tooltip(
       // Long press names the quiz: the strip has room for its number only.
       message: 'Q${e.number}: ${e.quiz.name}',
@@ -94,7 +95,7 @@ class _Mini extends StatelessWidget {
             Text('Q${e.number}', style: sheetText(12, color: p.muted).copyWith(height: 1.1)),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(s.counted == 0 ? '–' : '${s.passed}/${s.counted}', style: sheetText(13, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
+              child: Text(of == 0 ? '–' : '${s.passed}/$of', style: sheetText(13, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
             ),
           ]),
         ),

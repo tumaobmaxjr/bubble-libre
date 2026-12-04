@@ -7,7 +7,7 @@ import '../../data/report.dart';
 import '../../theme.dart';
 import '../../widgets/board_icons.dart';
 import '../../widgets/charts.dart' show shownPercent;
-import '../../widgets/page.dart' show EmptyNote;
+import '../../widgets/page.dart' show EmptyNote, InfoNote, missedZeroNote;
 import '../../widgets/search_field.dart';
 import '../../widgets/status_pill.dart';
 import 'parts.dart';
@@ -182,6 +182,14 @@ class StudentCell extends StatelessWidget {
                   style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
             ),
           Cell.tile => const ToCheckTile(),
+          // a Missed 0, with scores shown
+          Cell.missed when scores && row.countsAsZero => FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('0', style: sheetText(16, weight: FontWeight.w800, tabular: true, color: p.red).copyWith(height: 1.1)),
+              Text('Missed', style: sheetText(11, weight: FontWeight.w700, color: p.muted)),
+            ]),
+          ),
           Cell.missed => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
@@ -213,8 +221,8 @@ class StudentCell extends StatelessWidget {
       Cell.check => 'scanned',
       Cell.score => '${row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)} percent' : '${fmtNum(row.right!)} of ${fmtNum(row.total!)}'}${v.below ? ', below pass' : ''}',
       Cell.tile => 'to check',
-      Cell.missed => 'missed',
-      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : 'not scanned yet',
+      Cell.missed => scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
+      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned yet',
       Cell.excused => 'excused',
       Cell.exempt => 'exempt',
     };
@@ -276,7 +284,7 @@ class StudentTableRow extends StatelessWidget {
 
 /// What the cells mean, at the end of the list.
 class StudentLegend extends StatelessWidget {
-  const StudentLegend({super.key, required this.scores, this.tries = 0, this.percents = false});
+  const StudentLegend({super.key, required this.scores, this.tries = 0, this.percents = false, this.zeros = false});
 
   final bool scores;
 
@@ -284,12 +292,15 @@ class StudentLegend extends StatelessWidget {
   final int tries;
   final bool percents;
 
+  /// Any cell is a Missed 0: the legend and the note say what it is.
+  final bool zeros;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final style = sheetText(12, color: p.muted);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 20),
+    final legend = Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
       child: ExcludeSemantics(
         child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (scores)
@@ -307,6 +318,8 @@ class StudentLegend extends StatelessWidget {
             Text('to check', style: style),
           ]),
           Text('Missed: no sheet', style: style),
+          if (zeros)
+            Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
           if (tries > 1)
             Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
               BoardIcons.copy(size: 12, color: p.muted, stroke: 2.4),
@@ -315,6 +328,10 @@ class StudentLegend extends StatelessWidget {
           if (percents) Text('%: counted try is a retake quiz of a different length', style: style),
         ]),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [legend, if (zeros) const InfoNote(missedZeroNote)]),
     );
   }
 }

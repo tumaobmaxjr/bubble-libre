@@ -4,7 +4,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/report.dart';
 import 'package:bubblelibre/data/class_dashboard.dart';
-import 'package:bubblelibre/screens/class_dashboard/parts.dart' show BarLegend, barLabel;
+import 'package:bubblelibre/screens/class_dashboard/parts.dart';
 import 'package:bubblelibre/screens/class_dashboard/students_tab.dart';
 import 'package:bubblelibre/screens/class_dashboard/summary_card.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
@@ -99,7 +99,7 @@ void main() {
 
   test('the bar says how many are excused or exempt to a screen reader', () {
     const s = ClassQuizSummary(total: 3, scanned: 1, toCheck: 0, counted: 1, passed: 1, unscored: 0, marked: 2);
-    expect(barLabel('Quiz', s), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
+    expect(barLabel('Quiz', s, newerQuizExists: false), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
   });
 
   group('Students tab', () {
@@ -131,7 +131,7 @@ void main() {
       expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Excused')), findsOneWidget);
       await tester.tap(_danQuiz2(tester));
       await settle(tester);
-      expect(find.text('Back to Missed: counts as missing again.'), findsOneWidget);
+      expect(find.text('Back to Missed: counts as 0 once the quiz is Done.'), findsOneWidget);
       expect(find.text('Mark exempt instead'), findsOneWidget);
       await _tapMark(tester, 'Mark exempt instead');
       expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Exempt')), findsOneWidget);
@@ -146,7 +146,7 @@ void main() {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpScreen(tester, db, ClassListScreen(classListId: c), height: 844, width: 480); // Quiz 4's column in view
-      expect(find.text('1/4'), findsOneWidget); // Quiz 4: Ana only
+      expect(find.descendant(of: find.byType(ProgressPill), matching: find.text('1/4')), findsOneWidget); // Quiz 4: Ana only
       await tester.tap(find.byType(StudentCell).at(3)); // Cruz, Ben: Quiz 4 has no sheet of his
       await settle(tester);
       await _tapMark(tester, 'Mark exempt');
@@ -255,7 +255,7 @@ void main() {
       await _tapMark(tester, 'Mark exempt');
       expect(find.text('Exempt'), findsOneWidget);
       expect(find.text('${before.taken} of ${before.assigned - 1}'), findsOneWidget);
-      final missed = before.rows.where((r) => r.result == ReportResult.missed).length;
+      final missed = before.rows.where((r) => r.result == ReportResult.missed && !r.countsAsZero).length; // a Missed 0 reads "0% · Missed"
       expect(find.text('Missed'), findsNWidgets(missed - 1)); // only Quiz 2 was marked
       // clearing from the same row
       await tester.tap(find.text('Quiz 2'));

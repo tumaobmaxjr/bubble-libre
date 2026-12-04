@@ -24,6 +24,7 @@ class BoardIcons {
   ]);
   static final torch = BoardIcon._(['M8 3h8l-1 6h-6L8 3z', 'M9 9v11h6V9']);
   static final flag = BoardIcon._(['M5 21V4M5 4h11l-2 4 2 4H5']);
+  static final info = BoardIcon._([_circle(12, 12, 9), 'M12 11v5.5M12 7.6v.1']);
   static final circleCheck = BoardIcon._([_circle(12, 12, 9), 'M8 12.5l2.8 2.8L16.5 9.5']);
   static final doc = BoardIcon._([_rect(4, 3, 16, 18, 2), 'M8 8h8M8 12h8M8 16h4']);
   static final people = BoardIcon._([
@@ -45,6 +46,7 @@ class BoardIcons {
   static final bars = BoardIcon._(['M5 20V11M12 20V5M19 20v-6']);
   static final more = BoardIcon._([], filled: [_circle(5, 12, 1.6), _circle(12, 12, 1.6), _circle(19, 12, 1.6)]);
   static final moreVertical = BoardIcon._([], filled: [_circle(12, 5, 2.6), _circle(12, 12, 2.6), _circle(12, 19, 2.6)]);
+  static final lift = BoardIcon._(['M12 20V6', 'M6.5 11.5L12 6l5.5 5.5', 'M5 3h14']);
   static final export = BoardIcon._(['M12 3v12', 'M8 7l4-4 4 4', 'M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6']);
   static final eyeOff = BoardIcon._([
     'M3 3l18 18',

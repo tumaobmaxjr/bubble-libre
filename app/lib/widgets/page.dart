@@ -75,6 +75,29 @@ class Eyebrow extends StatelessWidget {
       );
 }
 
+/// Said wherever an average holds a Missed 0.
+const missedZeroNote = 'Missed counts as 0. Mark Excused if there was a good reason.';
+
+/// A soft box with an info sign: what a number on the screen means.
+class InfoNote extends StatelessWidget {
+  const InfoNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: BoardIcons.info(size: 18, color: p.ink, stroke: 2.2)),
+        Expanded(child: Text(text, style: sheetText(14, color: p.ink).copyWith(height: 1.45))),
+      ]),
+    );
+  }
+}
+
 /// A short line of text where a list would be, saying what to do next.
 class EmptyNote extends StatelessWidget {
   const EmptyNote(this.text, {super.key});

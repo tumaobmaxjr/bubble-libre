@@ -1,13 +1,15 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/dates.dart';
 import '../data/db.dart';
-import '../data/quiz_data.dart' show plural;
+import '../data/quiz_data.dart' show joinNames, plural;
 import '../screens/class_lists_screen.dart';
+import '../screens/new_class_screen.dart';
 import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
 import '../sheet/pdf.dart' show SheetInfo, halfNoteFits, halfNoteLimit;
@@ -30,6 +32,8 @@ bool get multiUpOn => multiUpOverride ?? multiUpSheets;
 
 /// The quiz ids of [templates] printed 2 or 4 per page, while that is on.
 Set<int> multiUpIdsOf(Iterable<Template> templates) => multiUpOn ? {for (final t in templates) if (t.perPage > 1) t.id} : {};
+
+/// The most Student ID columns a sheet can have.
 
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
@@ -289,10 +293,24 @@ class QuizFormValues extends ChangeNotifier {
   /// How many columns the sheet has for the Student ID.
   int get digits => base['student_id_digits'] as int? ?? 6;
   set digits(int n) {
+    raisedNote = null;
     base['student_id_digits'] = n;
     _because = '$n ID digits';
     sections = _sections; // the questions must be checked against the new layout
     _because = null;
+  }
+
+  /// "ID digits set to 12 to fit …", until the next change to classes or digits.
+  String? raisedNote;
+
+  /// Raises the digits to the longest ID in [added], as far as a sheet goes. Never lowers them.
+  void raiseDigits(Iterable<ClassChoice> added) {
+    final longest = added.fold(0, (n, c) => max(n, c.longestId));
+    if (min(longest, maxIdDigits) <= digits) return;
+    digits = min(longest, maxIdDigits);
+    if (longest > maxIdDigits) return; // the problem line says why 12 is not enough
+    raisedNote = 'ID digits set to $longest to fit ${joinNames([for (final c in added) if (c.longestId == longest) c.name])}.';
+    notifyListeners();
   }
 
   String get trimmedName => name.text.trim();
@@ -314,18 +332,52 @@ class QuizFormValues extends ChangeNotifier {
 
 /// One row of "Classes taking it".
 class ClassChoice {
-  const ClassChoice({required this.list, required this.detail, this.locked = false, this.shownFirst = true});
+  const ClassChoice({required this.list, required this.detail, this.longestId = 0, this.onQuiz = false, this.locked = false, this.shownFirst = true});
   final ClassList list;
   final String detail;
 
   int get id => list.id;
   String get name => list.name;
 
+  /// The most digits any ID on the class list has (see [longestId]).
+  final int longestId;
+
+  /// Was on the quiz when Edit quiz opened.
+  final bool onQuiz;
+
   /// Has sheets on this quiz: it stays ticked.
   final bool locked;
 
   /// Listed before the teacher asks to see the others.
   final bool shownFirst;
+}
+
+/// The length of the longest ID in [students] that is in class [classId]; pass only those still on their list.
+/// IDs are text, so leading zeros count.
+int longestId(Iterable<Student> students, int classId) =>
+    students.where((s) => s.classListId == classId).fold(0, (n, s) => max(n, s.studentId.length));
+
+/// Why the sheet's ID columns can't hold the ticked classes' IDs, the digits that would ([use] null: none, from here),
+/// and whether it blocks saving. With sheets out, a class already on the quiz only warns: blocking would lock the quiz.
+({String text, int? use, bool blocks})? idProblem(QuizFormValues v, List<ClassChoice> classes, {bool locked = false}) {
+  var long = [for (final c in classes) if ((v.classIds.contains(c.id) || c.locked) && c.longestId > v.digits) c];
+  if (long.isEmpty) return null;
+  var blocks = true;
+  if (locked) {
+    final added = [for (final c in long) if (!c.onQuiz) c];
+    blocks = added.isNotEmpty;
+    if (blocks) long = added; // the line is about what blocks
+  }
+  final over = [for (final c in long) if (c.longestId > maxIdDigits) c];
+  if (over.isNotEmpty) long = over;
+  final one = long.length == 1;
+  final n = long.fold(0, (n, c) => max(n, c.longestId));
+  final ids = 'IDs in ${joinNames([for (final c in long) c.name])} have ${one ? '' : 'up to '}$n digits.';
+  if (over.isNotEmpty) return (text: '$ids An answer sheet holds at most $maxIdDigits. Shorten them in the class list.', use: null, blocks: blocks);
+  if (locked) {
+    return (text: "$ids The printed sheets hold ${v.digits}, so ${one ? "this class" : "these classes"} can't use this quiz. Make a new quiz for ${one ? 'it' : 'them'}.", use: null, blocks: blocks);
+  }
+  return (text: '$ids This sheet holds ${v.digits}.', use: n, blocks: blocks);
 }
 
 class FieldLabel extends StatelessWidget {
@@ -523,13 +575,21 @@ class FormPage extends StatelessWidget {
 
 /// A small line in the footer: what is wrong, in place of the summary.
 class FormError extends StatelessWidget {
-  const FormError(this.text, {super.key});
+  const FormError(this.text, {super.key, this.action});
   final String text;
+
+  /// A button under the words that fixes it.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
         Icon(Icons.error_outline, size: 20, color: context.palette.ink),
-        Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700))),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(text, style: sheetText(14, weight: FontWeight.w700)),
+            if (action != null) Transform.translate(offset: const Offset(-12, 0), child: action), // its words line up with the line's
+          ]),
+        ),
       ]);
 }
 
@@ -544,6 +604,7 @@ class QuizForm extends StatefulWidget {
     this.countNote,
     this.countError,
     this.digitsLocked = false,
+    this.keepsPrint = false,
     this.perPageLocked = false,
     this.answerKey,
     this.moreExtra,
@@ -568,6 +629,9 @@ class QuizForm extends StatefulWidget {
 
   /// Sheets are out there: their ID columns are fixed, like the rest of the layout.
   final bool digitsLocked;
+
+  /// Saving keeps the printed sheets, so their ID columns are what a class must fit (see [idProblem]).
+  final bool keepsPrint;
 
   /// Sheets are out there: the sheets per page are fixed too.
   final bool perPageLocked;
@@ -697,13 +761,14 @@ class _QuizFormState extends State<QuizForm> {
         if (widget.countNote != null) _gap(top: 2, _printNote(p)),
         _gap(top: 12, _passMark(p)),
       ],
-      _gap(_digits(p)),
       _gap(_classes(p)),
+      ?_underClasses(p),
       if (widget.answerKey != null) _gap(widget.answerKey!),
       if (widget.keyMethod != null)
         _gap(_collapsible(p, 'Answer key', _keyOpen ? '' : widget.keySummary, _keyOpen, () => setState(() => _keyOpen = !_keyOpen), [widget.keyMethod!])),
-      _gap(_collapsible(p, 'More options', _moreOpen ? '' : _v.date == null ? 'No date' : dayLabel(_v.date!), _moreOpen,
+      _gap(_collapsible(p, 'More options', _moreOpen ? '' : '${_v.date == null ? 'No date' : dayLabel(_v.date!)} · ${_v.digits} ID digits', _moreOpen,
           () => setState(() => _moreOpen = !_moreOpen), [
+        _digits(p),
         Container(
           decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
           padding: const EdgeInsets.only(top: 10, bottom: 10),
@@ -1008,9 +1073,9 @@ class _QuizFormState extends State<QuizForm> {
   Widget _digits(Palette p) {
     final n = _v.digits, locked = widget.digitsLocked;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
-      child: Row(spacing: 12, children: [
+      padding: const EdgeInsets.only(top: 6, bottom: 10),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+      child: Row(spacing: 8, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Student ID digits', style: sheetText(15, weight: FontWeight.w700)),
@@ -1019,7 +1084,7 @@ class _QuizFormState extends State<QuizForm> {
         ),
         StepButton(icon: Icons.remove, label: 'Fewer ID digits', onPressed: locked || n <= 4 ? null : () => _v.digits = n - 1),
         Text('$n', style: sheetText(17, weight: FontWeight.w800)),
-        StepButton(icon: Icons.add, label: 'More ID digits', onPressed: locked || n >= 12 ? null : () => _v.digits = n + 1),
+        StepButton(icon: Icons.add, label: 'More ID digits', onPressed: locked || n >= maxIdDigits ? null : () => _v.digits = n + 1),
       ]),
     );
   }
@@ -1057,7 +1122,7 @@ class _QuizFormState extends State<QuizForm> {
           MergeSemantics(
             key: ValueKey('class-${c.id}'),
             child: InkWell(
-            onTap: c.locked ? null : () => _toggle(c.id),
+            onTap: c.locked ? null : () => _toggle(c),
             child: Container(
               constraints: const BoxConstraints(minHeight: 48),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -1068,7 +1133,7 @@ class _QuizFormState extends State<QuizForm> {
                   height: 22,
                   child: Checkbox(
                     value: _v.classIds.contains(c.id) || c.locked,
-                    onChanged: c.locked ? null : (_) => _toggle(c.id),
+                    onChanged: c.locked ? null : (_) => _toggle(c),
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                   ),
@@ -1090,7 +1155,7 @@ class _QuizFormState extends State<QuizForm> {
         InkWell(
           onTap: hidden
               ? () => setState(() => _showAllClasses = true)
-              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassListsScreen())),
+              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => widget.classes.isEmpty ? const NewClassScreen() : const ClassListsScreen())),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -1104,7 +1169,70 @@ class _QuizFormState extends State<QuizForm> {
     );
   }
 
-  void _toggle(int id) => _v.change(() => _v.classIds.contains(id) ? _v.classIds.remove(id) : _v.classIds.add(id));
+  void _toggle(ClassChoice c) {
+    _v.change(() {
+      _v.raisedNote = null;
+      if (!_v.classIds.remove(c.id)) _v.classIds.add(c.id);
+    });
+    if (_v.classIds.contains(c.id) && !widget.digitsLocked) _v.raiseDigits([c]);
+  }
+
+  /// Under the Classes box: IDs the sheet can't hold, or that the digits were raised, or that no class is ticked.
+  Widget? _underClasses(Palette p) {
+    if (idProblem(_v, widget.classes, locked: widget.keepsPrint) case final problem?) {
+      return _gap(Semantics(
+        liveRegion: true,
+        child: FormError(
+          problem.text,
+          action: problem.use == null
+              ? null
+              : TextButton(
+                  style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      foregroundColor: p.ink,
+                      textStyle: sheetText(14, weight: FontWeight.w700)),
+                  onPressed: () => _v.digits = problem.use!,
+                  child: Text('Use ${problem.use} digits', style: const TextStyle(decoration: TextDecoration.underline)),
+                ),
+        ),
+      ));
+    }
+    if (_v.raisedNote case final note?) return _gap(top: 8, Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.4)));
+    if (widget.editing || widget.classes.any((c) => _v.classIds.contains(c.id))) return null;
+    return _gap(_noClass(p));
+  }
+
+  /// A note, not an error: a quiz can be printed before the class exists.
+  Widget _noClass(Palette p) {
+    final none = widget.classes.isEmpty;
+    return Container(
+      padding: EdgeInsets.fromLTRB(14, 12, 14, none ? 2 : 12),
+      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: BoardIcons.info(size: 18, color: p.ink, stroke: 2.2)),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text("Sheets can't be matched to students until you ${none ? 'add' : 'tick'} a class.", style: sheetText(14).copyWith(height: 1.45)),
+            if (none)
+              Transform.translate(
+                offset: const Offset(-12, 0),
+                child: TextButton(
+                  key: const ValueKey('no-class-add'),
+                  style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      foregroundColor: p.ink,
+                      textStyle: sheetText(14, weight: FontWeight.w700)),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewClassScreen())),
+                  child: const Text('Add a class', style: TextStyle(decoration: TextDecoration.underline)),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Widget _date(BuildContext context) {
     final d = _v.date;

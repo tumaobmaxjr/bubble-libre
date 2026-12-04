@@ -90,6 +90,7 @@ void main() {
         for (var i = 0; i < flagged; i++) {
           await db.addSheet(quizId: id, classListId: 1, responsesJson: '{}', flagsJson: jsonEncode(_flag), resolvedJson: '{}');
         }
+        await wereThere(db);
         return id;
       }))!;
 
@@ -405,6 +406,7 @@ void main() {
         await db.addStudent(classListId: 2, studentId: '888', name: 'Absent');
         await db.addStudent(classListId: 2, studentId: '889', name: 'Absent too');
         await db.addSheet(quizId: id, classListId: 2, studentRowId: 2, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await wereThere(db);
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       expect(scan('Two'), findsOneWidget);

@@ -5,6 +5,8 @@ import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/data/stats.dart';
+import 'package:bubblelibre/data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,8 +86,9 @@ void main() {
 
   test('marked quizzes: one class average above its pass mark, one below', () {
     final good = quiz('English Quiz 1'), bad = quiz('Araling Panlipunan Quiz 2');
-    expect(good.average!, greaterThanOrEqualTo(good.quiz.passPercent));
-    expect(bad.average!, lessThan(bad.quiz.passPercent));
+    double mean(QuizSummary q) => classStats(countedSheets(q.sheets, q.quiz.retakeRule), q.quiz.passPercent).mps!;
+    expect(mean(good), greaterThanOrEqualTo(good.quiz.passPercent));
+    expect(mean(bad), lessThan(bad.quiz.passPercent));
     expect(homeSections(all).done, containsAll([good, bad]));
   });
 

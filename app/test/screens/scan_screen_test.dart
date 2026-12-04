@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:bubblelibre/widgets/board_icons.dart';
+import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/engine/phone/capture_gate.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/engine/capture.dart';
 
@@ -489,6 +492,8 @@ void main() {
     expect(camera.rearms, 1);
   });
 
+  _hintPills();
+
   testWidgets('the camera pane shows what the teacher should do', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -503,6 +508,54 @@ void main() {
     await settle(tester);
     expect(find.text('Show all four corner squares'), findsOneWidget);
   });
+}
+
+/// Board ScanHint: the two pills after a photo. Camera colours, the same in both themes.
+void _hintPills() {
+  for (final brightness in Brightness.values) {
+    testWidgets('after a photo the pill says lift, then a light Ready that is read out (${brightness.name})', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      final hints = StreamController<String?>.broadcast();
+      addTearDown(hints.close);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), brightness: brightness, overrides: [
+        engineProvider.overrideWithValue(StubEngine([])),
+        captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0), hints: hints.stream)),
+      ]);
+      Color fill(String text) =>
+          (tester.widget<Container>(find.ancestor(of: find.text(text), matching: find.byType(Container)).first).decoration! as BoxDecoration).color!;
+      BoardIcon glyph(String text) =>
+          tester.widget<BoardIcon>(find.descendant(of: find.ancestor(of: find.text(text), matching: find.byType(Row)).first, matching: find.byType(BoardIcon)));
+      Future<void> say(String hint) async {
+        hints.add(hint);
+        await settle(tester);
+      }
+
+      await say(CaptureGate.taken);
+      // wrapped, the pill hugs its longest line instead of filling the board's 320
+      expect(tester.getSize(find.text(CaptureGate.taken)).width, lessThan(320 - 2 * 14 - 18 - 8));
+      expect(fill(CaptureGate.taken), Colors.black54);
+      expect(glyph(CaptureGate.taken).size, 18);
+      expect(tester.getSemantics(find.text(CaptureGate.taken)).flagsCollection.isLiveRegion, isFalse);
+
+      await say(CaptureGate.ready);
+      expect(fill(CaptureGate.ready), Palette.light.paper);
+      final style = tester.widget<Text>(find.text(CaptureGate.ready)).style!;
+      expect((style.color, style.fontSize, style.fontWeight), (Palette.light.ink, 16.0, FontWeight.w800));
+      expect(glyph(CaptureGate.ready).size, 20);
+      expect(tester.getSemantics(find.text(CaptureGate.ready)).flagsCollection.isLiveRegion, isTrue);
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_hint_ready_${brightness.name}.png'));
+
+      await say(CaptureGate.taken);
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_hint_lift_${brightness.name}.png'));
+
+      await say('Hold still');
+      expect(fill('Hold still'), Colors.black54);
+      expect(find.ancestor(of: find.text('Hold still'), matching: find.byType(Row)), findsNothing);
+      handle.dispose();
+    });
+  }
 }
 
 /// An auto-capturing camera whose next photo arrives when the test says so.

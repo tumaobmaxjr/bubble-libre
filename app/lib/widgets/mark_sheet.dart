@@ -75,7 +75,7 @@ class _MarkSheet extends StatelessWidget {
             row('Mark excused', excusedNote, 'excused'),
             row('Mark exempt', exemptNote, 'exempt'),
           ] else ...[
-            row('Clear mark', 'Back to Missed: counts as missing again.', null),
+            row('Clear mark', 'Back to Missed: counts as 0 once the quiz is Done.', null),
             mark == 'excused' ? row('Mark exempt instead', exemptNote, 'exempt') : row('Mark excused instead', excusedNote, 'excused'),
           ],
         ]),

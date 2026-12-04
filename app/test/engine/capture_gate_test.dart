@@ -76,7 +76,7 @@ void main() {
     expect(steady.markers, hasLength(4));
     final gate = CaptureGate();
     expect([for (var i = 0; i < 10; i++) gate.feed(steady)].where((f) => f), hasLength(1));
-    expect(gate.hint, 'Got it, show the next sheet');
+    expect(gate.hint, 'Got it. Lift the phone away, then show the next sheet.');
   });
 
   int fires(List<FrameInfo> frames) {
@@ -112,6 +112,38 @@ void main() {
     }
     gate.reset(armed: false); // a manual shot of the sheet coming back into view
     expect([none, steady, steady, steady].where(gate.feed), isEmpty);
+  });
+
+  group('after a photo the hint says lift, then ready', () {
+    List<String?> hints(CaptureGate g, List<FrameInfo> frames) => [for (final f in frames) (g..feed(f)).hint];
+
+    test('taken after a fire, ready once the gate re-arms on an empty frame, then the usual hints', () {
+      final g = CaptureGate();
+      hints(g, [steady, steady, steady]);
+      expect(g.hint, CaptureGate.taken);
+      expect(hints(g, [for (var i = 1; i < CaptureGate.leftFrames; i++) none]), everyElement(CaptureGate.taken));
+      expect(hints(g, [none, none]), [CaptureGate.ready, CaptureGate.ready]);
+      expect(hints(g, [three]), ['Show all four corner squares']);
+      expect(hints(g, [none]), ['Show all four corner squares']); // ready is over once a square was seen
+    });
+
+    test('before the first photo an empty frame says show the squares', () {
+      expect(hints(CaptureGate(), [for (var i = 0; i < 8; i++) none]), everyElement('Show all four corner squares'));
+    });
+
+    test('after a manual shot and the sheet leaving, ready', () {
+      final g = CaptureGate()..reset(armed: false);
+      expect(g.hint, CaptureGate.taken);
+      expect(hints(g, [for (var i = 0; i < CaptureGate.leftFrames; i++) none]).last, CaptureGate.ready);
+    });
+
+    test('a refused photo re-arms without ready', () {
+      final g = CaptureGate();
+      hints(g, [steady, steady, steady]);
+      g.reset(armed: true);
+      expect(g.hint, isNull);
+      expect(hints(g, [for (var i = 0; i < 8; i++) none]), everyElement('Show all four corner squares'));
+    });
   });
 
   test('a frame fed with fire: false tracks the sheet but leaves the gate armed', () {
@@ -158,7 +190,7 @@ void main() {
       expect(gate.feed(uncut), isFalse);
       expect(gate.hint, hint);
       expect(gate.feed(steady), isFalse);
-      expect(gate.hint, 'Got it, show the next sheet');
+      expect(gate.hint, 'Got it. Lift the phone away, then show the next sheet.');
     }
   });
 

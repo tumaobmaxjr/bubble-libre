@@ -52,12 +52,13 @@ void main() {
       'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
       'Math Quiz 2', 'Oct 24, 2026', 'Missed',
       'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
-      'Average of quizzes taken: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
+      'Average: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
       "Teacher's remarks", "Adviser's signature", "Parent or guardian's signature",
     ]) {
       expect(text, contains(s));
     }
     expect(text.toLowerCase(), isNot(contains('class average')));
+    expect(text, isNot(contains('counts as 0'))); // Math Quiz 2's class is not Done
     for (final other in ['Cruz, Ben', '004218', '7 / 20', '35%', '1 / 20']) {
       expect(text, isNot(contains(other)));
     }
@@ -65,6 +66,25 @@ void main() {
     expect(text, isNot(contains('[')));
     // The bold weight is embedded, so headings are not the regular face.
     expect((await Process.run('pdffonts', ['build/test-report-card.pdf'])).stdout as String, contains('ExtraBold'));
+  });
+
+  test('a Missed 0 prints 0 / 20, 0% and Missed, is in the average, and the card says so', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final cls = await db.addClassList('Grade 8 Malunggay');
+    final ana = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+    final ben = await db.addStudent(classListId: cls, studentId: '004218', name: 'Ben Cruz');
+    for (final (i, who) in [(1, ben), (2, ana)]) {
+      final q = await createQuiz(db, {'name': 'Math Quiz $i', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 20}]}, quizDate: DateTime(2026, 9, i));
+      await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var n = 1; n <= 20; n++) 'q$n': {'answer': 'A'}}}));
+      await db.setQuizClasses(q, [cls]);
+      await db.addSheet(quizId: q, classListId: cls, studentRowId: who, flagsJson: '[]', resolvedJson: '{}',
+          responsesJson: jsonEncode({'student_id': 'x', for (var n = 1; n <= 20; n++) 'q$n': n <= 18 ? 'A' : 'B'}));
+    }
+    final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-missed');
+    for (final s in ['0 / 20', '0%', 'Missed', 'Average: 45%', 'Missed counts as 0.']) {
+      expect(text, contains(s));
+    }
   });
 
   test('the school from Settings prints in the header, and the school year starts in June', () async {
@@ -112,7 +132,7 @@ void main() {
     final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-floor');
     expect(text, contains('39 / 56'));
     expect(text, contains('Below pass'));
-    expect(text, contains('Average of quizzes taken: 69%'));
+    expect(text, contains('Average: 69%'));
     expect('%'.allMatches(text.replaceFirst('Pass mark: 70%', '')).length, 2); // the row and the average...
     expect(text.replaceFirst('Pass mark: 70%', ''), isNot(contains('70%'))); // ...neither rounds up
   });
@@ -126,7 +146,7 @@ void main() {
     expect(text, contains('Sheet not matched'));
     expect(text, isNot(contains('Missed')));
     expect(text, contains('Quizzes taken: 2 of 3'));
-    expect(text, contains('Average of quizzes taken: 85%'));
+    expect(text, contains('Average: 85%'));
     expect(text, contains('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.'));
   });
 

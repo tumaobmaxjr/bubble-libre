@@ -232,12 +232,12 @@ void main() {
         await frame(steady()); // a scan is still running, or the replace dialog is open
       }
       expect(photos, 0);
-      expect(hints, isNot(contains('Got it, show the next sheet')));
+      expect(hints, isNot(contains('Got it. Lift the phone away, then show the next sheet.')));
       final photo = g.capture();
       await frame(steady());
       expect(await photo, [1]);
       await flush();
-      expect(hints.last, 'Got it, show the next sheet');
+      expect(hints.last, 'Got it. Lift the phone away, then show the next sheet.');
       final next = g.capture();
       var done = false;
       unawaited(next.then((_) => done = true));
@@ -271,7 +271,7 @@ void main() {
       await frame(steady());
       expect(await g.takeNow(), [1]);
       await flush();
-      expect(hints.last, 'Got it, show the next sheet');
+      expect(hints.last, 'Got it. Lift the phone away, then show the next sheet.');
       for (var i = 0; i < 5; i++) {
         await frame(steady());
       }
@@ -299,11 +299,11 @@ void main() {
       await frame(steady());
       await frame(steady()); // fires
       await flush();
-      expect(hints.last, 'Got it, show the next sheet');
+      expect(hints.last, 'Got it. Lift the phone away, then show the next sheet.');
       for (var i = 0; i < CaptureGate.leftFrames; i++) {
         await frame(FrameInfo(const [], 300, const Size(360, 640)));
       }
-      expect(hints.last, 'Show all four corner squares');
+      expect(hints.last, 'Ready for the next sheet');
     });
   });
 

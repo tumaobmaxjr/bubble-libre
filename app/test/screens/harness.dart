@@ -104,6 +104,10 @@ Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String
 
 const abcd = {'type': 'options', 'options': 4};
 
+/// For fixtures that add students after sheets of their class: sheet and student times are whole seconds, so such a
+/// student would be a late joiner whenever the clock ticks over in between. This says they were all there.
+Future<void> wereThere(AppDb db) => db.update(db.students).write(const StudentsCompanion(addedAt: Value(null)));
+
 /// The text field under the label [text]: fields carry their label above them, not inside.
 Finder labelled(String text) => find.descendant(of: find.widgetWithText(FieldWithLabel, text), matching: find.byType(TextField));
 
