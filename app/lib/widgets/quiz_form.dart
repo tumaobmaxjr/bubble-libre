@@ -34,7 +34,6 @@ bool get multiUpOn => multiUpOverride ?? multiUpSheets;
 Set<int> multiUpIdsOf(Iterable<Template> templates) => multiUpOn ? {for (final t in templates) if (t.perPage > 1) t.id} : {};
 
 /// The most Student ID columns a sheet can have.
-const maxIdDigits = 12;
 
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
@@ -605,6 +604,7 @@ class QuizForm extends StatefulWidget {
     this.countNote,
     this.countError,
     this.digitsLocked = false,
+    this.keepsPrint = false,
     this.perPageLocked = false,
     this.answerKey,
     this.moreExtra,
@@ -629,6 +629,9 @@ class QuizForm extends StatefulWidget {
 
   /// Sheets are out there: their ID columns are fixed, like the rest of the layout.
   final bool digitsLocked;
+
+  /// Saving keeps the printed sheets, so their ID columns are what a class must fit (see [idProblem]).
+  final bool keepsPrint;
 
   /// Sheets are out there: the sheets per page are fixed too.
   final bool perPageLocked;
@@ -1081,7 +1084,7 @@ class _QuizFormState extends State<QuizForm> {
         ),
         StepButton(icon: Icons.remove, label: 'Fewer ID digits', onPressed: locked || n <= 4 ? null : () => _v.digits = n - 1),
         Text('$n', style: sheetText(17, weight: FontWeight.w800)),
-        StepButton(icon: Icons.add, label: 'More ID digits', onPressed: locked || n >= 12 ? null : () => _v.digits = n + 1),
+        StepButton(icon: Icons.add, label: 'More ID digits', onPressed: locked || n >= maxIdDigits ? null : () => _v.digits = n + 1),
       ]),
     );
   }
@@ -1152,7 +1155,7 @@ class _QuizFormState extends State<QuizForm> {
         InkWell(
           onTap: hidden
               ? () => setState(() => _showAllClasses = true)
-              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassListsScreen())),
+              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => widget.classes.isEmpty ? const NewClassScreen() : const ClassListsScreen())),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -1176,7 +1179,7 @@ class _QuizFormState extends State<QuizForm> {
 
   /// Under the Classes box: IDs the sheet can't hold, or that the digits were raised, or that no class is ticked.
   Widget? _underClasses(Palette p) {
-    if (idProblem(_v, widget.classes, locked: widget.digitsLocked) case final problem?) {
+    if (idProblem(_v, widget.classes, locked: widget.keepsPrint) case final problem?) {
       return _gap(Semantics(
         liveRegion: true,
         child: FormError(

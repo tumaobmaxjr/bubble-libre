@@ -45,6 +45,8 @@ Every tap target is 48 or more.
    A class that was **already on the quiz** (for example, a longer ID was imported later) shows the same line but does
    not block **Save**: blocking would lock the whole quiz. If a newly ticked class is also too long, the line names
    only the new ones, and Save is off.
+   When the save will make a new copy (a layout change), nothing is locked yet: every ticked class that is too long
+   blocks, as on a quiz with no sheet out, and **Use {N} digits** gives the copy the columns.
 7. **IDs longer than 12** (the sheet's most): the line says the sheet can't hold them. Raising stops at 12 and the
    quiz is blocked until that class is unticked or its IDs are fixed.
 8. **A quiz no longer fits** after a raise (12 columns take room): the existing count error shows, as for any change.

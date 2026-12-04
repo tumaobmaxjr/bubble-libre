@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
@@ -521,8 +521,9 @@ void main() {
           ];
         }))!;
 
-    Future<void> open(WidgetTester tester, AppDb db, {double height = _tall, Brightness brightness = Brightness.light}) async {
-      await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 18)), height: height, brightness: brightness);
+    Future<void> open(WidgetTester tester, AppDb db,
+        {double height = _tall, Brightness brightness = Brightness.light, Future<Uint8List> Function(Uint8List) raster = fakeSheetRaster}) async {
+      await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 18)), height: height, brightness: brightness, raster: raster);
       await tester.enterText(_name(), 'Math Quiz 4');
       await settle(tester);
     }
@@ -579,6 +580,53 @@ void main() {
       expect(enabled(tester), isTrue);
       await _tap(tester, 'Save draft');
       expect(studentIdDigits((await tester.runAsync(db.allQuizzes))!.single), 12);
+    });
+
+    testWidgets('unticking a class never raises them, even after lowering', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': [twelve]});
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      await _tap(tester, 'More options');
+      await lower(tester, 6);
+      await _tap(tester, 'Grade 8 Rizal'); // unticked
+      expect(find.text('6'), findsOneWidget);
+      expect(find.textContaining('ID digits set to'), findsNothing);
+    });
+
+    testWidgets('with one class over a sheet\'s most and another merely long, only the first is named', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Narra': ['10000001'], 'Grade 8 Rizal': ['10000000000001']});
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Narra');
+      await _tap(tester, 'Grade 8 Rizal');
+      await _tap(tester, 'More options');
+      await lower(tester, 6);
+      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsNWidgets(2));
+      expect(find.textContaining('Use '), findsNothing);
+    });
+
+    testWidgets('a duplicate of a quiz raises them for its classes', (tester) async {
+      final db = testDb(tester);
+      final c = (await classes(tester, db, {'Grade 8 Rizal': [twelve]})).single;
+      final from = (await tester.runAsync(() async {
+        final id = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 10}]});
+        await db.setQuizClasses(id, [c]);
+        return (await db.getQuiz(id))!;
+      }))!;
+      await pumpScreen(tester, db, NewQuizScreen(from: from), height: _tall);
+      expect(find.text(raised), findsOneWidget);
+    });
+
+    testWidgets('with no class lists the Classes box\'s Add a class opens New class too', (tester) async {
+      final db = testDb(tester);
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      await tester.tap(find.text('Add a class').first); // the box's row, above the note
+      await settle(tester);
+      expect(find.byType(NewClassScreen), findsOneWidget);
     });
 
     testWidgets('the note goes when the digits change', (tester) async {
@@ -690,17 +738,27 @@ void main() {
       testWidgets('the raise note and the problem line look right$suffix', (tester) async {
         final db = testDb(tester);
         await classes(tester, db, {'Grade 8 Malunggay': ['004217'], 'Grade 8 Rizal': [twelve]});
-        await open(tester, db, brightness: dark ? Brightness.dark : Brightness.light);
+        // flutter test has no PDF engine: each state shows a pdftoppm picture of the sheet the app builds for it
+        var ids = 12;
+        clearSheetPreviewCache();
+        await open(tester, db,
+            brightness: dark ? Brightness.dark : Brightness.light,
+            raster: (_) async => File('test/screens/assets/sheet_page_ids_$ids.png').readAsBytes());
         await _tap(tester, 'Classes');
         await _tap(tester, 'Grade 8 Malunggay');
         await _tap(tester, 'Grade 8 Rizal');
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await settle(tester);
+        await tester.pump(const Duration(milliseconds: 400)); // the preview's pause after a change
+        await settlePreview(tester);
         await expectGuidelines(tester);
         await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_id_raised$suffix.png'));
+        ids = 6;
         await _tap(tester, 'Classes');
         await _tap(tester, 'More options');
         await lower(tester, 6);
+        await tester.pump(const Duration(milliseconds: 400)); // the preview's pause after a change
+        await settlePreview(tester);
         await expectGuidelines(tester);
         await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_id_problem$suffix.png'));
       });

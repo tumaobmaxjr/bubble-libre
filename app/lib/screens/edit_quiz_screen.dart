@@ -285,7 +285,9 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   );
                 }(),
             ];
-            final ids = idProblem(v, classes, locked: locked);
+            // a save that makes a new copy locks nothing: its unprinted sheet must hold every ticked class's IDs
+            final keepsPrint = locked && !changed;
+            final ids = idProblem(v, classes, locked: keepsPrint);
             final problem = (ids?.blocks ?? false ? ids!.text : null) ?? (changed ? v.error : null);
             final ready = v.trimmedName.isNotEmpty && problem == null && !v.passError && v.noteOk;
             final p = context.palette;
@@ -320,6 +322,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
                   digitsLocked: locked,
+                  keepsPrint: keepsPrint,
                   perPageLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
                   moreExtra: _ruleField(d),

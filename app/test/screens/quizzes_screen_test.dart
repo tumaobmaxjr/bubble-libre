@@ -121,6 +121,52 @@ void main() {
       expect(find.text('GETTING STARTED'), findsNothing);
     });
 
+    testWidgets('once a sheet has existed the card never comes back, even with everything deleted', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db);
+      final q = await aQuiz(tester, db);
+      await tester.runAsync(() => db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}'));
+      await tester.runAsync(() async {
+        await db.deleteQuiz(q); // before Home was ever opened
+        await db.deleteClassList(c);
+      });
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(find.text('GETTING STARTED'), findsNothing);
+      expect(find.text('No quizzes yet. Make one to print.'), findsOneWidget);
+    });
+
+    testWidgets('sheets saved before the app remembered, as after an upgrade, are remembered once Home sees them', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db);
+      final q = await aQuiz(tester, db);
+      await tester.runAsync(() async {
+        await db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await db.delete(db.prefs).go();
+      });
+      await pumpScreen(tester, db, const QuizzesScreen());
+      await tester.runAsync(() => db.deleteQuiz(q));
+      await settle(tester);
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('a search hides the card', (tester) async {
+      await pumpScreen(tester, testDb(tester), const QuizzesScreen());
+      await tester.tap(find.byTooltip('Search quizzes'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'x');
+      await settle(tester);
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('the card and its steps are headings to a screen reader', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, testDb(tester), const QuizzesScreen());
+      for (final heading in ['GETTING STARTED', ...titles]) {
+        expect(tester.getSemantics(find.text(heading)), isSemantics(isHeader: true), reason: heading);
+      }
+      handle.dispose();
+    });
+
     for (final (button, screen) in [('Add class', NewClassScreen), ('New quiz', NewQuizScreen)]) {
       testWidgets('$button opens its screen', (tester) async {
         await pumpScreen(tester, testDb(tester), const QuizzesScreen(), height: 900);

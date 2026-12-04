@@ -69,7 +69,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewQuizScreen())),
             ),
           ],
-          body: quizzes.isEmpty && first.sheet // sheets without a quiz that can be shown
+          body: quizzes.isEmpty && first.sheet // the steps are over, and there is no quiz to show
               ? const EmptyNote('No quizzes yet. Make one to print.')
               : SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -201,7 +201,7 @@ class _FirstSteps extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
         decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Eyebrow('Getting started', padding: EdgeInsets.only(bottom: 6)),
+          Semantics(header: true, child: const Eyebrow('Getting started', padding: EdgeInsets.only(bottom: 6))),
           for (final (i, (title, body, label, done, go)) in steps.indexed)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -222,7 +222,7 @@ class _FirstSteps extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(title, style: sheetText(17, weight: FontWeight.w700, color: done ? p.muted : p.ink)),
+                      Semantics(header: true, child: Text(title, style: sheetText(17, weight: FontWeight.w700, color: done ? p.muted : p.ink))),
                       Padding(padding: const EdgeInsets.only(top: 2), child: Text(body, style: sheetText(14, color: p.muted).copyWith(height: 1.4))),
                       if (!done)
                         Padding(

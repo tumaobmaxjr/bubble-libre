@@ -618,6 +618,29 @@ void main() {
       });
     }
 
+    testWidgets('a layout change that saves a new copy blocks for a class already on the quiz, until the copy holds its IDs', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      final c = await longClass(tester, db);
+      await tester.runAsync(() async {
+        await db.setQuizClasses(id, [c]);
+        await db.markPrinted(id);
+      });
+      await _pump(tester, db, id);
+      expect(saveOn(tester), isTrue); // the printed layout is kept: a warning only
+      await tester.tap(find.text('50').first); // the count's pill; the pass mark has one too
+      await settle(tester);
+      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(saveOn(tester), isFalse);
+      await _tap(tester, 'Use 12 digits');
+      expect(saveOn(tester), isTrue);
+      await _tap(tester, 'Save changes');
+      await _tap(tester, 'Save as a new copy');
+      final all = (await tester.runAsync(db.allQuizzes))!;
+      expect(studentIdDigits(all.singleWhere((q) => q.id != id)), 12);
+      expect(studentIdDigits(all.singleWhere((q) => q.id == id)), 6);
+    });
+
     testWidgets('a quiz already assigned to a class with longer IDs shows the fix, and raises nothing by itself', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);

@@ -557,13 +557,18 @@ class AppDb extends _$AppDb {
         .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
   }
 
-  /// Home's first-run steps: whether any class has a student, and whether any sheet was saved.
+  /// Home's first-run steps: whether any class has a student, and whether any sheet was ever saved.
   Future<({bool student, bool sheet})> firstSteps() async {
     Future<bool> any(TableInfo table, [Expression<bool>? where]) async {
       final n = countAll(filter: where);
       return (await (selectOnly(table)..addColumns([n])).getSingle()).read(n)! > 0;
     }
-    return (student: await any(students, students.removedAt.isNull()), sheet: await any(sheets));
+    var sheet = await getPref('had_sheet') != null;
+    if (!sheet && await any(sheets)) {
+      sheet = true;
+      await setPref('had_sheet', '1'); // saved by an older version, or restored from its backup
+    }
+    return (student: await any(students, students.removedAt.isNull()), sheet: sheet);
   }
 
   Future<List<Student>> allStudents({bool includeRemoved = false}) =>
@@ -643,6 +648,7 @@ class AppDb extends _$AppDb {
     String? movedFrom,
   }) =>
       transaction(() async {
+        await setPref('had_sheet', '1'); // for [firstSteps]
         final id = await into(sheets).insert(SheetsCompanion.insert(
           quizId: quizId,
           classListId: classListId,
