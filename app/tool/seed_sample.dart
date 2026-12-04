@@ -124,12 +124,15 @@ Future<void> seedSample(AppDb db, {required DateTime today}) async {
   for (final (k, (cname, color, count)) in _classes.indexed) {
     final cid = await db.addClassList(cname, color: color);
     classIds.add(cid);
+    // one roster per class, as an import adds it: a class's first roster was there for every quiz (Missed counts as 0)
+    final list = <({String studentId, String name})>[];
     for (var i = 0; i < count; i++) {
       var n = name(k == 8);
       if (k == 0) n = const {17: 'Reyes, Ana', 18: 'Cruz, Ben', 19: 'Santos, Carla'}[i] ?? n;
       final id = k == 5 ? '13601234${(5000 + i).toString().padLeft(4, '0')}' : (4200 + k * 100 + i).toString().padLeft(6, '0');
-      await db.addStudent(classListId: cid, studentId: id, name: n);
+      list.add((studentId: id, name: n));
     }
+    await db.addStudents(cid, list);
     roster.add(await db.studentsIn(cid));
   }
 
