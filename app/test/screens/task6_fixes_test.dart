@@ -10,6 +10,7 @@ import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/widgets/status_pill.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,6 +49,8 @@ Future<_S> _seed(WidgetTester tester, AppDb db) async => (await tester.runAsync(
       final r = await quiz('Quiz Q retake', DateTime(2026, 11, 18), count: 25, of: q);
       await db.setRetakeRule(q, 'highest');
       await sheet(db, c, r, ids['dan']!, 21, 18, count: 25);
+      // the sheets are dated in the past: the students were on the list then
+      await db.update(db.students).write(const StudentsCompanion(addedAt: Value(null)));
       return _S(db, c, q, r, ids);
     }))!;
 

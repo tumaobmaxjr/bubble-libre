@@ -35,6 +35,10 @@ Future<int> sheetFor(AppDb db, int quiz, int classId, int? student, int right, {
             : '[]',
     resolvedJson: '{}');
 
+/// Added after every sheet scanned so far: sheet and student times are only whole seconds, so a test says it outright.
+Future<void> joinsTomorrow(AppDb db, int student) =>
+    (db.update(db.students)..where((s) => s.id.equals(student))).write(StudentsCompanion(addedAt: Value(DateTime.now().add(const Duration(days: 1)))));
+
 void main() {
   test('lastNameKey: before a comma, else the last word, without accents or case', () {
     expect(lastNameKey('Cruz, Ben'), 'cruz');
@@ -76,24 +80,25 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('a student added after a quiz was scanned shows it as Missed and it is left out of the average', () async {
+  test('a student added after a quiz was scanned shows it as not on the list, with no score and no 0', () async {
     final q1 = await quizFor(db, 'Math Quiz 1', cls, DateTime(2026, 9, 19));
     await sheetFor(db, q1, cls, ana, 16);
     final late = await db.addStudent(classListId: cls, studentId: '009999', name: 'Late Comer');
+    await joinsTomorrow(db, late);
     final q2 = await quizFor(db, 'Math Quiz 2', cls, DateTime(2026, 10, 24));
     await sheetFor(db, q2, cls, ana, 18);
     await sheetFor(db, q2, cls, late, 10);
 
     final r = await studentReport(db, late);
-    expect(r.rows.map((x) => (x.quiz.name, x.result)), [
-      ('Math Quiz 1', ReportResult.missed),
-      ('Math Quiz 2', ReportResult.below),
+    expect(r.rows.map((x) => (x.quiz.name, r.resultLabel(x))), [
+      ('Math Quiz 1', 'Not on the list yet'),
+      ('Math Quiz 2', 'Below pass'),
     ]);
-    expect(r.rows.first.right, isNull); // no score, not a zero
-    expect(r.rows.first.percent, isNull);
+    expect(r.rows.first.result, ReportResult.notScanned);
+    expect((r.rows.first.right, r.rows.first.percent), (null, null)); // Math Quiz 1 is Done, but not for them
     expect(r.average, 50);
     expect(r.taken, 1);
-    expect(r.assigned, 2);
+    expect(r.assigned, 1);
   });
 
   test('every quiz the class is on, oldest first, each passed or below its own mark', () async {

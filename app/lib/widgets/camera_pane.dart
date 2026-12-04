@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../engine/capture.dart';
+import '../engine/phone/capture_gate.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 
@@ -68,7 +69,6 @@ class _CameraPaneState extends State<CameraPane> {
 
   @override
   Widget build(BuildContext context) {
-    final white = sheetText(15, weight: FontWeight.w700, color: Colors.white);
     return ColoredBox(
       color: cameraBlack,
       child: FutureBuilder(
@@ -143,17 +143,9 @@ class _CameraPaneState extends State<CameraPane> {
                                       )
                                     : StreamBuilder(
                                         stream: source?.hints,
-                                        builder: (context, hint) => Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                                          child: Text(
-                                            snap.hasError
-                                                ? "The camera didn't open. Check that this app may use the camera in your phone's settings, then try again."
-                                                : hint.data ?? 'Hold the phone over the sheet',
-                                            textAlign: TextAlign.center,
-                                            style: white,
-                                          ),
-                                        ),
+                                        builder: (context, hint) => _HintPill(snap.hasError
+                                            ? "The camera didn't open. Check that this app may use the camera in your phone's settings, then try again."
+                                            : hint.data ?? 'Hold the phone over the sheet'),
                                       )),
                           ),
                               ]),
@@ -224,5 +216,30 @@ class _CameraPaneState extends State<CameraPane> {
         },
       ),
     );
+  }
+}
+
+/// The auto-capture hint. After a photo it has two looks of its own: lift (dark, with an arrow) and ready
+/// (the only light pill on the camera, read out). Camera colours, so the same in both themes.
+class _HintPill extends StatelessWidget {
+  const _HintPill(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = text == CaptureGate.ready;
+    final colour = ready ? Palette.light.ink : Colors.white;
+    final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
+    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : null;
+    final pill = Container(
+      constraints: const BoxConstraints(maxWidth: 320), // the board's
+      padding: EdgeInsets.symmetric(horizontal: ready ? 16 : 14, vertical: ready ? 10 : 8),
+      decoration: BoxDecoration(color: ready ? Palette.light.paper : Colors.black54, borderRadius: BorderRadius.circular(ready ? 22 : 20)),
+      child: glyph == null
+          ? words
+          : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [ExcludeSemantics(child: glyph), Flexible(child: words)]),
+    );
+    // only ready is announced: reading out every hint would chatter
+    return ready ? Semantics(container: true, liveRegion: true, child: pill) : pill;
   }
 }

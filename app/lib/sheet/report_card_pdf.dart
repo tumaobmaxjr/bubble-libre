@@ -96,7 +96,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
       ]),
       pw.SizedBox(height: 6),
       pw.Wrap(spacing: 21, runSpacing: 4, children: [
-        stat('Average of quizzes taken', average == null ? '—' : '${shownPercent(average, latest?.passPercent ?? 0)}%'),
+        stat('Average', average == null ? '—' : '${shownPercent(average, latest?.passPercent ?? 0)}%'),
         stat('Quizzes taken', '${r.taken} of ${r.assigned}'),
         marks.length > 1
             ? stat('Pass marks', marks.map((m) => '$m%').join(', '))
@@ -107,6 +107,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
           padding: const pw.EdgeInsets.only(top: 4),
           child: pw.Text('A quiz still to check, with no answer key or with a sheet not matched is left out of the average.', style: style(10)),
         ),
+      if (r.rows.any((q) => q.countsAsZero)) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.Text('Missed counts as 0.', style: style(10))),
       heading("Teacher's remarks"),
       pw.Container(
         height: 110,

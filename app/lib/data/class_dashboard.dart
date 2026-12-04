@@ -2,8 +2,8 @@
 /// Plain Dart, no Flutter: each rule is tested on its own.
 library;
 
-import 'db.dart' show compareMade, foldName, lastNameKey;
-import 'quiz_data.dart' show QuizSummary, SheetView;
+import 'db.dart' show foldName, lastNameKey;
+import 'quiz_data.dart' show QuizSummary, SheetView, isOwnScan;
 import 'report.dart';
 import 'stats.dart';
 import 'tries.dart';
@@ -81,6 +81,10 @@ bool needsCheck(StudentReport r) => r.rows.any((x) => x.result == ReportResult.t
 /// Missing: a Missed result among the class's quizzes.
 bool isMissing(StudentReport r) => r.rows.any((x) => x.result == ReportResult.missed);
 
+/// A class's Missed students on a quiz count as 0 once that class's quiz is Done. The only place this is decided.
+/// A retake quiz is never Done on its own, so it never makes a 0.
+bool missedCountsAsZero(ClassQuizSummary s, {required bool newerQuizExists}) => !s.retake && s.done(newerQuizExists: newerQuizExists);
+
 /// How far one class has got on one quiz, from counts alone.
 class ClassQuizSummary {
   const ClassQuizSummary({
@@ -91,8 +95,9 @@ class ClassQuizSummary {
     required this.passed,
     required this.unscored,
     this.onlyMoved = false,
-    this.average,
+    this.scoredAverage,
     this.marked = 0,
+    this.retake = false,
   });
 
   /// Students on the class list, less the [marked] ones.
@@ -117,7 +122,22 @@ class ClassQuizSummary {
   final bool onlyMoved;
 
   /// Mean percent of the scored sheets.
-  final double? average;
+  final double? scoredAverage;
+
+  /// The quiz is a retake quiz.
+  final bool retake;
+
+  /// The absent students who count as 0.
+  int zeros({required bool newerQuizExists}) => missedCountsAsZero(this, newerQuizExists: newerQuizExists) ? notScanned : 0;
+
+  /// The M of "N of M passed": a Missed 0 is below pass.
+  int passedOutOf({required bool newerQuizExists}) => counted + zeros(newerQuizExists: newerQuizExists);
+
+  /// The class average: the scored sheets and the Missed 0s.
+  double? average({required bool newerQuizExists}) {
+    final mean = scoredAverage;
+    return mean == null ? null : mean * counted / passedOutOf(newerQuizExists: newerQuizExists);
+  }
 
   int get below => counted - passed;
 
@@ -141,7 +161,7 @@ class ClassQuizSummary {
 /// The summary of a class's [sheets] (every try, on the quiz and its retake quizzes) for a quiz with [passPercent] and retake [rule],
 /// among [total] students, [marked] of whom are excused or exempt with no sheet: they are in neither number.
 /// Students are counted once however many tries they have, and the score is their counted try's.
-ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {int marked = 0, String? rule}) {
+ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {int marked = 0, String? rule, bool retake = false}) {
   final st = classStats(countedSheets(sheets, rule), passPercent);
   final byStudent = <int, List<SheetView>>{};
   for (final s in sheets) {
@@ -157,7 +177,8 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {
     // a sheet with nothing to check and no score, so its quiz has no key yet: it holds Done back even if another try is scored
     unscored: byStudent.values.where((t) => t.any((s) => s.toCheck == 0 && s.percent == null)).length,
     onlyMoved: sheets.isNotEmpty && sheets.every((s) => s.row.movedFrom != null),
-    average: st.mps,
+    scoredAverage: st.mps,
+    retake: retake,
   );
 }
 
@@ -165,12 +186,18 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {
 /// "newer quiz with a sheet from that class" part; a quiz with no sheet at all is not done.
 bool doneOnHome(QuizSummary q, List<QuizSummary> all) {
   if (q.classes.isEmpty || q.quiz.retakeOf != null) return false;
-  bool later(QuizSummary o) => o.day != null && q.day != null ? o.day!.isAfter(q.day!) : compareMade(o.quiz, q.quiz) > 0;
   for (final c in q.classes) {
     final mine = q.sheets.where((s) => s.row.classListId == c.id).toList();
-    final newer = all.any((o) => o.quiz.id != q.quiz.id && o.quiz.retakeOf == null && later(o) && o.sheets.any((s) => s.row.classListId == c.id));
+    // the dashboard's columns of this class: a retake quiz is one only when the class is not on its original
+    final scanned = [
+      for (final o in all)
+        if (o.classes.any((x) => x.id == c.id) &&
+            !all.any((r) => r.quiz.id == o.quiz.retakeOf && r.classes.any((x) => x.id == c.id)) &&
+            o.own.any((s) => s.row.classListId == c.id && isOwnScan(s, o.quiz)))
+          o.quiz
+    ];
     final s = summarize(mine, c.total, q.quiz.passPercent, rule: q.quiz.retakeRule); // c.total has the marks out already
-    if (!s.done(newerQuizExists: newer)) return false;
+    if (!s.done(newerQuizExists: hasNewer(q.quiz, scanned))) return false;
   }
   return true;
 }

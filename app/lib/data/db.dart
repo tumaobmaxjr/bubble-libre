@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../sheet/template.dart' show markerBlock;
+import 'backup_reminder.dart' show BackupState;
 
 part 'db.g.dart';
 
@@ -49,6 +50,10 @@ class Students extends Table {
   TextColumn get studentId => text()(); // text: "004217" stays "004217"
   TextColumn get name => text()();
   DateTimeColumn get removedAt => dateTime().nullable()(); // off the class list, sheets and scores kept
+  DateTimeColumn get addedAt => dateTime().nullable()(); // when they first joined the list; null (before v8, or the first roster) = was there
+  // the last time away: removed at leftAt, added again at backAt
+  DateTimeColumn get leftAt => dateTime().nullable()();
+  DateTimeColumn get backAt => dateTime().nullable()();
   @override
   List<Set<Column>> get uniqueKeys => [
         {classListId, studentId},
@@ -173,7 +178,7 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -206,6 +211,11 @@ class AppDb extends _$AppDb {
                 await m.addColumn(quizzes, quizzes.retakeOf);
                 await m.addColumn(quizzes, quizzes.retakeRule);
                 await m.createTable(studentMarks);
+              }
+              if (from < 8) {
+                await m.addColumn(students, students.addedAt);
+                await m.addColumn(students, students.leftAt);
+                await m.addColumn(students, students.backAt);
               }
               await customStatement('PRAGMA user_version = $to');
             }),
@@ -246,6 +256,7 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT moved_from FROM backup.sheets LIMIT 0').get();
       }
       if (version >= 7) await customSelect('SELECT retake_of, retake_rule FROM backup.quizzes LIMIT 0').get();
+      if (version >= 8) await customSelect('SELECT added_at, left_at, back_at FROM backup.students LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -547,6 +558,43 @@ class AppDb extends _$AppDb {
         .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
   }
 
+  Future<bool> _any(TableInfo table, [Expression<bool>? where]) async {
+    final n = countAll(filter: where);
+    return (await (selectOnly(table)..addColumns([n])).getSingle()).read(n)! > 0;
+  }
+
+  /// What the Back up row and Home's reminder go by.
+  Future<BackupState> backupState() async {
+    final last = DateTime.tryParse(await getPref('last_backup_at') ?? '');
+    final n = countAll(), oldest = sheets.createdAt.min();
+    final query = selectOnly(sheets)..addColumns([n, oldest]);
+    if (last != null) query.where(sheets.createdAt.isBiggerThanValue(last));
+    final since = await query.getSingle();
+    return (
+      lastBackup: last,
+      closedAt: DateTime.tryParse(await getPref('backup_card_closed_at') ?? ''),
+      sheetsSince: since.read(n)!,
+      oldestSince: since.read(oldest),
+      hasData: await _any(quizzes) || await _any(classLists),
+    );
+  }
+
+  /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
+  Future<void> markBackedUp() => transaction(() async {
+        await setPref('last_backup_at', DateTime.now().toIso8601String());
+        await (delete(prefs)..where((p) => p.key.equals('backup_card_closed_at'))).go();
+      });
+
+  /// Home's first-run steps: whether any class has a student, and whether any sheet was ever saved.
+  Future<({bool student, bool sheet})> firstSteps() async {
+    var sheet = await getPref('had_sheet') != null;
+    if (!sheet && await _any(sheets)) {
+      sheet = true;
+      await setPref('had_sheet', '1'); // saved by an older version, or restored from its backup
+    }
+    return (student: await _any(students, students.removedAt.isNull()), sheet: sheet);
+  }
+
   Future<List<Student>> allStudents({bool includeRemoved = false}) =>
       (select(students)..where((s) => includeRemoved ? const Constant(true) : s.removedAt.isNull())).get();
 
@@ -563,16 +611,18 @@ class AppDb extends _$AppDb {
 
   /// [addStudent] for a whole list, in one transaction: the class's sheets are matched once at the end, not once per student.
   Future<List<int>> addStudents(int classListId, List<({String studentId, String name})> list) => transaction(() async {
-        final removed = [for (final s in await studentsIn(classListId, includeRemoved: true)) if (s.removedAt != null) s];
+        final before = await studentsIn(classListId, includeRemoved: true);
+        final first = before.isEmpty; // a first roster was the class all along, even if it comes after the scanning
+        final removed = [for (final s in before) if (s.removedAt != null) s];
         final ids = <int>[];
         for (final s in list) {
           final gone = studentWithId(removed, s.studentId);
           if (gone != null) {
             ids.add(gone.id);
             removed.remove(gone);
-            await (update(students)..where((r) => r.id.equals(gone.id))).write(StudentsCompanion(name: Value(s.name), removedAt: const Value(null)));
+            await (update(students)..where((r) => r.id.equals(gone.id))).write(StudentsCompanion(name: Value(s.name), removedAt: const Value(null), leftAt: Value(gone.removedAt), backAt: Value(DateTime.now())));
           } else {
-            ids.add(await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: s.studentId, name: s.name)));
+            ids.add(await into(students).insert(StudentsCompanion.insert(classListId: classListId, studentId: s.studentId, name: s.name, addedAt: Value(first ? null : DateTime.now()))));
           }
         }
         await _relinkSheets(classListId, ids.toSet());
@@ -622,6 +672,7 @@ class AppDb extends _$AppDb {
     String? movedFrom,
   }) =>
       transaction(() async {
+        await setPref('had_sheet', '1'); // for [firstSteps]
         final id = await into(sheets).insert(SheetsCompanion.insert(
           quizId: quizId,
           classListId: classListId,

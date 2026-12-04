@@ -6,7 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
-import '../data/report.dart' show questionsOf;
+import '../data/report.dart' show classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
 import '../theme.dart';
@@ -85,23 +85,26 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final quiz = (await db.getQuiz(widget.quizId))!;
         // Results are of the family: the original, its retake quizzes, one row per student. Marks and the rule live on the original.
         final root = quiz.retakeOf == null ? quiz : (await db.getQuiz(quiz.retakeOf!)) ?? quiz;
+        final tries = await triesOfQuiz(db, root, classListId: widget.classListId);
         return (
           quiz,
           root,
           await db.getClassList(widget.classListId),
-          await triesOfQuiz(db, root, classListId: widget.classListId),
-          await db.studentsIn(widget.classListId),
+          tries,
+          [for (final s in await db.studentsIn(widget.classListId)) if (wasOnList(root, s, tries)) s], // a later joiner is not Missed
           await db.marksFor(root.id),
           {for (final q in [root, ...await db.retakesOf(root.id)]) q.id: questionsOf(q)}, // to tell a try of another length
+          // Missed students who count as 0, as their summaries say
+          (await classReports(db, widget.classListId)).where((r) => r.rows.any((x) => x.quiz.id == root.id && x.countsAsZero)).length,
         );
       },
-      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>) data) {
-        final (quiz, root, list, tries, allStudents, marks, sizes) = data;
+      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>, int) data) {
+        final (quiz, root, list, tries, allStudents, marks, sizes, zeros) = data;
         final p = context.palette;
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final v = resultsOf(tries, allStudents, marks, root.retakeRule);
         final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
-        final st = classStats(v.counted, root.passPercent);
+        final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
         final q = foldName(_query.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
@@ -159,6 +162,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         child: Text('With ${root.name}: every try counts there.', style: sheetText(14, color: p.muted)),
                       ),
                     if (tries.isNotEmpty) _strip(context, root, st, checking, toCheck, quiz),
+                    if (zeros > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
+                        child: Text('Missed counts as 0 in the average. Mark Excused if there was a good reason.', style: sheetText(13, color: p.muted).copyWith(height: 1.45)),
+                      ),
                     if (st.counted > 0)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),

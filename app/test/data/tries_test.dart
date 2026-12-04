@@ -4,6 +4,7 @@ import 'package:bubblelibre/data/class_dashboard.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/report.dart';
+import 'package:bubblelibre/data/stats.dart';
 import 'package:bubblelibre/data/tries.dart';
 import 'package:bubblelibre/screens/class_dashboard/load.dart';
 import 'package:drift/drift.dart' show Value;
@@ -182,7 +183,7 @@ void main() {
       expect((await loadDashboard(db, cls)).quizzes.single.summary.done(newerQuizExists: false), isFalse);
       // nor is it in any average yet
       expect(r.average, isNull);
-      expect((await loadDashboard(db, cls)).quizzes.single.summary.average, isNull);
+      expect((await loadDashboard(db, cls)).quizzes.single.summary.average(newerQuizExists: false), isNull);
     });
 
     test('a quiz\'s own screens count only its own sheets; the retake quiz\'s join its tries', () async {
@@ -248,7 +249,7 @@ void main() {
       expect((s.total, s.scanned), (2, 2));
       expect(s.scanned, lessThanOrEqualTo(s.total));
       expect((s.counted, s.passed, s.below), (2, 1, 1));
-      expect(s.average, (90 + 50) / 2);
+      expect(s.average(newerQuizExists: false), (90 + 50) / 2);
       expect(s.done(newerQuizExists: false), isTrue);
       expect(s.scannedText(newerQuizExists: false), '2 of 2 scanned');
       expect(d.hard[q1]!.sheets, 3); // the sheets on this quiz itself, as before
@@ -268,7 +269,7 @@ void main() {
       expect((original.latestClass!.scanned, original.latestClass!.total), (2, 2));
       expect(doneOnHome(original, all), isTrue);
       expect(doneOnHome(all.firstWhere((q) => q.quiz.id == retake), all), isFalse);
-      expect(original.average, 70); // highest: Ana 90, Ben 50
+      expect(classStats(countedSheets(original.sheets, original.quiz.retakeRule), 70).mps, 70); // highest: Ana 90, Ben 50
     });
   });
 

@@ -197,6 +197,9 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
       } finally {
         await _deleteQuietly(incoming);
       }
+      try {
+        await ref.read(dbProvider).markBackedUp(); // everything on the phone now came from a file
+      } catch (_) {} // a date that cannot be saved must not fail a good restore
       await _deleteQuietly(old);
     });
 

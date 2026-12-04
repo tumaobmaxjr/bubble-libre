@@ -42,7 +42,8 @@ class CaptureGate {
   bool _armed = true;
   int _gone = 0;
 
-  static const _taken = 'Got it, show the next sheet';
+  static const taken = 'Got it. Lift the phone away, then show the next sheet.';
+  static const ready = 'Ready for the next sheet';
   static const cutFirst = 'Cut the sheet in half first';
   static const oneAtATime = 'Show one sheet at a time';
 
@@ -51,6 +52,7 @@ class CaptureGate {
 
   /// What the teacher should do, or null when the frame looks fine.
   String? hint;
+  var _photographed = false; // a photo was taken and no square has been seen since the gate re-armed: for [ready]
 
   /// True when the last fire was the same sheet as the fire before: it stayed in view and hardly moved. A different sheet
   /// swapped in, however fast, is false, and so is the first fire, so a signal errs toward repeating.
@@ -69,7 +71,14 @@ class CaptureGate {
       _left = true;
     }
     final fired = _feed(f, fire);
-    if (!_armed && hint != cutFirst && hint != oneAtATime) hint = _taken;
+    if (!_armed) {
+      _photographed = true;
+      if (hint != cutFirst && hint != oneAtATime) hint = taken;
+    } else if (_photographed && f.markers.isEmpty) {
+      hint = ready;
+    } else {
+      _photographed = false;
+    }
     return fired;
   }
 
@@ -108,7 +117,8 @@ class CaptureGate {
     _armed = armed;
     _steady.clear();
     _gone = 0;
-    hint = armed ? null : _taken; // a re-armed gate must not keep saying "Got it"
+    _photographed = !armed; // a re-armed gate's sheet is still in view: nothing to be ready after
+    hint = armed ? null : taken; // a re-armed gate must not keep saying "Got it"
   }
 
   /// The quiz id the markers name, like identifyTemplate, or null when they disagree or miss a pair.

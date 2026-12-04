@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/db.dart';
 import '../screens/scan_screen.dart';
 import '../theme.dart';
 import 'board_icons.dart';
@@ -16,6 +17,25 @@ class HomeTab extends Notifier<int> {
 }
 
 final homeTabProvider = NotifierProvider<HomeTab, int>(HomeTab.new);
+
+var _opening = false; // a second tap while the first is still looking must not open a second scanner
+
+/// The any-quiz scanner, which asks for the quiz and class; with no quiz yet, says to make one.
+Future<void> openScanner(BuildContext context, AppDb db) async {
+  if (_opening) return;
+  _opening = true;
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  try {
+    if ((await db.allQuizzes()).isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('Make a quiz first, then scan its sheets.')));
+      return;
+    }
+    navigator.push(MaterialPageRoute(builder: (_) => const ScanScreen()));
+  } finally {
+    _opening = false;
+  }
+}
 
 /// The bottom bar: Quizzes, Scan (opens the any-quiz scanner) and Classes. On a pushed screen a tab
 /// goes back to the first screen and shows that tab. [selected] is the tab that is open (null for none).
@@ -30,24 +50,6 @@ class AppBottomBar extends ConsumerStatefulWidget {
 
 class _AppBottomBarState extends ConsumerState<AppBottomBar> {
   static final _tabs = [('Quizzes', BoardIcons.doc), ('Classes', BoardIcons.people)];
-
-  var _opening = false; // a second tap while the first is still looking must not open a second scanner
-
-  Future<void> _scan() async {
-    if (_opening) return;
-    _opening = true;
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    try {
-      if ((await ref.read(dbProvider).allQuizzes()).isEmpty) {
-        messenger.showSnackBar(const SnackBar(content: Text('Make a quiz first, then scan its sheets.')));
-        return;
-      }
-      navigator.push(MaterialPageRoute(builder: (_) => const ScanScreen()));
-    } finally {
-      _opening = false;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +83,7 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
                         backgroundColor: p.ink,
                         foregroundColor: context.scanGlyph),
                     icon: BoardIcons.scan(size: 28, stroke: 2.2),
-                    onPressed: _scan,
+                    onPressed: () => openScanner(context, ref.read(dbProvider)),
                       ),
                     ),
                   ),

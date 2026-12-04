@@ -89,18 +89,20 @@ void main() {
     // Quiz 4 is the newest with a sheet and is being scanned: 1/4, with Ana's sheet to check, which sits at the right edge.
     final card = find.byType(ClassSummaryCard);
     expect(find.descendant(of: card, matching: find.text('Quiz 4')), findsOneWidget);
-    expect(find.descendant(of: card, matching: find.text('1/4')), findsOneWidget);
+    final pill = find.descendant(of: find.byType(ProgressPill), matching: find.text('1/4'));
+    expect(find.descendant(of: card, matching: pill), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('1 to check')), findsNWidgets(2)); // the pill and the legend
     expect(find.descendant(of: card, matching: find.text('1 to check')).first, findsOneWidget);
     expect(find.descendant(of: card, matching: find.textContaining('3 not scanned', findRichText: true)), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned yet'), findsOneWidget);
     // Passed, by quiz: the newest 3, numbered by place in the class.
     expect(tester.getTopRight(find.descendant(of: card, matching: find.text('1 to check')).first).dx,
-        greaterThan(tester.getTopRight(find.descendant(of: card, matching: find.text('1/4'))).dx + 20)); // apart, not side by side
+        greaterThan(tester.getTopRight(find.descendant(of: card, matching: pill)).dx + 20)); // apart, not side by side
     expect(find.descendant(of: card, matching: find.text('Q2')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('Q4')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('Q1')), findsNothing);
-    expect(find.descendant(of: card, matching: find.text('1/2')), findsNWidgets(2)); // Quiz 2 and 3: one of the two scored passed
+    expect(find.descendant(of: card, matching: find.text('1/2')), findsOneWidget); // Quiz 2: one of the two scored passed
+    expect(find.descendant(of: card, matching: find.text('1/4')), findsNWidgets(2)); // the pill, and Quiz 3: its two absent count as below pass
     handle.dispose();
   });
 
@@ -205,7 +207,7 @@ void main() {
     testWidgets('newest first, with Done, absent, to check and the class average', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
-      await pumpDashboard(tester, db, c);
+      await pumpDashboard(tester, db, c, height: 1000);
       await tester.tap(_tab('Quizzes'));
       await settle(tester);
       expect(find.text('Newest first · all quizzes, scroll for older'), findsOneWidget);
@@ -215,10 +217,11 @@ void main() {
       expect(find.text('Sep 2 · 3 of 4 scanned'), findsOneWidget); // Ana's sheet is to check: not Done
       expect(find.text('Sep 1 · 4 of 4 scanned'), findsOneWidget);
       expect(find.text('Done'), findsNWidgets(2)); // Quiz 1 and Quiz 3
-      expect(find.text('1/4'), findsOneWidget); // the card's: a row with sheets to check shows only that
+      expect(find.descendant(of: find.byType(ProgressPill), matching: find.text('1/4')), findsOneWidget); // the card's: a row with sheets to check shows only that
       expect(find.text('3/4'), findsNothing);
       expect(find.descendant(of: find.byType(TabRow), matching: find.text('1 to check')), findsNWidgets(2)); // Quiz 4 and Quiz 2
-      expect(find.textContaining('of 2 passed'), findsWidgets);
+      expect(find.textContaining('1 of 4 passed', findRichText: true), findsOneWidget); // Quiz 3: the 2 absent are below pass
+      expect(find.textContaining('· 2 absent count as 0', findRichText: true), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await settle(tester);
       expect(find.text('Class totals only. Open a quiz to see each student.'), findsOneWidget);
@@ -227,7 +230,7 @@ void main() {
     testWidgets('a quiz being scanned opens the quiz; a Done one opens this class\'s results', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
-      await pumpDashboard(tester, db, c);
+      await pumpDashboard(tester, db, c, height: 1000);
       await tester.tap(_tab('Quizzes'));
       await settle(tester);
       await tester.tap(find.text('Sep 1 · 4 of 4 scanned'));

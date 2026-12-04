@@ -300,6 +300,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           scores: scores,
           tries: shown.fold(0, (n, r) => r.rows.fold(n, (m, x) => x.tries > m ? x.tries : m)),
           percents: scores && shown.any((r) => r.rows.any((x) => x.asPercent)),
+          zeros: scores && shown.any((r) => r.rows.any((x) => x.countsAsZero)),
         ),
       ]),
     ];

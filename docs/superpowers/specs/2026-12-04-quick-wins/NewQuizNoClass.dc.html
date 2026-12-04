@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New quiz: no class yet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:inherit;text-decoration:none}
+button{white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 44px 12px 0">
+    <a href="Main.dc.html" aria-label="Close and discard" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em">New quiz</h1>
+    <span style="width: 48px"></span>
+  </div>
+  <div style="padding: 14px 20px 0">
+    <div><label for="qname" style="display: block; font-size: 14px; font-weight: 700; color: #5A5F65; margin-bottom: 6px">Quiz name</label><input id="qname" type="text" value="Math Quiz 1" style="width: 100%; box-sizing: border-box; height: 52px; padding: 0 14px; border: 1px solid #C9CCD0; border-radius: 12px; background: #FBFBF8; color: #1B1E21; font-family: inherit; font-size: 17px"></div>
+    <button aria-expanded="false" style="display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; border: 1px solid #C9CCD0; border-radius: 12px; background: transparent; color: #1B1E21; font-family: inherit; text-align: left"><span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">Classes</span><span style="font-size: 12px; color: #5A5F65">None chosen yet</span></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div style="margin-top: 10px; padding: 12px 14px; background: #F2F3F0; border-radius: 12px; display: flex; gap: 10px; font-size: 14px; line-height: 1.45"><span style="flex: 0 0 auto; margin-top: 1px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1B1E21" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg></span><div>Sheets can't be matched to students until you add a class.<br><a href="EditClass.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; margin: 0 0 -10px -12px; padding: 0 12px; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px">Add a class</a></div></div>
+    <button aria-expanded="false" style="display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; border: 1px solid #C9CCD0; border-radius: 12px; background: transparent; color: #1B1E21; font-family: inherit; text-align: left"><span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">Answer key</span><span style="font-size: 12px; color: #5A5F65">Set it later</span></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button aria-expanded="false" style="display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; border: 1px solid #C9CCD0; border-radius: 12px; background: transparent; color: #1B1E21; font-family: inherit; text-align: left"><span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">More options</span><span style="font-size: 12px; color: #5A5F65">No date · 6 ID digits</span></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+  <div style="padding: 26px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Classes exist, none ticked</div></div>
+  <div style="padding: 0 20px">
+    <button aria-expanded="false" style="display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 11px 14px; width: 100%; box-sizing: border-box; border: 1px solid #C9CCD0; border-radius: 12px; background: transparent; color: #1B1E21; font-family: inherit; text-align: left"><span style="flex: 1"><span style="font-size: 15px; font-weight: 700; display: block">Classes</span><span style="font-size: 12px; color: #5A5F65">None chosen yet</span></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A5F65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div style="margin-top: 10px; padding: 12px 14px; background: #F2F3F0; border-radius: 12px; display: flex; gap: 10px; font-size: 14px; line-height: 1.45"><span style="flex: 0 0 auto; margin-top: 1px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1B1E21" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg></span><div>Sheets can't be matched to students until you tick a class.</div></div>
+  </div>
+  <div style="padding: 0 20px; font-size: 13px; color: #5A5F65; line-height: 1.45"><span style="display: block; margin-top: 10px">A note, not an error: Create and print stays on, since a quiz can be printed before the class exists.</span></div>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 24px; background: #FBFBF8; border-top: 1px solid #E3E5E1">
+    <div style="font-size: 13px; font-weight: 500; color: #5A5F65; margin-bottom: 10px">20 questions · no class yet · prints 1 sheet on A4</div>
+    <div style="display: flex; gap: 10px"><a href="Main.dc.html" style="flex: 0 0 auto; height: 56px; padding: 0 20px; border: 1px solid #C9CCD0; border-radius: 999px; display: flex; align-items: center; font-size: 16px; font-weight: 700">Save draft</a><a href="Quiz.dc.html" style="flex: 1; height: 56px; border-radius: 999px; background: #1B1E21; color: #FBFBF8; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">Create and print</a></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -68,7 +68,7 @@ void main() {
             decoration: BoxDecoration(border: Border.all(color: context.palette.outline), borderRadius: BorderRadius.circular(16)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(spacing: 8, children: [Text(name, style: sheetText(15, weight: FontWeight.w800)), pill]),
-              Padding(padding: const EdgeInsets.only(top: 10, bottom: 7), child: StackedBar(s, height: 12, label: barLabel(name, s))),
+              Padding(padding: const EdgeInsets.only(top: 10, bottom: 7), child: StackedBar(s, height: 12, label: barLabel(name, s, newerQuizExists: newer))),
               BarLegend(s, newerQuizExists: newer),
             ]),
           );

@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app_state.dart';
+import '../data/backup_reminder.dart';
 import '../data/dates.dart';
 import '../data/class_dashboard.dart' show doneOnHome;
 import '../data/quiz_data.dart';
 import 'class_dashboard/parts.dart' show ProgressPill;
 import '../theme.dart';
+import '../widgets/app_bottom_bar.dart';
+import '../widgets/backup_sheet.dart';
 import '../widgets/search_field.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import 'new_class_screen.dart';
 import 'new_quiz_screen.dart';
 import 'quiz_screen.dart';
 import 'results_screen.dart';
@@ -35,8 +41,9 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   @override
   Widget build(BuildContext context) {
     return Live(
-      load: quizSummaries,
-      builder: (context, List<QuizSummary> quizzes) {
+      load: (db) async => (await quizSummaries(db), await db.firstSteps(), await db.backupState()),
+      builder: (context, (List<QuizSummary>, ({bool student, bool sheet}), BackupState) data) {
+        final (quizzes, first, backup) = data;
         final now = widget.today ?? DateTime.now();
         final card = _query.isEmpty ? inProgress(quizzes) : null;
         final q = _query.trim().toLowerCase();
@@ -64,7 +71,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewQuizScreen())),
             ),
           ],
-          body: quizzes.isEmpty
+          body: quizzes.isEmpty && first.sheet // the steps are over, and there is no quiz to show
               ? const EmptyNote('No quizzes yet. Make one to print.')
               : SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -73,7 +80,9 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                         padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 6),
                         child: SearchField(hint: 'Search', label: 'Search quizzes', autofocus: true, onChanged: (v) => setState(() => _query = v)),
                       ),
+                    if (!first.sheet && q.isEmpty) _FirstSteps(student: first.student, quiz: quizzes.isNotEmpty),
                     if (card != null) _InProgressCard(card.quiz, card.cls),
+                    if (!_searching && showBackupCard(backup, now)) _BackupCard(backup, now),
                     if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, quizzes, marked: false),
                     if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, quizzes, marked: true),
                     if (q.isNotEmpty && sections.comingUp.isEmpty && sections.done.isEmpty) const EmptyNote('No quiz matches.'),
@@ -159,6 +168,143 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               Text(top, style: sheetText(12, color: p.muted)),
               Text('${d.day}', style: sheetText(22, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
             ]),
+    );
+  }
+}
+
+/// Home until the first sheet is saved: the three steps there, the next one's button filled.
+class _FirstSteps extends ConsumerWidget {
+  const _FirstSteps({required this.student, required this.quiz});
+
+  /// Some class has a student; some quiz exists.
+  final bool student, quiz;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final db = ref.read(dbProvider);
+    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    final steps = <(String, String, String, bool, VoidCallback)>[
+      ('Add your class', 'Import from Excel or type names and IDs.', 'Add class', student, () async {
+        final classes = (await db.allClassLists()).length; // for the new class's colour
+        if (context.mounted) open(NewClassScreen(classCount: classes));
+      }),
+      ('Make a quiz', 'Pick the number of questions and print the answer sheet.', 'New quiz', quiz, () => open(const NewQuizScreen())),
+      ('Print, then scan', 'Students fill in the sheet. Then scan the stack with this phone.', 'Scan', false, () => openScanner(context, db)),
+    ];
+    final next = steps.indexWhere((s) => !s.$4);
+    final buttonStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 18)),
+      textStyle: WidgetStatePropertyAll(sheetText(15, weight: FontWeight.w700)),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+        decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Semantics(header: true, child: const Eyebrow('Getting started', padding: EdgeInsets.only(bottom: 6))),
+          for (final (i, (title, body, label, done, go)) in steps.indexed)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+              child: Semantics(
+                container: true,
+                label: done ? 'Step ${i + 1}, $title, done' : null,
+                excludeSemantics: done,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 14, children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: done ? p.ink : null, border: done ? null : Border.all(color: p.ink, width: 2)),
+                    child: done
+                        ? BoardIcons.check(size: 18, color: p.paper, stroke: 2.8)
+                        : Text('${i + 1}', textScaler: TextScaler.noScaling, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
+                  ),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Semantics(header: true, child: Text(title, style: sheetText(17, weight: FontWeight.w700, color: done ? p.muted : p.ink))),
+                      Padding(padding: const EdgeInsets.only(top: 2), child: Text(body, style: sheetText(14, color: p.muted).copyWith(height: 1.4))),
+                      if (!done)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: i == next
+                              ? FilledButton(style: buttonStyle, onPressed: go, child: Text(label))
+                              : OutlinedButton(style: buttonStyle, onPressed: go, child: Text(label)),
+                        ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A calm reminder that the newest sheets are only on this phone.
+class _BackupCard extends ConsumerWidget {
+  const _BackupCard(this.state, this.now);
+
+  final BackupState state;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    const title = "Back up this week's scores";
+    final body = backupCardBody(state, now);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+          Semantics(
+            container: true,
+            label: '$title. $body',
+            excludeSemantics: true,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: p.paper, borderRadius: BorderRadius.circular(10)),
+                child: BoardIcons.export(size: 20, color: p.ink),
+              ),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+                  Text(title, style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
+                  Text(body, style: sheetText(14, color: p.ink).copyWith(height: 1.45)),
+                ]),
+              ),
+            ]),
+          ),
+          Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.ink, textStyle: sheetText(14, weight: FontWeight.w700)),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await ref.read(dbProvider).setPref('backup_card_closed_at', now.toIso8601String());
+                } catch (_) {
+                  messenger.showSnackBar(const SnackBar(content: Text('Could not save. Try again.')));
+                }
+              },
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 20), textStyle: sheetText(16, weight: FontWeight.w700)),
+              onPressed: () => backUpToFile(context, ref),
+              child: const Text('Back up now'),
+            ),
+          ]),
+        ]),
+      ),
     );
   }
 }

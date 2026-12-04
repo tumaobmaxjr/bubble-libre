@@ -165,6 +165,9 @@ List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 
+/// The most a sheet can score on [key].
+double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore;
+
 Map<String, dynamic>? keyOf(Quiz quiz) => quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
 
 /// True if the quiz's template and key can be read.
@@ -221,6 +224,26 @@ DateTime? quizDay(Quiz quiz) {
   return d == null ? null : DateTime(d.year, d.month, d.day);
 }
 
+/// A sheet that puts its class on [quiz]: its own, not moved in from another quiz or class.
+bool isOwnScan(SheetView s, Quiz quiz) => s.row.quizId == quiz.id && s.row.movedFrom == null;
+
+/// Was [s] on the class list when the class took [quiz]? [classSheets] are every try of the class on it and its retake quizzes.
+/// The class took it at its first own scan, else on the quiz's day. A student with a sheet was there.
+bool wasOnList(Quiz quiz, Student s, Iterable<SheetView> classSheets) {
+  final added = s.addedAt, left = s.leftAt, back = s.backAt;
+  // no sheets, or only moved-in ones: the class has not taken it
+  if (classSheets.every((c) => c.row.movedFrom != null) || classSheets.any((c) => c.row.studentRowId == s.id)) return true;
+  DateTime? first;
+  for (final c in classSheets) {
+    if (isOwnScan(c, quiz) && (first == null || c.row.createdAt.isBefore(first))) first = c.row.createdAt;
+  }
+  final taken = first ?? quizDay(quiz);
+  if (taken == null) return true;
+  // shortcut: one gap only (a second removal overwrites it); keep a history if remove/re-add cycles matter.
+  if (left != null && back != null && !taken.isBefore(left) && taken.isBefore(back)) return false;
+  return added == null || !added.isAfter(taken);
+}
+
 class QuizSummary {
   QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName});
   final Quiz quiz;
@@ -247,12 +270,6 @@ class QuizSummary {
 
   /// Own sheets with something left to check.
   int get toCheck => own.where((s) => s.toCheck > 0).length;
-
-  /// Mean percent of the counted try of each student with a final score, or null if there are none.
-  double? get average {
-    final p = [for (final s in countedSheets(sheets, quiz.retakeRule)) ?s.percent];
-    return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
-  }
 
   bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }
@@ -282,9 +299,12 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
     // the quiz's own sheets and its retake quizzes': a student with 2 tries is 1 scanned
     final sheets = await triesOfQuiz(db, q, students: students, onBad: onBad);
     final marks = await db.marksFor(q.id);
-    // students on the list, less the excused and exempt ones who have no sheet
-    int totalOf(int classId) =>
-        (onList[classId]?.length ?? 0) - markedStudents(marks, onList[classId] ?? const [], sheets.where((s) => s.row.classListId == classId));
+    // students on the list when the class took it, less the excused and exempt ones who have no sheet
+    int totalOf(int classId) {
+      final mine = sheets.where((s) => s.row.classListId == classId).toList();
+      final there = [for (final s in onList[classId] ?? const <Student>[]) if (wasOnList(q, s, mine)) s];
+      return there.length - markedStudents(marks, there, mine);
+    }
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {

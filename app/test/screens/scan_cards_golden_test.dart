@@ -102,21 +102,22 @@ void main() {
     }
   }
 
-  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')])
-  testWidgets('problem cards: already scanned and can\'t read$suffix', (tester) async {
-    final db = testDb(tester);
-    final (quiz, list) = await seedClassQuiz(tester, db);
-    await scan(tester, db, ScanScreen(quizId: quiz, classListId: list),
-        [() => outcome('004217', answers), () => outcome('004217', answers), () => throw ScanFailure('no markers')],
-        brightness: brightness);
-    await tester.pump(const Duration(seconds: 2)); // the saved card goes by itself
-    await tester.tap(find.byTooltip('Scan sheet'));
-    await settle(tester);
-    expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget); // no golden: the card says the time it was saved
-    await tester.tap(find.text('Keep first'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
-    await settle(tester);
-    await golden(tester, 'scan_card_cant_read$suffix');
-  });
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('problem cards: already scanned and can\'t read$suffix', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      await scan(tester, db, ScanScreen(quizId: quiz, classListId: list),
+          [() => outcome('004217', answers), () => outcome('004217', answers), () => throw ScanFailure('no markers')],
+          brightness: brightness);
+      await tester.pump(const Duration(seconds: 2)); // the saved card goes by itself
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget); // no golden: the card says the time it was saved
+      await tester.tap(find.text('Keep first'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Scan sheet'));
+      await settle(tester);
+      await golden(tester, 'scan_card_cant_read$suffix');
+    });
+  }
 }

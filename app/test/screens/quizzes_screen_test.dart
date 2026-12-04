@@ -1,7 +1,13 @@
-import 'package:flutter/material.dart' show Icons, Brightness, Color, Container, LinearProgressIndicator, TextField;
+import 'dart:io';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
+import 'package:flutter/material.dart' show Icons, Brightness, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
@@ -22,11 +28,186 @@ Map<String, dynamic> allA(int n) => {
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('empty state invites making a quiz', (tester) async {
-    final db = testDb(tester);
-    await pumpScreen(tester, db, const QuizzesScreen());
-    expect(find.text('No quizzes yet. Make one to print.'), findsOneWidget);
-    await expectGuidelines(tester);
+  group('first run', () {
+    const titles = ['Add your class', 'Make a quiz', 'Print, then scan'];
+    const buttons = ['Add class', 'New quiz', 'Scan'];
+
+    /// Which of the three step buttons are there, and which of them is filled.
+    (String shown, String filled) steps(WidgetTester tester) => (
+          [for (final b in buttons) if (find.ancestor(of: find.text(b), matching: find.bySubtype<ButtonStyleButton>()).evaluate().isNotEmpty) b].join(', '),
+          [for (final b in buttons) if (find.widgetWithText(FilledButton, b).evaluate().isNotEmpty) b].join(', '),
+        );
+
+    Future<int> aClass(WidgetTester tester, AppDb db, {bool student = true}) async => (await tester.runAsync(() async {
+          final c = await db.addClassList('Grade 8 Rizal');
+          if (student) await db.addStudent(classListId: c, studentId: '004217', name: 'Ana');
+          return c;
+        }))!;
+
+    Future<int> aQuiz(WidgetTester tester, AppDb db) => seedQuiz(tester, db, 'Math Quiz 1', [{...abcd, 'count': 10}]);
+
+    testWidgets('an empty Home shows the three steps, the first one filled', (tester) async {
+      final db = testDb(tester);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(find.text('GETTING STARTED'), findsOneWidget);
+      for (final t in titles) {
+        expect(find.text(t), findsOneWidget);
+      }
+      expect(find.text('Import from Excel or type names and IDs.'), findsOneWidget);
+      expect(find.text('Pick the number of questions and print the answer sheet.'), findsOneWidget);
+      expect(find.text('Students fill in the sheet. Then scan the stack with this phone.'), findsOneWidget);
+      expect(find.textContaining('No quizzes yet'), findsNothing);
+      expect(steps(tester), ('Add class, New quiz, Scan', 'Add class'));
+      await expectGuidelines(tester);
+      handle.dispose();
+    });
+
+    testWidgets('a class with no students leaves step 1 to do', (tester) async {
+      final db = testDb(tester);
+      await aClass(tester, db, student: false);
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(steps(tester), ('Add class, New quiz, Scan', 'Add class'));
+    });
+
+    testWidgets('a class whose only student was removed leaves step 1 to do', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db, student: false);
+      await tester.runAsync(() async => db.removeStudent(await db.addStudent(classListId: c, studentId: '1', name: 'Left')));
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(steps(tester), ('Add class, New quiz, Scan', 'Add class'));
+    });
+
+    testWidgets('a class with a student ticks step 1 and fills New quiz', (tester) async {
+      final db = testDb(tester);
+      final handle = tester.ensureSemantics();
+      await aClass(tester, db);
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(steps(tester), ('New quiz, Scan', 'New quiz'));
+      expect(find.bySemanticsLabel('Step 1, Add your class, done'), findsOneWidget);
+      await expectGuidelines(tester);
+      handle.dispose();
+    });
+
+    testWidgets('a quiz with no class ticks step 2, and Add class stays filled', (tester) async {
+      final db = testDb(tester);
+      await aQuiz(tester, db);
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(steps(tester), ('Add class, Scan', 'Add class'));
+      expect(find.text('Math Quiz 1'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('GETTING STARTED')).dy, lessThan(tester.getTopLeft(find.text('Coming up')).dy));
+    });
+
+    testWidgets('a class and a quiz leave only Scan, filled', (tester) async {
+      final db = testDb(tester);
+      await aClass(tester, db);
+      await aQuiz(tester, db);
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      expect(steps(tester), ('Scan', 'Scan'));
+    });
+
+    testWidgets('the first saved sheet takes the card away, as it comes', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db);
+      final q = await aQuiz(tester, db);
+      await pumpScreen(tester, db, const QuizzesScreen());
+      await tester.runAsync(() => db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}'));
+      await settle(tester);
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('a database that already has sheets, as after a restore, never shows it', (tester) async {
+      final db = testDb(tester);
+      // sheets, and no student: step 1 is not done, and the card is still gone
+      final c = await aClass(tester, db, student: false);
+      final q = await aQuiz(tester, db);
+      await tester.runAsync(() => db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}'));
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('once a sheet has existed the card never comes back, even with everything deleted', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db);
+      final q = await aQuiz(tester, db);
+      await tester.runAsync(() => db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}'));
+      await tester.runAsync(() async {
+        await db.deleteQuiz(q); // before Home was ever opened
+        await db.deleteClassList(c);
+      });
+      await pumpScreen(tester, db, const QuizzesScreen());
+      expect(find.text('GETTING STARTED'), findsNothing);
+      expect(find.text('No quizzes yet. Make one to print.'), findsOneWidget);
+    });
+
+    testWidgets('sheets saved before the app remembered, as after an upgrade, are remembered once Home sees them', (tester) async {
+      final db = testDb(tester);
+      final c = await aClass(tester, db);
+      final q = await aQuiz(tester, db);
+      await tester.runAsync(() async {
+        await db.addSheet(quizId: q, classListId: c, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await db.delete(db.prefs).go();
+      });
+      await pumpScreen(tester, db, const QuizzesScreen());
+      await tester.runAsync(() => db.deleteQuiz(q));
+      await settle(tester);
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('a search hides the card', (tester) async {
+      await pumpScreen(tester, testDb(tester), const QuizzesScreen());
+      await tester.tap(find.byTooltip('Search quizzes'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'x');
+      await settle(tester);
+      expect(find.text('GETTING STARTED'), findsNothing);
+    });
+
+    testWidgets('the card and its steps are headings to a screen reader', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, testDb(tester), const QuizzesScreen());
+      for (final heading in ['GETTING STARTED', ...titles]) {
+        expect(tester.getSemantics(find.text(heading)), isSemantics(isHeader: true), reason: heading);
+      }
+      handle.dispose();
+    });
+
+    for (final (button, screen) in [('Add class', NewClassScreen), ('New quiz', NewQuizScreen)]) {
+      testWidgets('$button opens its screen', (tester) async {
+        await pumpScreen(tester, testDb(tester), const QuizzesScreen(), height: 900);
+        await tester.tap(find.text(button));
+        await settle(tester);
+        expect(find.byType(screen), findsOneWidget);
+      });
+    }
+
+    testWidgets('Scan does what the bottom bar\'s Scan does: asks for a quiz first, then opens the any-quiz scanner', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900, overrides: scanOverrides([]));
+      await tester.tap(find.text('Scan'));
+      await settle(tester);
+      expect(find.text('Make a quiz first, then scan its sheets.'), findsOneWidget);
+      expect(find.byType(ScanScreen), findsNothing);
+      await aQuiz(tester, db);
+      await settle(tester);
+      await tester.tap(find.text('Scan'));
+      await settle(tester);
+      final scan = tester.widget<ScanScreen>(find.byType(ScanScreen));
+      expect((scan.quizId, scan.classListId), (null, null));
+    });
+
+    for (final dark in [false, true]) {
+      for (final done in [false, true]) {
+        final golden = 'home_first_run${done ? '_step1_done' : ''}${dark ? '_dark' : ''}';
+        testWidgets('looks like the board: $golden', (tester) async {
+          final db = testDb(tester);
+          if (done) await aClass(tester, db);
+          await pumpScreen(tester, db, const QuizzesScreen(), height: 700, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
+          await expectGuidelines(tester);
+          await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/$golden.png'));
+        });
+      }
+    }
   });
 
   // A printed, keyed quiz with [right] of 10 correct for each student id given, in a class of [classSize].
@@ -58,6 +239,106 @@ void main() {
   }
 
   final today = DateTime(2026, 11, 4);
+
+  group('backup card', () {
+    const title = "Back up this week's scores";
+
+    /// A quiz in progress with [sheets] sheets saved today, last backed up [last] days before [now].
+    Future<AppDb> backedUp(WidgetTester tester, {int? last, int sheets = 3}) async {
+      final db = testDb(tester);
+      await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'Grade 8 Malunggay',
+          rights: [for (var i = 0; i < sheets; i++) 9], classSize: 8);
+      if (last != null) {
+        await tester.runAsync(() => db.setPref('last_backup_at', DateTime.now().subtract(Duration(days: last)).toIso8601String()));
+        // saved after that backup
+        await tester.runAsync(() => db.update(db.sheets).write(SheetsCompanion(createdAt: Value(DateTime.now()))));
+      }
+      return db;
+    }
+
+    testWidgets('under the in-progress card, and never in a search', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      const body = 'Your last backup was 12 days ago. 3 sheets were scanned since. A backup file keeps them if this phone is lost.';
+      expect(find.text(body), findsOneWidget);
+      expect(find.bySemanticsLabel('$title. $body'), findsOneWidget);
+      expect(tester.getTopLeft(find.text(title)).dy, greaterThan(tester.getBottomLeft(find.text('3 / 8 scanned')).dy));
+      expect(find.widgetWithText(FilledButton, 'Back up now'), findsOneWidget);
+      await expectGuidelines(tester);
+      handle.dispose();
+      await tester.tap(find.byTooltip('Search quizzes'));
+      await settle(tester);
+      expect(find.text(title), findsNothing);
+    });
+
+    testWidgets('none right after the first scan', (tester) async {
+      await pumpScreen(tester, await backedUp(tester), const QuizzesScreen(), height: 900);
+      expect(find.text(title), findsNothing);
+    });
+
+    testWidgets('never backed up: shows once the oldest sheet is 7 days old', (tester) async {
+      final db = await backedUp(tester);
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 7))), height: 900);
+      expect(find.text("No backup recorded yet. A backup file keeps your 3 scanned sheets if this phone is lost."), findsOneWidget);
+    });
+
+    testWidgets('Not now closes it for 7 days', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      expect(find.text(title), findsNothing);
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 8))), height: 900);
+      expect(find.text(title), findsOneWidget);
+    });
+
+    testWidgets('Not now that cannot be saved says so and keeps the card', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      await tester.runAsync(() => db.customStatement(
+          "CREATE TRIGGER no_close BEFORE INSERT ON prefs WHEN NEW.key = 'backup_card_closed_at' BEGIN SELECT RAISE(ABORT, 'full'); END"));
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Could not save. Try again.'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+    });
+
+    testWidgets('Back up now runs the Settings backup, and the card goes once it is shared', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      final tmp = Directory.systemTemp.createTempSync('home_backup');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      var shares = 0;
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900, overrides: [
+        tempDirProvider.overrideWithValue(() async => tmp),
+        shareBackupProvider.overrideWithValue((_) async {
+          shares++;
+          return ShareResultStatus.success;
+        }),
+      ]);
+      await tester.tap(find.text('Back up now'));
+      await waitFor(tester, find.text('Save file'));
+      await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+      await tester.tap(find.text('Save file'));
+      for (var i = 0; i < 250 && find.text(title).evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await settle(tester);
+      expect(shares, 1);
+      expect(find.text(title), findsNothing);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('looks like the board${dark ? ' (dark)' : ''}', (tester) async {
+        final db = await backedUp(tester, last: 12);
+        await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now()), height: 760, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/home_backup_card${dark ? '_dark' : ''}.png'));
+      });
+    }
+  });
 
   testWidgets('the in-progress card shows the quiz being scanned and Continue scanning opens its class', (tester) async {
     final db = testDb(tester);
@@ -255,7 +536,6 @@ void main() {
   testWidgets('New quiz, the + in the title, opens its screen', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const QuizzesScreen());
-    expect(find.text('New quiz'), findsNothing);
     await tester.tap(find.byTooltip('New quiz'));
     await settle(tester);
     expect(find.byType(NewQuizScreen), findsOneWidget);
