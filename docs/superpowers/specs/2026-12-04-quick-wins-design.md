@@ -42,6 +42,9 @@ Every tap target is 48 or more.
    `ID digits set to 12 to fit Grade 8 Rizal.` It goes away on the next change to classes or digits.
 6. **Edit quiz with sheets out** (digits locked): ticking a class with longer IDs cannot raise them. The problem line says
    so, and **Save** is off until the class is unticked. Nothing is reprinted.
+   A class that was **already on the quiz** (for example, a longer ID was imported later) shows the same line but does
+   not block **Save**: blocking would lock the whole quiz. If a newly ticked class is also too long, the line names
+   only the new ones, and Save is off.
 7. **IDs longer than 12** (the sheet's most): the line says the sheet can't hold them. Raising stops at 12 and the
    quiz is blocked until that class is unticked or its IDs are fixed.
 8. **A quiz no longer fits** after a raise (12 columns take room): the existing count error shows, as for any change.

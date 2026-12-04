@@ -590,6 +590,34 @@ void main() {
       expect(saveOn(tester), isTrue);
     });
 
+    for (final scanned in [false, true]) {
+      testWidgets('with sheets out, a class already on the quiz shows the line and Save stays on (${scanned ? 'scanned' : 'printed'})', (tester) async {
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+        final c = await longClass(tester, db);
+        await tester.runAsync(() async {
+          await db.setQuizClasses(id, [c]);
+          await db.markPrinted(id);
+        });
+        if (scanned) await _sheet(tester, db, id, c);
+        await _pump(tester, db, id);
+        const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
+        expect(find.widgetWithText(FormError, line), findsOneWidget); // under Classes, not in the footer
+        expect(saveOn(tester), isTrue);
+
+        // a class ticked now still blocks, and the line is about it
+        await longClass(tester, db, name: 'Grade 8 Narra');
+        await settle(tester);
+        await _tap(tester, 'Classes');
+        await _tap(tester, 'Add another class');
+        await _tap(tester, 'Grade 8 Narra');
+        expect(find.widgetWithText(FormError, line.replaceFirst('Rizal', 'Narra')), findsNWidgets(2));
+        expect(saveOn(tester), isFalse);
+        await _tap(tester, 'Grade 8 Narra');
+        expect(saveOn(tester), isTrue);
+      });
+    }
+
     testWidgets('a quiz already assigned to a class with longer IDs shows the fix, and raises nothing by itself', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);

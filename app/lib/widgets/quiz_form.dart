@@ -333,7 +333,7 @@ class QuizFormValues extends ChangeNotifier {
 
 /// One row of "Classes taking it".
 class ClassChoice {
-  const ClassChoice({required this.list, required this.detail, this.longestId = 0, this.locked = false, this.shownFirst = true});
+  const ClassChoice({required this.list, required this.detail, this.longestId = 0, this.onQuiz = false, this.locked = false, this.shownFirst = true});
   final ClassList list;
   final String detail;
 
@@ -342,6 +342,9 @@ class ClassChoice {
 
   /// The most digits any ID on the class list has (see [longestId]).
   final int longestId;
+
+  /// Was on the quiz when Edit quiz opened.
+  final bool onQuiz;
 
   /// Has sheets on this quiz: it stays ticked.
   final bool locked;
@@ -355,20 +358,27 @@ class ClassChoice {
 int longestId(Iterable<Student> students, int classId) =>
     students.where((s) => s.classListId == classId).fold(0, (n, s) => max(n, s.studentId.length));
 
-/// Why the sheet's ID columns can't hold the ticked classes' IDs, and the digits that would ([use] null: none, from here).
-({String text, int? use})? idProblem(QuizFormValues v, List<ClassChoice> classes, {bool locked = false}) {
+/// Why the sheet's ID columns can't hold the ticked classes' IDs, the digits that would ([use] null: none, from here),
+/// and whether it blocks saving. With sheets out, a class already on the quiz only warns: blocking would lock the quiz.
+({String text, int? use, bool blocks})? idProblem(QuizFormValues v, List<ClassChoice> classes, {bool locked = false}) {
   var long = [for (final c in classes) if ((v.classIds.contains(c.id) || c.locked) && c.longestId > v.digits) c];
   if (long.isEmpty) return null;
+  var blocks = true;
+  if (locked) {
+    final added = [for (final c in long) if (!c.onQuiz) c];
+    blocks = added.isNotEmpty;
+    if (blocks) long = added; // the line is about what blocks
+  }
   final over = [for (final c in long) if (c.longestId > maxIdDigits) c];
   if (over.isNotEmpty) long = over;
   final one = long.length == 1;
   final n = long.fold(0, (n, c) => max(n, c.longestId));
   final ids = 'IDs in ${joinNames([for (final c in long) c.name])} have ${one ? '' : 'up to '}$n digits.';
-  if (over.isNotEmpty) return (text: '$ids An answer sheet holds at most $maxIdDigits. Shorten them in the class list.', use: null);
+  if (over.isNotEmpty) return (text: '$ids An answer sheet holds at most $maxIdDigits. Shorten them in the class list.', use: null, blocks: blocks);
   if (locked) {
-    return (text: "$ids The printed sheets hold ${v.digits}, so ${one ? "this class" : "these classes"} can't use this quiz. Make a new quiz for ${one ? 'it' : 'them'}.", use: null);
+    return (text: "$ids The printed sheets hold ${v.digits}, so ${one ? "this class" : "these classes"} can't use this quiz. Make a new quiz for ${one ? 'it' : 'them'}.", use: null, blocks: blocks);
   }
-  return (text: '$ids This sheet holds ${v.digits}.', use: n);
+  return (text: '$ids This sheet holds ${v.digits}.', use: n, blocks: blocks);
 }
 
 class FieldLabel extends StatelessWidget {

@@ -279,13 +279,14 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                     list: c,
                     detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
                     longestId: longest,
+                    onQuiz: sheets > 0 || _startClasses.contains(c.id),
                     locked: sheets > 0,
                     shownFirst: d.assigned.contains(c.id),
                   );
                 }(),
             ];
-            final ids = idProblem(v, classes, locked: locked)?.text;
-            final problem = ids ?? (changed ? v.error : null);
+            final ids = idProblem(v, classes, locked: locked);
+            final problem = (ids?.blocks ?? false ? ids!.text : null) ?? (changed ? v.error : null);
             final ready = v.trimmedName.isNotEmpty && problem == null && !v.passError && v.noteOk;
             final p = context.palette;
             return FormPage(
