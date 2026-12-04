@@ -8,6 +8,7 @@ import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
 const _sections = [{'type': 'options', 'options': 4, 'count': 10}];
@@ -215,7 +216,22 @@ void main() {
       ]);
       final readMe = _rows(file, 'Read me').expand((r) => r).join(' ');
       expect(readMe, contains("Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz's own pass mark. "
-          "Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. A sheet with anything still to check"));
+          "Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: "
+          "it is in none of that quiz's numbers. A sheet with anything still to check"));
+    });
+
+    test('a late joiner reads Not on the list yet, grey, and the Read me says what it means', () async {
+      final db = AppDb.open(source);
+      final ben = (await db.allStudents()).firstWhere((s) => s.studentId == '000018').id;
+      await (db.update(db.students)..where((s) => s.id.equals(ben))).write(StudentsCompanion(addedAt: Value(DateTime(2100))));
+      final file = '${tmp.path}/late.xlsx';
+      await writeBackupXlsx(db, file);
+      await db.close();
+      final row = _body(file, 'Scores').firstWhere((r) => r.length > 9 && r[3] == '000018' && r[4] == 'Math Quiz 3');
+      expect(row.sublist(6), ['', '10', '', 'Not on the list yet']);
+      expect(utf8.decode(_parts(file)['xl/worksheets/sheet${_sheetNames.indexOf('Scores') + 1}.xml']!), matches(RegExp(r's="1[01]" t="inlineStr"><is><t xml:space="preserve">Not on the list yet<')));
+      expect(_rows(file, 'Read me').expand((r) => r).join(' '),
+          contains("Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz's numbers."));
     });
 
     test('a quiz with a sheet that cannot be read makes no 0: that sheet may be the Missed student\'s', () async {

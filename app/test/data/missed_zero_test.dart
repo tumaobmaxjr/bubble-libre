@@ -210,6 +210,32 @@ void main() {
     expect((await dash(q1)).$1.total, 2);
   });
 
+  test('a roster added after scanning: the class\'s first roster was there all along', () async {
+    final late = await db.addClassList('Grade 9');
+    final a = await quizFor(db, 'Quiz A', late, DateTime(2026, 9, 1));
+    await sheetFor(db, a, late, null, 20, id: '004300');
+    final b = await quizFor(db, 'Quiz B', late, DateTime(2026, 9, 2));
+    await sheetFor(db, b, late, null, 20, id: '004300');
+    await db.update(db.sheets).write(SheetsCompanion(createdAt: Value(DateTime(2026, 9, 3)))); // scanned well before the import
+    final ids = await db.addStudents(late, [(studentId: '004300', name: 'Dee Tan'), (studentId: '004301', name: 'Eve Uy'), (studentId: '004302', name: 'Fay Go')]);
+    expect((await rowOf(ids[0], a)).percent, 100);
+    for (final absent in ids.skip(1)) {
+      expect((await rowOf(absent, a)).countsAsZero, isTrue);
+    }
+    final (s, n) = await dash(a, late);
+    expect((s.total, s.zeros(newerQuizExists: n)), (3, 2));
+    // the next one added to that roster is a late joiner
+    final gil = await db.addStudent(classListId: late, studentId: '004303', name: 'Gil Sy');
+    expect((await db.studentsIn(late)).singleWhere((s) => s.id == gil).addedAt, isNotNull);
+  });
+
+  test('only moved-in sheets: the class has not taken the quiz, so a student added after its day is in its total', () async {
+    await db.update(db.sheets).write(const SheetsCompanion(movedFrom: Value('class')));
+    final dee = await db.addStudent(classListId: cls, studentId: '004220', name: 'Dee Tan');
+    await (db.update(db.students)..where((s) => s.id.equals(dee))).write(StudentsCompanion(addedAt: Value(DateTime(2026, 9, 2))));
+    expect((await quizSummaries(db)).single.classes.single.total, 4);
+  });
+
   test('a student from before addedAt (null) was there', () async {
     await (db.update(db.sheets)).write(SheetsCompanion(createdAt: Value(DateTime(2020))));
     await db.update(db.students).write(const StudentsCompanion(addedAt: Value(null)));
@@ -247,7 +273,7 @@ void main() {
   });
 
   test('addedAt goes through the Excel backup and back', () async {
-    final added = (await db.studentsIn(cls)).first.addedAt;
+    final added = (await db.studentsIn(cls)).singleWhere((s) => s.id == cy).addedAt;
     expect(added, isNotNull);
     await (db.update(db.students)..where((s) => s.id.equals(ben))).write(const StudentsCompanion(addedAt: Value(null)));
     final dir = Directory.systemTemp.createTempSync('added_at');
@@ -257,6 +283,6 @@ void main() {
     expect(await db.backupContents('${dir.path}/r.sqlite'), isNotNull);
     final restored = AppDb.open(File('${dir.path}/r.sqlite'));
     addTearDown(restored.close);
-    expect({for (final s in await restored.studentsIn(cls)) s.id: s.addedAt}, {ana: added, ben: null, cy: (await db.studentsIn(cls)).last.addedAt});
+    expect({for (final s in await restored.studentsIn(cls)) s.id: s.addedAt}, {ana: null, ben: null, cy: added});
   });
 }

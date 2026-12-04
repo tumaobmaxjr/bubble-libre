@@ -208,7 +208,7 @@ as `today`.
    absent students in their own segment, and its legend reads `{n} absent: counts as 0`.
 4b. **Only students who were there.** A Missed 0 is only for a student who was on the class list when the class took
    the quiz: the time of the class's first own sheet on it, else the quiz's day. `Students.addedAt` (schema v8) is set
-   when a student is added, or added again after removal; students from before v8 were there. Anyone added later reads
+   when a student is added, or added again after removal; students from before v8, and a class's first roster, were there. Anyone added later reads
    `Not on the list yet` (a dash) and is out of that quiz's numbers; a sheet of theirs counts as anyone's.
 4c. **Newer quiz.** A quiz makes older ones Done only if the class has a sheet of its own on it that was not moved in.
 5. **Where it shows.** The row shows `0/20` in red with `0% · Missed` under it. The note
@@ -252,8 +252,8 @@ as `today`.
 | Printed card average label | `Average` (was `Average of quizzes taken`) |
 | Row of a student added after the quiz | `Not on the list yet` |
 | Mark sheet row `Clear mark` | `Back to Missed: counts as 0 once the quiz is Done.` (was `Back to Missed: counts as missing again.`) |
-| Excel Result | `Missed` (Done) · `Not scanned` (not Done) |
-| Excel Read me, results line | `Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz's own pass mark. Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. …` (the rest unchanged) |
+| Excel Result | `Missed` (Done) · `Not scanned` (not Done) · `Not on the list yet` (added later) |
+| Excel Read me, results line | `Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz's own pass mark. Missed means no sheet once the class's quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz's numbers. …` (the rest unchanged) |
 | Release note | `Averages now count a missed quiz as 0 once the class's quiz is Done. Mark a student Excused or Exempt to leave it out. Averages from earlier quizzes may change.` |
 
 ## Questions for the owner

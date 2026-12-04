@@ -24,7 +24,7 @@ const _readMe = [
   'To bring this data back, choose Restore from a file in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
   'Classes, Students and Quizzes list what is on the phone. Scores has a row for each student on each quiz their class list uses, with the columns Class, Last name, First name, Student ID, Quiz, Quiz date, Score, Out of, Percent and Result.',
-  'Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. Missed means no sheet once the class\'s quiz is Done: it counts as 0. Not scanned means no sheet yet. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score.',
+  'Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. Missed means no sheet once the class\'s quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz\'s numbers. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score.',
   'A student who was removed but has a sheet stays on Scores, with Removed after their result. A sheet not yet matched to a student has its own row, with no name.',
   'This file holds full student names and IDs. Share it only with school staff.',
 ];
@@ -120,7 +120,7 @@ String _sheetXml(_Tab tab) {
       final banded = style == 3;
       final inTable = head != null && r > head;
       // the Result words that stand out: red bold, or grey
-      final word = inTable && value is String ? (value.startsWith('Below pass mark') ? 8 : value.startsWith('Not scanned') ? 10 : 0) : 0;
+      final word = inTable && value is String ? (value.startsWith('Below pass mark') ? 8 : value.startsWith('Not scanned') || value.startsWith('Not on the list') ? 10 : 0) : 0;
       final look = r >= 1 && r <= 3 && c == 0 ? 4
           : r == head && numeric.contains(c) ? 12
           : c == tab.percent && inTable ? (banded ? 6 : 5)
@@ -161,6 +161,7 @@ String _result(ReportRow row) => switch (row.result) {
       ReportResult.passed => 'Passed',
       ReportResult.below => 'Below pass mark',
       ReportResult.missed when row.countsAsZero => 'Missed',
+      ReportResult.notScanned when row.notOnList => 'Not on the list yet',
       ReportResult.missed || ReportResult.notScanned => 'Not scanned',
       ReportResult.toCheck || ReportResult.noKey || ReportResult.notMatched => 'To check',
       ReportResult.excused => 'Excused',
