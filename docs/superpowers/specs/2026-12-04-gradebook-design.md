@@ -229,3 +229,11 @@ list for every quiz (§5 of quick wins). An unreadable quiz or sheet is left out
    `Not scanned`?
 5. **Removed students** with a sheet are listed under the table. Keep them, or leave them out of the gradebook (they
    stay in the backup)?
+
+## Owner's answers (2026-12-04)
+
+1. **Percent block:** keep both blocks, scores then percents.
+2. **Different pass marks:** Result compares the average with the mean of the pass marks, as designed.
+3. **A quiz still to check:** strict. No Average or Result; both cells say "To check" until it is checked.
+4. **Quizzes not taken yet:** left out, and named on the "Left out" line.
+5. **Removed students** with a sheet: listed under the table, as designed.
