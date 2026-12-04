@@ -511,6 +511,7 @@ void main() {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 2}], key: _key);
       await _pump(tester, db, id);
+      await _tap(tester, 'More options');
       await tester.tap(find.byTooltip('More ID digits'));
       await settle(tester);
       await _tap(tester, 'Save changes');
@@ -526,6 +527,7 @@ void main() {
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
       await tester.runAsync(() => db.markPrinted(id));
       await _pump(tester, db, id);
+      await _tap(tester, 'More options');
       expect(button(tester, 'More ID digits').onPressed, isNull);
       expect(button(tester, 'Fewer ID digits').onPressed, isNull);
       expect(find.text('Locked: sheets are out there'), findsOneWidget);
@@ -537,7 +539,67 @@ void main() {
       final cls = await tester.runAsync(() => db.addClassList('A'));
       await _sheet(tester, db, id, cls!);
       await _pump(tester, db, id);
+      await _tap(tester, 'More options');
       expect(button(tester, 'More ID digits').onPressed, isNull);
+    });
+
+    Future<int> longClass(WidgetTester tester, AppDb db, {String name = 'Grade 8 Rizal'}) async => (await tester.runAsync(() async {
+          final c = await db.addClassList(name);
+          await db.addStudent(classListId: c, studentId: '100000000001', name: 'Ana');
+          return c;
+        }))!;
+
+    bool saveOn(WidgetTester tester) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed != null;
+
+    Future<void> tickRizal(WidgetTester tester) async {
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Add another class'); // shows the others
+      await _tap(tester, 'Grade 8 Rizal');
+    }
+
+    testWidgets('with no sheet out, ticking a class with longer IDs raises them', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await longClass(tester, db);
+      await _pump(tester, db, id);
+      expect(find.textContaining('matched to students'), findsNothing); // New quiz's note only
+      await tickRizal(tester);
+      expect(find.text('ID digits set to 12 to fit Grade 8 Rizal.'), findsOneWidget);
+      await _tap(tester, 'Save changes');
+      await _tap(tester, 'Save changes'); // the sheet that lists the new class
+      expect(studentIdDigits(await _get(tester, db, id)), 12);
+    });
+
+    testWidgets('with sheets out they cannot be raised: the line says so and Save is off until unticked', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await longClass(tester, db);
+      await tester.runAsync(() => db.markPrinted(id));
+      await _pump(tester, db, id);
+      expect(saveOn(tester), isTrue);
+      await tickRizal(tester);
+      const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
+      expect(find.widgetWithText(FormError, line), findsNWidgets(2));
+      expect(find.textContaining('Use 12 digits'), findsNothing);
+      expect(find.textContaining('ID digits set to'), findsNothing);
+      await _tap(tester, 'More options');
+      expect(find.text('6'), findsOneWidget);
+      expect(saveOn(tester), isFalse);
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text(line), findsNothing);
+      expect(saveOn(tester), isTrue);
+    });
+
+    testWidgets('a quiz already assigned to a class with longer IDs shows the fix, and raises nothing by itself', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      final c = await longClass(tester, db);
+      await tester.runAsync(() => db.setQuizClasses(id, [c]));
+      await _pump(tester, db, id);
+      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(saveOn(tester), isFalse);
+      await _tap(tester, 'Use 12 digits');
+      expect(saveOn(tester), isTrue);
     });
   });
 

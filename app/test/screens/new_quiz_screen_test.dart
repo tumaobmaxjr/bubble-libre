@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
@@ -467,6 +468,9 @@ void main() {
     testWidgets('start at 6 and stop at 4 and 12', (tester) async {
       final db = testDb(tester);
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      expect(find.text('Student ID digits'), findsNothing); // inside More options
+      expect(find.text('No date · 6 ID digits'), findsNothing);
+      await _tap(tester, 'More options');
       expect(find.text('Student ID digits'), findsOneWidget);
       expect(find.text('6'), findsOneWidget);
       await step(tester, 'Fewer ID digits', 2);
@@ -482,6 +486,7 @@ void main() {
       await tester.runAsync(() => db.setPref('paper', 'a4'));
       await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
       await tester.enterText(_name(), 'Long IDs');
+      await _tap(tester, 'More options');
       await step(tester, 'More ID digits', 6);
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '89');
@@ -498,6 +503,216 @@ void main() {
       expect(id.colLabels, hasLength(12));
       expect(questionCount(templateOf(quiz)), 88);
     });
+  });
+
+  group('ID digits follow the class', () {
+    /// Classes by name, each with the given student IDs. Returns their ids.
+    Future<List<int>> classes(WidgetTester tester, AppDb db, Map<String, List<String>> lists) async => (await tester.runAsync(() async {
+          await db.setPref('paper', 'a4');
+          return [
+            for (final MapEntry(key: name, value: ids) in lists.entries)
+              await () async {
+                final c = await db.addClassList(name);
+                for (final (i, id) in ids.indexed) {
+                  await db.addStudent(classListId: c, studentId: id, name: '$name $i');
+                }
+                return c;
+              }(),
+          ];
+        }))!;
+
+    Future<void> open(WidgetTester tester, AppDb db, {double height = _tall, Brightness brightness = Brightness.light}) async {
+      await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 18)), height: height, brightness: brightness);
+      await tester.enterText(_name(), 'Math Quiz 4');
+      await settle(tester);
+    }
+
+    Future<void> lower(WidgetTester tester, int times) async {
+      for (var i = 0; i < times; i++) {
+        await tester.tap(find.byTooltip('Fewer ID digits'));
+        await settle(tester);
+      }
+    }
+
+    bool enabled(WidgetTester tester) {
+      final primary = tester.widget<FilledButton>(_primary('Create and print')).onPressed != null;
+      expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save draft')).onPressed != null, primary);
+      return primary;
+    }
+
+    const rizal = 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.';
+    const raised = 'ID digits set to 12 to fit Grade 8 Rizal.';
+    const twelve = '100000000001';
+
+    testWidgets('ticking a class raises them with a note, unticking leaves them, going lower blocks until fixed', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': ['4217', twelve]}); // mixed lengths: the longest
+      await open(tester, db);
+      expect(find.text('No date · 6 ID digits'), findsNothing); // today is prefilled
+      expect(find.textContaining('· 6 ID digits'), findsOneWidget);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text(raised), findsOneWidget);
+      expect(find.textContaining('· 12 ID digits'), findsOneWidget);
+      expect(enabled(tester), isTrue);
+
+      await _tap(tester, 'Grade 8 Rizal'); // unticked
+      expect(find.text(raised), findsNothing); // gone on the next change
+      expect(find.textContaining('· 12 ID digits'), findsOneWidget);
+
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text(raised), findsNothing); // nothing was raised
+      await _tap(tester, 'More options');
+      await lower(tester, 6);
+      expect(find.text(rizal), findsNWidgets(2)); // under Classes and in the footer
+      expect(find.widgetWithText(FormError, rizal), findsNWidgets(2));
+      expect(enabled(tester), isFalse);
+      // the keyboard's Done saves nothing either
+      await tester.enterText(_name(), 'Math Quiz 5');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), isEmpty);
+
+      await _tap(tester, 'Use 12 digits');
+      expect(find.text(rizal), findsNothing);
+      expect(find.text('12'), findsOneWidget);
+      expect(enabled(tester), isTrue);
+      await _tap(tester, 'Save draft');
+      expect(studentIdDigits((await tester.runAsync(db.allQuizzes))!.single), 12);
+    });
+
+    testWidgets('the note goes when the digits change', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': ['10000001']});
+      await open(tester, db);
+      await _tap(tester, 'More options');
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text('ID digits set to 8 to fit Grade 8 Rizal.'), findsOneWidget);
+      await tester.tap(find.byTooltip('More ID digits'));
+      await settle(tester);
+      expect(find.textContaining('ID digits set to'), findsNothing);
+    });
+
+    testWidgets('every class that is too long is named', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Malunggay': ['004217'], 'Grade 8 Narra': ['10000001'], 'Grade 8 Rizal': [twelve]});
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      for (final c in ['Grade 8 Malunggay', 'Grade 8 Narra', 'Grade 8 Rizal']) {
+        await _tap(tester, c);
+      }
+      await _tap(tester, 'More options');
+      await lower(tester, 6);
+      expect(find.text('IDs in Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      await lower(tester, 1);
+      expect(find.text('IDs in Grade 8 Malunggay, Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 5.'), findsNWidgets(2));
+    });
+
+    testWidgets('a removed student\'s long ID is ignored', (tester) async {
+      final db = testDb(tester);
+      final c = (await classes(tester, db, {'Grade 8 Rizal': ['004217']})).single;
+      await tester.runAsync(() async => db.removeStudent(await db.addStudent(classListId: c, studentId: twelve, name: 'Left')));
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.textContaining('ID digits set to'), findsNothing);
+      expect(find.textContaining('· 6 ID digits'), findsOneWidget);
+    });
+
+    testWidgets('IDs longer than a sheet holds: raised to 12, a line with no button, blocked until unticked', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': ['10000000000001']});
+      await open(tester, db);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsNWidgets(2));
+      expect(find.textContaining('ID digits set to'), findsNothing);
+      expect(find.textContaining('Use '), findsNothing);
+      expect(find.textContaining('· 12 ID digits'), findsOneWidget);
+      expect(enabled(tester), isFalse);
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(enabled(tester), isTrue);
+    });
+
+    testWidgets('a class ticked from the start (New quiz from a class) raises them too', (tester) async {
+      final db = testDb(tester);
+      final c = (await classes(tester, db, {'Grade 8 Rizal': [twelve]})).single;
+      await pumpScreen(tester, db, NewQuizScreen(initialClassId: c), height: _tall);
+      expect(find.text(raised), findsOneWidget);
+      expect(find.textContaining('· 12 ID digits'), findsOneWidget);
+    });
+
+    testWidgets('a retake quiz keeps the original\'s digits', (tester) async {
+      final db = testDb(tester);
+      final c = (await classes(tester, db, {'Grade 8 Rizal': ['004217']})).single;
+      final from = (await tester.runAsync(() async {
+        final id = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 9, 'sections': [{...abcd, 'count': 10}]});
+        await db.setQuizClasses(id, [c]);
+        return (await db.getQuiz(id))!;
+      }))!;
+      await pumpScreen(tester, db, NewQuizScreen(from: from, retake: true), height: _tall);
+      expect(find.textContaining('· 9 ID digits'), findsOneWidget);
+      expect(find.textContaining('ID digits set to'), findsNothing);
+    });
+
+    const noClass = "Sheets can't be matched to students until you add a class.";
+    const noTick = "Sheets can't be matched to students until you tick a class.";
+
+    testWidgets('with no class lists a note offers to add one, and Create and print stays on', (tester) async {
+      final db = testDb(tester);
+      await open(tester, db);
+      expect(find.text(noClass), findsOneWidget);
+      expect(find.text(noTick), findsNothing);
+      expect(enabled(tester), isTrue);
+      await expectGuidelines(tester);
+      await _tap(tester, 'Add a class');
+      expect(find.byType(NewClassScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text(noClass), findsOneWidget);
+    });
+
+    testWidgets('with classes and none ticked the note asks for a tick', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': ['004217']});
+      await open(tester, db);
+      expect(find.text(noTick), findsOneWidget);
+      expect(find.text('Add a class'), findsNothing);
+      expect(enabled(tester), isTrue);
+      await _tap(tester, 'Classes');
+      await _tap(tester, 'Grade 8 Rizal');
+      expect(find.text(noTick), findsNothing);
+    });
+
+    for (final dark in [false, true]) {
+      final suffix = dark ? '_dark' : '';
+      testWidgets('the raise note and the problem line look right$suffix', (tester) async {
+        final db = testDb(tester);
+        await classes(tester, db, {'Grade 8 Malunggay': ['004217'], 'Grade 8 Rizal': [twelve]});
+        await open(tester, db, brightness: dark ? Brightness.dark : Brightness.light);
+        await _tap(tester, 'Classes');
+        await _tap(tester, 'Grade 8 Malunggay');
+        await _tap(tester, 'Grade 8 Rizal');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_id_raised$suffix.png'));
+        await _tap(tester, 'Classes');
+        await _tap(tester, 'More options');
+        await lower(tester, 6);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_id_problem$suffix.png'));
+      });
+
+      testWidgets('the no-class note looks right$suffix', (tester) async {
+        final db = testDb(tester);
+        await tester.runAsync(() => db.setPref('paper', 'a4'));
+        await open(tester, db, height: 844, brightness: dark ? Brightness.dark : Brightness.light);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_no_class$suffix.png'));
+      });
+    }
   });
 
   for (final (brightness, golden) in [(Brightness.light, 'new_quiz_screen'), (Brightness.dark, 'new_quiz_screen_dark')]) {
@@ -654,7 +869,7 @@ void main() {
     testWidgets('choosing 2, then raising digits to 12 with A to E past 10 questions moves to 1 and says so', (tester) async {
       await open(tester);
       await _tap(tester, 'A to E');
-      await _tap(tester, 'cut in half');
+      await _tap(tester, 'cut in half'); // open() leaves More options open, with the stepper in it
       for (var i = 0; i < 6; i++) {
         await tester.tap(find.byTooltip('More ID digits'));
         await settle(tester);

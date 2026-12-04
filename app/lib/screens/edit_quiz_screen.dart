@@ -16,6 +16,7 @@ import 'quiz_screen.dart';
 
 const _recordOnly = {'code', 'matrix', 'ordinal_scale'}; // no answer to set
 
+// each class with the digits of its longest ID
 typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned, Quiz? original});
 
 /// Changes a quiz. Nothing is written until Save changes, which pops true.
@@ -256,7 +257,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return (
           quiz: quiz,
           sheets: await db.sheetsFor(quiz.id),
-          lists: [for (final c in await db.allClassLists()) (c, students.where((s) => s.classListId == c.id).length)],
+          lists: [for (final c in await db.allClassLists()) (c, longestId(students, c.id))],
           assigned: await db.classesOf(quiz.id),
           original: quiz.retakeOf == null ? null : await db.getQuiz(quiz.retakeOf!),
         );
@@ -270,14 +271,29 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           listenable: v,
           builder: (context, _) {
             final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
-            final ready = v.trimmedName.isNotEmpty && (!changed || v.error == null) && !v.passError && v.noteOk;
+            final classes = [
+              for (final (c, longest) in d.lists)
+                () {
+                  final sheets = d.sheets.where((s) => s.classListId == c.id).length;
+                  return ClassChoice(
+                    list: c,
+                    detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
+                    longestId: longest,
+                    locked: sheets > 0,
+                    shownFirst: d.assigned.contains(c.id),
+                  );
+                }(),
+            ];
+            final ids = idProblem(v, classes, locked: locked)?.text;
+            final problem = ids ?? (changed ? v.error : null);
+            final ready = v.trimmedName.isNotEmpty && problem == null && !v.passError && v.noteOk;
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',
               centered: true,
               title: 'Edit quiz',
-              summary: changed && v.error != null
-                  ? FormError(v.error!)
+              summary: problem != null
+                  ? FormError(problem)
                   : n == 0
                       ? null
                       : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
@@ -306,18 +322,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   perPageLocked: locked,
                   answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
                   moreExtra: _ruleField(d),
-                  classes: [
-                    for (final (c, _) in d.lists)
-                      () {
-                        final sheets = d.sheets.where((s) => s.classListId == c.id).length;
-                        return ClassChoice(
-                          list: c,
-                          detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
-                          locked: sheets > 0,
-                          shownFirst: d.assigned.contains(c.id),
-                        );
-                      }(),
-                  ],
+                  classes: classes,
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
