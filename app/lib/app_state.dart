@@ -178,6 +178,7 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         final restored = ref.read(dbProvider);
         // opening it runs the migrations
         await restored.keepTemplateIds(memory.$1, memory.$2);
+        await restored.markBackedUp(); // everything on the phone now came from a file
       } catch (_) {
         if (swapped) {
           try {

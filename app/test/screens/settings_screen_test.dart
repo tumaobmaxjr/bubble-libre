@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
+import 'scan_helpers.dart';
 
 /// The whole app on a phone tall enough to show all of Settings, opened from the gear.
 Future<void> pumpApp(WidgetTester tester, List<Override> overrides) async {
@@ -348,6 +349,78 @@ void main() {
     await settle(tester);
   });
 
+  group('the backup date moves only on a hand-off', () {
+    const dismissed = "The backup wasn't shared, so it isn't counted. Try again when you're ready.";
+    final old = DateTime(2026, 1, 1).toIso8601String();
+
+    for (final (name, status) in [
+      ('success', ShareResultStatus.success),
+      ('unavailable', ShareResultStatus.unavailable),
+      ('dismissed', ShareResultStatus.dismissed),
+      ('a throw', null),
+    ]) {
+      testWidgets(name, (tester) async {
+        final db = testDb(tester);
+        await tester.runAsync(() => db.setPref('last_backup_at', old));
+        var shared = false;
+        await pumpApp(tester, [
+          dbProvider.overrideWithValue(db),
+          tempDirProvider.overrideWithValue(() async => tmp),
+          shareBackupProvider.overrideWithValue((_) async {
+            shared = true;
+            return status ?? (throw StateError('no share menu'));
+          }),
+        ]);
+        final before = DateTime.now();
+        await tester.tap(find.text('Back up to a file'));
+        await waitFor(tester, find.text('Save file'));
+        await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+        await tester.tap(find.text('Save file'));
+        for (var i = 0; i < 100 && !shared; i++) {
+          await frames(tester);
+        }
+        await settle(tester);
+        final now = (await tester.runAsync(() => db.getPref('last_backup_at')))!;
+        if (status == ShareResultStatus.success || status == ShareResultStatus.unavailable) {
+          expect(DateTime.parse(now).isBefore(before), isFalse);
+          expect(find.text('Last backup: today'), findsOneWidget);
+        } else {
+          expect(now, old);
+        }
+        expect(find.text(dismissed), status == ShareResultStatus.dismissed ? findsOneWidget : findsNothing);
+        expect(find.text('Could not make the backup. Try again.'), status == null ? findsOneWidget : findsNothing);
+      });
+    }
+  });
+
+  group('the Back up row says when the last backup was', () {
+    testWidgets('never on a fresh install, not recorded yet once there is data', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
+      expect(find.text('Last backup: never'), findsOneWidget);
+      await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 5}]);
+      await settle(tester);
+      expect(find.text('Last backup: not recorded yet'), findsOneWidget);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('with sheets since, as on the board${dark ? ' (dark)' : ''}', (tester) async {
+        final db = testDb(tester);
+        final (quiz, list) = await seedClassQuiz(tester, db);
+        await tester.runAsync(() async {
+          for (var i = 0; i < 2; i++) {
+            await db.addSheet(quizId: quiz, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+          }
+          await db.setPref('last_backup_at', DateTime.now().subtract(const Duration(days: 12)).toIso8601String());
+        });
+        await pumpScreen(tester, db, const SettingsScreen(), height: 1060, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
+        expect(find.text('Last backup: 12 days ago · 2 sheets since'), findsOneWidget);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_backup${dark ? '_dark' : ''}.png'));
+      });
+    }
+  });
+
   testWidgets('a second back up tap does nothing while one runs', (tester) async {
     final db = testDb(tester);
     final done = Completer<ShareResultStatus>();
@@ -507,6 +580,28 @@ void main() {
       await waitFor(tester, find.text('Restored from the backup'));
       await settle(tester);
     });
+  });
+
+  testWidgets('a restore counts as a backup made now, and forgets Not now', (tester) async {
+    final live = await quizFile(tester, '${tmp.path}/live.sqlite', 'On this phone');
+    final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'From the old phone');
+    final old = DateTime(2026, 1, 1).toIso8601String();
+    await tamper(tester, backup, [
+      "INSERT INTO prefs (key, value) VALUES ('last_backup_at', '$old'), ('backup_card_closed_at', '$old')",
+    ]);
+    await pumpOnFile(tester, live, backup.path);
+    final before = DateTime.now();
+    await tester.ensureVisible(find.text('Restore from a file'));
+    await tester.tap(find.text('Restore from a file'));
+    await waitFor(tester, find.text('Replace everything on this phone?'));
+    await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
+    await tester.tap(find.text('Replace'));
+    await waitFor(tester, find.text('Restored from the backup'));
+    await settle(tester);
+    final db = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(dbProvider);
+    final s = (await tester.runAsync(db.backupState))!;
+    expect(s.lastBackup!.isBefore(before), isFalse);
+    expect(s.closedAt, isNull);
   });
 
   testWidgets('restoring a backup brings back its quizzes after asking first', (tester) async {

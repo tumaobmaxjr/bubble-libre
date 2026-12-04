@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 import 'package:flutter/material.dart' show Icons, Brightness, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
@@ -234,6 +239,94 @@ void main() {
   }
 
   final today = DateTime(2026, 11, 4);
+
+  group('backup card', () {
+    const title = "Back up this week's scores";
+
+    /// A quiz in progress with [sheets] sheets saved today, last backed up [last] days before [now].
+    Future<AppDb> backedUp(WidgetTester tester, {int? last, int sheets = 3}) async {
+      final db = testDb(tester);
+      await scanned(tester, db, 'Math Quiz 3', DateTime(2026, 10, 30), 'Grade 8 Malunggay',
+          rights: [for (var i = 0; i < sheets; i++) 9], classSize: 8);
+      if (last != null) {
+        await tester.runAsync(() => db.setPref('last_backup_at', DateTime.now().subtract(Duration(days: last)).toIso8601String()));
+        // saved after that backup
+        await tester.runAsync(() => db.update(db.sheets).write(SheetsCompanion(createdAt: Value(DateTime.now()))));
+      }
+      return db;
+    }
+
+    testWidgets('under the in-progress card, and never in a search', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      const body = 'Your last backup was 12 days ago. 3 sheets were scanned since. A backup file keeps them if this phone is lost.';
+      expect(find.text(body), findsOneWidget);
+      expect(find.bySemanticsLabel('$title. $body'), findsOneWidget);
+      expect(tester.getTopLeft(find.text(title)).dy, greaterThan(tester.getBottomLeft(find.text('3 / 8 scanned')).dy));
+      expect(find.widgetWithText(FilledButton, 'Back up now'), findsOneWidget);
+      await expectGuidelines(tester);
+      handle.dispose();
+      await tester.tap(find.byTooltip('Search quizzes'));
+      await settle(tester);
+      expect(find.text(title), findsNothing);
+    });
+
+    testWidgets('none right after the first scan', (tester) async {
+      await pumpScreen(tester, await backedUp(tester), const QuizzesScreen(), height: 900);
+      expect(find.text(title), findsNothing);
+    });
+
+    testWidgets('never backed up: shows once the oldest sheet is 7 days old', (tester) async {
+      final db = await backedUp(tester);
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 7))), height: 900);
+      expect(find.text("You haven't made a backup yet. A backup file keeps your 3 scanned sheets if this phone is lost."), findsOneWidget);
+    });
+
+    testWidgets('Not now closes it for 7 days', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      expect(find.text(title), findsNothing);
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now().add(const Duration(days: 8))), height: 900);
+      expect(find.text(title), findsOneWidget);
+    });
+
+    testWidgets('Back up now runs the Settings backup, and the card goes once it is shared', (tester) async {
+      final db = await backedUp(tester, last: 12);
+      final tmp = Directory.systemTemp.createTempSync('home_backup');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      var shares = 0;
+      await pumpScreen(tester, db, const QuizzesScreen(), height: 900, overrides: [
+        tempDirProvider.overrideWithValue(() async => tmp),
+        shareBackupProvider.overrideWithValue((_) async {
+          shares++;
+          return ShareResultStatus.success;
+        }),
+      ]);
+      await tester.tap(find.text('Back up now'));
+      await waitFor(tester, find.text('Save file'));
+      await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+      await tester.tap(find.text('Save file'));
+      for (var i = 0; i < 250 && find.text(title).evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await settle(tester);
+      expect(shares, 1);
+      expect(find.text(title), findsNothing);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('looks like the board${dark ? ' (dark)' : ''}', (tester) async {
+        final db = await backedUp(tester, last: 12);
+        await pumpScreen(tester, db, QuizzesScreen(today: DateTime.now()), height: 760, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/home_backup_card${dark ? '_dark' : ''}.png'));
+      });
+    }
+  });
 
   testWidgets('the in-progress card shows the quiz being scanned and Continue scanning opens its class', (tester) async {
     final db = testDb(tester);

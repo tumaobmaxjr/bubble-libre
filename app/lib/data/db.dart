@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../sheet/template.dart' show markerBlock;
+import 'backup_reminder.dart' show BackupState;
 
 part 'db.g.dart';
 
@@ -557,18 +558,41 @@ class AppDb extends _$AppDb {
         .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
   }
 
+  Future<bool> _any(TableInfo table, [Expression<bool>? where]) async {
+    final n = countAll(filter: where);
+    return (await (selectOnly(table)..addColumns([n])).getSingle()).read(n)! > 0;
+  }
+
+  /// What the Back up row and Home's reminder go by.
+  Future<BackupState> backupState() async {
+    final last = DateTime.tryParse(await getPref('last_backup_at') ?? '');
+    final n = countAll(), oldest = sheets.createdAt.min();
+    final query = selectOnly(sheets)..addColumns([n, oldest]);
+    if (last != null) query.where(sheets.createdAt.isBiggerThanValue(last));
+    final since = await query.getSingle();
+    return (
+      lastBackup: last,
+      closedAt: DateTime.tryParse(await getPref('backup_card_closed_at') ?? ''),
+      sheetsSince: since.read(n)!,
+      oldestSince: since.read(oldest),
+      hasData: await _any(quizzes) || await _any(classLists),
+    );
+  }
+
+  /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
+  Future<void> markBackedUp() => transaction(() async {
+        await setPref('last_backup_at', DateTime.now().toIso8601String());
+        await (delete(prefs)..where((p) => p.key.equals('backup_card_closed_at'))).go();
+      });
+
   /// Home's first-run steps: whether any class has a student, and whether any sheet was ever saved.
   Future<({bool student, bool sheet})> firstSteps() async {
-    Future<bool> any(TableInfo table, [Expression<bool>? where]) async {
-      final n = countAll(filter: where);
-      return (await (selectOnly(table)..addColumns([n])).getSingle()).read(n)! > 0;
-    }
     var sheet = await getPref('had_sheet') != null;
-    if (!sheet && await any(sheets)) {
+    if (!sheet && await _any(sheets)) {
       sheet = true;
       await setPref('had_sheet', '1'); // saved by an older version, or restored from its backup
     }
-    return (student: await any(students, students.removedAt.isNull()), sheet: sheet);
+    return (student: await _any(students, students.removedAt.isNull()), sheet: sheet);
   }
 
   Future<List<Student>> allStudents({bool includeRemoved = false}) =>

@@ -1,11 +1,10 @@
-import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
@@ -21,75 +20,7 @@ import '../widgets/app_bottom_bar.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  /// A backup or restore is running. Static: a restore rebuilds this screen on the new database.
-  static bool _running = false;
-
-  /// Runs [work] unless a backup or restore is already running, whose second tap does nothing.
-  static Future<void> _once(Future<void> Function() work) async {
-    if (_running) return;
-    _running = true;
-    try {
-      await work();
-    } finally {
-      _running = false;
-    }
-  }
-
-  /// Runs [work] behind a dialog the teacher cannot dismiss, so nothing else can be reached meanwhile.
-  static Future<T> _withProgress<T>(NavigatorState navigator, String label, Future<T> Function() work) async {
-    final route = DialogRoute<void>(
-      context: navigator.context,
-      barrierDismissible: false,
-      builder: (context) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(spacing: 16, children: [const CircularProgressIndicator(), Expanded(child: Text(label))]),
-        ),
-      ),
-    );
-    unawaited(navigator.push(route));
-    try {
-      return await work();
-    } finally {
-      navigator.removeRoute(route);
-    }
-  }
-
-  Future<void> _backUp(BuildContext context, WidgetRef ref) => _once(() async {
-        final messenger = ScaffoldMessenger.of(context);
-        final navigator = Navigator.of(context, rootNavigator: true);
-        final db = ref.read(dbProvider);
-        final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
-        if (!context.mounted) return;
-        final asked = await showBackupSheet(context, school: school, teacher: teacher);
-        if (asked == null) return;
-        Directory? dir;
-        var keep = false;
-        try {
-          await db.setPref('backup_school', asked.school);
-          await db.setPref('backup_teacher', asked.teacher);
-          await _withProgress(navigator, 'Making the backup…', () async {
-            dir = Directory('${(await ref.read(tempDirProvider)()).path}/shared-backup');
-            // Earlier backups are deleted first, so at most one copy is ever left on the phone.
-            if (await dir!.exists()) await dir!.delete(recursive: true);
-            await dir!.create(recursive: true);
-            final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
-            await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
-            await ref.read(shareBackupProvider)(path);
-            // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
-            // one and may still be reading it, so it stays until the next launch clears it.
-            keep = defaultTargetPlatform != TargetPlatform.android;
-          });
-        } catch (_) {
-          messenger.showSnackBar(const SnackBar(content: Text('Could not make the backup. Try again.')));
-        } finally {
-          try {
-            if (!keep) await dir?.delete(recursive: true);
-          } catch (_) {} // the next launch clears it
-        }
-      });
-
-  Future<void> _restore(BuildContext context, WidgetRef ref) => _once(() async {
+  Future<void> _restore(BuildContext context, WidgetRef ref) => runExclusive(() async {
         final messenger = ScaffoldMessenger.of(context);
         final navigator = Navigator.of(context, rootNavigator: true);
         void say(String message) => messenger.showSnackBar(SnackBar(content: Text(message)));
@@ -107,7 +38,7 @@ class SettingsScreen extends ConsumerWidget {
           var noBackupInside = false;
           final ({int quizzes, int sheets})? held;
           try {
-            held = await _withProgress(navigator, 'Checking the file…', () async {
+            held = await withProgress(navigator, 'Checking the file…', () async {
               if (await isZipFile(picked)) {
                 final dir = unpacked = Directory('${(await tempDir()).path}/restoring-backup');
                 if (await dir.exists()) await dir.delete(recursive: true);
@@ -159,7 +90,7 @@ class SettingsScreen extends ConsumerWidget {
           );
           if (yes != true) return;
           try {
-            await _withProgress(navigator, 'Restoring…', () => restore(path));
+            await withProgress(navigator, 'Restoring…', () => restore(path));
             navigator.popUntil((r) => r.isFirst); // Settings is pushed: Home restarts on the database, so go back to it
             say('Restored from the backup');
           } on RestoreRollbackFailed {
@@ -209,9 +140,9 @@ class SettingsScreen extends ConsumerWidget {
       title: 'Settings',
       bottomBar: const AppBottomBar(),
       body: Live(
-        load: (db) async => (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper')),
-        builder: (context, (FeedbackMode, String?) data) {
-          final (mode, chosenPaper) = data;
+        load: (db) async => (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState()),
+        builder: (context, (FeedbackMode, String?, BackupState) data) {
+          final (mode, chosenPaper, backup) = data;
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -279,7 +210,15 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             RuledList(rows: [
-              RuledRow(gap: 14, leading: IconTile(BoardIcons.export), title: title('Back up to a file'), trailing: chevron(), onTap: () => _backUp(context, ref)),
+              RuledRow(
+                gap: 14,
+                leading: IconTile(BoardIcons.export),
+                title: title('Back up to a file'),
+                subtitleGap: 2,
+                subtitle: small(lastBackupLine(backup, DateTime.now())),
+                trailing: chevron(),
+                onTap: () => backUpToFile(context, ref),
+              ),
               RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore from a file'), trailing: chevron(), onTap: () => _restore(context, ref)),
             ]),
             Padding(

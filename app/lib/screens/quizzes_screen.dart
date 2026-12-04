@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/backup_reminder.dart';
 import '../data/dates.dart';
 import '../data/class_dashboard.dart' show doneOnHome;
 import '../data/quiz_data.dart';
 import 'class_dashboard/parts.dart' show ProgressPill;
 import '../theme.dart';
 import '../widgets/app_bottom_bar.dart';
+import '../widgets/backup_sheet.dart';
 import '../widgets/search_field.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/icon_count.dart';
@@ -39,9 +41,9 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   @override
   Widget build(BuildContext context) {
     return Live(
-      load: (db) async => (await quizSummaries(db), await db.firstSteps()),
-      builder: (context, (List<QuizSummary>, ({bool student, bool sheet})) data) {
-        final (quizzes, first) = data;
+      load: (db) async => (await quizSummaries(db), await db.firstSteps(), await db.backupState()),
+      builder: (context, (List<QuizSummary>, ({bool student, bool sheet}), BackupState) data) {
+        final (quizzes, first, backup) = data;
         final now = widget.today ?? DateTime.now();
         final card = _query.isEmpty ? inProgress(quizzes) : null;
         final q = _query.trim().toLowerCase();
@@ -80,6 +82,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                       ),
                     if (!first.sheet && q.isEmpty) _FirstSteps(student: first.student, quiz: quizzes.isNotEmpty),
                     if (card != null) _InProgressCard(card.quiz, card.cls),
+                    if (!_searching && showBackupCard(backup, now)) _BackupCard(backup, now),
                     if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, quizzes, marked: false),
                     if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, quizzes, marked: true),
                     if (q.isNotEmpty && sections.comingUp.isEmpty && sections.done.isEmpty) const EmptyNote('No quiz matches.'),
@@ -236,6 +239,63 @@ class _FirstSteps extends ConsumerWidget {
                 ]),
               ),
             ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A calm reminder that the newest sheets are only on this phone.
+class _BackupCard extends ConsumerWidget {
+  const _BackupCard(this.state, this.now);
+
+  final BackupState state;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    const title = "Back up this week's scores";
+    final body = backupCardBody(state, now);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+          Semantics(
+            container: true,
+            label: '$title. $body',
+            excludeSemantics: true,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: p.paper, borderRadius: BorderRadius.circular(10)),
+                child: BoardIcons.export(size: 20, color: p.ink),
+              ),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+                  Text(title, style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
+                  Text(body, style: sheetText(14, color: p.ink).copyWith(height: 1.45)),
+                ]),
+              ),
+            ]),
+          ),
+          Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.ink, textStyle: sheetText(14, weight: FontWeight.w700)),
+              onPressed: () => ref.read(dbProvider).setPref('backup_card_closed_at', now.toIso8601String()),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 20), textStyle: sheetText(16, weight: FontWeight.w700)),
+              onPressed: () => backUpToFile(context, ref),
+              child: const Text('Back up now'),
+            ),
+          ]),
         ]),
       ),
     );
