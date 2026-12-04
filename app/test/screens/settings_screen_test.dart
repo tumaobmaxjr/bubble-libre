@@ -99,14 +99,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500)); // the sheet slides in
   }
 
-  /// A few frames, for screens with a spinner, where pumpAndSettle never returns.
-  Future<void> frames(WidgetTester tester) async {
-    for (var i = 0; i < 5; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
-
   testWidgets('a new install opens in light mode', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);

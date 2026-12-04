@@ -12,10 +12,10 @@ import '../theme.dart';
 import 'page.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 
-/// A backup or restore is running. Global: a restore rebuilds the screen that started it.
+/// A backup, restore or export is running. Global: a restore rebuilds the screen that started it.
 bool _running = false;
 
-/// Runs [work] unless a backup or restore is already running, whose second tap does nothing.
+/// Runs [work] unless a backup, restore or gradebook export is already running, whose second tap does nothing.
 Future<void> runExclusive(Future<void> Function() work) async {
   if (_running) return;
   _running = true;
@@ -95,15 +95,65 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
 
 /// Asks for the school and teacher that go at the top of the backup's tabs; null if cancelled.
 Future<({String school, String teacher})?> showBackupSheet(BuildContext context, {String school = '', String teacher = ''}) =>
+    showSchoolSheet(context, BackupSheet(school: school, teacher: teacher));
+
+/// A sheet that pops the school and teacher typed in it, above the keyboard; null if cancelled.
+Future<({String school, String teacher})?> showSchoolSheet(BuildContext context, Widget sheet) =>
     showModalBottomSheet<({String school, String teacher})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => SingleChildScrollView(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(children: [const SheetHandle(), BackupSheet(school: school, teacher: teacher)]),
+        child: Column(children: [const SheetHandle(), sheet]),
       ),
     );
+
+/// School or Teacher, on the backup's and the gradebook's sheets.
+class SchoolField extends StatelessWidget {
+  const SchoolField(this.label, this.hint, this.controller, {super.key});
+  final String label, hint;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return FieldWithLabel(
+      label,
+      child: TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.words,
+          style: sheetText(16, color: p.ink),
+          decoration: InputDecoration(hintText: hint, hintStyle: sheetText(16, color: p.muted))),
+    );
+  }
+}
+
+/// Cancel and [confirm], side by side at the foot of those sheets.
+class SheetButtons extends StatelessWidget {
+  const SheetButtons(this.confirm, {super.key, required this.onConfirm});
+  final String confirm;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) => Row(spacing: 10, children: [
+        Expanded(
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 56), side: BorderSide(color: context.palette.muted), textStyle: sheetText(17, weight: FontWeight.w700)),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ),
+        Expanded(
+          child: FilledButton(
+            style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+            onPressed: onConfirm,
+            child: Text(confirm),
+          ),
+        ),
+      ]);
+}
 
 class BackupSheet extends StatefulWidget {
   const BackupSheet({super.key, this.school = '', this.teacher = ''});
@@ -124,15 +174,6 @@ class _BackupSheetState extends State<BackupSheet> {
     super.dispose();
   }
 
-  Widget _field(String label, String hint, TextEditingController controller) => FieldWithLabel(
-        label,
-        child: TextField(
-            controller: controller,
-            textCapitalization: TextCapitalization.words,
-            style: sheetText(16, color: context.palette.ink),
-            decoration: InputDecoration(hintText: hint, hintStyle: sheetText(16, color: context.palette.muted))),
-      );
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -142,8 +183,8 @@ class _BackupSheetState extends State<BackupSheet> {
         Text('Back up to Excel', style: sheetTitle(p.ink)),
         Text('One file with your classes, students, quizzes and scores. You can open it in Excel or Google Sheets.',
             style: sheetText(16, color: p.ink).copyWith(height: 1.45)),
-        _field('School', '[School name]', _school),
-        _field('Teacher', '[Teacher name]', _teacher),
+        SchoolField('School', '[School name]', _school),
+        SchoolField('Teacher', '[Teacher name]', _teacher),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
           decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(14)),
@@ -155,22 +196,7 @@ class _BackupSheetState extends State<BackupSheet> {
           ),
         ),
         Text('It has student names and scores. Share it only with staff.', style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
-        Row(spacing: 10, children: [
-          Expanded(
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), side: BorderSide(color: p.muted), textStyle: sheetText(17, weight: FontWeight.w700)),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ),
-          Expanded(
-            child: FilledButton(
-              style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-              onPressed: () => Navigator.pop(context, (school: _school.text.trim(), teacher: _teacher.text.trim())),
-              child: const Text('Save file'),
-            ),
-          ),
-        ]),
+        SheetButtons('Save file', onConfirm: () => Navigator.pop(context, (school: _school.text.trim(), teacher: _teacher.text.trim()))),
       ]),
     );
   }
