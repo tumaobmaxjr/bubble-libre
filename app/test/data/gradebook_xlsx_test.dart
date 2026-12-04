@@ -84,7 +84,8 @@ void main() {
       expect(cell(bytes, 'D15'), '<c r="D15" s="9"><v>12</v></c>'); // below pass, banded
       expect(cell(bytes, 'D14'), '<c r="D14" s="7"><v>18</v></c>');
       expect(cell(bytes, 'J14'), '<c r="J14" s="5"><v>85</v></c>');
-      expect(cell(bytes, 'F12'), contains('s="13"')); // Status: 1 to check
+      expect(cell(bytes, 'F12'), contains('s="22"')); // Status: 1 to check, yellow and right-aligned
+      expect(part(bytes, 'xl/worksheets/sheet1.xml'), contains('</sheetData><ignoredErrors><ignoredError sqref="C1:C1048576" numberStoredAsText="1"/></ignoredErrors>'));
     });
 
     test('removed section', () async {
@@ -104,6 +105,12 @@ void main() {
       expect(xml, contains('<col min="9" max="9" width="12" customWidth="1"/>'));
       expect(xml, contains('<col min="11" max="11" width="10" customWidth="1"/>'));
       expect(xml, contains('<row r="13" ht="30" customHeight="1">'));
+      // the frozen title block is small: the title keeps its height, the rows under it take Excel's 15 points
+      expect(xml, contains('<row r="1"><c'));
+      for (var r = 2; r <= 12; r++) {
+        expect(xml, contains('<row r="$r" ht="15" customHeight="1">'));
+      }
+      expect(xml, contains('<row r="14"><c'));
       expect(part(bytes, 'xl/workbook.xml'), isNot(contains('fileSharing')));
     });
   });

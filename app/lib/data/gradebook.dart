@@ -99,9 +99,13 @@ GradeCell _cell(ReportRow r) {
   }
 }
 
-GradebookRow _studentRow(StudentReport report, List<Quiz> quizzes) {
+/// [unread] are the quizzes where a sheet that can't be read is, or may be, this student's: no score there is final.
+GradebookRow _studentRow(StudentReport report, List<Quiz> quizzes, Set<int> unread) {
   final rows = {for (final r in report.rows) r.quiz.id: r};
-  final cells = [for (final q in quizzes) rows[q.id] == null ? _empty : _cell(rows[q.id]!)];
+  final cells = [
+    for (final q in quizzes)
+      if (unread.contains(q.id)) _word(GradeKind.toCheck) else if (rows[q.id] case final r?) _cell(r) else _empty
+  ];
   final name = lastFirst(report.student.name);
   final comma = name.indexOf(',');
   num? average;
@@ -111,8 +115,7 @@ GradebookRow _studentRow(StudentReport report, List<Quiz> quizzes) {
   } else if (report.average case final mean?) {
     final marks = [for (final (i, q) in quizzes.indexed) if (cells[i].percent != null) q.passPercent];
     final mark = (marks.reduce((a, b) => a + b) / marks.length).round();
-    // a mean of exactly the mark can come out a hair under it in floating point
-    average = shownPercent(mean + 1e-9, mark);
+    average = shownPercent(mean, mark);
     result = average >= mark ? 'Passed' : 'Below';
   }
   return GradebookRow(
@@ -133,7 +136,6 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
   final onClass = await db.quizzesOfClass(classListId);
   final sheets = await db.sheetsOfClass(classListId);
   final marks = await db.marksOfClass(classListId);
-  final students = {for (final s in await db.studentsIn(classListId, includeRemoved: true)) s.id: s};
 
   final quizzes = <Quiz>[];
   final notTaken = <String>[];
@@ -141,7 +143,8 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
   final retakes = <int, List<Quiz>>{};
   for (final q in columnQuizzes(onClass).where(quizParses).toList()..sort(compareQuizzes)) {
     retakes[q.id] = [for (final o in onClass) if (o.retakeOf == q.id && quizParses(o)) o];
-    final ids = {q.id, for (final o in retakes[q.id]!) o.id};
+    // an unreadable retake quiz's sheets too: they are sheets of this column that can't be read
+    final ids = {q.id, for (final o in onClass) if (o.retakeOf == q.id) o.id};
     tries[q.id] = [for (final s in sheets) if (ids.contains(s.quizId)) s];
     if (tries[q.id]!.isEmpty && !marks.keys.any((k) => k.$1 == q.id)) {
       notTaken.add(q.name);
@@ -150,15 +153,25 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
     }
   }
 
-  // a removed student with no sheet on any column has nothing to show
-  final shown = [
-    for (final r in byLastName(reports))
-      if (r.student.removedAt == null || r.rows.any((x) => quizzes.any((q) => q.id == x.quiz.id))) r
-  ];
+  final lost = {
+    for (final q in quizzes) q.id: [for (final s in tries[q.id]!) if (bad.contains('s${s.id}') || bad.contains('q${s.quizId}')) s]
+  };
+  // theirs, or unmatched and so maybe anyone's on the list who has no sheet there
+  Set<int> unreadOf(Student s) => {
+        for (final q in quizzes)
+          if (lost[q.id]!.any((x) =>
+              x.studentRowId == s.id || x.studentRowId == null && s.removedAt == null && !tries[q.id]!.any((t) => t.studentRowId == s.id)))
+            q.id
+      };
+  final sorted = byLastName(reports);
   final rows = [
     for (final removed in [false, true])
-      for (final r in shown)
-        if ((r.student.removedAt != null) == removed) _studentRow(r, quizzes)
+      for (final r in sorted)
+        if ((r.student.removedAt != null) == removed)
+          // a removed student with no sheet on any column has nothing to show
+          if (unreadOf(r.student) case final unread
+              when !removed || unread.isNotEmpty || r.rows.any((x) => quizzes.any((q) => q.id == x.quiz.id)))
+            _studentRow(r, quizzes, unread)
   ];
 
   final columns = <GradebookColumn>[];
@@ -177,25 +190,13 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
     final unmatched = tries[q.id]!.where((s) => s.studentRowId == null).length;
     if (unmatched > 0) notMatched[q.name] = (notMatched[q.name] ?? 0) + unmatched;
 
-    // The dashboard's Done: nothing to check on any sheet, and a Missed 0 (only a Done quiz makes one) or every
-    // student scanned, by sheets the class did not just have moved in.
-    bool done() {
-      final settled = tries[q.id]!.every((s) => (sheetViewOrNull(s, students[s.studentRowId], null, bad.add)?.toCheck ?? 1) == 0);
-      if (!settled) return false;
-      if (cells.any((c) => c.kind == GradeKind.missedZero)) return true;
-      final active = [for (final (j, r) in rows.indexed) if (!r.removed) cells[j]];
-      return !active.any((c) => c.kind == GradeKind.notScanned) &&
-          tries[q.id]!.any((s) => students[s.studentRowId]?.removedAt == null && s.studentRowId != null) &&
-          tries[q.id]!.any((s) => s.movedFrom == null);
-    }
-
     columns.add(GradebookColumn(
       quiz: q,
       date: quizDay(q),
       outOf: key == null ? null : num.parse(fmtNum(maxScoreOf(key))),
       passPercent: q.passPercent,
       retakeRule: retakes[q.id]!.isEmpty ? null : q.retakeRule == 'highest' ? 'highest' : 'latest',
-      status: waiting ? 'No key yet' : open > 0 ? '$open to check' : done() ? 'Done' : 'In progress',
+      status: waiting ? 'No key yet' : open > 0 ? '$open to check' : reports.any((r) => r.doneQuizzes.contains(q.id)) ? 'Done' : 'In progress',
     ));
   }
 

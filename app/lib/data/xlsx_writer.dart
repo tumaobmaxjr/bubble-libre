@@ -33,10 +33,10 @@ String _cellText(String value) {
 final _notXml = RegExp(r'[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]', unicode: true);
 
 /// Styles by index, for an [XCell]: yellow To check, red percent, Missed counted as 0, grey word that shrinks to fit
-/// (each plain, banded), wrapping right-aligned heading, right-aligned text.
+/// (each plain, banded), wrapping right-aligned heading, right-aligned text, right-aligned yellow.
 const xHeading = 1, xLabel = 4, xPercent = 5, xBandedPercent = 6, xCell = 7, xBanded = 3, xRed = 8, xBandedRed = 9;
 const xYellow = 13, xRedPercent = 14, xBandedRedPercent = 15, xMissedZero = 16, xBandedMissedZero = 17;
-const xGreyWord = 18, xBandedGreyWord = 19, xHeadWrap = 20, xRight = 21;
+const xGreyWord = 18, xBandedGreyWord = 19, xHeadWrap = 20, xRight = 21, xYellowRight = 22;
 
 /// Styles by index, in styles.xml: 1 heading, 2 title, 3 banded row, 4 label, 5 percent, 6 banded percent, 7 table cell,
 /// 8 and 9 red bold (plain, banded), 10 and 11 grey (plain, banded), 12 right-aligned heading, then the [XCell] ones above. Table cells have a thin grey border.
@@ -54,7 +54,7 @@ const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
     '<border><left style="thin"><color rgb="FFC9CCD0"/></left><right style="thin"><color rgb="FFC9CCD0"/></right><top style="thin"><color rgb="FFC9CCD0"/></top><bottom style="thin"><color rgb="FFC9CCD0"/></bottom><diagonal/></border>'
     '<border><left style="thin"><color rgb="FF1B1E21"/></left><right style="thin"><color rgb="FF1B1E21"/></right><top style="thin"><color rgb="FF1B1E21"/></top><bottom style="thin"><color rgb="FF1B1E21"/></bottom><diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="22"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<cellXfs count="23"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
@@ -75,19 +75,22 @@ const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
     '<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment shrinkToFit="1"/></xf>'
     '<xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment shrinkToFit="1"/></xf>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" wrapText="1"/></xf>'
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf>'
+    '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs>'
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     '</styleSheet>';
 
 /// A tab: the rows, the index of its heading row, if it has one (the rows above it are the title block), the
 /// column shown with a % sign, if any, and how many columns stay put when scrolling across. [widths] (characters)
-/// replace the measured ones; [headHeight] is in points.
+/// replace the measured ones; [headHeight] and [topHeight] (the rows between the title and the heading) are in points.
+/// [textColumn] holds numbers kept as text, which Excel is told not to warn about.
 class XlsxTab {
-  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight});
+  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight, this.topHeight, this.textColumn});
   final List<List<Object?>> rows;
-  final int? head, percent;
+  final int? head, percent, textColumn;
   final int freezeCols;
   final List<double>? widths;
-  final double? headHeight;
+  final double? headHeight, topHeight;
 }
 
 /// A cell whose style the caller chooses: no guessing from its value, no banding.
@@ -136,7 +139,8 @@ String sheetXml(XlsxTab tab) {
   for (final (r, row) in tab.rows.indexed) {
     // style: title, label cells of the info line, heading, then every other data row banded
     final style = r == 0 ? 2 : r == head ? 1 : head != null && r > head && (r - head).isEven ? 3 : 0;
-    final height = r == head && tab.headHeight != null ? ' ht="${_num(tab.headHeight!)}" customHeight="1"' : '';
+    final points = r == head ? tab.headHeight : head != null && r > 0 && r < head ? tab.topHeight : null;
+    final height = points == null ? '' : ' ht="${_num(points)}" customHeight="1"';
     out.write('<row r="${r + 1}"$height>');
     for (final (c, cell) in row.indexed) {
       final value = _valueOf(cell);
@@ -166,7 +170,11 @@ String sheetXml(XlsxTab tab) {
     }
     out.write('</row>');
   }
-  out.write('</sheetData></worksheet>');
+  out.write('</sheetData>');
+  if (tab.textColumn case final c?) {
+    out.write('<ignoredErrors><ignoredError sqref="${columnName(c)}1:${columnName(c)}1048576" numberStoredAsText="1"/></ignoredErrors>');
+  }
+  out.write('</worksheet>');
   return out.toString();
 }
 

@@ -1,6 +1,8 @@
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/gradebook.dart';
+import 'package:bubblelibre/data/report.dart';
 import 'package:bubblelibre/screens/class_dashboard/load.dart';
+import 'package:bubblelibre/widgets/charts.dart' show shownPercent;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'gradebook_fixture.dart';
@@ -141,6 +143,9 @@ void main() {
     }
     final r = (await classGradebook(db, cls)).rows.single;
     expect((r.average, r.result), (75, 'Passed'));
+    // the app's own number, which the Students tab and report show
+    final app = (await studentReport(db, ana)).average!;
+    expect((app, shownPercent(app, 75)), (75, 75));
   });
 
   test('not Done stays Not scanned', () async {
@@ -229,6 +234,75 @@ void main() {
     final book = await classGradebook(db, cls);
     expect([book.columns.length, book.unreadable, book.unreadableSheets, book.notTaken], [1, 1, 1, isEmpty]);
     expect(book.columns.single.status, 'In progress');
+  });
+
+  Future<void> spoil(int sheet) => db.customStatement("UPDATE sheets SET flags_json = 'x' WHERE id = ?", [sheet]);
+
+  test('an unreadable sheet makes its student To check, never a final average', () async {
+    final (cls, ana) = await oneStudent();
+    final bad = await sheet(db, await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1)), cls, ana, 5);
+    await sheet(db, await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 2)), cls, ana, 20);
+    await spoil(bad);
+    final book = await classGradebook(db, cls);
+    final r = book.rows.single;
+    expect((r.cells.first.kind, r.average, r.result), (GradeKind.toCheck, null, 'To check'));
+    expect([book.columns.first.status, book.toCheck, book.unreadableSheets], ['1 to check', {'Quiz 1': 1}, 1]);
+  });
+
+  test('an unreadable sheet beside a readable try, and a removed student whose only sheet is unreadable', () async {
+    final (cls, ana) = await oneStudent();
+    final ben = await student(db, cls, '004218', 'Ben Cruz');
+    final q = await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1));
+    await sheet(db, q, cls, ana, 20);
+    await spoil(await sheet(db, q, cls, ana, 10));
+    await spoil(await sheet(db, q, cls, ben, 10));
+    await db.removeStudent(ben);
+    final book = await classGradebook(db, cls);
+    for (final last in ['Reyes', 'Cruz']) {
+      expect((row(book, last).cells.single.kind, row(book, last).result), (GradeKind.toCheck, 'To check'), reason: last);
+    }
+  });
+
+  test('an unreadable unmatched sheet may be anyone\'s: whoever has no sheet there is To check', () async {
+    final (cls, ana) = await oneStudent();
+    final ben = await student(db, cls, '004218', 'Ben Cruz');
+    final q1 = await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1));
+    await sheet(db, q1, cls, ana, 20);
+    await spoil(await sheet(db, q1, cls, null, 10));
+    final q2 = await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 2));
+    await sheet(db, q2, cls, ana, 20);
+    await sheet(db, q2, cls, ben, 20);
+    final book = await classGradebook(db, cls);
+    expect((row(book, 'Cruz').cells.first.kind, row(book, 'Cruz').average), (GradeKind.toCheck, null));
+    expect((row(book, 'Reyes').cells.first.kind, row(book, 'Reyes').average), (GradeKind.score, 100));
+  });
+
+  test('a sheet on an unreadable retake quiz is an unreadable sheet of the column', () async {
+    final (cls, ana) = await oneStudent();
+    final q = await quiz(db, 'Quiz 1', cls, DateTime(2026, 9, 1));
+    final retake = await quiz(db, 'Quiz 1 retake', cls, DateTime(2026, 9, 2), retakeOf: q);
+    await sheet(db, retake, cls, ana, 5);
+    await sheet(db, await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 3)), cls, ana, 20);
+    await db.customStatement("UPDATE quizzes SET template_json = 'x' WHERE id = ?", [retake]);
+    final book = await classGradebook(db, cls);
+    expect(book.notTaken, isEmpty);
+    expect((book.rows.single.cells.first.kind, book.rows.single.average), (GradeKind.toCheck, null));
+  });
+
+  test('matches the dashboard: a retake quiz that is its own column, once a newer quiz is scanned', () async {
+    final (cls, ana) = await oneStudent();
+    final ben = await student(db, cls, '004218', 'Ben Cruz');
+    final other = await db.addClassList('Other');
+    final original = await quiz(db, 'Quiz 1', other, DateTime(2026, 9, 1));
+    final retake = await quiz(db, 'Quiz 1 retake', cls, DateTime(2026, 9, 2), retakeOf: original);
+    await sheet(db, retake, cls, ana, 20);
+    final q2 = await quiz(db, 'Quiz 2', cls, DateTime(2026, 9, 3));
+    await sheet(db, q2, cls, ana, 20);
+    await sheet(db, q2, cls, ben, 20);
+    final book = await classGradebook(db, cls);
+    final e = (await loadDashboard(db, cls)).quizzes.first;
+    expect(e.summary.done(newerQuizExists: e.newerExists), isTrue);
+    expect(book.columns.first.status, 'Done');
   });
 
   test('gradebooks: one class, or every class by name', () async {

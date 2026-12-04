@@ -61,14 +61,24 @@ void main() {
   test('every style index exists in styles.xml', () {
     final styles = workbookParts({'A': XlsxTab([['x']])})['xl/styles.xml']!;
     final xfs = RegExp(r'<cellXfs count="(\d+)">(.*)</cellXfs>').firstMatch(styles)!;
-    expect(int.parse(xfs[1]!), xRight + 1);
-    expect(RegExp('<xf ').allMatches(xfs[2]!).length, xRight + 1);
+    expect(int.parse(xfs[1]!), xYellowRight + 1);
+    expect(RegExp('<xf ').allMatches(xfs[2]!).length, xYellowRight + 1);
+    expect(styles, contains('</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'));
+  });
+
+  test('smaller rows above the heading, and a text column Excel does not warn about, only when asked', () {
+    final rows = [['title'], ['info'], ['head'], ['data']];
+    final plain = sheetXml(XlsxTab(rows, head: 2));
+    expect(plain, allOf(isNot(contains('ht="15"')), isNot(contains('ignoredErrors'))));
+    final xml = sheetXml(XlsxTab(rows, head: 2, topHeight: 15, textColumn: 2));
+    expect(RegExp(r'<row r="(\d+)" ht="15" customHeight="1">').allMatches(xml).map((m) => m[1]), ['2']);
+    expect(xml, endsWith('</sheetData><ignoredErrors><ignoredError sqref="C1:C1048576" numberStoredAsText="1"/></ignoredErrors></worksheet>'));
   });
 
   test('opens in openpyxl', () async {
     final dir = Directory.systemTemp.createTempSync('xlsx_writer');
     addTearDown(() => dir.deleteSync(recursive: true));
-    final cells = [for (var s = 0; s <= xRight; s++) XCell(s, s)];
+    final cells = [for (var s = 0; s <= xYellowRight; s++) XCell(s, s)];
     final file = File('${dir.path}/w.xlsx')
       ..writeAsBytesSync(zipped(workbookParts({
         'Wide': XlsxTab([[...cells, for (var i = cells.length; i < 30; i++) 'c$i']], head: 0, freezeCols: 3, headHeight: 30)

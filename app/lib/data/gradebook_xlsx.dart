@@ -36,7 +36,7 @@ List<List<Object?>> _problems(ClassGradebook b) {
 
 /// Quiz date, Out of, Pass mark, Retake (only with a retake quiz) and Status, above their columns.
 List<List<Object?>> _info(ClassGradebook b) {
-  XCell? text(String? v) => v == null ? null : XCell(v, v == 'No key yet' || v.endsWith(' to check') ? xYellow : xRight);
+  XCell? text(String? v) => v == null ? null : XCell(v, v == 'No key yet' || v.endsWith(' to check') ? xYellowRight : xRight);
   List<Object?> row(String label, Object? Function(GradebookColumn) cell, {bool percents = true, Object? average}) =>
       [XCell(label, xLabel), null, null, for (final c in b.columns) cell(c), for (final c in b.columns) percents ? cell(c) : null, average];
   final mark = b.columns.map((c) => c.passPercent).toSet();
@@ -131,6 +131,9 @@ XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now) {
       if (quizzes > 0) ...[for (var i = 0; i < quizzes * 2; i++) 12, 10, 10],
     ],
     headHeight: 30,
+    // the whole block above the students is frozen: Excel's own row height keeps it short
+    topHeight: 15,
+    textColumn: 2,
   );
 }
 

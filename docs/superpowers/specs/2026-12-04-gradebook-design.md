@@ -95,7 +95,8 @@ record in one block, as school forms ask; percents follow as their own block.
   else `Done` if any cell is a Missed 0 or no cell is `Not scanned`; else `In progress`. It is the dashboard's Done in
   the cases the file can see; the plan pins it with the dashboard's own fixtures.
 - **Header row:** 30 points high (40 px), bold white on ink (the backup's heading style), quiz headers wrap and are right-aligned.
-- **Frozen:** every row through the header, and columns A to C.
+- **Frozen:** every row through the header, and columns A to C. The rows between the title and the header are 15
+  points high, so the frozen block leaves room for students.
 - **Widths (characters):** A and B the longest name, clamped 12 to 30; C 15 (a 12-digit LRN); quiz and percent columns
   12, word cells shrink to fit; Average 10; Result 10. Rows 1–6 spill over the empty cells to their right.
 - **Banding:** every other data row `soft`, as the backup.
@@ -127,6 +128,8 @@ A cell shows a number only when the app shows that number as final. Every other 
 | No key yet | `No key yet` | `No key yet` | yellow fill, bold |
 | Counted try on a retake quiz of another length (`asPercent`) | text `{right}/{total} retake` | the percent, number | plain or red |
 
+- **A sheet that can't be read** (or a sheet on a retake quiz that can't be read) makes its student's cell `To check`.
+  Unmatched, it may be anyone's: every student on the list with no sheet on that quiz reads `To check`.
 - **Numbers are the app's.** Scores use `fmtNum` (as the backup's `_shown`). A percent uses
   `shownPercent(percent, passPercent)`, so 74.6 under a 75 mark is 74, never 75.
 - **Average:** the mean of the student's percent cells that are numbers (Passed, Below, Missed 0, retake). It is
