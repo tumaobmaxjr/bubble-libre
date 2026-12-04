@@ -557,6 +557,15 @@ class AppDb extends _$AppDb {
         .write(ClassListsCompanion(name: Value(name), color: color == null ? const Value.absent() : Value(color)));
   }
 
+  /// Home's first-run steps: whether any class has a student, and whether any sheet was saved.
+  Future<({bool student, bool sheet})> firstSteps() async {
+    Future<bool> any(TableInfo table, [Expression<bool>? where]) async {
+      final n = countAll(filter: where);
+      return (await (selectOnly(table)..addColumns([n])).getSingle()).read(n)! > 0;
+    }
+    return (student: await any(students, students.removedAt.isNull()), sheet: await any(sheets));
+  }
+
   Future<List<Student>> allStudents({bool includeRemoved = false}) =>
       (select(students)..where((s) => includeRemoved ? const Constant(true) : s.removedAt.isNull())).get();
 
