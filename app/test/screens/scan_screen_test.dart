@@ -14,6 +14,7 @@ import 'package:bubblelibre/engine/capture.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/feedback.dart';
+import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
@@ -425,46 +426,91 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
     expect(find.text('Pick a class'), findsOneWidget);
-    expect(find.text('2 students, none scanned yet'), findsOneWidget);
+    expect(find.text('2 students · none scanned yet'), findsOneWidget);
     await tester.tap(find.text('Grade 8 Rizal'));
     await settle(tester);
     expect(find.text('0 / 2'), findsOneWidget);
   });
 
+  testWidgets('the picker puts the last-scanned class first, then A to Z, then classes with no students', (tester) async {
+    final db = testDb(tester);
+    final (quiz, rizal) = await seedClassQuiz(tester, db);
+    final other = await seedQuiz(tester, db, 'Science Quiz', [{...abcd, 'count': 5}]);
+    await tester.runAsync(() async {
+      await db.addClassList('Grade 8 Aguho'); // nobody on it: last, though first by name
+      final narra = await db.addClassList('Grade 8 Narra');
+      await db.addStudent(classListId: narra, studentId: '1', name: 'Dan Lim');
+      final acacia = await db.addClassList('grade 8 acacia'); // A to Z whatever the case
+      await db.addStudent(classListId: acacia, studentId: '2', name: 'Ella Tan');
+      await db.addSheet(quizId: quiz, classListId: narra, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      // the newest scan, on another quiz, is what counts as last scanned
+      await db.addSheet(quizId: other, classListId: rizal, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    final names = ['Grade 8 Rizal', 'grade 8 acacia', 'Grade 8 Narra', 'Grade 8 Aguho'];
+    final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
+    expect(tops, [...tops]..sort());
+  });
+
+  testWidgets('a class with no students is muted, and tapping it opens the class', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    final mabini = (await tester.runAsync(() => db.addClassList('Grade 8 Mabini')))!;
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    final name = tester.widget<Text>(find.text('Grade 8 Mabini'));
+    expect(name.style!.color, Palette.light.muted);
+    expect(find.text('No students yet'), findsOneWidget);
+    await tester.tap(find.text('Grade 8 Mabini'));
+    await settle(tester);
+    expect(tester.widget<ClassListScreen>(find.byType(ClassListScreen)).classListId, mabini);
+    // back on the picker, no class was chosen
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Pick a class'), findsOneWidget);
+  });
+
   for (final (brightness, name) in [(Brightness.light, 'scan_picker'), (Brightness.dark, 'scan_picker_dark')]) {
-    testWidgets('the class picker fills the page with big class slabs, ${brightness.name}', (tester) async {
+    testWidgets('the class picker is a list of compact rows, ${brightness.name}', (tester) async {
       final db = testDb(tester);
       final (quiz, list) = await seedClassQuiz(tester, db);
       await tester.runAsync(() async {
         await db.addClassList('Grade 8 Mabini');
-        for (var i = 0; i < 5; i++) {
-          await db.addSheet(quizId: quiz, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        final narra = await db.addClassList('Grade 8 Narra');
+        await db.addStudent(classListId: narra, studentId: '1', name: 'Dan Lim');
+        final ana = (await db.studentsIn(list)).first.id;
+        // two tries of one student are 1 scanned, and a sheet with no student is none
+        for (final student in [ana, ana, null]) {
+          await db.addSheet(quizId: quiz, classListId: list, studentRowId: student, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
         }
       });
       await pumpScreen(tester, db, ScanScreen(quizId: quiz), height: 800, brightness: brightness, overrides: scanOverrides([]));
-      expect(find.text('2 students, 5 sheets scanned'), findsOneWidget); // sheets, not students
-      expect(find.text('0 students, none scanned yet'), findsOneWidget);
-      expect(tester.getSize(find.byKey(ValueKey('class-$list'))).height, greaterThan(200));
+      expect(find.text('2 students · 1 scanned'), findsOneWidget);
+      expect(find.text('1 student · none scanned yet'), findsOneWidget);
+      expect(find.text('No students yet'), findsOneWidget);
+      expect(tester.getSize(find.byKey(ValueKey('class-$list'))).height, 72);
       await expectGuidelines(tester);
       await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/$name.png'));
     });
   }
 
-  testWidgets('many classes on the picker scroll, each still large enough to read', (tester) async {
+  testWidgets('many classes on the picker scroll, with large text too', (tester) async {
     final db = testDb(tester);
     final (quiz, _) = await seedClassQuiz(tester, db);
     final last = (await tester.runAsync(() async {
       var id = 0;
       for (var i = 0; i < 12; i++) {
-        id = await db.addClassList('Section $i');
+        id = await db.addClassList('A very long section name that wraps $i');
+        await db.addStudent(classListId: id, studentId: '$i', name: 'Dan Lim');
       }
       return id;
     }))!;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    final row = find.byKey(ValueKey('class-$last'));
+    await tester.scrollUntilVisible(row, 200);
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(72));
     expect(tester.takeException(), isNull);
-    final slab = find.byKey(ValueKey('class-$last'));
-    await tester.scrollUntilVisible(slab, 200);
-    expect(tester.getSize(slab).height, greaterThanOrEqualTo(96));
   });
 
   testWidgets('a sheet whose ID is not on the class list is saved as unmatched', (tester) async {
