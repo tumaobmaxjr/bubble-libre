@@ -278,7 +278,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   final sheets = d.sheets.where((s) => s.classListId == c.id).length;
                   return ClassChoice(
                     list: c,
-                    detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
+                    detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned',
                     longestId: longest,
                     onQuiz: sheets > 0 || _startClasses.contains(c.id),
                     locked: sheets > 0,

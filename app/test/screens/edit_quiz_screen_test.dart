@@ -303,7 +303,7 @@ void main() {
     });
   });
 
-  testWidgets('a class without sheets can be unticked and says Not scanned yet', (tester) async {
+  testWidgets('a class without sheets can be unticked and says Not scanned', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
     final cls = await tester.runAsync(() async {
@@ -313,7 +313,7 @@ void main() {
     });
     await _pump(tester, db, id);
     await _tap(tester, 'Classes');
-    expect(find.text('Not scanned yet'), findsOneWidget);
+    expect(find.text('Not scanned'), findsOneWidget);
     final box = find.descendant(of: find.byKey(ValueKey('class-$cls')), matching: find.byType(Checkbox));
     expect(tester.widget<Checkbox>(box).onChanged, isNotNull);
     await _tap(tester, 'A');
