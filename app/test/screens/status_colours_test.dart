@@ -99,7 +99,7 @@ void main() {
     expect(find.textContaining('Not scanned'), findsNothing); // nobody is waiting
     expect(_color(tester, find.text('Missed: no sheet')), _p.missed);
     expect(_color(tester, find.text('Excused').last), _p.excused);
-    expect(find.widgetWithText(StatusChip, 'To check'), findsOneWidget); // the legend's
+    expect(find.widgetWithText(StatusChip, 'To check'), findsNothing); // nothing to check here
     handle.dispose();
   });
 
@@ -127,6 +127,38 @@ void main() {
       expect(tester.widget<BoardIcon>(find.descendant(of: cell, matching: find.byType(BoardIcon))).color, _p.ink);
       expect(find.descendant(of: cell, matching: find.byType(Text)), findsNothing);
     }
+  });
+
+  testWidgets('Students legend: a status is named only while the table shows it', (tester) async {
+    final db = testDb(tester);
+    final cls = (await tester.runAsync(() => db.addClassList('Grade 8')))!;
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: {
+      'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': 'A'}}
+    });
+    final ana = (await tester.runAsync(() async {
+      await db.setQuizClasses(quiz, [cls]);
+      return db.addStudent(classListId: cls, studentId: '1', name: 'Ana Reyes');
+    }))!;
+    Finder legend(Finder f) => find.descendant(of: find.byType(StudentLegend), matching: f);
+    final toCheck = legend(find.widgetWithText(StatusChip, 'To check'));
+    final scanned = legend(find.text('scanned'));
+    final red = legend(find.textContaining(': below pass', findRichText: true));
+
+    // no sheet at all: nothing to check, nothing scanned, nothing below
+    await pumpScreen(tester, db, ClassListScreen(classListId: cls), height: 900, width: 390);
+    expect([toCheck.evaluate().length, scanned.evaluate().length], [0, 0]);
+    await _showScores(tester);
+    expect(red, findsNothing);
+
+    // a passing sheet: scanned, still nothing to check or below
+    await tester.runAsync(() => db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana,
+        responsesJson: '{"student_id":"1","q1":"A","q2":"A"}', flagsJson: '[]', resolvedJson: '{}'));
+    await tester.pumpWidget(const SizedBox());
+    await pumpScreen(tester, db, ClassListScreen(classListId: cls), height: 900, width: 390);
+    expect(scanned, findsOneWidget);
+    expect(toCheck, findsNothing);
+    await _showScores(tester);
+    expect(red, findsNothing);
   });
 
   testWidgets('Students tab empty filters say what Results says', (tester) async {

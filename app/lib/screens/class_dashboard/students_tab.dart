@@ -328,15 +328,16 @@ class StudentLegend extends StatelessWidget {
     final style = sheetText(12, color: p.muted);
     Widget named(String words, Color color) => Text(words, style: sheetText(12, weight: FontWeight.w800, color: color));
     bool any(bool Function(ReportRow) test) => rows.any(test);
+    bool anyCell(bool Function(CellView) test) => any((x) => test(cellOf(x.result, scores: scores)));
     final legend = Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
       child: ExcludeSemantics(
         child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (scores)
-            Text.rich(TextSpan(children: [TextSpan(text: 'Red', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ': below pass')]), style: style)
-          else
+          if (anyCell((v) => v.below))
+            Text.rich(TextSpan(children: [TextSpan(text: 'Red', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ': below pass')]), style: style),
+          if (anyCell((v) => v.cell == Cell.check))
             Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [BoardIcons.check(size: 14, color: p.muted), Text('scanned', style: style)]),
-          const StatusChip(Status.toCheck),
+          if (anyCell((v) => v.cell == Cell.tile)) const StatusChip(Status.toCheck),
           if (any((x) => x.awaited)) named('Not scanned: no sheet yet', p.muted),
           if (any((x) => x.countsAsZero)) named('Missed: no sheet', p.missed),
           if (any((x) => x.result == ReportResult.excused)) named('Excused', p.excused),

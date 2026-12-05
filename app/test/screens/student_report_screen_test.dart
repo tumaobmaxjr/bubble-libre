@@ -129,7 +129,7 @@ void main() {
     });
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
     expect(find.widgetWithText(StatusChip, 'Not scanned'), findsOneWidget);
-    expect(find.text('Nov 5 · not scanned yet'), findsOneWidget);
+    expect(find.text('Nov 5 · not scanned'), findsOneWidget);
     expect(find.text('0% · Missed'), findsOneWidget); // only Quiz 2's
     expect(find.text('2 of 3'), findsOneWidget);
   });

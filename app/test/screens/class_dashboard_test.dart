@@ -94,7 +94,7 @@ void main() {
     expect(find.descendant(of: card, matching: find.text('1 to check')), findsNWidgets(2)); // the pill and the legend
     expect(find.descendant(of: card, matching: find.text('1 to check')).first, findsOneWidget);
     expect(find.descendant(of: card, matching: find.textContaining('3 not scanned', findRichText: true)), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned yet'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned'), findsOneWidget);
     // Passed, by quiz: the newest 3, numbered by place in the class.
     expect(tester.getTopRight(find.descendant(of: card, matching: find.text('1 to check')).first).dx,
         greaterThan(tester.getTopRight(find.descendant(of: card, matching: pill)).dx + 20)); // apart, not side by side

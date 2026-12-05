@@ -243,7 +243,7 @@ void main() {
     final data = (await tester.runAsync(() => loadDashboard(db, s.cls)))!;
     final done = data.quizzes.singleWhere((e) => e.quiz.id == s.q2), open = data.quizzes.singleWhere((e) => e.quiz.id == s.q3);
     expect(barLabel('Q', done.summary, newerQuizExists: done.newerExists), 'Q: 1 passed, 0 below pass, 1 absent, counted as 0, 1 excused or exempt');
-    expect(barLabel('Q', open.summary, newerQuizExists: open.newerExists), 'Q: 1 passed, 1 below pass, 1 not scanned yet');
+    expect(barLabel('Q', open.summary, newerQuizExists: open.newerExists), 'Q: 1 passed, 1 below pass, 1 not scanned');
     for (final (e, words) in [(done, '1 absent: counts as 0'), (open, '1 not scanned')]) {
       await tester.pumpWidget(MaterialApp(theme: bubbleLibreTheme(Brightness.light), home: Scaffold(body: BarLegend(e.summary, newerQuizExists: e.newerExists))));
       expect(find.text(words, findRichText: true), findsOneWidget);
@@ -261,7 +261,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: late), height: 844);
     expect(find.text('Not on the list yet'), findsNWidgets(3));
-    expect(find.textContaining('not scanned yet'), findsNothing);
+    expect(find.textContaining('not scanned'), findsNothing);
     expect(find.text(zeroNote), findsNothing);
     await pumpScreen(tester, db, ResultsScreen(quizId: s.q2, classListId: s.cls), height: 844, width: 390);
     expect(find.bySemanticsLabel('1 of 2 sheets scanned'), findsOneWidget);

@@ -57,7 +57,7 @@ class QuizPills extends StatelessWidget {
   }
 }
 
-/// Passed, below pass, absent who count as 0, to check and not scanned yet, side by side. Zero segments take no room.
+/// Passed, below pass, absent who count as 0, to check and not scanned, side by side. Zero segments take no room.
 class StackedBar extends StatelessWidget {
   const StackedBar(this.summary, {super.key, required this.newerQuizExists, required this.height, required this.label});
 
@@ -95,7 +95,7 @@ class StackedBar extends StatelessWidget {
 
 String barLabel(String name, ClassQuizSummary s, {required bool newerQuizExists}) {
   final zeros = s.zeros(newerQuizExists: newerQuizExists), absent = s.absent(newerQuizExists: newerQuizExists);
-  final rest = zeros > 0 ? '$zeros absent, counted as 0' : absent > 0 ? '$absent absent' : '${s.notScanned} not scanned yet';
+  final rest = zeros > 0 ? '$zeros absent, counted as 0' : absent > 0 ? '$absent absent' : '${s.notScanned} not scanned';
   return '$name: ${s.passed} passed, ${s.below} below pass'
       '${s.toCheck > 0 ? ', ${s.toCheck} to check' : ''}, $rest${s.marked > 0 ? ', ${s.marked} excused or exempt' : ''}';
 }
