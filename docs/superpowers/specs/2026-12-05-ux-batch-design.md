@@ -583,6 +583,7 @@ Boards: `SupportScreen` / `SupportScreenDark` and the Support row of `SettingsAb
 | Support, supporters block, title | `Supporters` |
 | Support, supporters block, text | `To see our supporters, or to be named as one, message the developer. You're welcome whether you gave or not.` |
 | Support, supporters block, link | `Message the developer` → `https://m.me/tumaobmaxjr` (open-in-browser glyph; same launcher and snack bar as the Settings row) |
+| Support, supporters block, link subtitle | `Don't send student names or photos of real sheets.` (shield glyph, `ink`; the same warning as every Messenger link) |
 | Support, closing | `The app stays free whether you give or not. Thank you for trusting it with your class.` |
 
 - **The old `See our supporters` link to `/support` is removed from the app.** The supporters are seen by messaging
@@ -592,7 +593,11 @@ Boards: `SupportScreen` / `SupportScreenDark` and the Support row of `SettingsAb
   the end, a `hair` rule between them. Glyphs, new in `BoardIcons` and drawn like the rest: `wrench` (Maintenance),
   `bug` (Fixing bugs), `sparkle` (New features) and `coffee` (Coffee). `phone` and `cloud` are no longer needed.
 - **The Supporters block** follows the items after a `hair` rule: the title `Supporters` in 17 bold, the text in 14
-  `muted`, then a `RuledRow`: the `chat` tile, `Message the developer`, the open-in-browser glyph. It is the Settings
+  `muted`, then a `RuledRow`: the `chat` tile, `Message the developer` with the privacy warning as its subtitle
+  (the 14 shield glyph and `Don't send student names or photos of real sheets.` in `ink`, as on the Settings row: the
+  owner's rule is that the warning goes on every Messenger link), and the open-in-browser glyph. Its screen reader
+  label is the Settings row's: `Message the developer, Max, on Messenger. Don't send student names or photos of real
+  sheets.` It is the Settings
   row's launch: `https://m.me/tumaobmaxjr`, and on failure the Messenger snack bar
   (`Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.`). The Support screen stays open.
 - **The URLs the Support screen opens:** only `https://m.me/tumaobmaxjr`.
