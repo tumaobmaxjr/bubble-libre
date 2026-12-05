@@ -435,3 +435,15 @@ closing task, as the roadmap says.
    - Backup: "Back up everything", with the line "To restore on a new phone. Includes sheet photos."
    - Reports: "Export gradebook", with the line "Scores for school forms. Can't be restored."
    - This lands after the gradebook branch (PR #13) is merged, in the Settings task.
+
+## Owner's decision, 2026-12-05: "Not scanned" until Done, everywhere
+Before a quiz is Done for the class, a student with no sheet reads **"Not scanned"** on every screen:
+- the class Students tab cell and its legend;
+- the student summary;
+- Results (already done in 8583c90);
+- the gradebook export;
+- the report card.
+
+The same student reads **"Missed"** (counts as 0) only once the quiz is Done. The legend and notes follow this.
+
+Change it at the root (`report.dart` and its callers) in Task 8, without changing the numbers: "Quizzes taken N of M" and every average stay as today. Only the word and its status token change.
