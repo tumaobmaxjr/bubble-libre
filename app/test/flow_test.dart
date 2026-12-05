@@ -95,10 +95,10 @@ void main() {
     await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 3');
     await settle(tester);
-    expect(find.text('14 of 20 right to pass'), findsOneWidget);
+    expect(find.text('14 of 20 to pass'), findsOneWidget);
     await tapText(tester, 'Classes');
     await tapText(tester, 'Period 3');
-    expect(find.text('20 questions · 1 class · 3 students · prints 1 sheet on Letter'), findsOneWidget);
+    expect(find.text('20 questions · Period 3 · 1 per Letter page'), findsOneWidget);
     await tapText(tester, 'Create and print');
     // The photos are of the sheet Python lays out for this quiz; fail loudly if the app's differs.
     final quiz = jsonDecode((await tester.runAsync(() => db.getQuiz(1)))!.templateJson) as Map<String, dynamic>;

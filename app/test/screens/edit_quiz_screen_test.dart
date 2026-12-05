@@ -72,7 +72,7 @@ void main() {
     expect(find.text('Edit quiz'), findsOneWidget);
     expect(tester.widget<TextField>(_name()).controller!.text, 'Math Quiz 3');
     expect(find.text('60%'), findsWidgets);
-    expect(find.text('12 of 20 right to pass'), findsOneWidget);
+    expect(find.text('12 of 20 to pass'), findsOneWidget);
     expect(find.text('Wed, Nov 4, 2026'), findsNothing); // More options is closed
     await _tap(tester, 'More options');
     expect(find.text('Wed, Nov 4, 2026'), findsOneWidget);
@@ -327,8 +327,8 @@ void main() {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
     await _pump(tester, db, id);
-    expect(find.text('Number of questions'), findsNothing);
-    expect(find.text('Choices per question'), findsNothing);
+    expect(find.text('Questions'), findsNothing);
+    expect(find.text('Choices'), findsNothing);
     expect(find.text('Edit sections'), findsOneWidget);
     expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
     await _tap(tester, 'Save changes');
@@ -736,7 +736,7 @@ void main() {
       await _pump(tester, db, id);
       await _tap(tester, 'More options');
       await _tap(tester, 'cut in half');
-      expect(find.textContaining('note is too long for 2 per page'), findsOneWidget);
+      expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
       expect(saveBlocked(tester), isTrue);
       await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Show your work.');
       await settle(tester);
@@ -751,6 +751,6 @@ void main() {
     await _pump(tester, db, id);
     await _tap(tester, 'More options');
     expect(find.byType(SheetPreview), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions for students')).dy));
+    expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions')).dy));
   });
 }

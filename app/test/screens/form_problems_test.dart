@@ -91,7 +91,7 @@ void main() {
     final db = testDb(tester);
     await _open(tester, db, height: 1800);
     await _tap(tester, find.text('Save draft'));
-    expect(find.bySemanticsLabel('Quiz name, $_noName'), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('^Quiz name, $_noName')), findsWidgets);
     expect(tester.getSemantics(find.text(_noName)).flagsCollection.isLiveRegion, isTrue);
     handle.dispose();
   });

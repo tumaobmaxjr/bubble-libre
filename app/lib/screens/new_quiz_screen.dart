@@ -213,14 +213,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     );
   }
 
-  /// The PDF is one sheet to photocopy, so the footer says that rather than a sheet per student.
+  /// The footer names the one class, or counts them.
   String _summary(QuizFormValues v, List<(ClassList, int, int)> lists) {
-    final chosen = lists.where((l) => v.classIds.contains(l.$1.id)); // not classIds: one may be deleted from under the form
-    final students = chosen.fold(0, (n, l) => n + l.$2);
+    final chosen = [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]; // not classIds: one may be deleted from under the form
     return [
       plural(totalQuestions(v.sections), 'question'),
-      if (chosen.isEmpty) 'no class yet' else ...[plural(chosen.length, 'class', 'classes'), plural(students, 'student')],
-      v.perPage == 1 ? 'prints 1 sheet on ${paperName(v.base)}' : 'prints ${v.perPage} per ${paperName(v.base)} page',
+      switch (chosen) { [] => 'no class yet', [final one] => one, _ => '${chosen.length} classes' },
+      '${v.perPage} per ${paperName(v.base)} page',
     ].join(' · ');
   }
 
@@ -247,9 +246,9 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       groupValue: _keyMethod,
       onChanged: (m) => setState(() => _keyMethod = m!),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        row(_KeyMethod.typeIn, 'Type it in now', 'Tap the correct letter for each question'),
-        row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet yourself and photograph it'),
-        row(_KeyMethod.later, 'Set it later', 'Print now, add the key before scanning'),
+        row(_KeyMethod.typeIn, 'Type it in now', 'Tap each right answer'),
+        row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet, then scan it'),
+        row(_KeyMethod.later, 'Set it later', 'Add it before you scan'),
       ]),
     );
   }
