@@ -41,6 +41,8 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   late var _shown = _start; // the last good colour, kept while the hex is being typed
   late var _hue = HSVColor.fromColor(hexColor(_start)).hue;
   var _busy = false; // a second tap must not make a second class
+  var _revealed = false; // save was tapped with something wrong
+  final _nameKey = GlobalKey(), _colourKey = GlobalKey();
   var _query = '';
   final _hexFocus = FocusNode();
 
@@ -138,14 +140,14 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         if (mounted) _openClass(id);
       });
 
-  /// A field's label: 14/700 muted, with an optional icon.
-  Widget _label(String text, {BoardIcon? icon, double bottom = 6}) {
-    final muted = context.palette.muted;
+  /// A field's label: 14/700 muted, with an optional icon; red with the error glyph on a [problem].
+  Widget _label(String text, {BoardIcon? icon, double bottom = 6, bool problem = false}) {
+    final color = problem ? context.palette.red : context.palette.muted;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Row(spacing: 6, children: [
-        if (icon != null) icon(size: 16, color: muted),
-        Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: muted))),
+        if (problem) Icon(Icons.error_outline, size: 16, color: color) else if (icon != null) icon(size: 16, color: color),
+        Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: color))),
       ]),
     );
   }
@@ -247,9 +249,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         },
       );
 
-  Widget _section(String label, Widget child, {double top = 22, BoardIcon? icon, double bottom = 8}) => Padding(
+  Widget _section(String label, Widget child, {Key? key, double top = 22, BoardIcon? icon, double bottom = 8, bool problem = false}) => Padding(
+        key: key,
         padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_label(label, icon: icon, bottom: bottom), child]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_label(label, icon: icon, bottom: bottom, problem: problem), child]),
       );
 
   /// Paper or ink, whichever stands out more on the swatch: a paper tick on Cyan would be 2.97:1.
@@ -320,11 +323,11 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                     height: 36,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _hexFocus.hasFocus ? p.ink : p.muted, width: _hexFocus.hasFocus ? 2 : 1),
+                      border: Border.all(color: _typed == null ? p.red : _hexFocus.hasFocus ? p.ink : p.muted, width: _hexFocus.hasFocus ? 2 : 1),
                     ),
                   ),
                   Semantics(
-                    label: 'Hex colour',
+                    label: _typed == null ? 'Hex colour, $_badColour' : 'Hex colour',
                     child: TextField(
                       key: const ValueKey('class-hex'),
                       controller: _hex,
@@ -394,17 +397,27 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final editing = widget.editing != null;
+    final noName = _revealed && _name.text.trim().isEmpty;
+    const nameBox = InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 15));
     return FormPage(
       closeLabel: editing ? 'Close' : 'Close without saving',
       note: editing ? 'Name and colour change when you save' : null, // student edits are saved at once
       title: editing ? 'Edit class' : 'New class',
-      summary: _typed == null ? const FormError('Type a colour like #1F8F8F.') : null,
+      summary: _typed == null ? const FormError(_badColour) : null,
       primary: editing ? 'Save changes' : 'Create class',
       primaryIcon: Icons.check_rounded,
-      onPrimary: _ready ? _save : null,
+      onPrimary: _save,
+      problems: [
+        if (_name.text.trim().isEmpty) (field: 'Name', key: _nameKey),
+        if (_typed == null) (field: 'Colour', key: _colourKey),
+      ],
+      revealed: _revealed,
+      onReveal: () => setState(() => _revealed = true),
       children: [
         _section(
           'Name',
+          key: _nameKey,
+          problem: noName,
           top: 20,
           Semantics(
             label: 'Name',
@@ -413,12 +426,13 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
               controller: _name,
               textCapitalization: TextCapitalization.sentences,
               style: sheetText(17),
-              decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 15)),
+              decoration: noName ? withProblem(nameBox, p) : nameBox,
               onChanged: (_) => setState(() {}),
             ),
           ),
         ),
-        _section('Colour', icon: BoardIcons.palette, bottom: 12, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_swatches(p), _custom(p)])),
+        _section('Colour', key: _colourKey, problem: _typed == null, icon: BoardIcons.palette, bottom: 12,
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_swatches(p), _custom(p), if (_typed == null) const FieldProblem(_badColour)])),
         _section(
           'Preview',
           Container(
@@ -444,6 +458,8 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
     );
   }
 }
+
+const _badColour = 'Type a colour like #1F8F8F.';
 
 /// The hue slider's thumb: 26 across, paper inside a 3 ink ring.
 class _RingThumb extends SliderComponentShape {

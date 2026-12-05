@@ -6,7 +6,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
-import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel;
+import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,6 +110,13 @@ Future<void> wereThere(AppDb db) => db.update(db.students).write(const StudentsC
 
 /// The text field under the label [text]: fields carry their label above them, not inside.
 Finder labelled(String text) => find.descendant(of: find.widgetWithText(FieldWithLabel, text), matching: find.byType(TextField));
+
+/// Whether the form would not save now: its buttons stay on, and a tap only shows what is wrong
+/// (form_problems_test.dart proves that), or it is busy.
+bool saveBlocked(WidgetTester tester) {
+  final page = tester.widget<FormPage>(find.byType(FormPage));
+  return page.onPrimary == null || page.problems.isNotEmpty;
+}
 
 /// A Save sheet title: its arrow is drawn as an icon, so it reads as a placeholder in the text.
 Finder changeTitle(String text) => find.byWidgetPredicate(

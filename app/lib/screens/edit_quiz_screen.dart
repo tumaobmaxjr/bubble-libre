@@ -37,6 +37,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   late Set<int> _startClasses;
   String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
   var _busy = false;
+  var _revealed = false; // Save was tapped with something wrong
 
   @override
   void dispose() {
@@ -289,7 +290,6 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             final keepsPrint = locked && !changed;
             final ids = idProblem(v, classes, locked: keepsPrint);
             final problem = (ids?.blocks ?? false ? ids!.text : null) ?? (changed ? v.error : null);
-            final ready = v.trimmedName.isNotEmpty && problem == null && !v.passError && v.noteOk;
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',
@@ -304,7 +304,11 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
               secondary: 'Cancel',
               onSecondary: () => Navigator.pop(context),
               primary: 'Save changes',
-              onPrimary: ready ? () => _save(v) : null,
+              onPrimary: v.noteChecking ? null : () => _save(v), // busy: the note is not checked yet
+              problems: v.problems(count: changed ? v.error : null, classes: ids?.blocks ?? false),
+              revealed: _revealed,
+              onReveal: () => setState(() => _revealed = true),
+              secondarySaves: false,
               children: [
                 if (n > 0)
                   NoteBox(
@@ -321,6 +325,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   editing: true,
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
+                  revealed: _revealed,
                   digitsLocked: locked,
                   keepsPrint: keepsPrint,
                   perPageLocked: locked,

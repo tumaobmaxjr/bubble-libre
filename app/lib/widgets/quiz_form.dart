@@ -109,6 +109,11 @@ bool sameSections(List<Map<String, dynamic>> a, List<Map<String, dynamic>> b) {
   return text(a) == text(b);
 }
 
+/// Something that blocks a save: the field's name for the footer, and the key on its place in the form.
+typedef FormProblem = ({String field, GlobalKey key});
+
+const _noName = 'Give the quiz a name.', _badPass = 'Type a number from 1 to 100.';
+
 /// What the teacher has filled in so far. Listen to it to rebuild the page.
 class QuizFormValues extends ChangeNotifier {
   QuizFormValues({
@@ -133,6 +138,18 @@ class QuizFormValues extends ChangeNotifier {
   }
 
   final TextEditingController name;
+
+  /// Where each field is on the form, for [problems] to scroll to.
+  final _nameKey = GlobalKey(), _countKey = GlobalKey(), _passKey = GlobalKey(), _classesKey = GlobalKey(), _noteKey = GlobalKey();
+
+  /// What blocks a save, in screen order. [count] is what is wrong with the questions; [classes], that the ticked ones block.
+  List<FormProblem> problems({required String? count, required bool classes}) => [
+        if (trimmedName.isEmpty) (field: 'Quiz name', key: _nameKey),
+        if (count != null) (field: 'Questions', key: _countKey),
+        if (passError) (field: 'Pass mark', key: _passKey),
+        if (classes) (field: 'Classes', key: _classesKey),
+        if (noteError != null) (field: 'Instructions', key: _noteKey),
+      ];
 
   /// Printed on the sheet under "From your teacher"; kept in the quiz spec, left out when blank.
   final TextEditingController instructions;
@@ -248,13 +265,13 @@ class QuizFormValues extends ChangeNotifier {
   bool noteChecking = false;
   bool get noteOk => noteError == null && !noteChecking;
   var _noteSeq = 0, _disposed = false;
-  String? _noteKey;
+  String? _noteChecked;
 
   void _checkNote() {
     final text = instructions.text.trim();
     final key = '$text|${jsonEncode(base)}|${jsonEncode(_sections)}';
-    if (key == _noteKey) return; // the cursor moved, nothing else did
-    _noteKey = key;
+    if (key == _noteChecked) return; // the cursor moved, nothing else did
+    _noteChecked = key;
     final seq = ++_noteSeq;
     noteChecking = false;
     noteError = null;
@@ -381,14 +398,24 @@ int longestId(Iterable<Student> students, int classId) =>
 }
 
 class FieldLabel extends StatelessWidget {
-  const FieldLabel(this.text, {super.key});
+  const FieldLabel(this.text, {super.key, this.problem, this.size = 14, this.gap = 6});
   final String text;
 
+  /// What is wrong with the field: the label turns red, gains the error glyph and is read with this.
+  final String? problem;
+  final double size, gap;
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: context.palette.muted)),
-      );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final label = Text(text,
+        semanticsLabel: problem == null ? null : '$text, $problem',
+        style: sheetText(size, weight: FontWeight.w700, color: problem == null ? p.muted : p.red));
+    return Padding(
+      padding: EdgeInsets.only(bottom: gap),
+      child: problem == null ? label : Row(spacing: 6, children: [Icon(Icons.error_outline, size: 16, color: p.red), Flexible(child: label)]),
+    );
+  }
 }
 
 /// [child] (a text field) with its label above it, as the boards draw fields; a screen reader still hears the label.
@@ -461,7 +488,7 @@ class StepButton extends StatelessWidget {
 
 /// Used by New quiz, Edit quiz and Sections: a close or back button with a note beside it, the title, the
 /// fields, and a footer with a summary line and two buttons.
-class FormPage extends StatelessWidget {
+class FormPage extends StatefulWidget {
   const FormPage({
     super.key,
     this.closeIcon = Icons.close,
@@ -477,7 +504,21 @@ class FormPage extends StatelessWidget {
     required this.primary,
     this.primaryIcon,
     required this.onPrimary,
+    this.problems = const [],
+    this.revealed = false,
+    this.onReveal,
+    this.secondarySaves = true,
   });
+
+  /// What blocks a save, in screen order. While there is any, the buttons stay on and a tap shows them all instead.
+  final List<FormProblem> problems;
+
+  /// A button has been tapped with [problems]: the footer lists them. [onReveal] asks for this.
+  final bool revealed;
+  final VoidCallback? onReveal;
+
+  /// False when the second button only leaves (Cancel): [problems] don't stop it.
+  final bool secondarySaves;
 
   final IconData closeIcon;
 
@@ -492,7 +533,97 @@ class FormPage extends StatelessWidget {
   final VoidCallback? onSecondary, onPrimary;
 
   @override
+  State<FormPage> createState() => _FormPageState();
+}
+
+class _FormPageState extends State<FormPage> {
+  final _scroll = ScrollController();
+  final _more = ValueNotifier(false); // the form goes on below what shows
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _more.dispose();
+    super.dispose();
+  }
+
+  bool _measure(ScrollMetrics m, int depth) {
+    if (depth == 0) _more.value = m.extentAfter > 8; // a list inside the form has its own end
+    return false;
+  }
+
+  /// Marks every problem, then shows the first and puts the cursor in its field.
+  void _reveal() {
+    widget.onReveal?.call();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.problems.isEmpty) return;
+      final target = widget.problems.first.key.currentContext;
+      if (target == null) return;
+      // focused only once there: focusing scrolls just the field into view and would leave its label off screen
+      await Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300));
+      if (!target.mounted) return;
+      FocusNode? field;
+      void find(Element e) {
+        if (e.widget case final EditableText t) field ??= t.focusNode;
+        if (field == null) e.visitChildElements(find);
+      }
+      (target as Element).visitChildElements(find);
+      field?.requestFocus();
+    });
+  }
+
+  VoidCallback? _gate(VoidCallback? go) => go == null || widget.problems.isEmpty ? go : _reveal;
+
+  /// The fade over the bottom of a form that goes on, with a pill that scrolls most of a screen.
+  Widget _moreBelow(Palette p) => Stack(children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.paper.withValues(alpha: 0), p.paper], stops: const [0, .7]),
+              ),
+            ),
+          ),
+        ),
+        Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 4),
+          alignment: Alignment.bottomCenter,
+          // a screen reader already hears that the list scrolls
+          child: ExcludeSemantics(
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () => _scroll.animateTo(
+                  (_scroll.offset + _scroll.position.viewportDimension * .8).clamp(0, _scroll.position.maxScrollExtent),
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeInOut),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.fromLTRB(10, 4, 14, 4),
+                    decoration: ShapeDecoration(color: p.soft, shape: StadiumBorder(side: BorderSide(color: p.outline))),
+                    child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                      BoardIcons.arrowDown(size: 16, color: p.ink, stroke: 2.4),
+                      Flexible(child: Text('More below', style: sheetText(13, weight: FontWeight.w700, color: p.ink))),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
+
+  @override
   Widget build(BuildContext context) {
+    final FormPage(:closeIcon, :closeLabel, :centered, :note, :eyebrow, :title, :children, :secondary, :primary, :primaryIcon, :problems) = widget;
+    final summary = widget.revealed && problems.isNotEmpty
+        ? FormError('Fix ${plural(problems.length, 'thing')} above: ${problems.map((x) => x.field).join(', ')}.')
+        : widget.summary;
     final p = context.palette;
     final stacked = largeText(context);
     return Scaffold(
@@ -508,17 +639,35 @@ class FormPage extends StatelessWidget {
             Expanded(
               child: note == null
                   ? const SizedBox.shrink()
-                  : Padding(padding: const EdgeInsets.only(right: gutter), child: Text(note!, textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
+                  : Padding(padding: const EdgeInsets.only(right: gutter), child: Text(note, textAlign: TextAlign.end, style: sheetText(13, color: p.muted))),
             ),
           ]),
           Expanded(
-            child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (n) => _measure(n.metrics, n.depth),
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: (n) => _measure(n.metrics, n.depth),
+                child: Stack(fit: StackFit.expand, children: [
+                  ScrollbarTheme(
+                    data: ScrollbarThemeData(
+                      thickness: const WidgetStatePropertyAll(4),
+                      thumbColor: WidgetStatePropertyAll(p.muted.withValues(alpha: .7)),
+                      radius: const Radius.circular(2),
+                      crossAxisMargin: 3,
+                      mainAxisMargin: 6,
+                    ),
+                    child: Scrollbar(
+                      controller: _scroll,
+                      thumbVisibility: true,
+                      child: ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 24), children: [
+                        // one child, so every field is built and a problem can be scrolled to
+                        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (!centered)
               Padding(
                 padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
                   if (eyebrow != null)
-                    Text(eyebrow!.toUpperCase(),
+                    Text(eyebrow.toUpperCase(),
                         semanticsLabel: eyebrow,
                         style: sheetText(13, weight: FontWeight.w700, color: p.muted).copyWith(letterSpacing: 0.78)),
                   Text(title,
@@ -528,7 +677,17 @@ class FormPage extends StatelessWidget {
                 ]),
               ),
               ...children,
-            ]),
+                        ]),
+                      ]),
+                    ),
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: _more,
+                    builder: (context, more, _) => more ? Positioned(left: 0, right: 0, bottom: 0, child: _moreBelow(p)) : const SizedBox.shrink(),
+                  ),
+                ]),
+              ),
+            ),
           ),
           // With the keyboard up the footer would leave the fields no room.
           if (MediaQuery.viewInsetsOf(context).bottom == 0)
@@ -546,15 +705,15 @@ class FormPage extends StatelessWidget {
                   if (secondary != null)
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56), padding: const EdgeInsets.symmetric(horizontal: 20)),
-                      onPressed: onSecondary,
-                      child: Text(secondary!),
+                      onPressed: widget.secondarySaves ? _gate(widget.onSecondary) : widget.onSecondary,
+                      child: Text(secondary),
                     ),
                   Flexible(
                     fit: FlexFit.tight,
                     flex: stacked ? 0 : 1,
                     child: FilledButton(
                       style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                      onPressed: onPrimary,
+                      onPressed: _gate(widget.onPrimary),
                       child: primaryIcon == null
                           ? Text(primary)
                           : Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
@@ -583,14 +742,30 @@ class FormError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-        Icon(Icons.error_outline, size: 20, color: context.palette.ink),
+        Icon(Icons.error_outline, size: 20, color: context.palette.red),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text, style: sheetText(14, weight: FontWeight.w700)),
+            Text(text, style: sheetText(14, weight: FontWeight.w700, color: context.palette.red)),
             if (action != null) Transform.translate(offset: const Offset(-12, 0), child: action), // its words line up with the line's
           ]),
         ),
       ]);
+}
+
+/// A problem's reason under its field, read out when it first shows.
+class FieldProblem extends StatelessWidget {
+  const FieldProblem(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, container: true, child: FormError(text)));
+}
+
+/// The red box of a field with a problem, in place of the theme's usual one.
+InputDecoration withProblem(InputDecoration d, Palette p) {
+  OutlineInputBorder side(double width) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: p.red, width: width));
+  return d.copyWith(enabledBorder: side(1), focusedBorder: side(2));
 }
 
 /// The fields New quiz and Edit quiz share.
@@ -611,7 +786,11 @@ class QuizForm extends StatefulWidget {
     this.keyMethod,
     this.keySummary = '',
     this.templateId = 0,
+    this.revealed = false,
   });
+
+  /// A save was tapped with problems: an empty name is marked too.
+  final bool revealed;
 
   final QuizFormValues values;
 
@@ -714,15 +893,16 @@ class _QuizFormState extends State<QuizForm> {
     if (d != null) _v.change(() => _v.date = DateTime(d.year, d.month, d.day));
   }
 
-  static InputDecoration _box(BuildContext context) {
+  static InputDecoration _box(BuildContext context, {bool problem = false}) {
     final p = context.palette;
     OutlineInputBorder side(Color c, [double width = 1]) =>
         OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c, width: width));
-    return InputDecoration(
+    final box = InputDecoration(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
       enabledBorder: side(p.outline),
       focusedBorder: side(p.ink, 2),
     );
+    return problem ? withProblem(box, p) : box;
   }
 
   Widget _gap(Widget child, {double top = 10}) =>
@@ -731,21 +911,24 @@ class _QuizFormState extends State<QuizForm> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final noName = widget.revealed && _v.trimmedName.isEmpty ? _noName : null;
+    if (widget.revealed && _v.noteError != null) _moreOpen = true; // its problem is in there
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _gap(top: 14, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const FieldLabel('Quiz name'),
+      _gap(top: 14, Column(key: _v._nameKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        FieldLabel('Quiz name', problem: noName),
         Semantics(
-          label: 'Quiz name',
+          label: noName == null ? 'Quiz name' : 'Quiz name, $noName',
           child: TextField(
             key: const ValueKey('quiz-name'),
             controller: _v.name,
             textCapitalization: TextCapitalization.sentences,
             style: sheetText(17),
-            decoration: _box(context),
+            decoration: _box(context, problem: noName != null),
             // the name is printed between the markers: past this it would shrink to nothing
             inputFormatters: [LengthLimitingTextInputFormatter(120)],
           ),
         ),
+        if (noName != null) FieldProblem(noName),
       ])),
       if (_v.simple) ...[
         _gap(top: 14, _count(p)),
@@ -757,11 +940,14 @@ class _QuizFormState extends State<QuizForm> {
           onTap: _openSections,
         )),
       ] else ...[
-        _gap(top: 14, BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections)),
+        _gap(top: 14, Column(key: _v._countKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections),
+          if (widget.countError != null) FieldProblem(widget.countError!),
+        ])),
         if (widget.countNote != null) _gap(top: 2, _printNote(p)),
         _gap(top: 12, _passMark(p)),
       ],
-      _gap(_classes(p)),
+      _gap(KeyedSubtree(key: _v._classesKey, child: _classes(p))),
       ?_underClasses(p),
       if (widget.answerKey != null) _gap(widget.answerKey!),
       if (widget.keyMethod != null)
@@ -774,14 +960,14 @@ class _QuizFormState extends State<QuizForm> {
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const FieldLabel('Instructions for students'),
+        Column(key: _v._noteKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FieldLabel('Instructions for students', problem: _v.noteError),
           TextField(
             key: const ValueKey('quiz-instructions'),
             controller: _v.instructions,
             textCapitalization: TextCapitalization.sentences,
             style: sheetText(15),
-            decoration: _box(context),
+            decoration: _box(context, problem: _v.noteError != null),
             minLines: 3,
             maxLines: 3,
             // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
@@ -797,7 +983,7 @@ class _QuizFormState extends State<QuizForm> {
               ]),
             ),
           ),
-          if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FormError(_v.noteError!)),
+          if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FieldProblem(_v.noteError!)),
         ]),
         if (multiUpOn) _perPage(p),
         if (widget.moreExtra != null) widget.moreExtra!,
@@ -889,7 +1075,7 @@ class _QuizFormState extends State<QuizForm> {
 
   /// A bordered box that opens to show [children] under a hairline: title, a line saying what is inside,
   /// and a chevron.
-  Widget _collapsible(Palette p, String title, String summary, bool open, VoidCallback toggle, List<Widget> children) {
+  Widget _collapsible(Palette p, String title, String summary, bool open, VoidCallback toggle, List<Widget> children, {String? problem}) {
     return Container(
       decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
@@ -906,7 +1092,7 @@ class _QuizFormState extends State<QuizForm> {
               child: Row(spacing: 12, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: sheetText(15, weight: FontWeight.w700)),
+                    if (problem == null) Text(title, style: sheetText(15, weight: FontWeight.w700)) else FieldLabel(title, problem: problem, size: 15, gap: 0),
                     if (summary.isNotEmpty)
                       Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(12, color: p.muted)),
                   ]),
@@ -925,8 +1111,8 @@ class _QuizFormState extends State<QuizForm> {
     );
   }
 
-  Widget _count(Palette p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const FieldLabel('Number of questions'),
+  Widget _count(Palette p) => Column(key: _v._countKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        FieldLabel('Number of questions', problem: widget.countError),
         PillChoice<int>(
           options: [
             for (final n in _presets) (n, '$n'),
@@ -951,7 +1137,7 @@ class _QuizFormState extends State<QuizForm> {
               SizedBox(
                 width: 96,
                 child: Semantics(
-                  label: 'Custom number of questions',
+                  label: ['Custom number of questions', ?widget.countError].join(', '),
                   child: TextField(
                     key: const ValueKey('custom-count'),
                     controller: _customCount,
@@ -961,7 +1147,7 @@ class _QuizFormState extends State<QuizForm> {
                     textAlign: TextAlign.center,
                     style: sheetText(17, weight: FontWeight.w800),
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                    decoration: _box(context),
+                    decoration: _box(context, problem: widget.countError != null),
                     onChanged: (text) => _v.count = int.tryParse(text) ?? 0,
                   ),
                 ),
@@ -972,7 +1158,7 @@ class _QuizFormState extends State<QuizForm> {
               ),
             ]),
           ),
-        if (widget.countError != null) Padding(padding: const EdgeInsets.only(top: 8), child: FormError(widget.countError!)),
+        if (widget.countError != null) FieldProblem(widget.countError!),
         if (widget.countNote != null) _printNote(p),
       ]);
 
@@ -995,8 +1181,9 @@ class _QuizFormState extends State<QuizForm> {
                 : OutlinedButton(style: chip(), onPressed: pick, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label))),
           ),
         );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const FieldLabel('Pass mark'),
+    final bad = _v.passError ? _badPass : null;
+    return Column(key: _v._passKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      FieldLabel('Pass mark', problem: bad),
       Row(spacing: 6, children: [
         for (final c in _passPresets)
           pill('$c%', !_passCustom && c == percent, () {
@@ -1016,13 +1203,12 @@ class _QuizFormState extends State<QuizForm> {
       else
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-            if (_v.passError) const FormError('Type any number from 1 to 100.'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 10, children: [
             Container(
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(border: Border.all(color: p.ink, width: 2), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(border: Border.all(color: bad == null ? p.ink : p.red, width: 2), borderRadius: BorderRadius.circular(12)),
               child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
                 // Drawn 44 high; the field itself is 48 so it can be tapped.
                 SizedBox(
@@ -1032,7 +1218,7 @@ class _QuizFormState extends State<QuizForm> {
                     minHeight: 48,
                     maxHeight: 48,
                     child: Semantics(
-                      label: 'Custom pass mark, percent',
+                      label: ['Custom pass mark, percent', ?bad].join(', '),
                       child: TextField(
                         key: const ValueKey('custom-pass'),
                         controller: _passText,
@@ -1065,6 +1251,7 @@ class _QuizFormState extends State<QuizForm> {
             ),
             Expanded(child: Text('$right\nAny number from 1 to 100', style: sheetText(13, color: p.muted).copyWith(height: 1.35))),
             ]),
+            if (bad != null) FieldProblem(bad),
           ]),
         ),
     ]);
@@ -1111,7 +1298,9 @@ class _QuizFormState extends State<QuizForm> {
             ? 'Add a class'
             : 'Add another class';
     final chosen = [for (final c in widget.classes) if (_v.classIds.contains(c.id) || c.locked) c.name];
+    final ids = idProblem(_v, widget.classes, locked: widget.keepsPrint);
     return _collapsible(
+      problem: ids != null && ids.blocks ? ids.text : null,
       p,
       'Classes',
       _classesOpen ? '${chosen.length} selected' : (chosen.isEmpty ? 'None chosen yet' : chosen.join(', ')),

@@ -1,4 +1,3 @@
-import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -39,6 +39,7 @@ class BoardIcons {
   static final trash = BoardIcon._(['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13']);
   static final plus = BoardIcon._(['M12 5v14M5 12h14']);
   static final check = BoardIcon._(['M5 12.5l4.5 4.5L19 7.5']);
+  static final arrowDown = BoardIcon._(['M12 5v14M6 13l6 6 6-6']);
   static final arrowRight = BoardIcon._(['M4 12h15M13 6l6 6-6 6']);
   static final halfCircle = BoardIcon._([_circle(12, 12, 8)], filled: ['M12 4a8 8 0 0 1 0 16z']);
   static final dash = BoardIcon._(['M7 12h10']);

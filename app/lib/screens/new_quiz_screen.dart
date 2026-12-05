@@ -38,6 +38,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
   late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
   var _busy = false; // a second tap must not make a second quiz
+  var _revealed = false; // a save was tapped with something wrong
 
   @override
   void dispose() {
@@ -173,16 +174,18 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           builder: (context, _) {
             final ids = idProblem(v, choices)?.text;
             final problem = ids ?? v.error;
-            final ready = problem == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
               title: 'New quiz',
               summary: problem != null ? FormError(problem) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
-              onSecondary: ready ? () => _saveDraft(v) : null,
+              onSecondary: v.noteChecking ? null : () => _saveDraft(v), // busy: the note is not checked yet
               primary: 'Create and print',
-              onPrimary: ready ? () => _createAndPrint(v) : null,
+              onPrimary: v.noteChecking ? null : () => _createAndPrint(v),
+              problems: v.problems(count: v.error, classes: ids != null),
+              revealed: _revealed,
+              onReveal: () => setState(() => _revealed = true),
               children: [
                 if (_retakeOf case final r?) _RetakeNote(r.original, [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]),
                 QuizForm(
@@ -191,6 +194,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,
+                  revealed: _revealed,
                   classes: choices,
                   keyMethod: _keyMethodRows(),
                   keySummary: switch (_keyMethod) {
