@@ -118,8 +118,8 @@ void main() {
     await tapText(tester, 'Save and print');
     expect(printed, ['Math Quiz 3']);
     expect(find.byTooltip(quizOptionsLabel), findsOneWidget);
-    expect(find.text('Set'), findsOneWidget);
-    expect(find.text('0/3'), findsNWidgets(2)); // the strip and the class row
+    expect(find.text('Key set'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget); // the strip; the class row says Not started
 
     // 4. Scan 3 sheets: one with a flag, one unmatched.
     await tester.tap(find.byTooltip('Scan Period 3 sheets'));
@@ -212,7 +212,7 @@ void main() {
     expect(find.text('0 classes'), findsOneWidget);
     await tapText(tester, 'Quizzes');
     await tapText(tester, 'Math Quiz 3');
-    expect(find.text('Set'), findsOneWidget); // the key stays too
+    expect(find.text('Key set'), findsOneWidget); // the key stays too
     expect(find.text('0/0'), findsOneWidget);
     expect(find.text('Period 3'), findsNothing);
     expect(find.text('Scan'), findsOneWidget); // no class left to name

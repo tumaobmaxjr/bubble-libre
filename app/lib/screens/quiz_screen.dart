@@ -9,6 +9,7 @@ import '../data/stats.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
+import '../widgets/class_picker_sheet.dart';
 import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
@@ -16,6 +17,7 @@ import '../widgets/quiz_options_sheet.dart';
 import '../widgets/retake_rule_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/sheet_preview.dart';
+import 'class_list_screen.dart';
 import 'edit_quiz_screen.dart';
 import 'item_analysis_screen.dart';
 import 'key_screen.dart';
@@ -218,7 +220,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
-                      answerKey: hasKey ? 'Set' : 'Not set',
+                      answerKey: hasKey ? 'Key set' : 'No key yet',
+                      keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
                       scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
                       scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned, $left still to scan',
@@ -237,21 +240,38 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           ? Tooltip(
                               message: 'Add a class',
                               child: TextButton.icon(
-                              onPressed: () => _open(EditQuizScreen(quizId: quiz.id)),
+                              onPressed: () => showClassPicker(context, quiz),
                               icon: BoardIcons.plus(size: 18),
                               label: const Text('Add'),
                               style: TextButton.styleFrom(minimumSize: const Size(48, 48), tapTargetSize: MaterialTapTargetSize.padded),
                             ))
                           : null),
+                  if (classes.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+                      child: Text('No class yet', style: sheetText(15, weight: FontWeight.w700, color: p.muted)),
+                    ),
                   RuledList(rows: [
                     for (final c in classes)
                       () {
                         final has = q.hasSheets(c);
-                        return RuledRow(
+                        // no sheets yet: the row goes to the camera for this class, or to the class while it has nobody
+                        void start() {
+                          if (c.noStudents) return _open(ClassListScreen(classListId: c.id));
+                          setState(() => _scanClass = c.id);
+                          scan(c.id);
+                        }
+                        final row = RuledRow(
                           gap: 12,
                           leading: ClassDot(c.list, size: 12),
                           title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
-                          subtitle: quiz.retakeOf != null ? null : Padding(
+                          subtitle: !has
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(c.noStudents ? 'No students yet. Tap to add them.' : 'No sheets yet. Tap to scan.',
+                                      style: sheetText(13, color: p.muted)),
+                                )
+                              : quiz.retakeOf != null ? null : Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(spacing: 10, children: [
                               Expanded(
@@ -270,7 +290,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           trailing: !has
                               ? Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   StatusPill('Not started', icon: BoardIcons.dashedCircle, muted: true),
-                                  const SizedBox(width: 17), // lines up with the chevrons above
+                                  c.noStudents ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
                                 ])
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   if (c.toCheck > 0)
@@ -285,8 +305,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                     ),
                                   chevron,
                                 ]),
-                          onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : null,
+                          onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : start,
                         );
+                        if (has || c.noStudents) return row;
+                        return Semantics(button: true, label: '${c.name}, not started. Scan this class', excludeSemantics: true, onTap: start, child: row);
                       }(),
                   ]),
                   if (hardest != null)
@@ -405,6 +427,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 class _Strip extends StatelessWidget {
   const _Strip({
     required this.answerKey,
+    this.keyMissing = false,
     required this.scanned,
     required this.scannedSay,
     required this.toCheck,
@@ -413,6 +436,7 @@ class _Strip extends StatelessWidget {
   });
 
   final String answerKey, scanned, scannedSay;
+  final bool keyMissing;
   final int toCheck;
   final VoidCallback onKey;
   final VoidCallback? onCheck;
@@ -421,7 +445,7 @@ class _Strip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     // icon and chevron on the first line, then the value, then the label
-    Widget cell(BoardIcon icon, String value, String label, String say, {String? small, VoidCallback? onTap, bool opens = false}) => MergeSemantics(
+    Widget cell(BoardIcon icon, String value, String label, String say, {String? small, VoidCallback? onTap, bool opens = false, Color? color}) => MergeSemantics(
           child: Semantics(
             label: say,
             excludeSemantics: true,
@@ -441,7 +465,7 @@ class _Strip extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Text.rich(
                       TextSpan(text: value, children: [if (small != null) TextSpan(text: small, style: sheetText(14, color: p.muted))]),
-                      style: sheetText(22, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.22),
+                      style: sheetText(22, weight: FontWeight.w800, color: color ?? p.ink).copyWith(letterSpacing: -0.22),
                     ),
                   ),
                   Text(label, style: sheetText(12, color: p.muted)),
@@ -457,7 +481,7 @@ class _Strip extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true)),
+          Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true, color: keyMissing ? p.red : null)),
           line,
           Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
           line,

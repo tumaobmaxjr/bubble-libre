@@ -207,11 +207,14 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
 /// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
 /// sheets with something left to check.
 class ClassProgress {
-  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck})
+  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck, this.noStudents = false})
       : id = list.id,
         name = list.name;
   final ClassList list;
   final int id, scanned, total, toCheck;
+
+  /// Nobody on the class list.
+  final bool noStudents;
   final String name;
 
   int get left => total > scanned ? total - scanned : 0;
@@ -323,6 +326,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
             scanned: scannedStudents(sheets.where((s) => s.row.classListId == id)),
             total: totalOf(id),
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
+            noStudents: onList[id] == null,
           )
     ]));
   }

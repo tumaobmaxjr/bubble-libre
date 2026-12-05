@@ -130,7 +130,7 @@ void main() {
       final id = await statsQuiz(tester, db, {'Malunggay': [20, 15], 'Kamagong': [18]}, flagged: 3, absent: 2);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
       expect(find.text('Sheets'), findsNothing);
-      expect(find.text('Set'), findsOneWidget);
+      expect(find.text('Key set'), findsOneWidget);
       expect(find.text('3/7'), findsOneWidget);
       expect(find.bySemanticsLabel('3 of 7 sheets scanned, 4 still to scan'), findsOneWidget);
       expect(find.text('3'), findsNWidgets(2)); // the strip and the class that has them
@@ -153,8 +153,8 @@ void main() {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id));
-      expect(find.text('Not set'), findsOneWidget);
-      await tester.tap(find.text('Not set'));
+      expect(find.text('No key yet'), findsOneWidget);
+      await tester.tap(find.text('No key yet'));
       await settle(tester);
       expect(find.byType(KeyScreen), findsOneWidget);
     });
@@ -186,7 +186,7 @@ void main() {
       expect(tester.widget<ResultsScreen>(find.byType(ResultsScreen)).classListId, 1);
     });
 
-    testWidgets('a class with no sheets says so, and its row is no link', (tester) async {
+    testWidgets('a class with no sheets says so', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'Malunggay': [20]});
       await tester.runAsync(() async {
@@ -195,18 +195,7 @@ void main() {
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
       expect(find.text('Not started'), findsOneWidget);
-      await tester.tap(find.text('Kamagong'));
-      await settle(tester);
-      expect(find.byType(ScanScreen), findsNothing); // the row is no link: Scan for it is the footer's class picker
-    });
-
-    testWidgets('Add (a class) opens Edit quiz', (tester) async {
-      final db = testDb(tester);
-      final id = await statsQuiz(tester, db, {'A': [20]});
-      await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.byTooltip('Add a class'), findsOneWidget);
-      await _tap(tester, 'Add');
-      expect(tester.widget<EditQuizScreen>(find.byType(EditQuizScreen)).quizId, id);
+      // what its row opens is in class_picker_test.dart
     });
   });
 
@@ -341,7 +330,7 @@ void main() {
       await tester.runAsync(() => db.setKey(id, '{"questions": {}}'));
       await settle(tester);
       expect(nextLabel(tester), 'Scan');
-      expect(find.text('Set'), findsOneWidget);
+      expect(find.text('Key set'), findsOneWidget);
       await tester.tap(next());
       await settle(tester);
       expect(find.text('Pick a class'), findsOneWidget); // no class assigned yet: Scan asks which

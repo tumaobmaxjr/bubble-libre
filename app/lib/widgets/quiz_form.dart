@@ -371,6 +371,71 @@ class ClassChoice {
   final bool shownFirst;
 }
 
+/// One class with its tick and [ClassChoice.detail]; a null [onTap] is a class that stays as it is.
+class ClassChoiceRow extends StatelessWidget {
+  const ClassChoiceRow(this.choice, {super.key, required this.ticked, required this.onTap, this.top = true});
+  final ClassChoice choice;
+  final bool ticked, top;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final c = choice;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: top ? BoxDecoration(border: Border(top: BorderSide(color: p.hairline))) : null,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(spacing: 12, children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: Checkbox(
+                value: ticked,
+                onChanged: onTap == null ? null : (_) => onTap!(),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(spacing: 8, children: [
+                  ClassDot(c.list),
+                  Expanded(child: Text(c.name, style: sheetText(15, weight: FontWeight.w700))),
+                ]),
+                // Large text leaves no room beside the name: the count goes under it.
+                if (largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
+              ]),
+            ),
+            if (!largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one-tap fix under an ID-digits problem.
+class UseDigitsButton extends StatelessWidget {
+  const UseDigitsButton(this.digits, {super.key, required this.onPressed});
+  final int digits;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            foregroundColor: context.palette.ink,
+            textStyle: sheetText(14, weight: FontWeight.w700)),
+        onPressed: onPressed,
+        child: Text('Use $digits digits', style: const TextStyle(decoration: TextDecoration.underline)),
+      );
+}
+
 /// The length of the longest ID in [students] that is in class [classId]; pass only those still on their list.
 /// IDs are text, so leading zeros count.
 int longestId(Iterable<Student> students, int classId) =>
@@ -1383,39 +1448,7 @@ class _QuizFormState extends State<QuizForm> {
       () => setState(() => _classesOpen = !_classesOpen),
       [
         for (final c in rows)
-          MergeSemantics(
-            key: ValueKey('class-${c.id}'),
-            child: InkWell(
-            onTap: c.locked ? null : () => _toggle(c),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(spacing: 12, children: [
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: Checkbox(
-                    value: _v.classIds.contains(c.id) || c.locked,
-                    onChanged: c.locked ? null : (_) => _toggle(c),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(spacing: 8, children: [
-                      ClassDot(c.list),
-                      Expanded(child: Text(c.name, style: sheetText(15, weight: FontWeight.w700))),
-                    ]),
-                    // Large text leaves no room beside the name: the count goes under it.
-                    if (largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
-                  ]),
-                ),
-                if (!largeText(context)) Text(c.detail, style: sheetText(12, color: p.muted)),
-              ]),
-            ),
-          )),
+          ClassChoiceRow(c, key: ValueKey('class-${c.id}'), ticked: _v.classIds.contains(c.id) || c.locked, onTap: c.locked ? null : () => _toggle(c)),
         InkWell(
           onTap: hidden
               ? () => setState(() => _showAllClasses = true)
@@ -1448,17 +1481,7 @@ class _QuizFormState extends State<QuizForm> {
         liveRegion: true,
         child: FormError(
           problem.text,
-          action: problem.use == null
-              ? null
-              : TextButton(
-                  style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      foregroundColor: p.ink,
-                      textStyle: sheetText(14, weight: FontWeight.w700)),
-                  onPressed: () => _v.digits = problem.use!,
-                  child: Text('Use ${problem.use} digits', style: const TextStyle(decoration: TextDecoration.underline)),
-                ),
+          action: problem.use == null ? null : UseDigitsButton(problem.use!, onPressed: () => _v.digits = problem.use!),
         ),
       ));
     }
