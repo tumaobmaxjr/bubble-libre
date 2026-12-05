@@ -85,8 +85,11 @@ class RuledRow extends StatelessWidget {
 
 /// A row's icon in its soft 36 square, as Settings draws it.
 class IconTile extends StatelessWidget {
-  const IconTile(this.icon, {super.key});
+  const IconTile(this.icon, {super.key, this.color});
   final BoardIcon icon;
+
+  /// Ink unless the row is off.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +99,7 @@ class IconTile extends StatelessWidget {
       height: 36,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
-      child: ExcludeSemantics(child: icon(size: 20, color: p.ink)),
+      child: ExcludeSemantics(child: icon(size: 20, color: color ?? p.ink)),
     );
   }
 }

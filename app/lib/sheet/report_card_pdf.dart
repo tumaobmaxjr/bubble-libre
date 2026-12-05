@@ -96,7 +96,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
       ]),
       pw.SizedBox(height: 6),
       pw.Wrap(spacing: 21, runSpacing: 4, children: [
-        stat('Average', average == null ? '—' : '${shownPercent(average, latest?.passPercent ?? 0)}%'),
+        stat('Average', average == null ? '—' : '${shownPercent(average, r.averageMark)}%'),
         stat('Quizzes taken', '${r.taken} of ${r.assigned}'),
         marks.length > 1
             ? stat('Pass marks', marks.map((m) => '$m%').join(', '))

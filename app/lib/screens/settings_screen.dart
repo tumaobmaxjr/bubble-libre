@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/backup_sheet.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/gradebook_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/paper_switch.dart';
@@ -140,9 +141,10 @@ class SettingsScreen extends ConsumerWidget {
       title: 'Settings',
       bottomBar: const AppBottomBar(),
       body: Live(
-        load: (db) async => (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState()),
-        builder: (context, (FeedbackMode, String?, BackupState) data) {
-          final (mode, chosenPaper, backup) = data;
+        load: (db) async =>
+            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty),
+        builder: (context, (FeedbackMode, String?, BackupState, bool) data) {
+          final (mode, chosenPaper, backup, hasClasses) = data;
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -210,6 +212,17 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             RuledList(rows: [
+              // off until there is a class: muted, no chevron, nothing to tap
+              RuledRow(
+                gap: 14,
+                leading: IconTile(BoardIcons.list, color: hasClasses ? null : p.muted),
+                title: Text('Export gradebook',
+                    semanticsLabel: hasClasses ? null : 'Export gradebook, no classes yet', style: sheetText(17, color: hasClasses ? p.ink : p.muted)),
+                subtitleGap: 2,
+                subtitle: hasClasses ? small('Every class, one tab each') : ExcludeSemantics(child: small('No classes yet')),
+                trailing: hasClasses ? chevron() : null,
+                onTap: hasClasses ? () => exportGradebook(context, ref) : null,
+              ),
               RuledRow(
                 gap: 14,
                 leading: IconTile(BoardIcons.export),
