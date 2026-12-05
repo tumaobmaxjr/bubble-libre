@@ -18,6 +18,7 @@ import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -442,14 +443,33 @@ void main() {
       await db.addStudent(classListId: narra, studentId: '1', name: 'Dan Lim');
       final acacia = await db.addClassList('grade 8 acacia'); // A to Z whatever the case
       await db.addStudent(classListId: acacia, studentId: '2', name: 'Ella Tan');
-      await db.addSheet(quizId: quiz, classListId: narra, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
-      // the newest scan, on another quiz, is what counts as last scanned
+      await db.addSheet(quizId: other, classListId: narra, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      // with no sheet on this quiz yet, the newest scan on any quiz is what counts as last scanned
       await db.addSheet(quizId: other, classListId: rizal, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     });
     await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
     final names = ['Grade 8 Rizal', 'grade 8 acacia', 'Grade 8 Narra', 'Grade 8 Aguho'];
     final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
     expect(tops, [...tops]..sort());
+  });
+
+  testWidgets('the picker puts this quiz\'s last class first, and counts its retake quiz\'s tries like the quiz does', (tester) async {
+    final db = testDb(tester);
+    final (quiz, rizal) = await seedClassQuiz(tester, db);
+    final retake = await seedQuiz(tester, db, 'Retake', [{...abcd, 'count': 5}]);
+    final other = await seedQuiz(tester, db, 'Science Quiz', [{...abcd, 'count': 5}]);
+    await tester.runAsync(() async {
+      await (db.update(db.quizzes)..where((q) => q.id.equals(retake))).write(QuizzesCompanion(retakeOf: Value(quiz)));
+      final acacia = await db.addClassList('Grade 8 Acacia');
+      await db.addStudent(classListId: acacia, studentId: '2', name: 'Ella Tan');
+      final ana = (await db.studentsIn(rizal)).first.id;
+      await db.addSheet(quizId: retake, classListId: rizal, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+      // newer, but on another quiz: this quiz's own last class still comes first
+      await db.addSheet(quizId: other, classListId: acacia, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    expect(tester.getTopLeft(find.text('Grade 8 Rizal')).dy, lessThan(tester.getTopLeft(find.text('Grade 8 Acacia')).dy));
+    expect(find.text('2 students · 1 scanned'), findsOneWidget);
   });
 
   testWidgets('a class with no students is muted, and tapping it opens the class', (tester) async {
@@ -460,6 +480,7 @@ void main() {
     final name = tester.widget<Text>(find.text('Grade 8 Mabini'));
     expect(name.style!.color, Palette.light.muted);
     expect(find.text('No students yet'), findsOneWidget);
+    expect(tester.getSemantics(find.text('Grade 8 Mabini')), isSemantics(label: 'Grade 8 Mabini\nNo students yet', hasTapAction: true, onTapHint: 'Open the class'));
     await tester.tap(find.text('Grade 8 Mabini'));
     await settle(tester);
     expect(tester.widget<ClassListScreen>(find.byType(ClassListScreen)).classListId, mabini);

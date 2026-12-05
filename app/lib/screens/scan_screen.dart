@@ -421,10 +421,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
-  /// The classes to pick from: the last-scanned one first, then A to Z, then those with nobody on them.
+  /// The classes to pick from: the last-scanned one first (on this quiz, else on any), then A to Z, then those with nobody on them.
+  /// Scanned counts students over the quiz and its retake quizzes, as the quiz's own "1 / 2" does.
   Future<List<(ClassList, int, int)>> _classes(AppDb db) async {
-    final sheets = await sheetViews(db, (await db.getQuiz(widget.quizId!))!);
-    final last = await db.lastScannedClass();
+    final sheets = await triesOfQuiz(db, (await db.getQuiz(widget.quizId!))!);
+    final last = latestSheet(sheets)?.classListId ?? await db.lastScannedClass();
     final lists = [
       for (final c in await db.allClassLists())
         (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id))),
@@ -473,6 +474,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}',
             style: sheetText(13, color: p.muted)),
         trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+        tapHint: empty ? 'Open the class' : null,
         onTap: empty
             ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassListScreen(classListId: c.id)))
             : () => setState(() => _classListId = _flow.classId = c.id),
