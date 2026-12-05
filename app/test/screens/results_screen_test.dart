@@ -5,7 +5,6 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
-import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
@@ -104,7 +103,7 @@ void main() {
     await tester.ensureVisible(find.text('Reyes, Ana')); // by last name she is further down
     await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
-    expect(find.byType(StudentReportScreen), findsOneWidget);
+    expect(find.byType(StudentSheetScreen), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
 
@@ -151,7 +150,7 @@ void main() {
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsNothing);
     expect(rowNames(tester, ['Lim, Dan', 'Santos, Carla']), ['Lim, Dan', 'Santos, Carla']); // by last name
-    expect(find.text('3'), findsOneWidget);
+    expect(find.text('3'), findsNWidgets(2)); // Dan's ID, and Santos's number
   });
 
   testWidgets('a student scanned in another quiz is still not scanned in this one', (tester) async {
@@ -177,7 +176,6 @@ void main() {
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), height: 1400);
     expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla', 'Lim, Dan']), ['Cruz, Ben', 'Lim, Dan', 'Reyes, Ana', 'Santos, Carla']);
-    expect(find.text('Score'), findsNothing); // no sort by score
   });
 
   testWidgets('the search finds a name or an ID, and To check lists only the sheets to check', (tester) async {
@@ -192,7 +190,7 @@ void main() {
     await settle(tester);
     expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla']), ['Cruz, Ben']);
     await tester.enterText(find.byType(TextField), '');
-    await tester.tap(find.textContaining('To check'));
+    await tester.tap(find.textContaining('To check '));
     await settle(tester);
     expect(rowNames(tester, ['Reyes, Ana', 'Cruz, Ben', 'Santos, Carla']), ['Cruz, Ben']);
     await tester.tap(find.text('Cruz, Ben'));
@@ -305,7 +303,7 @@ void main() {
       return l;
     }))!;
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('1'), findsNWidgets(2)); // the number and the ID
     for (final status in ['Passed', 'Below pass', 'Needs a check']) {
       expect(find.bySemanticsLabel(status), findsNothing); // neither passed nor below pass, and nothing to check
     }

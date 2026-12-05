@@ -49,7 +49,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
       await tester.tap(find.text('Missing 1'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
     }
 
@@ -65,7 +65,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
       await tester.tap(find.text('Missing 0'));
       await settle(tester);
-      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsNothing);
+      expect(find.text('Tan, Dan'), findsNothing);
       expect(await tester.runAsync(() => db.marksFor(q2)), isEmpty);
     });
 
@@ -186,13 +186,11 @@ void main() {
       return (c, q);
     }
 
-    testWidgets('a 48 by 48 button marks a missing student, who moves to Excused or exempt and leaves the counts', (tester) async {
+    testWidgets('a missing row marks the student, who moves to Excused or exempt and leaves the counts', (tester) async {
       final db = testDb(tester);
       await pumpMissing(tester, db);
       expect(find.text('3/4'), findsOneWidget);
-      final more = find.byTooltip('Mark Tan, Dan excused or exempt');
-      expect(tester.getSize(more), const Size(48, 48));
-      await tester.tap(more);
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Mark excused');
       expect(find.text('Missing 0'), findsOneWidget);
@@ -200,20 +198,12 @@ void main() {
       expect(find.text('Excused or exempt · 1'), findsOneWidget);
       expect(find.text('Excused'), findsOneWidget); // Dan's pill
       expect(find.text('Everyone is scanned.'), findsNothing); // the marked ones still list
-      // a marked row opens the summary; its button clears the mark
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      // a marked row opens the mark sheet too, where the mark is cleared
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Clear mark');
       expect(find.text('Missing 1'), findsOneWidget);
       expect(find.textContaining('Excused or exempt'), findsNothing);
-    });
-
-    testWidgets('a row still opens the summary', (tester) async {
-      final db = testDb(tester);
-      await pumpMissing(tester, db);
-      await tester.tap(find.text('Tan, Dan'));
-      await settle(tester);
-      expect(find.byType(StudentReportScreen), findsOneWidget);
     });
 
     testWidgets('on a retake quiz, Mark excused marks on the original, and the retake Results read the original\'s marks', (tester) async {
@@ -229,7 +219,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: retake, classListId: c), height: 844);
       await tester.tap(find.textContaining('Missing '));
       await settle(tester);
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Mark excused');
       await settle(tester);
@@ -237,7 +227,7 @@ void main() {
       expect(await tester.runAsync(() => db.marksFor(retake)), isEmpty);
       expect(find.text('Excused or exempt · 1'), findsOneWidget);
       expect(find.textContaining('Missing '), findsOneWidget);
-      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsOneWidget); // now in the Excused or exempt section, still markable
+      expect(find.text('Tan, Dan'), findsOneWidget); // now in the Excused or exempt section, still markable
     });
   });
 

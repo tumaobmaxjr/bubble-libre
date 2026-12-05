@@ -221,7 +221,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       tapHint: sheetId == null && markable(q) ? 'Mark excused or exempt' : null,
       // a row with no sheet is where a student is marked; one with a sheet opens it
       onTap: sheetId == null
-          ? markable(q) ? () => showMarkSheet(context, ref.read(dbProvider), quiz: q.quiz, student: r.student, mark: markOf(q.result)) : null
+          ? markable(q) ? () => showMarkSheet(context, ref.read(dbProvider), quiz: q.quiz, student: r.student, mark: markOf(q.result), summary: false) : null
           : q.tries > 1
               ? () => showTriesSheet(context, quizId: q.quiz.id, studentRowId: r.student.id) // each try opens its own sheet from there
               : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: q.sheetQuizId ?? q.quiz.id, sheetId: sheetId))),

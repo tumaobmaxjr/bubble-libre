@@ -177,8 +177,10 @@ void main() {
       expect(String.fromCharCodes(p.webp.sublist(8, 12)), 'WEBP');
     }
 
-    // 8. Ben's report: his own 19 of 20 and the quiz's pass mark, never the class's 90%. Its row opens his sheet, which opens the photo.
+    // 8. Ben's row opens his sheet, and Summary there his report: his own 19 of 20 and the quiz's pass mark, never the class's 90%.
+    // Its row opens his sheet, which opens the photo.
     await tapText(tester, 'Cruz, Ben');
+    await tapText(tester, 'Summary');
     expect(find.text('STUDENT SUMMARY'), findsOneWidget);
     expect(find.text('ID 004218 · Period 3'), findsOneWidget);
     expect(find.text('95%'), findsOneWidget); // his average
@@ -192,8 +194,8 @@ void main() {
     await settle(tester);
     expect(find.byType(InteractiveViewer), findsOneWidget);
 
-    // 9. Back out, past the camera, to the tabs: photo, sheet, report, Results, camera, quiz.
-    for (var i = 0; i < 4; i++) {
+    // 9. Back out, past the camera, to the tabs: photo, sheet, report, sheet, Results, camera, quiz.
+    for (var i = 0; i < 5; i++) {
       await tester.pageBack();
       await settle(tester);
     }

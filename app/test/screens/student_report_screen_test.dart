@@ -254,14 +254,14 @@ void main() {
     await expectGuidelines(tester);
   });
 
-  testWidgets('Results: a matched row and a not-scanned row open the report; an unknown sheet opens the sheet', (tester) async {
+  testWidgets('Results: a matched row and an unknown sheet open the sheet; a not-scanned row opens its marks', (tester) async {
     final db = testDb(tester);
     final (cls, _, q1, _) = await seedAna(tester, db);
     await tester.runAsync(() => db.addSheet(quizId: q1, classListId: cls, responsesJson: '{"student_id":"777"}', flagsJson: '[]', resolvedJson: '{}'));
     await pumpScreen(tester, db, ResultsScreen(quizId: q1, classListId: cls), height: 1000);
     await tester.tap(find.text('Reyes, Ana'));
     await settle(tester);
-    expect(find.byType(StudentReportScreen), findsOneWidget);
+    expect(find.byType(StudentSheetScreen), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
 
@@ -275,6 +275,6 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Cruz, Ben'));
     await settle(tester);
-    expect(find.byType(StudentReportScreen), findsOneWidget);
+    expect(find.text('Mark excused'), findsOneWidget);
   });
 }
