@@ -534,6 +534,15 @@ class FormPage extends StatefulWidget {
 
   @override
   State<FormPage> createState() => _FormPageState();
+
+  /// For a save that is not a footer button (a field's Done, New class's Import Excel): with problems, shows them as
+  /// a footer tap does and returns true, so the caller does not save.
+  static bool reveal(BuildContext context) {
+    final page = context.findAncestorStateOfType<_FormPageState>();
+    if (page == null || page.widget.problems.isEmpty) return false;
+    page._reveal();
+    return true;
+  }
 }
 
 class _FormPageState extends State<FormPage> {
@@ -924,6 +933,7 @@ class _QuizFormState extends State<QuizForm> {
             textCapitalization: TextCapitalization.sentences,
             style: sheetText(17),
             decoration: _box(context, problem: noName != null),
+            onSubmitted: (_) => FormPage.reveal(context), // the footer hides under the keyboard
             // the name is printed between the markers: past this it would shrink to nothing
             inputFormatters: [LengthLimitingTextInputFormatter(120)],
           ),
@@ -1148,6 +1158,7 @@ class _QuizFormState extends State<QuizForm> {
                     style: sheetText(17, weight: FontWeight.w800),
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
                     decoration: _box(context, problem: widget.countError != null),
+                    onSubmitted: (_) => FormPage.reveal(context),
                     onChanged: (text) => _v.count = int.tryParse(text) ?? 0,
                   ),
                 ),
@@ -1234,6 +1245,7 @@ class _QuizFormState extends State<QuizForm> {
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
                         ),
+                        onSubmitted: (_) => FormPage.reveal(context),
                         onChanged: (text) {
                           final n = int.tryParse(text);
                           final ok = n != null && n >= 1 && n <= 100;

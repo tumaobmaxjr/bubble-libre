@@ -14,6 +14,7 @@ Finder _pass() => find.byKey(const ValueKey('custom-pass'));
 const _more = 'More below';
 const _noName = 'Give the quiz a name.';
 const _badPass = 'Type a number from 1 to 100.';
+const _noClassName = 'Give the class a name.';
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.tap(f);
@@ -174,6 +175,35 @@ void main() {
     expect(find.widgetWithText(FormError, 'Fix 2 things above: Name, Colour.'), findsOneWidget);
     expect(_colorOf(tester, 'Name'), Palette.light.red);
     expect(_colorOf(tester, 'Colour'), Palette.light.red);
+    expect(await tester.runAsync(db.allClassLists), isEmpty);
+  });
+
+  testWidgets('the keyboard Done with problems shows them as a tap does, as the footer hides under the keyboard', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db);
+    await _badPassMark(tester);
+    expect(find.text(_noName), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(find.text(_noName), findsOneWidget);
+    expect(tester.widget<EditableText>(find.descendant(of: _name(), matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
+    expect(tester.getRect(_name()).top, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('New class: an empty name says why, and Type names and Import Excel show it rather than staying grey', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const NewClassScreen(), height: 640);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -2000)); // past More below
+    await settle(tester);
+    await _tap(tester, find.text('Type names'));
+    expect(await tester.runAsync(db.allClassLists), isEmpty);
+    expect(find.text(_noClassName), findsOneWidget);
+    expect(_colorOf(tester, _noClassName), Palette.light.red);
+    expect(find.widgetWithText(FormError, 'Fix 1 thing above: Name.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Name, $_noClassName'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+    await settle(tester);
+    await _tap(tester, find.text('Import Excel'));
     expect(await tester.runAsync(db.allClassLists), isEmpty);
   });
 
