@@ -104,8 +104,8 @@ Future<void> teacherFlow(WidgetTester tester, Fixture fixture, {List<Override> o
   await tapText(tester, 'Quizzes');
   await tester.tap(find.byTooltip('Settings'));
   await settle(tester);
-  await tester.scrollUntilVisible(find.text('Back up to a file'), 200, scrollable: find.byType(Scrollable).first);
-  await tapText(tester, 'Back up to a file');
+  await tester.scrollUntilVisible(find.text('Back up everything'), 200, scrollable: find.byType(Scrollable).first);
+  await tapText(tester, 'Back up everything');
   expect(find.text('Back up to Excel'), findsOneWidget);
   await tester.ensureVisible(find.text('Save file'));
   await tester.pump();

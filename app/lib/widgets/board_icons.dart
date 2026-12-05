@@ -78,6 +78,17 @@ class BoardIcons {
     'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-1 1.1-1.9-.6-1-.2-2.3 1.1-2.3H17a4 4 0 0 0 4-4C21 7 17 3 12 3z',
   ], filled: [_circle(7.5, 11, 1.2), _circle(10.5, 7.5, 1.2), _circle(15, 7.5, 1.2)]);
   static final lock = BoardIcon._([_rect(5, 11, 14, 10, 2), 'M8 11V8a4 4 0 0 1 8 0v3']);
+  static final heart = BoardIcon._(['M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z']);
+  static final chat = BoardIcon._(['M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-6 4z']);
+  static final book = BoardIcon._(['M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19']);
+  static final globe = BoardIcon._([_circle(12, 12, 9), 'M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18']);
+  static final wrench = BoardIcon._([
+    'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z',
+  ]);
+  static final bug = BoardIcon._([_rect(8, 7, 8, 13, 4), 'M9.5 7a2.5 2.5 0 0 1 5 0M12 11v9M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 19l3-2M19 19l-3-2']);
+  static final sparkle = BoardIcon._(['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16v4M17 18h4']);
+  static final coffee = BoardIcon._(['M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3']);
+  static final external = BoardIcon._(['M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5']);
 }
 
 class BoardIcon extends StatelessWidget {
