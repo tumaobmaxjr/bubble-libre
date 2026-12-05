@@ -125,7 +125,10 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
         final q = foldName(_search.text.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
-        final checking = [for (final r in v.rows) if (r.check != null) r];
+        final checking = [for (final r in v.rows) if (r.check != null) r]; // the To check filter's rows
+        // a sheet no student owns yet is not a student: it is listed on its own, outside "of N students"
+        final studentRows = v.rows.where((r) => r.shown.student != null).length;
+        final total = studentRows + missing.length + marked.length;
         final toCheck = tries.where((s) => s.toCheck > 0).length; // sheets, as Home and the dashboard count; the rows are students
         return Scaffold(
           appBar: AppBar(actions: [
@@ -204,8 +207,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
                       child: StudentFilterTrack(
-                        all: v.rows.length + missing.length + marked.length,
-                        toCheck: toCheck,
+                        all: total,
+                        toCheck: checking.length,
                         missing: missing.length,
                         selected: _filter,
                         onChanged: (f) => setState(() => _filter = f),
@@ -228,36 +231,31 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, id: x.id, score: x.score))) x.row];
                       final without = [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)];
                       final excused = [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])];
-                      final rows = sorted(switch (_filter) {
-                        StudentFilter.all => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) scanned(r), ...without, ...excused],
-                        StudentFilter.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) scanned(r)],
-                        StudentFilter.missing => without,
-                      });
+                      List<Widget> listed(bool Function(ResultRow) test) => sorted([
+                            for (final r in switch (_filter) { StudentFilter.all => v.rows, StudentFilter.toCheck => checking, StudentFilter.missing => const <ResultRow>[] })
+                              if (test(r) && found(r.shown.name, r.shown.studentId)) scanned(r)
+                          ]);
+                      final rows = _filter == StudentFilter.all
+                          ? sorted([for (final r in v.rows) if (r.shown.student != null && found(r.shown.name, r.shown.studentId)) scanned(r), ...without, ...excused])
+                          : _filter == StudentFilter.toCheck ? listed((r) => r.shown.student != null) : sorted(without);
+                      final unowned = listed((r) => r.shown.student == null);
+                      Widget heading(String text) => Padding(
+                            padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
+                            child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                          );
                       // under Missing, the excused and exempt have a section of their own
                       final markedRows = _filter == StudentFilter.missing ? sorted(excused) : const <Widget>[];
                       final searched = _search.text.trim().isNotEmpty;
                       Widget header() => _columns(context, () => _pickSort([for (final r in reports) r.student.name], scores));
                       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         if (rows.isNotEmpty) ...[header(), RuledList(rows: rows)],
-                        if (markedRows.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
-                            child: Text('Excused or exempt · ${markedRows.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-                          ),
-                          RuledList(rows: markedRows),
-                        ],
-                        if (rows.isEmpty && markedRows.isEmpty)
-                          EmptyNote(searched
-                              ? 'No student matches.'
-                              : switch (_filter) {
-                                  StudentFilter.toCheck => 'Nothing to check.',
-                                  StudentFilter.missing => 'Everyone is scanned.',
-                                  StudentFilter.all => 'No sheets yet.',
-                                }),
+                        if (markedRows.isNotEmpty) ...[heading('Excused or exempt · ${markedRows.length}'), RuledList(rows: markedRows)],
+                        if (unowned.isNotEmpty) ...[heading('Sheets with no student · ${unowned.length}'), RuledList(rows: unowned)],
+                        if (rows.isEmpty && markedRows.isEmpty && unowned.isEmpty) EmptyNote(emptyFilterNote(_filter, searched: searched, all: 'No sheets yet.')),
                         if (_filter != StudentFilter.all || searched)
                           FilterCount(
                             shown: rows.length + markedRows.length, // what the screen lists, the Excused or exempt section too
-                            total: v.rows.length + missing.length + marked.length,
+                            total: total,
                             searched: searched,
                             onShowAll: () => setState(() {
                               _filter = StudentFilter.all;

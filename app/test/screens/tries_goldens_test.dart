@@ -10,6 +10,7 @@ import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/widgets/tries_sheet.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:bubblelibre/widgets/student_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -91,8 +92,8 @@ void main() {
         body: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SizedBox(height: 40),
           StudentColumns(data.quizzes, controller: ScrollController(), sort: StudentSort.lastName, onSort: () {}),
-          Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 1}, scores: true, controller: ScrollController(), onOpen: (_) {}, onMark: (_, _) {}))),
-          const StudentLegend(scores: true, tries: 3, percents: true),
+          Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 1}, scores: true, controller: ScrollController(), filter: StudentFilter.all, searched: false, onOpen: (_) {}, onMark: (_, _) {}))),
+          StudentLegend(scores: true, rows: [for (final r in shown) ...r.rows], tries: 3, percents: true),
         ])),
       ), height: 520, width: 390, brightness: brightness);
       expect(find.text('84%'), findsOneWidget); // Lim's counted try is on the retake quiz of 25 questions

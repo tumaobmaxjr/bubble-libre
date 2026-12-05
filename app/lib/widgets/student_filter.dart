@@ -26,6 +26,11 @@ class SearchScoresRow extends StatelessWidget {
 /// Which students a list shows. One at a time.
 enum StudentFilter { all, toCheck, missing }
 
+/// What a list with nothing to show says. [all] is for the unfiltered list.
+String emptyFilterNote(StudentFilter filter, {required bool searched, required String all}) => searched
+    ? 'No student matches.'
+    : switch (filter) { StudentFilter.toCheck => 'Nothing to check.', StudentFilter.missing => 'Everyone is scanned.', StudentFilter.all => all };
+
 /// All · To check · Missing, each with its count. To check's count is the yellow badge while anything waits.
 class StudentFilterTrack extends StatelessWidget {
   const StudentFilterTrack({super.key, required this.all, required this.toCheck, required this.missing, required this.selected, required this.onChanged});

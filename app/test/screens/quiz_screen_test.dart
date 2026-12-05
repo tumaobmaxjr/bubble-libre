@@ -16,6 +16,7 @@ import 'package:bubblelibre/sheet/layout.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -194,7 +195,7 @@ void main() {
         await db.setQuizClasses(id, [...await db.classesOf(id), c]);
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
-      expect(find.text('Not started'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Not started'), findsOneWidget);
       // what its row opens is in class_picker_test.dart
     });
   });

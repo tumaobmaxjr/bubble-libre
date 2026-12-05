@@ -50,7 +50,7 @@ void main() {
     for (final s in [
       'Student summary', 'Reyes, Ana', '004217', 'Grade 8 Malunggay', 'S.Y. 2026–2027 · Issued Nov 4, 2026', 'Generated with BubbleLibre', 'Quizzes',
       'Math Quiz 1', 'Sep 19, 2026', '16 / 20', '80%', 'Passed',
-      'Math Quiz 2', 'Oct 24, 2026', 'Missed',
+      'Math Quiz 2', 'Oct 24, 2026', 'Not scanned',
       'Math Quiz 3', 'Nov 4, 2026', '18 / 20', '90%',
       'Average: 85%', 'Quizzes taken: 2 of 3', 'Pass mark: 70%',
       "Teacher's remarks", "Adviser's signature", "Parent or guardian's signature",
@@ -59,6 +59,7 @@ void main() {
     }
     expect(text.toLowerCase(), isNot(contains('class average')));
     expect(text, isNot(contains('counts as 0'))); // Math Quiz 2's class is not Done
+    expect(text, isNot(contains('Missed')));
     for (final other in ['Cruz, Ben', '004218', '7 / 20', '35%', '1 / 20']) {
       expect(text, isNot(contains(other)));
     }

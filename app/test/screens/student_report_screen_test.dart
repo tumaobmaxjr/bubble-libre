@@ -9,6 +9,7 @@ import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
@@ -117,7 +118,7 @@ void main() {
     expect(find.textContaining('Math Quiz 2'), findsNothing);
   });
 
-  testWidgets('another class scanned the quiz and this one has not: Not scanned yet, not Missed', (tester) async {
+  testWidgets('another class scanned the quiz and this one has not: Not scanned, not Missed', (tester) async {
     final db = testDb(tester);
     final (cls, ana, _, _) = await seedAna(tester, db);
     await tester.runAsync(() async {
@@ -127,7 +128,7 @@ void main() {
       await db.addSheet(quizId: q, classListId: other, flagsJson: '[]', resolvedJson: '{}', responsesJson: '{"student_id":""}');
     });
     await pumpScreen(tester, db, StudentReportScreen(studentRowId: ana), height: 1000);
-    expect(find.text('Not scanned yet'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Not scanned'), findsOneWidget);
     expect(find.text('Nov 5 · not scanned yet'), findsOneWidget);
     expect(find.text('0% · Missed'), findsOneWidget); // only Quiz 2's
     expect(find.text('2 of 3'), findsOneWidget);

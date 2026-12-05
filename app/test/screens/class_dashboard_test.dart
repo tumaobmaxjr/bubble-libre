@@ -136,7 +136,8 @@ void main() {
       expect(find.text('9'), findsNothing); // Ben's Quiz 2 score is hidden
       expect(find.text('10'), findsNothing); // and so is Dan's on Quiz 1
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
-      expect(find.text('Missed'), findsNWidgets(6)); // Ben Q4; Cy Q3, Q4; Dan Q2, Q3, Q4
+      expect(find.text('Missed'), findsNWidgets(2)); // Cy and Dan on Quiz 3, Done
+      expect(find.text('Not\nscanned'), findsNWidgets(4)); // Ben Q4; Cy Q4; Dan Q2, Q4: not Done
       expect(find.text('Student, by last name'), findsOneWidget);
       expect(find.bySemanticsLabel('Show only sheets to check, 1'), findsOneWidget);
       expect(find.text('Missing 3'), findsOneWidget);

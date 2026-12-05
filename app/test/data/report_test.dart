@@ -165,7 +165,7 @@ void main() {
     await sheetFor(db, q2, cls, ben, 14);
     var r = await studentReport(db, ana);
     expect(r.resultLabel(r.rows[0]), 'Below pass (75%)');
-    expect(r.resultLabel(r.rows[1]), 'Missed');
+    expect(r.resultLabel(r.rows[1]), 'Not scanned'); // Q2 is not Done
     final b = await studentReport(db, ben);
     expect(b.resultLabel(b.rows[1]), 'Passed (60%)');
     await db.setPassPercent(q2, 75);

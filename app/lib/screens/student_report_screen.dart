@@ -81,7 +81,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                     ),
                     RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
                     if (r.rows.any((q) => q.countsAsZero)) const InfoNote(missedZeroNote),
-                    if (r.rows.any((q) => q.result == ReportResult.missed && !q.countsAsZero)) const InfoNote('A missed quiz counts as 0 once its class is Done.'),
+                    if (r.rows.any((q) => q.awaited)) const InfoNote('A quiz not scanned counts as 0 once its class is Done.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.noKey)) _note(context, 'A quiz with no answer key is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
@@ -177,7 +177,9 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     final marked = markOf(q.result) != null;
     final zero = q.countsAsZero;
     final label = r.resultLabel(q);
-    final tint = below || zero ? p.red : p.ink;
+    final tint = zero ? p.missed : below ? p.red : p.ink;
+    // a row with no sheet and no mark that is not Missed: a pill, as on Results
+    final waiting = q.awaited || q.result == ReportResult.notScanned;
     final big = largeText(context);
     Widget dateLine(String text) => tries == 0
         ? Text(text, style: sheetText(13, color: p.muted))
@@ -198,14 +200,14 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                 ),
           marked
               ? StatusChip(markStatus(markOf(q.result)!))
+              : waiting
+              ? StatusChip(q.notOnList ? Status.notOnList : Status.notScanned)
               : q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
               : Text((scored || zero) && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
-                  style: q.result == ReportResult.missed
-                      ? sheetText(12, weight: FontWeight.w800, color: p.red)
-                      : sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
+                  style: sheetText(12, weight: FontWeight.w700, color: zero ? p.missed : below ? p.red : scored ? p.passed : p.muted)),
         ]),
-        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked || q.result == ReportResult.missed) const SizedBox(width: 17),
+        if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked || q.result == ReportResult.missed || waiting) const SizedBox(width: 17),
       ]);
     return RuledRow(
       vertical: 13,

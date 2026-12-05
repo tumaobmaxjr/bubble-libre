@@ -210,30 +210,20 @@ class StudentCell extends StatelessWidget {
                   style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
             ),
           Cell.tile => const ToCheckTile(),
+          // no sheet, and the quiz is not Done for the class yet
+          Cell.missed when row.awaited => _word('Not\nscanned', p.muted),
           // a Missed 0, with scores shown
           Cell.missed when scores && row.countsAsZero => FittedBox(
             fit: BoxFit.scaleDown,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('0', style: sheetText(16, weight: FontWeight.w800, tabular: true, color: p.red).copyWith(height: 1.1)),
-              Text('Missed', style: sheetText(11, weight: FontWeight.w700, color: p.muted)),
+              Text('0', style: sheetText(16, weight: FontWeight.w800, tabular: true, color: p.missed).copyWith(height: 1.1)),
+              Text('Missed', style: sheetText(11, weight: FontWeight.w700, color: p.missed)),
             ]),
           ),
-          Cell.missed => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
-          ),
+          Cell.missed => _word('Missed', p.missed),
           Cell.dash => Text('–', style: sheetText(16, color: p.muted)),
-          Cell.excused || Cell.exempt => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(7)),
-                child: Text(v.cell == Cell.excused ? 'Excused' : 'Exempt', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
-              ),
-            ),
-          ),
+          Cell.excused => _word('Excused', p.excused),
+          Cell.exempt => _word('Exempt', p.muted),
         },
         if (row.tries > 1) TriesMark(row.tries, compact: true),
         ]),
@@ -242,6 +232,12 @@ class StudentCell extends StatelessWidget {
     return onMark == null && onTries == null ? cell : InkWell(onTap: onMark ?? onTries, child: cell);
   }
 
+  /// A status in its colour, shrunk to the 60-wide column.
+  static Widget _word(String word, Color color) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(word, textAlign: TextAlign.center, semanticsLabel: word.replaceAll('\n', ' '), style: sheetText(12, weight: FontWeight.w800, color: color).copyWith(height: 1.2))),
+      );
+
   /// In words, for a screen reader.
   String say() {
     final v = cellOf(row.result, scores: scores);
@@ -249,8 +245,8 @@ class StudentCell extends StatelessWidget {
       Cell.check => 'scanned',
       Cell.score => '${row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)} percent' : '${fmtNum(row.right!)} of ${fmtNum(row.total!)}'}${v.below ? ', below pass' : ''}',
       Cell.tile => 'to check',
-      Cell.missed => scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
-      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned yet',
+      Cell.missed => row.awaited ? 'not scanned' : scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
+      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned',
       Cell.excused => 'excused',
       Cell.exempt => 'exempt',
     };
@@ -312,7 +308,10 @@ class StudentTableRow extends StatelessWidget {
 
 /// What the cells mean, at the end of the list.
 class StudentLegend extends StatelessWidget {
-  const StudentLegend({super.key, required this.scores, this.tries = 0, this.percents = false, this.zeros = false});
+  const StudentLegend({super.key, required this.scores, required this.rows, this.tries = 0, this.percents = false, this.zeros = false});
+
+  /// The cells shown: the legend names only the statuses among them.
+  final Iterable<ReportRow> rows;
 
   final bool scores;
 
@@ -327,6 +326,8 @@ class StudentLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final style = sheetText(12, color: p.muted);
+    Widget named(String words, Color color) => Text(words, style: sheetText(12, weight: FontWeight.w800, color: color));
+    bool any(bool Function(ReportRow) test) => rows.any(test);
     final legend = Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
       child: ExcludeSemantics(
@@ -335,19 +336,13 @@ class StudentLegend extends StatelessWidget {
             Text.rich(TextSpan(children: [TextSpan(text: 'Red', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ': below pass')]), style: style)
           else
             Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [BoardIcons.check(size: 14, color: p.muted), Text('scanned', style: style)]),
-          Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-            Container(
-              width: 18,
-              height: 16,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(4)),
-              child: BoardIcons.flag(size: 11, color: p.onNeedsYou),
-            ),
-            Text('to check', style: style),
-          ]),
-          Text('Missed: no sheet', style: style),
+          const StatusChip(Status.toCheck),
+          if (any((x) => x.awaited)) named('Not scanned: no sheet yet', p.muted),
+          if (any((x) => x.countsAsZero)) named('Missed: no sheet', p.missed),
+          if (any((x) => x.result == ReportResult.excused)) named('Excused', p.excused),
+          if (any((x) => x.result == ReportResult.exempt)) named('Exempt', p.muted),
           if (zeros)
-            Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
+            Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.missed)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
           if (tries > 1)
             Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
               BoardIcons.copy(size: 12, color: p.muted, stroke: 2.4),
@@ -371,11 +366,13 @@ List<Widget> studentRows(
   required Map<int, int> numbers,
   required bool scores,
   required ScrollController controller,
+  required StudentFilter filter,
+  required bool searched,
   required ValueChanged<StudentReport> onOpen,
   required void Function(StudentReport, ReportRow) onMark,
   void Function(StudentReport, ReportRow)? onTries,
 }) {
-  if (shown.isEmpty) return const [EmptyNote('No student matches.')];
+  if (shown.isEmpty) return [EmptyNote(emptyFilterNote(filter, searched: searched, all: 'No student matches.'))];
   // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);

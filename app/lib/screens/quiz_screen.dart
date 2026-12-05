@@ -289,7 +289,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           ),
                           trailing: !has
                               ? Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-                                  StatusPill('Not started', icon: BoardIcons.dashedCircle, muted: true),
+                                  const StatusChip(Status.notScanned, text: 'Not started'),
                                   c.noStudents ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
                                 ])
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [

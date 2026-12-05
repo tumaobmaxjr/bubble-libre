@@ -472,26 +472,26 @@ void main() {
           .widgetList<Container>(find.descendant(of: find.byType(ScoreBands), matching: find.byType(Container)))
           .map((c) => c.color)
           .where((c) => c != p.hairline && c != p.muted) // the empty bands' base marks and the pass line
-          .map((c) => c == p.red ? p.red : p.ink)
+          .map((c) => c == p.red ? p.red : c == p.passed ? p.passed : p.ink)
           .toList();
     }
 
     testWidgets('at 100, perfect scores in the top band are not red', (tester) async {
       final c = await colours(tester, 100);
       final p = tester.element(find.byType(ScoreBands)).palette;
-      expect(c, [p.red, p.red, p.red, p.red, p.ink]);
+      expect(c, [p.red, p.red, p.red, p.red, p.passed]);
     });
 
     testWidgets('at 70, 50-69 is red and the 70s are not', (tester) async {
       final c = await colours(tester, 70);
       final p = tester.element(find.byType(ScoreBands)).palette;
-      expect(c, [p.red, p.red, p.ink, p.ink, p.ink]);
+      expect(c, [p.red, p.red, p.passed, p.passed, p.passed]);
     });
 
     testWidgets('at 75, the 70s reach the mark and are not red', (tester) async {
       final c = await colours(tester, 75);
       final p = tester.element(find.byType(ScoreBands)).palette;
-      expect(c, [p.red, p.red, p.ink, p.ink, p.ink]);
+      expect(c, [p.red, p.red, p.passed, p.passed, p.passed]);
     });
   });
 

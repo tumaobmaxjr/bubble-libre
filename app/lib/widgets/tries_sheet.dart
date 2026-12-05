@@ -103,7 +103,7 @@ class _TriesSheet extends StatelessWidget {
               semanticsLabel: '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}',
             ),
             Text('${shownPercent(percent, passPercent)}% · ${below ? 'Below pass' : 'Passed'}',
-                style: sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.muted)),
+                style: sheetText(12, weight: FontWeight.w700, color: below ? p.red : p.passed)),
           ]),
         BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),

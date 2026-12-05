@@ -309,6 +309,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             numbers: classNumbers(data.reports),
             scores: scores,
             controller: _rows,
+            filter: _filter,
+            searched: searched,
             onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id)),
             onMark: (r, x) => showMarkSheet(context, ref.read(dbProvider), quiz: x.quiz, student: r.student, mark: markOf(x.result)),
             onTries: (r, x) => showTriesSheet(context, quizId: x.quiz.id, studentRowId: r.student.id)),
@@ -324,6 +326,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           ),
         StudentLegend(
           scores: scores,
+          rows: [for (final r in shown) ...r.rows],
           tries: shown.fold(0, (n, r) => r.rows.fold(n, (m, x) => x.tries > m ? x.tries : m)),
           percents: scores && shown.any((r) => r.rows.any((x) => x.asPercent)),
           zeros: scores && shown.any((r) => r.rows.any((x) => x.countsAsZero)),

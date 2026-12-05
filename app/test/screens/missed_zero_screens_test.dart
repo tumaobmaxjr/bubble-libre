@@ -20,7 +20,7 @@ import '../data/report_test.dart' show joinsTomorrow;
 import 'harness.dart';
 
 const zeroNote = 'Missed counts as 0. Mark Excused if there was a good reason.';
-const laterNote = 'A missed quiz counts as 0 once its class is Done.';
+const laterNote = 'A quiz not scanned counts as 0 once its class is Done.';
 const resultsLine = 'Missed counts as 0 in the average. Mark Excused if there was a good reason.';
 const legend = ' Missed: counts as 0';
 
@@ -62,18 +62,19 @@ void main() {
   setUpAll(loadBundledFont);
 
   group('student summary', () {
-    testWidgets('a Missed 0 shows 0/20 and "0% · Missed" in red; both notes, each for its own row', (tester) async {
+    testWidgets('a Missed 0 shows 0/20 and "0% · Missed" in the missed colour; both notes, each for its own row', (tester) async {
       final db = testDb(tester);
       final s = await seed(tester, db);
       final handle = tester.ensureSemantics();
       await pumpScreen(tester, db, StudentReportScreen(studentRowId: s.mia), height: 844);
       expect(find.text('0/20', findRichText: true), findsOneWidget);
-      expect(colorOf(tester, find.text('0% · Missed')), Palette.light.red);
+      expect(colorOf(tester, find.text('0% · Missed')), Palette.light.missed);
       final outer = tester.widget<RichText>(find.text('0/20', findRichText: true)).text as TextSpan;
       final big = outer.children!.single as TextSpan; // inside the default style Text.rich adds
-      expect(big.style!.color, Palette.light.red);
+      expect(big.style!.color, Palette.light.missed);
       expect(find.text('Oct 24'), findsOneWidget); // the date alone, as a scored row
-      expect(find.text('Missed'), findsOneWidget); // Math Quiz 3, not Done yet
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsOneWidget); // Math Quiz 3, not Done yet
+      expect(find.text('Missed'), findsNothing);
       expect(find.text('Nov 4 · no sheet scanned'), findsOneWidget);
       expect(find.text(zeroNote), findsOneWidget);
       expect(find.text(laterNote), findsOneWidget);
@@ -115,7 +116,7 @@ void main() {
     final cell = find.byWidgetPredicate((w) => w is StudentCell && w.row.countsAsZero);
 
     for (final dark in [false, true]) {
-      testWidgets('the cell: 0 in red over Missed${dark ? ', dark' : ''}', (tester) async {
+      testWidgets('the cell: 0 over Missed, both in the missed colour${dark ? ', dark' : ''}', (tester) async {
         final db = testDb(tester);
         final s = await seed(tester, db);
         final p = dark ? Palette.dark : Palette.light;
@@ -125,8 +126,8 @@ void main() {
         await settle(tester);
         expect(cell, findsOneWidget);
         final zero = find.descendant(of: cell, matching: find.text('0')), word = find.descendant(of: cell, matching: find.text('Missed'));
-        expect((tester.widget<Text>(zero).style!.fontSize, tester.widget<Text>(zero).style!.fontWeight, colorOf(tester, zero)), (16, FontWeight.w800, p.red));
-        expect((tester.widget<Text>(word).style!.fontSize, colorOf(tester, word)), (11, p.muted));
+        expect((tester.widget<Text>(zero).style!.fontSize, tester.widget<Text>(zero).style!.fontWeight, colorOf(tester, zero)), (16, FontWeight.w800, p.missed));
+        expect((tester.widget<Text>(word).style!.fontSize, colorOf(tester, word)), (11, p.missed));
         expect(tester.getTopLeft(zero).dy, lessThan(tester.getTopLeft(word).dy));
         expect(find.bySemanticsLabel(RegExp('Math Quiz 2, Missed, counts as 0')), findsOneWidget);
         expect(find.textContaining(legend, findRichText: true), findsOneWidget);

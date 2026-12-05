@@ -26,7 +26,7 @@ class AverageText extends StatelessWidget {
 }
 
 /// Score distribution over the five [bands] of Results, whatever the pass mark. A band is red when every
-/// score it holds is below [passPercent]; the line stands at the real percent on this uneven scale.
+/// score it holds is below [passPercent], else the passed colour; the line stands at the real percent on this uneven scale.
 class ScoreBands extends StatelessWidget {
   const ScoreBands({super.key, required this.bands, required this.passPercent});
 
@@ -69,7 +69,7 @@ class ScoreBands extends StatelessWidget {
                       child: Container(
                         // An empty band keeps a thin base mark so the scale stays readable.
                         height: bands[i] == 0 ? 2 : (height - 2) * bands[i] / most,
-                        color: bands[i] == 0 ? p.hairline : (i < 4 && _edges[i + 1] <= passPercent ? p.red : p.ink),
+                        color: bands[i] == 0 ? p.hairline : (i < 4 && _edges[i + 1] <= passPercent ? p.red : p.passed),
                       ),
                     ),
                   ),

@@ -15,7 +15,7 @@ class DonePill extends StatelessWidget {
   const DonePill({super.key});
 
   @override
-  Widget build(BuildContext context) => StatusPill('Done', icon: BoardIcons.circleCheck);
+  Widget build(BuildContext context) => const StatusChip(Status.done);
 }
 
 /// "32/40": scanned of the class. Half a disc, since it is not done.
@@ -57,9 +57,11 @@ class QuizPills extends StatelessWidget {
   }
 }
 
-/// Passed, below pass, to check and not scanned yet, side by side. Zero segments take no room.
+/// Passed, below pass, absent who count as 0, to check and not scanned yet, side by side. Zero segments take no room.
 class StackedBar extends StatelessWidget {
-  const StackedBar(this.summary, {super.key, required this.height, required this.label});
+  const StackedBar(this.summary, {super.key, required this.newerQuizExists, required this.height, required this.label});
+
+  final bool newerQuizExists;
 
   final ClassQuizSummary summary;
   final double height;
@@ -69,7 +71,8 @@ class StackedBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = summary;
-    final parts = [(s.passed, p.ink), (s.below, p.red), (s.toCheck, p.needsYou), (s.notScanned, p.hairline)];
+    final zeros = s.zeros(newerQuizExists: newerQuizExists);
+    final parts = [(s.passed, p.passed), (s.below, p.red), (zeros, p.missed), (s.toCheck, p.needsYou), (s.notScanned - zeros, p.hairline)];
     return Semantics(
       label: label,
       image: true,
@@ -122,19 +125,14 @@ class BarLegend extends StatelessWidget {
             ),
           ]),
         );
+    final zeros = s.zeros(newerQuizExists: newerQuizExists);
     return Wrap(spacing: 12, runSpacing: 4, children: [
-      item(p.ink, '${s.passed}', ' passed'),
+      item(p.passed, '${s.passed}', ' passed'),
       item(p.red, '${s.below}', ' below', numberColor: p.red),
+      if (zeros > 0) item(p.missed, '$zeros', ' absent: counts as 0'),
       if (s.toCheck > 0) item(p.needsYou, '${s.toCheck}', ' to check'),
-      if (s.notScanned > 0)
-        item(
-            p.hairline,
-            '',
-            s.zeros(newerQuizExists: newerQuizExists) > 0
-                ? '${s.notScanned} absent: counts as 0'
-                : s.done(newerQuizExists: newerQuizExists)
-                    ? '${s.notScanned} absent'
-                    : '${s.notScanned} not scanned'),
+      if (s.notScanned > zeros)
+        item(p.hairline, '', s.done(newerQuizExists: newerQuizExists) ? '${s.notScanned} absent' : '${s.notScanned} not scanned'),
       // no swatch: the bar has no part for them
       if (s.marked > 0) ExcludeSemantics(child: Text('${s.marked} excused or exempt', style: sheetText(12, color: p.muted))),
     ]);

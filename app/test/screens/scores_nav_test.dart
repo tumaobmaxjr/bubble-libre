@@ -130,7 +130,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: quiz), height: 1000);
       expect(find.textContaining('%'), findsNothing);
       expect(find.byTooltip('1 sheet to check'), findsOneWidget);
-      expect(find.text('Not started'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Not started'), findsOneWidget);
     });
   });
 

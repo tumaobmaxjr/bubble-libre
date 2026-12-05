@@ -12,6 +12,7 @@ import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,7 +140,7 @@ void main() {
       await settle(tester);
       expect(find.text('Mark excused instead'), findsOneWidget);
       await _tapMark(tester, 'Clear mark');
-      expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Missed')), findsOneWidget);
+      expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Not\nscanned')), findsOneWidget); // Quiz 2 is not Done
     });
 
     testWidgets('the card leaves a marked student out of the count and says how many are excused or exempt', (tester) async {
@@ -247,13 +248,13 @@ void main() {
       expect(find.text('Exempt'), findsOneWidget);
       expect(find.text('${before.taken} of ${before.assigned - 1}'), findsOneWidget);
       final missed = before.rows.where((r) => r.result == ReportResult.missed && !r.countsAsZero).length; // a Missed 0 reads "0% · Missed"
-      expect(find.text('Missed'), findsNWidgets(missed - 1)); // only Quiz 2 was marked
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsNWidgets(missed - 1)); // only Quiz 2 was marked
       // clearing from the same row
       await tester.tap(find.text('Quiz 2'));
       await settle(tester);
       await _tapMark(tester, 'Clear mark');
       expect(find.text('Exempt'), findsNothing);
-      expect(find.text('Missed'), findsNWidgets(missed));
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsNWidgets(missed));
       expect(find.text('${before.taken} of ${before.assigned}'), findsOneWidget);
     });
 
