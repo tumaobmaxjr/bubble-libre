@@ -99,14 +99,14 @@ void main() {
     await tapText(tester, 'Classes');
     await tapText(tester, 'Period 3');
     expect(find.text('20 questions · Period 3 · 1 per Letter page'), findsOneWidget);
-    await tapText(tester, 'Create and print');
+    await tapText(tester, 'Next: answer key');
+    expect(printed, isEmpty); // the key comes first (#14)
     // The photos are of the sheet Python lays out for this quiz; fail loudly if the app's differs.
     final quiz = jsonDecode((await tester.runAsync(() => db.getQuiz(1)))!.templateJson) as Map<String, dynamic>;
     final photographed = (jsonDecode(File('$_fixtures/flow.json').readAsStringSync()) as Map)['template'];
     expect({...quiz}..remove('spec'), photographed);
-    expect(printed, ['Math Quiz 3']);
 
-    // 3. "Type it in now" is the default, so the key opens straight after printing.
+    // 3. "Type it in now" is the default, so the key opens straight away, and prints when saved.
     for (var q = 1; q <= 20; q++) {
       final bubble = find.descendant(of: find.byKey(ValueKey('key-q$q')), matching: find.text(answer(q)));
       await tester.scrollUntilVisible(bubble, 100, scrollable: find.byType(Scrollable).first);
@@ -115,7 +115,8 @@ void main() {
     }
     await settle(tester);
     expect(find.text('? tap to fix'), findsNothing);
-    await tapText(tester, 'Save key');
+    await tapText(tester, 'Save and print');
+    expect(printed, ['Math Quiz 3']);
     expect(find.byTooltip(quizOptionsLabel), findsOneWidget);
     expect(find.text('Set'), findsOneWidget);
     expect(find.text('0/3'), findsNWidgets(2)); // the strip and the class row

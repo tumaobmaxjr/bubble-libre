@@ -41,7 +41,7 @@ Color? _colorOf(WidgetTester tester, String text) => tester.widget<Text>(find.te
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('a fresh New quiz shows no red; a tap on Create marks the empty name, focuses it and saves nothing', (tester) async {
+  testWidgets('a fresh New quiz shows no red; a tap on Next marks the empty name, focuses it and saves nothing', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
     expect(find.byType(FormError), findsNothing);
@@ -49,7 +49,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await settle(tester);
 
-    await _tap(tester, find.text('Create and print'));
+    await _tap(tester, find.text('Next: answer key'));
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
     expect(find.text(_noName), findsOneWidget);
     expect(find.widgetWithText(FormError, 'Fix 1 thing above: Quiz name.'), findsOneWidget);
@@ -81,7 +81,7 @@ void main() {
     expect(_colorOf(tester, _badPass), Palette.light.red);
     expect(_colorOf(tester, 'Pass mark'), Palette.light.red);
     expect(find.text(_noName), findsNothing); // not until a tap
-    await _tap(tester, find.text('Create and print'));
+    await _tap(tester, find.text('Next: answer key'));
     expect(find.widgetWithText(FormError, 'Fix 2 things above: Quiz name, Pass mark.'), findsOneWidget);
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
@@ -107,7 +107,7 @@ void main() {
     await _tap(tester, find.text('cut in half'));
     await _tap(tester, find.text('More options'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsNothing);
-    await _tap(tester, find.text('Create and print'));
+    await _tap(tester, find.text('Next: answer key'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsOneWidget);
     expect(find.widgetWithText(FormError, 'Fix 1 thing above: Instructions.'), findsOneWidget);
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
@@ -222,7 +222,7 @@ void main() {
       final db = testDb(tester);
       await _open(tester, db, width: 390, height: 760, brightness: brightness);
       await _badPassMark(tester);
-      await _tap(tester, find.text('Create and print'));
+      await _tap(tester, find.text('Next: answer key'));
       await expectGuidelines(tester);
       await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_problems$suffix.png'));
     });

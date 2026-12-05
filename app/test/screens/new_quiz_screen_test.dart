@@ -287,7 +287,7 @@ void main() {
     await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
-    await _tap(tester, 'Create and print');
+    await _tap(tester, 'Next: answer key');
     expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).start, KeyStart.typeIn);
     expect(find.text('Scan the answer sheet'), findsNothing); // straight to the letters
     expect(find.byKey(const ValueKey('key-q1')), findsOneWidget);

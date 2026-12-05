@@ -1,0 +1,196 @@
+import 'dart:typed_data';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/engine/capture.dart';
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/stub_engine.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
+import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+const _line = 'Set the key, then print the sheets.';
+const _snack = 'Math Quiz 4 is saved without a key. Set the key, then print, from the quiz.';
+const _cardTitle = 'Scan the key sheet';
+const _cardBody = 'Fill in one printed sheet as the key, then scan it.';
+
+Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text).last);
+  await settle(tester);
+}
+
+/// Opens New quiz with a name typed; [printed] gets each print's name, and the dialog answers [answer].
+Future<AppDb> _newQuiz(WidgetTester tester, List<String> printed, {bool answer = true, List<Override> overrides = const []}) async {
+  final db = testDb(tester);
+  await tester.runAsync(() => db.setPref('paper', 'a4'));
+  await pumpScreen(tester, db, const NewQuizScreen(), height: 1800, overrides: [
+    printPdfProvider.overrideWithValue((pdf, name) async {
+      printed.add(name);
+      return answer;
+    }),
+    ...overrides,
+  ]);
+  await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 4');
+  await settle(tester);
+  return db;
+}
+
+Future<Quiz> _only(WidgetTester tester, AppDb db) async => (await tester.runAsync(db.allQuizzes))!.single;
+
+Future<void> _answerAll(WidgetTester tester, int n) async {
+  for (var q = 1; q <= n; q++) {
+    final a = find.descendant(of: find.byKey(ValueKey('key-q$q')), matching: find.text('A'));
+    await tester.scrollUntilVisible(a, 100, scrollable: find.byType(Scrollable).first);
+    await tester.tap(a);
+    await tester.pump();
+  }
+  await settle(tester);
+}
+
+FilledButton _saveAndPrint(WidgetTester tester) =>
+    tester.widget<FilledButton>(find.ancestor(of: find.text('Save and print'), matching: find.bySubtype<FilledButton>()));
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  testWidgets('the primary button follows the key method', (tester) async {
+    await _newQuiz(tester, []);
+    expect(find.text('Next: answer key'), findsOneWidget);
+    await _tap(tester, 'Answer key');
+    for (final method in ['Scan a key sheet', 'Set it later']) {
+      await _tap(tester, method);
+      expect(find.text('Create and print'), findsOneWidget, reason: method);
+      expect(find.text('Next: answer key'), findsNothing, reason: method);
+    }
+  });
+
+  testWidgets('Type it in now makes the quiz and opens the key unprinted; Save and print saves, prints once and lands on the quiz', (tester) async {
+    final printed = <String>[];
+    final db = await _newQuiz(tester, printed);
+    await _tap(tester, 'Next: answer key');
+    expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).thenPrint, isTrue);
+    expect(find.text(_line), findsOneWidget);
+    expect(find.text('Save key'), findsNothing);
+    expect(printed, isEmpty);
+    expect((await _only(tester, db)).printedAt, isNull);
+    expect(_saveAndPrint(tester).onPressed, isNull);
+    await _answerAll(tester, 20);
+    await _tap(tester, 'Save and print');
+    expect(printed, ['Math Quiz 4']);
+    final q = await _only(tester, db);
+    expect(q.keyJson, isNotNull);
+    expect(q.printedAt, isNotNull);
+    expect(find.byType(KeyScreen), findsNothing);
+    expect(find.byType(QuizScreen), findsOneWidget);
+    expect(find.text(_snack), findsNothing);
+  });
+
+  testWidgets('a cancelled print keeps the key', (tester) async {
+    final printed = <String>[];
+    final db = await _newQuiz(tester, printed, answer: false);
+    await _tap(tester, 'Next: answer key');
+    await _answerAll(tester, 20);
+    await _tap(tester, 'Save and print');
+    expect(printed, ['Math Quiz 4']);
+    expect((await _only(tester, db)).keyJson, isNotNull);
+    expect(find.byType(QuizScreen), findsOneWidget);
+    expect(find.text(_snack), findsNothing);
+  });
+
+  testWidgets('back from the key without saving: the quiz stays with no key, unprinted, and a snack bar says so once', (tester) async {
+    final printed = <String>[];
+    final db = await _newQuiz(tester, printed);
+    await _tap(tester, 'Next: answer key');
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(QuizScreen), findsOneWidget);
+    expect(find.text(_snack), findsOneWidget);
+    final q = await _only(tester, db);
+    expect((q.keyJson, q.printedAt), (null, null));
+    expect(printed, isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    await settle(tester);
+    expect(find.text(_snack), findsNothing); // not queued twice
+  });
+
+  testWidgets('opened from the quiz the key screen is as before', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: id, start: KeyStart.typeIn), height: 800);
+    expect(find.text('Save key'), findsOneWidget);
+    expect(find.text('Save and print'), findsNothing);
+    expect(find.text(_line), findsNothing);
+  });
+
+  testWidgets('Scan a key sheet prints first; the key camera says what to do until the first photo', (tester) async {
+    final printed = <String>[];
+    final camera = FakeCaptureSource(Uint8List(0));
+    await _newQuiz(tester, printed, overrides: [
+      engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
+      captureProvider.overrideWithValue(() async => camera),
+    ]);
+    await _tap(tester, 'Answer key');
+    await _tap(tester, 'Scan a key sheet');
+    await _tap(tester, 'Create and print');
+    expect(printed, ['Math Quiz 4']);
+    expect(find.text(_cardTitle), findsOneWidget);
+    expect(find.text(_cardBody), findsOneWidget);
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(find.text(_cardTitle), findsNothing);
+    expect(find.textContaining("Can't read this sheet."), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await _tap(tester, 'Scan the answer sheet'); // asked for from the key screen: no card
+    expect(find.text(_cardTitle), findsNothing);
+  });
+
+  testWidgets('a camera that does not open says so, with no card over it', (tester) async {
+    await _newQuiz(tester, [], overrides: [captureProvider.overrideWithValue(() async => throw Exception('no camera'))]);
+    await _tap(tester, 'Answer key');
+    await _tap(tester, 'Scan a key sheet');
+    await _tap(tester, 'Create and print');
+    expect(find.textContaining("The camera didn't open."), findsOneWidget);
+    expect(find.text(_cardTitle), findsNothing);
+  });
+
+  testWidgets('Set it later prints and opens no key screen', (tester) async {
+    final printed = <String>[];
+    await _newQuiz(tester, printed);
+    await _tap(tester, 'Answer key');
+    await _tap(tester, 'Set it later');
+    await _tap(tester, 'Create and print');
+    expect(printed, ['Math Quiz 4']);
+    expect(find.byType(QuizScreen), findsOneWidget);
+    expect(find.byType(KeyScreen, skipOffstage: false), findsNothing);
+    expect(find.text(_snack), findsNothing);
+  });
+
+  for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
+    testWidgets('key_then_print$suffix', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 4', [{...abcd, 'count': 20}]);
+      await pumpScreen(tester, db, KeyScreen(quizId: id, start: KeyStart.typeIn, thenPrint: true), height: 760, width: 390, brightness: brightness);
+      await _answerAll(tester, 20);
+      await tester.drag(find.byType(ListView), const Offset(0, 5000)); // back to the title and its line
+      await settle(tester);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(KeyScreen), matchesGoldenFile('goldens/key_then_print$suffix.png'));
+    });
+  }
+
+  testWidgets('key_scan_card', (tester) async {
+    await _newQuiz(tester, [], overrides: [captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0)))]);
+    await _tap(tester, 'Answer key');
+    await _tap(tester, 'Scan a key sheet');
+    tester.view.physicalSize = const Size(390, 760);
+    await _tap(tester, 'Create and print');
+    await expectGuidelines(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_scan_card.png'));
+  });
+}

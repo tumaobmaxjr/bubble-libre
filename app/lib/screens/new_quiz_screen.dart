@@ -136,12 +136,23 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
-        final start = switch (_keyMethod) {
-          _KeyMethod.typeIn => KeyStart.typeIn,
-          _KeyMethod.scan => KeyStart.scan,
-          _KeyMethod.later => null,
-        };
-        if (start != null) nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: start)));
+        if (_keyMethod == _KeyMethod.scan) nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: KeyStart.scan)));
+      });
+
+  /// Type it in now: the key comes first and prints from its own screen (#14).
+  Future<void> _createThenKey(QuizFormValues v) => _guarded(() async {
+        final db = ref.read(dbProvider);
+        final messenger = ScaffoldMessenger.of(context);
+        final id = await _create(v);
+        if (!mounted) return;
+        final nav = Navigator.of(context);
+        nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
+        // not awaited: this form is gone by the time the teacher comes back from the key
+        nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: KeyStart.typeIn, thenPrint: true))).then((_) async {
+          final quiz = await db.getQuiz(id);
+          if (quiz == null || quiz.keyJson != null) return;
+          messenger.showSnackBar(SnackBar(content: Text('${quiz.name} is saved without a key. Set the key, then print, from the quiz.')));
+        });
       });
 
   @override
@@ -181,8 +192,8 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               summary: problem != null ? FormError(problem) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
               onSecondary: v.noteChecking ? null : () => _saveDraft(v), // busy: the note is not checked yet
-              primary: 'Create and print',
-              onPrimary: v.noteChecking ? null : () => _createAndPrint(v),
+              primary: _keyMethod == _KeyMethod.typeIn ? 'Next: answer key' : 'Create and print',
+              onPrimary: v.noteChecking ? null : () => _keyMethod == _KeyMethod.typeIn ? _createThenKey(v) : _createAndPrint(v),
               problems: v.problems(count: v.error, classes: ids != null),
               revealed: _revealed,
               onReveal: () => setState(() => _revealed = true),
