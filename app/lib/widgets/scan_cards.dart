@@ -60,8 +60,9 @@ class ScanCardView extends StatelessWidget {
         ),
         CheckQuestion c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.flag(size: 22, color: p.onNeedsYou)),
-          title: 'Check Q${c.label}',
-          line: '${c.sheet.name} · Tap to fix now',
+          // a faded print flags its blanks: say why, so the teacher can retake rather than check each one
+          title: c.faded ? 'The print looks faded' : 'Check Q${c.label}',
+          line: c.faded ? 'Retake in better light, or check the blank answers.' : '${c.sheet.name} · Tap to fix now',
           place: _home(c),
           trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
           onTap: () => onFix(c),

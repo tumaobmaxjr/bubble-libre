@@ -48,7 +48,7 @@ MAX_MARKER_FIT_MM = 2.0
 @dataclass
 class Flag:
     question_id: str
-    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded
     cells: list[tuple[int, int]]  # (row, col) bubbles involved
     suggestion: Any = None  # the engine's best guess, for the teacher to confirm
 
@@ -374,13 +374,14 @@ def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tup
     return {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
 
 
-WASHED_INK = 0.6  # printed black lighter than this (photocopy, overexposure): a blank can't be trusted (ADR-0005)
+WASHED_INK = 0.65  # printed black lighter than this (photocopy, overexposure): a blank can't be trusted (ADR-0005)
 
 
 def marker_ink(dark: np.ndarray, t: Template) -> float:
     """Darkness of the sheet's printed black: median over the 4 markers of the darkest tenth (90th percentile of the
-    darkness map) inside each square, whatever its bit pattern. Prints measure >= 0.62 on the real corpus; a
-    photocopy lightens its toner and drops faint pencil grey to paper with it (0.39-0.52 on the frames that did)."""
+    darkness map) inside each square, whatever its bit pattern. A photocopy lightens its toner and drops faint pencil
+    grey to paper with it (0.39-0.52 on the frames that did). Dim window light and overexposure lower it too: printed
+    half sheets measure median 0.68, p5 0.55, 38% under WASHED_INK (ADR-0005, 2026-12-05), so those get the flags too."""
     P = PX_PER_MM
     inks = []
     for sq in t.marker_squares_mm().values():
@@ -580,7 +581,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         if washed and not fl and blank(value):  # a faint mark may have washed out with the ink: not a sure blank
-            fl = [Flag(q.id, "blank", [])]
+            fl = [Flag(q.id, "faded", [])]
         flags += fl
     # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
     # confident blank; refuse the photo instead of returning results (ADR-0005).

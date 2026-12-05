@@ -53,6 +53,7 @@ class SavedNoKey extends SheetCard {
 class CheckQuestion extends SheetCard {
   CheckQuestion(super.sheet, super.quiz, super.list, this.label);
   final String label; // the first open question, such as "9"
+  bool get faded => sheet.openFlags.any((f) => f.reason == 'faded');
 }
 
 /// Saved to another quiz than [from], the one being scanned; [unmatched] when no student was found.

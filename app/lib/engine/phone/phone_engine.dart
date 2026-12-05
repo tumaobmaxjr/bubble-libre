@@ -62,7 +62,7 @@ class PhoneEngine implements Engine {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
         }
         // a faint mark may have washed out with the ink: not a sure blank (ADR-0005)
-        if (washed && fl.isEmpty && isBlank(value)) fl = [Flag(questionId: q.id, reason: 'blank', cells: [])];
+        if (washed && fl.isEmpty && isBlank(value)) fl = [Flag(questionId: q.id, reason: 'faded', cells: [])];
         flags.addAll(fl);
       }
       // When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a

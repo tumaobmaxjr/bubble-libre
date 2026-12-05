@@ -12,7 +12,7 @@ import cv2
 import pytest
 
 from bubblelibre.render import render
-from bubblelibre.scan import WASHED_INK, align, darkness_map, detect_markers, marker_ink, scan
+from bubblelibre.scan import WASHED_INK, align, darkness_map, detect_markers, marker_ink, needs_retake, scan
 from bubblelibre.template import load
 
 DIR = Path(__file__).parent.parent.parent / "app" / "test" / "fixtures" / "photocopy"
@@ -28,6 +28,8 @@ def test_the_seven_frames_are_there():
 def test_photocopy_faint_mark_is_flagged(frame):
     res = scan(cv2.imread(str(frame)), load(DIR / "template.json"))
     assert "q15" in res.flagged()
+    assert {f.reason for f in res.flags if f.question_id == "q15"} == {"faded"}
+    assert not needs_retake(res.flags, len(res.responses))  # faded is on the paper's print, not a photo reason
     silent = [q for q, want in LABEL["responses"].items() if q not in res.flagged() and res.responses[q] != want]
     assert silent == []
 
@@ -45,3 +47,14 @@ def test_photocopy_markers_are_washed_out():
         gray = cv2.imread(str(f), cv2.IMREAD_GRAYSCALE)
         aligned = align(gray, t, detect_markers(gray))[0]
         assert marker_ink(darkness_map(aligned, t.bubble_d_mm), t) < WASHED_INK, f.name
+
+
+def test_near_threshold_marker_ink_is_pinned():
+    """Two frames either side of WASHED_INK: app/test/engine/photocopy_test.dart holds the phone to these values."""
+    t = load(DIR / "template.json")
+    want = json.loads((DIR / "near" / "ink.json").read_text())
+    for name, ink in want.items():
+        gray = cv2.cvtColor(cv2.imread(str(DIR / "near" / name)), cv2.COLOR_BGR2GRAY)
+        got = marker_ink(darkness_map(align(gray, t, detect_markers(gray))[0], t.bubble_d_mm), t)
+        assert got == pytest.approx(ink, abs=1e-6), name
+    assert sorted(v < WASHED_INK for v in want.values()) == [False, True]

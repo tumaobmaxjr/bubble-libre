@@ -5,8 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bubblelibre/engine/phone/phone_engine.dart';
+import 'package:bubblelibre/engine/phone/pipeline.dart';
+import 'package:bubblelibre/engine/phone/read.dart';
 import 'package:bubblelibre/sheet/template.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 const _dir = 'test/fixtures/photocopy';
 
@@ -24,11 +27,28 @@ void main() {
       final got = engine.scanSync(f.readAsBytesSync(), {t.id: t});
       final flagged = {for (final fl in got.flags) fl.questionId};
       expect(flagged, contains('q15'), reason: f.path);
+      expect({for (final fl in got.flags) if (fl.questionId == 'q15') fl.reason}, {'faded'}, reason: f.path);
       final silent = [
         for (final MapEntry(key: q, value: want) in label.entries)
           if (!flagged.contains(q) && jsonEncode(got.responses[q]) != jsonEncode(want)) q
       ];
       expect(silent, isEmpty, reason: f.path);
+    }
+  });
+
+  test('marker ink matches the reference engine either side of the washed-out threshold', () {
+    final want = jsonDecode(File('$_dir/near/ink.json').readAsStringSync()) as Map<String, dynamic>;
+    for (final MapEntry(key: name, value: ink as double) in want.entries) {
+      final color = cv.imdecode(File('$_dir/near/$name').readAsBytesSync(), cv.IMREAD_COLOR); // as the phone reads a photo
+      final gray = cv.cvtColor(color, cv.COLOR_BGR2GRAY);
+      final aligned = align(gray, t, detectMarkers(gray));
+      final dark = darknessMap(aligned, t.bubbleDiameterMm);
+      final got = markerInk(dark, t);
+      expect(got, closeTo(ink, 1e-5), reason: name);
+      expect(got < washedInk, ink < washedInk, reason: name);
+      for (final m in [color, gray, aligned, dark]) {
+        m.dispose();
+      }
     }
   });
 }

@@ -51,15 +51,20 @@ String flagWhat(Flag f, Question q) {
     'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
     'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
     'blank' => 'Nothing is marked.',
+    'faded' => fadedText,
     'invalid_rank' => 'The ranking does not add up.',
     'low_contrast' => 'Glare makes this hard to read.',
     _ => 'This mark is unclear.',
   };
 }
 
+/// A blank on a sheet whose printed black came out light (photocopy, dim light, overexposure): a light mark may be lost.
+const fadedText = 'The print looks faded. Retake in better light, or check the blank answers.';
+
 /// [flagWhat] and the question, e.g. "C looks erased. Which did Ben mean?"
-String flagSentence(Flag f, Question q, String? studentName) =>
-    '${flagWhat(f, q)} Which did ${studentName == null ? 'the student' : (studentName.contains(',') ? studentName.split(',').last : studentName).trim().split(' ').first} mean?';
+String flagSentence(Flag f, Question q, String? studentName) => f.reason == 'faded'
+    ? fadedText
+    : '${flagWhat(f, q)} Which did ${studentName == null ? 'the student' : (studentName.contains(',') ? studentName.split(',').last : studentName).trim().split(' ').first} mean?';
 
 /// Check problems one at a time: unclear marks, then students the app could not match.
 class CheckScreen extends ConsumerStatefulWidget {

@@ -24,7 +24,7 @@ const double maxClipped = 0.2;
 const double whiteMargin = 0.9;
 const double blackInk = 40;
 const double midTone = 180; // outlines' median ring grey above this: an exposure gain, not a white sheet
-const double washedInk = 0.6; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
+const double washedInk = 0.65; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
