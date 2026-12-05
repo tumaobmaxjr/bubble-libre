@@ -159,6 +159,26 @@ void main() {
     expect(jsonDecode(sheet.resolvedJson), {'q2': ['Reading', 'Math', 'Science']});
   });
 
+  testWidgets('a blank on a faded print says why, without asking which mark', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() async {
+      final ben = (await db.studentsIn(list)).firstWhere((s) => s.name == 'Ben Cruz');
+      await db.addSheet(
+          quizId: quiz,
+          classListId: list,
+          studentRowId: ben.id,
+          responsesJson: jsonEncode({'student_id': '004218', for (var q = 1; q <= 20; q++) 'q$q': q == 7 ? null : 'A'}),
+          flagsJson: jsonEncode([{'question': 'q7', 'reason': 'faded', 'cells': [], 'suggestion': null}]),
+          resolvedJson: '{}');
+    });
+    await pumpScreen(tester, db, CheckScreen(quizId: quiz, classListId: list));
+    expect(find.text('The print looks faded. Retake in better light, or check the blank answers.'), findsOneWidget);
+    await settleImages(tester);
+    await expectGuidelines(tester);
+    await expectLater(find.byType(CheckScreen), matchesGoldenFile('goldens/check_screen_faded.png'));
+  });
+
   test('a number\'s flag sentence names the digits marked, not the column positions', () {
     final t = Template.fromJson(
         jsonDecode(File('test/fixtures/sheet_spec-example.json').readAsStringSync())['template'] as Map<String, dynamic>);

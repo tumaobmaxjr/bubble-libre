@@ -48,7 +48,7 @@ MAX_MARKER_FIT_MM = 2.0
 @dataclass
 class Flag:
     question_id: str
-    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded
     cells: list[tuple[int, int]]  # (row, col) bubbles involved
     suggestion: Any = None  # the engine's best guess, for the teacher to confirm
 
@@ -374,6 +374,27 @@ def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tup
     return {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
 
 
+WASHED_INK = 0.65  # printed black lighter than this (photocopy, overexposure): a blank can't be trusted (ADR-0005)
+
+
+def marker_ink(dark: np.ndarray, t: Template) -> float:
+    """Darkness of the sheet's printed black: median over the 4 markers of the darkest tenth (90th percentile of the
+    darkness map) inside each square, whatever its bit pattern. A photocopy lightens its toner and drops faint pencil
+    grey to paper with it (0.39-0.52 on the frames that did). Dim window light and overexposure lower it too: printed
+    half sheets measure median 0.68, p5 0.55, 38% under WASHED_INK (ADR-0005, 2026-12-05), so those get the flags too."""
+    P = PX_PER_MM
+    inks = []
+    for sq in t.marker_squares_mm().values():
+        (x0, y0), (x1, y1) = (sq.min(0) * P).astype(int), (sq.max(0) * P).astype(int)
+        inks.append(float(np.percentile(dark[y0:y1, x0:x1], 90)))
+    return float(np.median(inks))
+
+
+def blank(value: Any) -> bool:
+    """The read left (part of) the answer empty."""
+    return value is None or value == "" or value == [] or (isinstance(value, list) and None in value)
+
+
 def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float]) -> dict[str, np.ndarray]:
     """Scale up fill scores where outlines show lost contrast. Only ever boosts, so it cannot hide a mark."""
     return {qid: s * float(np.clip(1.0 / max(contrast[qid], 1e-6), 1.0, MAX_BOOST)) for qid, s in scores.items()}
@@ -551,6 +572,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
+    washed = marker_ink(dark, t) < WASHED_INK
 
     responses, flags = {}, []
     for q in t.questions:
@@ -558,6 +580,8 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         responses[q.id] = value
         if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
+        if washed and not fl and blank(value):  # a faint mark may have washed out with the ink: not a sure blank
+            fl = [Flag(q.id, "faded", [])]
         flags += fl
     # When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
     # confident blank; refuse the photo instead of returning results (ADR-0005).

@@ -245,9 +245,9 @@ def test_many_double_marks_are_flagged_not_refused(t):
     assert {f.question_id for f in res.flags if f.reason == "multiple"} == set(singles)
 
 
-@pytest.mark.xfail(strict=True, reason="known silent error: a sheet washed out evenly has no local contrast "
-                   "reference, and with few marks the fallback thresholds read a faded mark as blank. "
-                   "Needs real photocopies/overexposed photos to calibrate (corpus plan).")
+@pytest.mark.xfail(strict=True, reason="known silent error: the questions' area faded evenly has no local contrast "
+                   "reference, and with few marks the fallback thresholds read a faded mark as blank. The markers "
+                   "stay black here, so the washed-out sheet check (marker_ink, ADR-0005 2026-12-05) doesn't fire.")
 def test_evenly_washed_out_sheet_never_silently_blank(t):
     img = marked(t, {("q1", 0, 0): "pencil", ("q42", 0, 2): "pencil"})
     qids = [q.id for q in t.questions if q.answer_type in ("options", "true_false", "multi_select", "ordinal_scale")]
