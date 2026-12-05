@@ -420,3 +420,18 @@ closing task, as the roadmap says.
 5. **A Guide row.** The site has `/guide`. Add `How to use` → `/guide` to the About section?
 6. **The sort choice** lasts only while the screen is open. Should the app remember it per class?
 7. **The scan guide dims the camera outside the sheet** (28% black). Fine in a dim classroom, or should it not dim?
+
+## Owner's answers (2026-12-05)
+
+1. **Passing scores** in the Students table stay ink, as designed. Only Below is red.
+2. **The sort choice** lasts only while the screen is open; it is not remembered per class.
+3. **The designer's other proposals are accepted:**
+   - the buttons stay on, and a tap shows every problem;
+   - a class row with no sheets opens the camera;
+   - a Results row with several tries opens the try that counts;
+   - a "How to use" row opens the website's /guide;
+   - the scan guide dims the camera outside the sheet by 28%.
+4. **Added by the owner:** Settings names the two Excel files plainly, in separate groups.
+   - Backup: "Back up everything", with the line "To restore on a new phone. Includes sheet photos."
+   - Reports: "Export gradebook", with the line "Scores for school forms. Can't be restored."
+   - This lands after the gradebook branch (PR #13) is merged, in the Settings task.
