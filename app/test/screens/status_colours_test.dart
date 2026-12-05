@@ -24,7 +24,7 @@ import 'missed_zero_screens_test.dart' show seed;
 import 'results_screen_test.dart' as results show seed;
 
 const _p = Palette.light;
-const _laterNote = 'A quiz not scanned counts as 0 once its class is Done.';
+const _laterNote = 'Not scanned becomes Missed, and counts as 0, once the quiz is Done.';
 
 Color? _color(WidgetTester tester, Finder f) => tester.widget<Text>(f).style!.color;
 

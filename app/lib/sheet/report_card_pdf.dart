@@ -91,7 +91,7 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
             text(q.right == null ? '—' : '${fmtNum(q.right!)} / ${fmtNum(q.total!)}', align: pw.TextAlign.right),
             text(q.percent == null ? '—' : '${shownPercent(q.percent!, q.quiz.passPercent)}%', align: pw.TextAlign.right),
             text(r.resultLabel(q),
-                align: pw.TextAlign.right, bold: q.result == ReportResult.below || q.result == ReportResult.missed),
+                align: pw.TextAlign.right, bold: q.result == ReportResult.below || q.countsAsZero),
           ], last: i == r.rows.length - 1),
       ]),
       pw.SizedBox(height: 6),

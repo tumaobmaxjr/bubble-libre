@@ -20,7 +20,7 @@ import '../data/report_test.dart' show joinsTomorrow;
 import 'harness.dart';
 
 const zeroNote = 'Missed counts as 0. Mark Excused if there was a good reason.';
-const laterNote = 'A quiz not scanned counts as 0 once its class is Done.';
+const laterNote = 'Not scanned becomes Missed, and counts as 0, once the quiz is Done.';
 const resultsLine = 'Missed counts as 0 in the average. Mark Excused if there was a good reason.';
 const legend = ' Missed: counts as 0';
 

@@ -41,6 +41,9 @@ void main() {
     return out.stdout as String;
   }
 
+  /// Each word run of a PDF textOf wrote, bold ones wrapped in <b>.
+  Future<String> xmlOf(String name) async => (await Process.run('pdftohtml', ['-xml', '-i', '-stdout', 'build/$name.pdf'])).stdout as String;
+
   test('the report card PDF has the student, each quiz, and no class average', () async {
     final db = AppDb.memory();
     addTearDown(db.close);
@@ -60,6 +63,8 @@ void main() {
     expect(text.toLowerCase(), isNot(contains('class average')));
     expect(text, isNot(contains('counts as 0'))); // Math Quiz 2's class is not Done
     expect(text, isNot(contains('Missed')));
+    // Not scanned is not a result yet: plain, never bold like Below or a Missed 0.
+    expect(await xmlOf('test-report-card'), allOf(contains('>Not scanned<'), isNot(contains('<b>Not scanned</b>'))));
     for (final other in ['Cruz, Ben', '004218', '7 / 20', '35%', '1 / 20']) {
       expect(text, isNot(contains(other)));
     }
@@ -86,6 +91,7 @@ void main() {
     for (final s in ['0 / 20', '0%', 'Missed', 'Average: 45%', 'Missed counts as 0.']) {
       expect(text, contains(s));
     }
+    expect(await xmlOf('test-report-card-missed'), contains('<b>Missed</b>'));
   });
 
   test('the school from Settings prints in the header, and the school year starts in June', () async {

@@ -81,7 +81,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                     ),
                     RuledList(rows: [for (final q in r.rows) _row(context, r, q)]),
                     if (r.rows.any((q) => q.countsAsZero)) const InfoNote(missedZeroNote),
-                    if (r.rows.any((q) => q.awaited)) const InfoNote('A quiz not scanned counts as 0 once its class is Done.'),
+                    if (r.rows.any((q) => q.awaited)) const InfoNote('Not scanned becomes Missed, and counts as 0, once the quiz is Done.'),
                     if (r.rows.any((q) => q.result == ReportResult.toCheck)) _note(context, 'A quiz still to check is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.noKey)) _note(context, 'A quiz with no answer key is left out of the average.'),
                     if (r.rows.any((q) => q.result == ReportResult.notMatched)) _note(context, 'A quiz with a sheet not matched yet is left out of the average.'),
