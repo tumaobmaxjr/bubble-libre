@@ -24,6 +24,7 @@ const double maxClipped = 0.2;
 const double whiteMargin = 0.9;
 const double blackInk = 40;
 const double midTone = 180; // outlines' median ring grey above this: an exposure gain, not a white sheet
+const double washedInk = 0.6; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
@@ -34,6 +35,9 @@ class Thresholds {
   /// Above [ghost] an "empty" bubble still shows a trace; below [low] empty; at or above [high] a mark.
   final double ghost, low, high;
 }
+
+/// The read left (part of) the answer empty.
+bool isBlank(Object? value) => value == null || value == '' || (value is List && (value.isEmpty || value.contains(null)));
 
 bool needsRetake(List<Flag> flags, int nQuestions) {
   final n = {for (final f in flags) if (photoReasons.contains(f.reason)) f.questionId}.length;

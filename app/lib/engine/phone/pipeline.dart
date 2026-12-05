@@ -309,10 +309,10 @@ int plateau(cv.Mat bright) {
 }
 
 /// numpy's default (linear) percentile of [v], 0 <= [q] <= 100.
-double _percentile(List<int> v, double q) {
+double _percentile(List<num> v, double q) {
   final s = [...v]..sort();
   final pos = q / 100 * (s.length - 1), lo = pos.floor(), hi = math.min(lo + 1, s.length - 1);
-  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+  return (s[lo] + (s[hi] - s[lo]) * (pos - lo)).toDouble();
 }
 
 /// Paper at the ceiling all over with black markers (a scan, a clean render): marks keep their darkness, so the
@@ -399,6 +399,21 @@ double _median(List<double> v) {
   final s = [...v]..sort();
   final n = s.length, m = n ~/ 2;
   return n.isOdd ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/// Darkness of the sheet's printed black: median over the 4 markers of the darkest tenth (90th percentile of
+/// [dark]) inside each square. A photocopy or overexposure lightens it ([washedInk]).
+double markerInk(cv.Mat dark, Template t) {
+  const p = pxPerMm;
+  final w = dark.cols, px = _floats(dark);
+  final inks = <double>[];
+  for (final sq in t.markerSquaresMm().values) {
+    final x0 = sq.map((o) => o.dx).reduce(math.min), y0 = sq.map((o) => o.dy).reduce(math.min);
+    final x1 = sq.map((o) => o.dx).reduce(math.max), y1 = sq.map((o) => o.dy).reduce(math.max);
+    final (ax, ay, bx, by) = ((x0 * p).toInt(), (y0 * p).toInt(), (x1 * p).toInt(), (y1 * p).toInt());
+    inks.add(_percentile([for (var y = ay; y < by; y++) for (var x = ax; x < bx; x++) px[y * w + x]], 90));
+  }
+  return _median(inks);
 }
 
 /// Darkness of each question's printed outlines relative to the sheet's typical outline (~1.0 normal).

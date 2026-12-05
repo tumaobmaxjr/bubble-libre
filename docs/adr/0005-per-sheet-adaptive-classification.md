@@ -85,6 +85,30 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   Real corpus unchanged: 51.8% read, flag 5.19%, 0 silent (largest clipped share of a question 0.040). Open: a real
   phone photo whose paper clips at 255 with soft outlines (ring grey > 180) is refused for a retake even when its
   faint marks survived; no real frame in the corpus does this.
+- **2026-12-05: photocopies (Task 10 paper gate, ADR-0009).** The open "evenly washed-out sheet" case above, now
+  on real paper. Kit sheets 11 and 12 are the halves of a *photocopied* page of filled.pdf. On 7 Realme frames of sheet
+  11 (`s11-realme-lamp` f001, f002, f006, f009, f010, f027, 400×720, and `s11-realme-shadow` f027, 720×1280), the
+  planted very faint q15 mark read as a confident blank. Cause: the copier lightened all the printed ink and dropped
+  light grey disproportionately. The markers' printed black (`marker_ink`: median over the 4 markers of the 90th
+  percentile of the darkness map in each square) measures 0.39-0.52 on those frames (copy median 0.48) against ≥ 0.62
+  on every read frame of the full-page corpus and a 0.67 median on the printed half sheets. The planted very faint
+  marks score 0.14-0.21 on every printed sheet (≥ 0.20 of the empty-to-mark gap), but q15 on the copy scored
+  0.077-0.12, at 0.05-0.25 of the gap. That is inside the empty bubbles' own noise (sheet 11: empty p99 0.081, max
+  0.105-0.13; row excess over the row's other bubbles 0.017 against an empty p99 of 0.023). On `s11-realme-shadow` f027
+  the true D (0.079) is lighter than the empty A (0.082). It sat under `ghost` (0.09-0.11), so no flag. Sheet 12 (same
+  copy, pen, no very faint mark) and q6 on sheet 11 (a light mark, not a very faint one) read correctly. No fill-score
+  band can separate such a mark from paper without flagging empty bubbles on every sheet, so the fix acts on the
+  sheet: when `marker_ink` < 0.6 (`WASHED_INK`), every answer read as blank, or with a blank row, is flagged `blank`.
+  `blank` is not a photo reason, so it never triggers a retake, and it only adds flags, so it cannot add a silent
+  error. On sheet 11 every read frame with q15 under `ghost` had ink ≤ 0.519; frames darker than that had q15 above
+  `ghost`, but some by only 0.002-0.006 up to ink 0.61, hence 0.6. The same rule covers an overexposed photo, which
+  also lifts the printed black. Results (`bubblelibre eval`): half kit 2,180 frames, silent 7 → 0, read 62.11%
+  (unchanged), flag rate 12.81% → 13.72% (glare group 13.91% → 15.07%, 0 silent both); full-page corpus 900 frames
+  unchanged: 51.78% read, flag 5.19%, 0 silent. Regression fixture: the 7 frames in `app/test/fixtures/photocopy/`
+  (`engine/tests/test_photocopy.py`, `app/test/engine/photocopy_test.dart`). Still open: a faint mark lost to fading
+  of the questions' area alone while the markers stay black (`test_evenly_washed_out_sheet_never_silently_blank`,
+  still a strict xfail); a printer low on toner looks like a copy and gets the same blank flags; in real use students
+  mark the copy in pencil, so their marks are not copied, and only the printed ink is light.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

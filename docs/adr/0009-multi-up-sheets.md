@@ -41,3 +41,21 @@ after. Design: `docs/superpowers/specs/2026-11-26-half-page-sheets-design.md`.
 - A same-quiz fold-over (ADR-0001 limit 1) is as possible with halves as with full sheets; the marker-fit check does
   not claim to catch it.
 - Acceptance needs a paper gate per format (ADR-0007); the numbers go here when it passes.
+
+## Paper gate, 2 per page (Task 10, 2026-12-05)
+
+The half-page kit (`corpus/half/KIT.md`) filmed on a Realme phone: 2,180 frames (`bubblelibre eval` on
+`corpus/half/frames`, templates `template.json` and `template-full.json`). Sheets 11 and 12 are a photocopy.
+
+| | before the photocopy fix | after (ADR-0005, 2026-12-05) |
+|---|---|---|
+| silent errors, half sheets | **7** (all sheet 11 q15: a planted very faint mark on the photocopy, read blank) | **0** |
+| read rate | 62.11% | 62.11% |
+| flag rate | 12.81% | 13.72% |
+| glare group (362 frames) | 0 silent, read 38.67%, flag 13.91% | 0 silent, read 38.67%, flag 15.07% |
+| uncut pages (184 frames) | 184/184 refused, 0 read | unchanged |
+| marker-fit refusals of otherwise readable frames | 4.58% (bound: 2%) | unchanged |
+| full-page corpus (900 frames) | 0 silent, read 51.78%, flag 5.19% | unchanged |
+
+The marker-fit share is over its 2% bound; that check is a separate item. Status stays Proposed and the
+"Sheets per A4 page" flag stays off until the owner decides.

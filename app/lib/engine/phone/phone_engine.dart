@@ -51,6 +51,7 @@ class PhoneEngine implements Engine {
       final blown = clipped(alignedBright, plateau(bright), t, shifts);
       final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
+      final washed = markerInk(dark, t) < washedInk;
 
       final responses = <String, Object?>{};
       final flags = <Flag>[];
@@ -60,6 +61,8 @@ class PhoneEngine implements Engine {
         if ((contrast[q.id]! < lowContrast || blown[q.id]!) && fl.isEmpty) {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
         }
+        // a faint mark may have washed out with the ink: not a sure blank (ADR-0005)
+        if (washed && fl.isEmpty && isBlank(value)) fl = [Flag(questionId: q.id, reason: 'blank', cells: [])];
         flags.addAll(fl);
       }
       // When most of the sheet is unclear, a mark lost entirely (e.g. clipped by glare) looks like a
