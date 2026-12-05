@@ -115,6 +115,21 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('golden: results, dark', (tester) async {
+    final db = testDb(tester);
+    await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
+    final (quiz, list) = await seed(tester, db, [
+      ('004217', 'Ana Reyes', 46, false),
+      ('004218', 'Ben Cruz', 40, true),
+      ('004219', 'Carla Santos', 50, false),
+      ('004220', 'Dan Lim', 21, false),
+      ('004221', 'Ella Tan', null, false),
+    ], count: 50);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), brightness: Brightness.dark);
+    await expectGuidelines(tester);
+    await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_screen_dark.png'));
+  });
+
   testWidgets('scanned_count_leaves_removed_out', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seed(tester, db, [
@@ -145,7 +160,7 @@ void main() {
       ('2', 'Carla Santos', null, false),
     ]);
     await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
-    expect(find.text('Lim, Dan'), findsNothing);
+    expect(find.text('Reyes, Ana'), findsOneWidget); // All lists everyone
     await tester.tap(find.text('Missing 2'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsNothing);

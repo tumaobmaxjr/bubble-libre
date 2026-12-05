@@ -125,7 +125,7 @@ void main() {
         expect(_top(tester, find.text(names[i])), greaterThan(_top(tester, find.text(names[i - 1]))), reason: '${names[i]} after ${names[i - 1]}');
       }
       final columns = find.byType(StudentColumns);
-      for (final q in ['No.', 'Student', 'Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
+      for (final q in ['No.', 'Student, by last name', 'Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
         expect(find.descendant(of: columns, matching: find.text(q)), findsOneWidget);
       }
       expect(find.descendant(of: columns, matching: find.byTooltip('Quiz 3')), findsOneWidget);
@@ -137,8 +137,8 @@ void main() {
       expect(find.text('10'), findsNothing); // and so is Dan's on Quiz 1
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
       expect(find.text('Missed'), findsNWidgets(6)); // Ben Q4; Cy Q3, Q4; Dan Q2, Q3, Q4
-      expect(find.text('Last name'), findsOneWidget);
-      expect(find.text('To check 1'), findsOneWidget);
+      expect(find.text('Student, by last name'), findsOneWidget);
+      expect(find.bySemanticsLabel('Show only sheets to check, 1'), findsOneWidget);
       expect(find.text('Missing 3'), findsOneWidget);
       expect(find.text('scanned'), findsOneWidget); // the legend
       expect(find.text('Missed: no sheet'), findsOneWidget);
@@ -159,15 +159,14 @@ void main() {
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // a sheet still to check has no score
     });
 
-    testWidgets('the To check and Missing chips filter; the search finds by name or ID', (tester) async {
+    testWidgets('the To check and Missing segments filter; the search finds by name or ID', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
-      await tester.tap(find.text('To check 1'));
+      await tester.tap(find.textContaining('To check '));
       await settle(tester);
       expect(find.text('Reyes, Ana'), findsOneWidget);
       expect(find.text('Cruz, Ben'), findsNothing);
-      await tester.tap(find.text('To check 1'));
       await tester.tap(find.text('Missing 3'));
       await settle(tester);
       expect(find.text('Reyes, Ana'), findsNothing);
@@ -446,7 +445,7 @@ void main() {
       });
       await pumpDashboard(tester, db, c, height: 640);
       expect(tester.takeException(), isNull);
-      final tabs = find.byType(DashTabs), header = find.text('Student');
+      final tabs = find.byType(DashTabs), header = find.text('Student, by last name');
       final tabsAt = _top(tester, tabs);
       final scroll = find.byType(CustomScrollView);
       await tester.drag(scroll, const Offset(0, -700));

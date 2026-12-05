@@ -7,9 +7,9 @@ import '../../data/report.dart';
 import '../../theme.dart';
 import '../../widgets/board_icons.dart';
 import '../../widgets/charts.dart' show shownPercent;
-import '../../widgets/page.dart' show EmptyNote, InfoNote, missedZeroNote;
-import '../../widgets/search_field.dart';
+import '../../widgets/page.dart' show EmptyNote, InfoNote, largeText, missedZeroNote;
 import '../../widgets/status_pill.dart';
+import '../../widgets/student_filter.dart';
 import 'parts.dart';
 
 /// The No. column: 28 wide, wider with big text so "No." stays whole.
@@ -35,7 +35,7 @@ class PinnedBar extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(PinnedBar old) => true;
 }
 
-/// The Students tab's controls: search, Show scores, and the sort and filter chips.
+/// The Students tab's controls: search, Show scores, and the filter.
 class StudentControls extends StatelessWidget {
   const StudentControls({
     super.key,
@@ -44,44 +44,27 @@ class StudentControls extends StatelessWidget {
     required this.search,
     required this.onSearch,
     required this.onScores,
-    required this.toCheckOnly,
-    required this.missingOnly,
-    required this.onToCheck,
-    required this.onMissing,
+    required this.filter,
+    required this.onFilter,
   });
 
   final List<StudentReport> reports;
-  final bool scores, toCheckOnly, missingOnly;
+  final bool scores;
   final TextEditingController search;
   final ValueChanged<String> onSearch;
-  final VoidCallback onScores, onToCheck, onMissing;
+  final VoidCallback onScores;
+  final StudentFilter filter;
+  final ValueChanged<StudentFilter> onFilter;
 
   @override
-  Widget build(BuildContext context) {
-    final toCheck = reports.where(needsCheck).length, missing = reports.where(isMissing).length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      // The fields are 48 to tap but drawn 40 and 34: the padding takes the difference off.
-      Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
-        child: Row(spacing: 8, children: [
-          Expanded(child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, controller: search, onChanged: onSearch)),
-          DashChip(scores ? 'Hide scores' : 'Show scores', selected: scores, padding: 10, onTap: onScores),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          SearchScoresRow(search: search, onSearch: onSearch, scores: scores, onScores: onScores),
+          StudentFilterTrack(
+              all: reports.length, toCheck: reports.where(needsCheck).length, missing: reports.where(isMissing).length, selected: filter, onChanged: onFilter),
         ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 0),
-        child: Semantics(
-          container: true,
-          label: 'Sort and filter students',
-          child: Wrap(spacing: 8, children: [
-            DashChip('Last name', icon: BoardIcons.sort, selected: true, say: 'Sorted by last name'),
-            DashChip('To check $toCheck', icon: BoardIcons.flag, selected: toCheckOnly, onTap: onToCheck),
-            DashChip('Missing $missing', icon: BoardIcons.person, selected: missingOnly, onTap: onMissing),
-          ]),
-        ),
-      ),
-    ]);
-  }
+      );
 }
 
 /// The table's header: No., Student, then a short name for each quiz. [controller] is the body's, followed so both scroll together.
@@ -92,34 +75,46 @@ class StudentColumns extends StatelessWidget {
     return [for (final (i, q) in quizzes.indexed) shorts.where((s) => s == shorts[i]).length > 1 ? q.quiz.name.trim() : shorts[i]];
   }
 
-  /// The pinned height: 6 above the header, which is 30 high, or two lines when a name is too long for one.
+  /// The pinned height: the sort header's 48, or the quiz names when they are taller, and the line under them.
   static double extent(BuildContext context, List<QuizEntry> quizzes) {
     final scale = MediaQuery.textScalerOf(context).scale(12);
     final perLine = (_cellWidth - 4) / (scale * .6); // about how many characters of 12/700 fit
     final lines = labels(quizzes).any((l) => l.length > perLine) ? 2 : 1;
-    return 6 + (scale * 1.3 * lines + 6).clamp(30, double.infinity);
+    // with big text "No." has a line of its own, and the sort header wraps onto two under it
+    final student = largeText(context) ? scale * 1.3 + (scale * 2.6).clamp(48, double.infinity) : 48.0;
+    return (scale * 1.3 * lines + 6).clamp(student, double.infinity) + 1;
   }
 
-  const StudentColumns(this.quizzes, {super.key, required this.controller});
+  const StudentColumns(this.quizzes, {super.key, required this.controller, required this.sort, required this.onSort});
 
   final List<QuizEntry> quizzes;
   final ScrollController controller;
+  final StudentSort sort;
+  final VoidCallback onSort;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final style = sheetText(12, weight: FontWeight.w700, color: p.muted);
     final labels = StudentColumns.labels(quizzes);
+    final number = SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style)));
+    final header = SortHeader(sort, onTap: onSort);
     return Container(
-      color: p.paper,
-      padding: const EdgeInsets.only(top: 6),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 30),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.ink))),
-        child: Row(children: [
-          SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style))),
-          SizedBox(width: _nameWidth, child: Padding(padding: const EdgeInsets.only(left: 4), child: Text('Student', style: style))),
-          Expanded(
+      decoration: BoxDecoration(color: p.paper, border: Border(bottom: BorderSide(color: p.ink))),
+      child: Row(children: [
+        if (largeText(context))
+          SizedBox(
+            width: numWidth(context) + _nameWidth,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [number, Flexible(child: header)]),
+          )
+        else ...[
+          number,
+          SizedBox(width: _nameWidth, child: Padding(padding: const EdgeInsets.only(left: 4), child: header)),
+        ],
+        Expanded(
+          child: _EdgeFade(
+            controller: controller,
+            columns: quizzes.length,
             child: SingleChildScrollView(
               controller: controller,
               scrollDirection: Axis.horizontal,
@@ -136,7 +131,7 @@ class StudentColumns extends StatelessWidget {
                         message: q.quiz.name,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Center(child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                          child: Center(heightFactor: 1, child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
                         ),
                       ),
                     ),
@@ -145,8 +140,41 @@ class StudentColumns extends StatelessWidget {
               ]),
             ),
           ),
-        ]),
-      ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Fades the table's right edge while quiz columns lie off it, as [controller] scrolls.
+class _EdgeFade extends StatelessWidget {
+  const _EdgeFade({required this.controller, required this.columns, required this.child});
+
+  final ScrollController controller;
+  final int columns;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final paper = context.palette.paper;
+    return LayoutBuilder(
+      builder: (context, box) => Stack(children: [
+        child,
+        Positioned(
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: 36,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => columns * _cellWidth - (controller.hasClients ? controller.offset : 0) > box.maxWidth + .5
+                  ? DecoratedBox(key: const ValueKey('edge-fade'), decoration: BoxDecoration(gradient: LinearGradient(colors: [paper.withValues(alpha: 0), paper])))
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -358,28 +386,32 @@ List<Widget> studentRows(
         for (final r in shown) StudentTableRow(r, number: numbers[r.student.id]!, cells: cells[r]!, onTap: () => onOpen(r)),
       ]),
       Expanded(
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            child: Column(children: [
-              for (final r in shown)
-                ExcludeSemantics(
-                  child: InkWell(
-                    onTap: () => onOpen(r),
-                    child: Container(
-                      width: (cells[r]!.length * _cellWidth + _tailWidth).clamp(box.maxWidth, double.infinity),
-                      height: height,
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
-                      child: Row(children: [
-                        ...cells[r]!,
-                        const Spacer(),
-                        const SizedBox(width: _tailWidth), // as the board: no chevron, the whole row opens the summary
-                      ]),
+        child: _EdgeFade(
+          controller: controller,
+          columns: cells.values.first.length,
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              child: Column(children: [
+                for (final r in shown)
+                  ExcludeSemantics(
+                    child: InkWell(
+                      onTap: () => onOpen(r),
+                      child: Container(
+                        width: (cells[r]!.length * _cellWidth + _tailWidth).clamp(box.maxWidth, double.infinity),
+                        height: height,
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+                        child: Row(children: [
+                          ...cells[r]!,
+                          const Spacer(),
+                          const SizedBox(width: _tailWidth), // as the board: no chevron, the whole row opens the summary
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-            ]),
+              ]),
+            ),
           ),
         ),
       ),
@@ -387,8 +419,14 @@ List<Widget> studentRows(
   ];
 }
 
-/// Search by name or ID, then the chips' filters.
-List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required bool toCheck, required bool missing}) => [
-      for (final r in byLastName(reports))
-        if (matchesStudent(r.student, query) && (!toCheck || needsCheck(r)) && (!missing || isMissing(r))) r
-    ];
+/// Search by name or ID, then the filter, in the sort's order.
+List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required StudentFilter filter, required StudentSort sort}) => sortStudents(
+      [
+        for (final r in byLastName(reports))
+          if (matchesStudent(r.student, query) &&
+              switch (filter) { StudentFilter.all => true, StudentFilter.toCheck => needsCheck(r), StudentFilter.missing => isMissing(r) })
+            r
+      ],
+      sort,
+      (r) => (name: r.student.name, id: r.student.studentId, score: null),
+    );

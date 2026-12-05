@@ -6,7 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
-import '../data/class_dashboard.dart' show classNumbers;
+import '../data/class_dashboard.dart' show StudentSort, classNumbers, sortStudents;
 import '../data/report.dart' show StudentReport, classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
@@ -16,13 +16,13 @@ import '../widgets/class_dot.dart';
 import '../widgets/mark_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
-import '../widgets/search_field.dart';
 import 'check_screen.dart';
 import 'class_dashboard/students_tab.dart' show numWidth;
 import 'key_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/student_filter.dart';
 import '../widgets/tries_sheet.dart';
 
 /// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
@@ -49,7 +49,8 @@ Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassPro
   }
 }
 
-enum _View { byName, toCheck, notScanned }
+/// A row of the list, with what it sorts on.
+typedef _Listed = ({String? name, String id, num? score, Widget row});
 
 /// The class's gradebook for one quiz, and Export.
 class ResultsScreen extends ConsumerStatefulWidget {
@@ -63,9 +64,21 @@ class ResultsScreen extends ConsumerStatefulWidget {
 }
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
-  var _view = _View.byName;
+  var _filter = StudentFilter.all;
+  var _sort = StudentSort.lastName; // lasts this visit only
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
-  var _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickSort(List<String> names, bool scores) async {
+    final pick = await showSortSheet(context, current: _sort, names: names, score: scores);
+    if (pick != null && mounted) setState(() => _sort = pick);
+  }
 
   Future<void> _save(Quiz quiz, Quiz root, ClassList list, List<SheetView> sheets, List<SheetView> tries) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -110,7 +123,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
         final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
-        final q = foldName(_query.trim());
+        final q = foldName(_search.text.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
         final checking = [for (final r in v.rows) if (r.check != null) r];
         final toCheck = tries.where((s) => s.toCheck > 0).length; // sheets, as Home and the dashboard count; the rows are students
@@ -178,60 +191,80 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
-                      child: Row(spacing: 8, children: [
-                        Expanded(child: SearchField(hint: 'Name or ID', height: 40, label: 'Find a student by name or ID', onChanged: (v) => setState(() => _query = v))),
-                        Semantics(
-                          toggled: scores,
-                          child: OutlinedButton(
-                            style: ButtonStyle(
-                              minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
-                              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
-                            ),
-                            onPressed: () => setState(() => _reveal = !scores),
-                            child: Text(scores ? 'Hide scores' : 'Show scores'),
-                          ),
-                        ),
-                      ]),
+                      child: SearchScoresRow(
+                        search: _search,
+                        onSearch: (_) => setState(() {}),
+                        scores: scores,
+                        onScores: () => setState(() {
+                          _reveal = !scores;
+                          if (scores && _sort == StudentSort.score) _sort = StudentSort.lastName; // being hidden now
+                        }),
+                      ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 1),
-                      child: Wrap(spacing: 8, children: [
-                        _chip('Last name', _View.byName, BoardIcons.sort, say: 'Sorted by last name'),
-                        _chip('To check $toCheck', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, $toCheck'),
-                        _chip('Missing ${missing.length}', _View.notScanned, BoardIcons.person, say: 'Not scanned ${missing.length}'),
-                      ]),
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+                      child: StudentFilterTrack(
+                        all: v.rows.length + missing.length + marked.length,
+                        toCheck: toCheck,
+                        missing: missing.length,
+                        selected: _filter,
+                        onChanged: (f) => setState(() => _filter = f),
+                      ),
                     ),
                     Builder(builder: (_) {
-                      Widget scanned(ResultRow r) => _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]);
+                      _Listed scanned(ResultRow r) => (
+                            name: r.shown.student?.name,
+                            id: r.shown.studentId,
+                            score: r.check == null && !r.noKey ? r.shown.percent : null,
+                            row: _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]),
+                          );
                       // Missed only once the class's quiz is Done, when it counts as 0; before that the sheet may still come
-                      Widget unscanned(Student s, String? mark) => _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.countsAsZero ?? false);
-                      final rows = switch (_view) {
-                        _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) scanned(r)],
-                        _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) scanned(r)],
-                        _View.notScanned => [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)],
-                      };
-                      final markedRows = _view == _View.notScanned ? [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])] : const <Widget>[];
-                      if (markedRows.isNotEmpty) {
-                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (rows.isNotEmpty) ...[_columns(context), RuledList(rows: rows)],
+                      _Listed unscanned(Student s, String? mark) => (
+                            name: s.name,
+                            id: s.studentId,
+                            score: null,
+                            row: _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.countsAsZero ?? false),
+                          );
+                      List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, id: x.id, score: x.score))) x.row];
+                      final without = [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)];
+                      final excused = [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])];
+                      final rows = sorted(switch (_filter) {
+                        StudentFilter.all => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) scanned(r), ...without, ...excused],
+                        StudentFilter.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) scanned(r)],
+                        StudentFilter.missing => without,
+                      });
+                      // under Missing, the excused and exempt have a section of their own
+                      final markedRows = _filter == StudentFilter.missing ? sorted(excused) : const <Widget>[];
+                      final searched = _search.text.trim().isNotEmpty;
+                      Widget header() => _columns(context, () => _pickSort([for (final r in reports) r.student.name], scores));
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (rows.isNotEmpty) ...[header(), RuledList(rows: rows)],
+                        if (markedRows.isNotEmpty) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
                             child: Text('Excused or exempt · ${marked.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
                           ),
                           RuledList(rows: markedRows),
-                        ]);
-                      }
-                      return rows.isNotEmpty
-                          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_columns(context), RuledList(rows: rows)])
-                          : EmptyNote(_query.trim().isNotEmpty
+                        ],
+                        if (rows.isEmpty && markedRows.isEmpty)
+                          EmptyNote(searched
                               ? 'No student matches.'
-                              : _view == _View.toCheck
-                                  ? 'Nothing to check.'
-                                  : _view == _View.notScanned
-                                      ? 'Everyone is scanned.'
-                                      : 'No sheets yet.');
+                              : switch (_filter) {
+                                  StudentFilter.toCheck => 'Nothing to check.',
+                                  StudentFilter.missing => 'Everyone is scanned.',
+                                  StudentFilter.all => 'No sheets yet.',
+                                }),
+                        if (_filter != StudentFilter.all || searched)
+                          FilterCount(
+                            shown: rows.length,
+                            total: v.rows.length + missing.length + marked.length,
+                            searched: searched,
+                            onShowAll: () => setState(() {
+                              _filter = StudentFilter.all;
+                              _search.clear();
+                            }),
+                          ),
+                      ]);
                     }),
                   ]),
                 ),
@@ -252,25 +285,6 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _chip(String label, _View view, BoardIcon icon, {required String say}) {
-    final p = context.palette;
-    final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 11)),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
-    );
-    final selected = view == _view;
-    Widget content(Color c) => ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [icon(size: 14, color: c), Text(label)]));
-    return Semantics(
-      selected: selected,
-      label: say,
-      child: selected
-          ? FilledButton(style: style, onPressed: () {}, child: content(p.paper))
-          : OutlinedButton(style: style, onPressed: () => setState(() => _view = view), child: content(p.ink)),
     );
   }
 
@@ -344,7 +358,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         // the Check screen goes through one quiz's sheets: a try on a retake quiz is checked from its row
                         onTap: checking.every((r) => r.check!.row.quizId == viewed.id)
                             ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: widget.classListId)))
-                            : () => setState(() => _view = _View.toCheck),
+                            : () => setState(() => _filter = StudentFilter.toCheck),
                         child: check,
                       ),
                     ),
@@ -355,16 +369,20 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
-  /// The list's column header.
-  Widget _columns(BuildContext context) {
+  /// The list's column header. With big text the sort header goes under No.
+  Widget _columns(BuildContext context, VoidCallback onSort) {
     final style = sheetText(12, weight: FontWeight.w700, color: context.palette.muted);
+    final number = SizedBox(width: numWidth(context), child: Text('No.', textAlign: TextAlign.right, style: style));
+    final score = Padding(padding: const EdgeInsets.only(right: 29), child: Text('Score', style: style)); // clear of the chevrons
+    final sort = SortHeader(_sort, onTap: onSort);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 8),
-      child: Row(spacing: 8, children: [
-        SizedBox(width: numWidth(context), child: Text('No.', textAlign: TextAlign.right, style: style)),
-        Expanded(child: Text('Student, by last name', style: style)),
-        Padding(padding: const EdgeInsets.only(right: 29), child: Text('Score', style: style)), // clear of the chevrons
-      ]),
+      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+      child: largeText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [number, score]),
+              sort,
+            ])
+          : Row(spacing: 8, children: [number, Expanded(child: sort), score]),
     );
   }
 

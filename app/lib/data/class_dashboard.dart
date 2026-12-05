@@ -2,7 +2,7 @@
 /// Plain Dart, no Flutter: each rule is tested on its own.
 library;
 
-import 'db.dart' show foldName, lastNameKey;
+import 'db.dart' show foldName, lastFirst, lastNameKey, studentIdKey;
 import 'quiz_data.dart' show QuizSummary, SheetView, isOwnScan;
 import 'report.dart';
 import 'stats.dart';
@@ -16,6 +16,55 @@ List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
     final n = foldName(a.student.name).compareTo(foldName(b.student.name));
     return n != 0 ? n : a.student.id.compareTo(b.student.id);
   });
+
+/// What the teacher can sort a list of students by. [score] is only offered on one quiz, with scores shown.
+enum StudentSort { lastName, firstName, id, score }
+
+/// "Reyes" of "Ana Reyes".
+String surname(String name) => lastFirst(name).split(',').first.trim();
+
+/// "Ana" of "Ana Reyes"; a name of one word is itself.
+String givenName(String name) {
+  final shown = lastFirst(name);
+  final comma = shown.indexOf(',');
+  return comma < 0 ? shown : shown.substring(comma + 1).trim();
+}
+
+/// [items] by [sort], ties by last name, then as given. A sheet with no student ([name] null) comes last by name, and
+/// an item with no ID or no score comes last by those. Scores are lowest first.
+List<T> sortStudents<T>(Iterable<T> items, StudentSort sort, ({String? name, String id, num? score}) Function(T) of) {
+  int byName(String? a, String? b) {
+    if (a == null || b == null) return a == b ? 0 : (a == null ? 1 : -1);
+    final c = lastNameKey(a).compareTo(lastNameKey(b));
+    return c != 0 ? c : foldName(a).compareTo(foldName(b));
+  }
+
+  int lastWhen(bool a, bool b) => a == b ? 0 : (a ? 1 : -1);
+  int bySort(({String? name, String id, num? score}) a, ({String? name, String id, num? score}) b) {
+    switch (sort) {
+      case StudentSort.lastName:
+        return 0;
+      case StudentSort.firstName:
+        final x = a.name, y = b.name;
+        return x == null || y == null ? 0 : foldName(givenName(x)).compareTo(foldName(givenName(y)));
+      case StudentSort.id:
+        if (a.id.isEmpty || b.id.isEmpty) return lastWhen(a.id.isEmpty, b.id.isEmpty);
+        final x = studentIdKey(a.id), y = studentIdKey(b.id); // as numbers: the shorter is the lower
+        return x.length != y.length ? x.length - y.length : x.compareTo(y);
+      case StudentSort.score:
+        final x = a.score, y = b.score;
+        return x == null || y == null ? lastWhen(x == null, y == null) : x.compareTo(y);
+    }
+  }
+
+  final list = [for (final (i, item) in items.indexed) (i: i, item: item, keys: of(item))];
+  list.sort((a, b) {
+    var c = bySort(a.keys, b.keys);
+    if (c == 0) c = byName(a.keys.name, b.keys.name);
+    return c != 0 ? c : a.i - b.i; // List.sort is not stable
+  });
+  return [for (final e in list) e.item];
+}
 
 /// The No. column: each student's 1-based place in the class by last name, whatever a search shows.
 Map<int, int> classNumbers(Iterable<StudentReport> reports) => {for (final (i, r) in byLastName(reports).indexed) r.student.id: i + 1};

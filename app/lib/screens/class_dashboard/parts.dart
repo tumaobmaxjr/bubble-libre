@@ -213,7 +213,7 @@ class DashTabs extends StatelessWidget {
 
 /// A 34 high chip (filter, sort or Show scores), 48 to tap. Selected is ink; otherwise outlined.
 class DashChip extends StatelessWidget {
-  const DashChip(this.label, {super.key, this.icon, this.selected = false, this.onTap, this.say, this.padding = 11});
+  const DashChip(this.label, {super.key, this.icon, this.selected = false, this.onTap, this.say, this.padding = 11, this.height = 34});
 
   final String label;
   final BoardIcon? icon;
@@ -224,12 +224,15 @@ class DashChip extends StatelessWidget {
   final String? say;
   final double padding;
 
+  /// How high the chip is drawn; it is 48 to tap either way.
+  final double height;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final color = selected ? p.paper : p.ink;
     final chip = Container(
-      height: 34,
+      height: height,
       padding: EdgeInsets.symmetric(horizontal: padding),
       decoration: ShapeDecoration(
         color: selected ? p.ink : null,
