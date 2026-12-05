@@ -66,7 +66,7 @@ class ReportRow {
 }
 
 class StudentReport {
-  StudentReport(this.student, this.className, this.rows, this.latest);
+  StudentReport(this.student, this.className, this.rows, this.latest, [this.doneQuizzes = const {}]);
   final Student student;
   final String className;
 
@@ -79,10 +79,20 @@ class StudentReport {
   List<ReportRow> get _counted =>
       [for (final r in rows) if (r.result != ReportResult.notScanned && r.result != ReportResult.excused && r.result != ReportResult.exempt) r];
 
+  /// The quizzes Done for the class by the dashboard's rule, never one with an unreadable sheet or retake.
+  final Set<int> doneQuizzes;
+
+  /// The rows in the average; no key yet: the score may still change.
+  List<ReportRow> get _scored => [for (final r in rows) if (r.result != ReportResult.noKey && r.percent != null) r];
+
+  /// The pass mark the average is held to: the mean of the marks of the quizzes in it, 0 with none.
+  int get averageMark => _scored.isEmpty ? 0 : (_scored.fold(0, (a, r) => a + r.quiz.passPercent) / _scored.length).round();
+
   /// Mean percent of the scored rows.
   double? get average {
-    final p = [for (final r in rows) if (r.result != ReportResult.noKey) ?r.percent]; // no key yet: the score may still change
-    return p.isEmpty ? null : p.reduce((a, b) => a + b) / p.length;
+    final p = [for (final r in _scored) r.percent!];
+    // to 1e-9: a mean of exactly the pass mark can come out a hair under it in floating point
+    return p.isEmpty ? null : (p.reduce((a, b) => a + b) / p.length * 1e9).round() / 1e9;
   }
 
   int get taken => rows.where((r) => r.sheetId != null).length;
@@ -154,12 +164,14 @@ int questionsOf(Quiz q) {
   }
 }
 
+/// The class's quizzes that are columns: a retake quiz is not one, its sheets are tries on its original, if the class is on that too.
+List<Quiz> columnQuizzes(List<Quiz> onClass) => [for (final q in onClass) if (q.retakeOf == null || !onClass.any((o) => o.id == q.retakeOf)) q];
+
 /// Every student of the class, or just [only]. The class's students and sheets are read once, whatever the number of quizzes.
 Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool includeRemoved = false, void Function(String)? onBad}) async {
   final className = (await db.getClassList(classListId)).name;
   final onClass = await db.quizzesOfClass(classListId);
-  // A retake quiz is not a column: its sheets are tries on its original, if the class is on that too.
-  final quizzes = [for (final q in onClass) if (q.retakeOf == null || !onClass.any((o) => o.id == q.retakeOf)) q];
+  final quizzes = columnQuizzes(onClass);
   final retakes = [for (final q in onClass) if (!quizzes.contains(q)) q];
   if (onBad != null) {
     bool bad(Quiz q) {
@@ -179,8 +191,12 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final home = {for (final q in quizzes) q.id: q.id, for (final q in retakes) q.id: q.retakeOf!};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
   // quizzes with a sheet of the class that is left out as unreadable: it may be anyone's, so nobody there counts as 0
-  final unsure = <int>{for (final q in onClass) if (!quizzes.contains(q) && !retakes.contains(q)) ?q.retakeOf};
-  for (final r in await db.sheetsOfClass(classListId)) {
+  final classSheets = await db.sheetsOfClass(classListId);
+  final unsure = <int>{
+    for (final q in onClass)
+      if (!quizzes.contains(q) && !retakes.contains(q) && classSheets.any((s) => s.quizId == q.id)) ?q.retakeOf
+  };
+  for (final r in classSheets) {
     final into = sheets[home[r.quizId]]; // null: a quiz the class is not on, or one that can't be read
     if (into == null) continue;
     if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) {
@@ -194,13 +210,16 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final latest = quizzes.where((q) => sheets[q.id]!.isNotEmpty).lastOrNull ?? quizzes.lastOrNull;
   final active = [for (final s in students) if (s.removedAt == null) s];
   final scanned = [for (final q in quizzes) if (sheets[q.id]!.any((s) => isOwnScan(s, q))) q];
+  final done = <int>{};
   double? zeroOf(Quiz q) {
     final key = keys[q.id];
     if (key == null || unsure.contains(q.id)) return null;
     final there = [for (final s in active) if (wasOnList(q, s, sheets[q.id]!)) s];
     final marked = markedStudents({for (final s in there) s.id: ?marks[(q.id, s.id)]}, there, sheets[q.id]!);
     final summary = summarize(sheets[q.id]!, there.length, q.passPercent, marked: marked, rule: q.retakeRule, retake: q.retakeOf != null);
-    return missedCountsAsZero(summary, newerQuizExists: hasNewer(q, scanned)) ? maxScoreOf(key) : null;
+    final newer = hasNewer(q, scanned);
+    if (summary.done(newerQuizExists: newer)) done.add(q.id);
+    return missedCountsAsZero(summary, newerQuizExists: newer) ? maxScoreOf(key) : null;
   }
 
   final zeros = {for (final q in quizzes) q.id: zeroOf(q)};
@@ -208,7 +227,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
     for (final s in students)
       if (only == null ? includeRemoved || s.removedAt == null : s.id == only)
         // A removed student was not on the list for later quizzes: only the ones they took.
-        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!, marks[(q.id, s.id)], sizes, zeros[q.id])].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest)
+        StudentReport(s, className, [for (final q in quizzes) _row(q, s, sheets[q.id]!, marks[(q.id, s.id)], sizes, zeros[q.id])].where((r) => s.removedAt == null || r.sheetId != null).toList(), latest, done)
   ];
 }
 

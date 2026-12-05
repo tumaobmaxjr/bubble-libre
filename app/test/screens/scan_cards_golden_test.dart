@@ -91,12 +91,14 @@ void main() {
   for (final (name, make) in <(String, ScanOutcome Function())>[
     ('no_id', () => outcome('', answers, flags: [Flag(questionId: 'student_id', reason: 'blank', cells: const [])])),
     ('unknown_id', () => outcome('999999', answers)),
+    ('faded', () => outcome('004217', {...answers, 'q7': null}, flags: [Flag(questionId: 'q7', reason: 'faded', cells: const [])])),
   ]) {
     for (final (brightness, suffix) in [(Brightness.light, ''), if (name == 'no_id') (Brightness.dark, '_dark')]) {
       testWidgets('problem card: $name$suffix', (tester) async {
         final db = testDb(tester);
         final (quiz, list) = await seedClassQuiz(tester, db);
         await scan(tester, db, ScanScreen(quizId: quiz, classListId: list), [make], brightness: brightness);
+        if (name == 'faded') expect(find.text('Retake in better light, or check the blank answers.'), findsOneWidget);
         await golden(tester, 'scan_card_$name$suffix');
       });
     }

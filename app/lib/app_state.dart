@@ -118,12 +118,21 @@ final sharePdfProvider = Provider<Future<ShareResultStatus> Function(List<int> p
         dir: await getTemporaryDirectory(),
         share: (path) async => (await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/pdf')]))).status));
 
+const _xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/// Writes the gradebook to one file on the phone and opens the share menu; nothing is sent unless the
+/// teacher sends it (ADR-0006).
+final shareGradebookProvider = Provider<Future<ShareResultStatus> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
+    shareExportFile(xlsx, fileName,
+        dir: await getTemporaryDirectory(),
+        share: (path) async => (await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: _xlsxMime)]))).status));
+
 final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTemporaryDirectory);
 
 /// Opens the share menu for a backup file; nothing is sent unless the teacher sends it (ADR-0006).
 final shareBackupProvider = Provider<Future<ShareResultStatus> Function(String path)>(
     (ref) => (path) async => (await SharePlus.instance.share(
-        ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]))).status);
+        ShareParams(files: [XFile(path, mimeType: _xlsxMime)]))).status);
 
 /// The path of a backup file the teacher picks, or null if they cancel.
 final pickBackupProvider = Provider<Future<String?> Function()>((ref) => () async {

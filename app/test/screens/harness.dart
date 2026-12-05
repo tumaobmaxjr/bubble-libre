@@ -53,6 +53,14 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// [settle] without waiting for animations to end: for a progress dialog, which never settles.
+Future<void> frames(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 /// Waits for the sheet preview's real PDF (asset I/O), then decodes its page, so a golden shows it.
 Future<void> settlePreview(WidgetTester tester) async {
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));

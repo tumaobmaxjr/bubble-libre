@@ -145,7 +145,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          cell('Average', average == null ? none : AverageText(average, passPercent: latest?.passPercent ?? 0, size: 28),
+          cell('Average', average == null ? none : AverageText(average, passPercent: r.averageMark, size: 28),
               const EdgeInsets.fromLTRB(0, 12, 10, 12)),
           VerticalDivider(width: 1, thickness: 1, color: p.hairline),
           cell('Quizzes taken', Text('${r.taken} of ${r.assigned}', style: big), const EdgeInsets.fromLTRB(10, 12, 10, 12)),

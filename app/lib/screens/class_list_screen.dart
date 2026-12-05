@@ -12,6 +12,7 @@ import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
+import '../widgets/gradebook_sheet.dart';
 import '../widgets/mark_sheet.dart';
 import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
@@ -182,6 +183,12 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
         final list = data.list, reports = data.reports, latest = data.latest;
         return Scaffold(
           appBar: AppBar(actions: [
+            if (reports.isNotEmpty)
+              IconButton(
+                tooltip: 'Export gradebook',
+                icon: BoardIcons.export(),
+                onPressed: () => exportGradebook(context, ref, classListId: classListId),
+              ),
             IconButton(
               tooltip: 'Edit class',
               icon: BoardIcons.pencil(),
