@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter/material.dart' show Key, Material, SizedBox;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/feedback.dart';
@@ -47,6 +47,9 @@ void main() {
     expect(find.text('0 / 2'), findsOneWidget); // the counter of the quiz being scanned is not changed
     expect(fb.signals, [ScanSignal.moved]);
     expect(find.text('1 moved'), findsOneWidget);
+    // on a 360 x 640 phone the button sits over the guide's top, never on it
+    final moved = tester.getRect(find.ancestor(of: find.text('1 moved'), matching: find.byType(Material)).first);
+    expect(tester.getRect(find.byKey(const Key('sheet-guide'))).top - moved.bottom, greaterThanOrEqualTo(8));
     await expectGuidelines(tester);
 
     await tester.tap(find.text('1 moved'));

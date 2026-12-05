@@ -295,11 +295,12 @@ void main() {
 
   Size guideSize(WidgetTester tester) => tester.getSize(find.byKey(const Key('sheet-guide')));
 
-  // On a 390 x 640 screen the bar takes 152: the box is 390 - 32 by 488 - 72 - 64.
+  // On a 390 x 640 screen the bar takes 152: the box is 390 - 32 by 488 - 72 - 88, as the two-line Lift pill is 56
+  // high and 24 over the foot, and the guide stays 8 over it.
   for (final (name, paper, perPage, width, height) in [
-    ('A4', 'a4', 1, 352 * 210 / 297, 352.0),
+    ('A4', 'a4', 1, 328 * 210 / 297, 328.0),
     ('2 per page, landscape and width-bound', 'a4', 2, 358.0, 358 * 148.5 / 210),
-    ('Letter', 'letter', 1, 352 * 215.9 / 279.4, 352.0),
+    ('Letter', 'letter', 1, 328 * 215.9 / 279.4, 328.0),
   ]) {
     testWidgets('the guide is the shape of the cut sheet: $name', (tester) async {
       final db = testDb(tester);
@@ -307,23 +308,24 @@ void main() {
       await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, overrides: scanOverrides([]));
       expect(guideSize(tester).width, closeTo(width, 0.5));
       expect(guideSize(tester).height, closeTo(height, 0.5));
-      expect(tester.getCenter(find.byKey(const Key('sheet-guide'))), const Offset(195, 72 + 176));
+      expect(tester.getCenter(find.byKey(const Key('sheet-guide'))), const Offset(195, 72 + 164));
     });
   }
 
   // the layout can't make a 4-per-page quiz yet, so the pane gets the cut sheet's shape directly
   testWidgets('the guide is the shape of the cut sheet: 4 per page', (tester) async {
     await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, guide: 105 / 148.5)), width: 390);
-    expect(guideSize(tester).width, closeTo(352 * 105 / 148.5, 0.5));
-    expect(guideSize(tester).height, closeTo(352, 0.5));
+    expect(guideSize(tester).width, closeTo(328 * 105 / 148.5, 0.5));
+    expect(guideSize(tester).height, closeTo(328, 0.5));
   });
 
-  testWidgets("on the board's 520-high camera an A4 guide is 272 x 384", (tester) async {
+  // the board's 272 x 384 left the hint 64 and let the Lift pill cover the guide's foot
+  testWidgets("on the board's 520-high camera an A4 guide is 255 x 360", (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await printed(tester, db, 'a4', 1);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, height: 672, overrides: scanOverrides([]));
-    expect(guideSize(tester).width, closeTo(272, 0.6));
-    expect(guideSize(tester).height, closeTo(384, 0.1));
+    expect(guideSize(tester).width, closeTo(360 * 210 / 297, 0.5));
+    expect(guideSize(tester).height, closeTo(360, 0.1));
   });
 
   testWidgets('the guide stays under the status bar', (tester) async {
@@ -334,13 +336,41 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('sheet-guide'))).dy, 40 + 72);
   });
 
+  // a small phone, and big text: the Ready and two-line Lift pills sit under the guide, never on it
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('on a 360 x 640 phone at text x$scale no hint covers the guide', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      final hints = StreamController<String?>.broadcast();
+      addTearDown(hints.close);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+        engineProvider.overrideWithValue(StubEngine([])),
+        captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0), hints: hints.stream)),
+      ]);
+      // the hidden pills that size the hint's room are not read out
+      final handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('Ready|Lift')), findsNothing);
+      handle.dispose();
+      final guide = tester.getRect(find.byKey(const Key('sheet-guide')));
+      for (final hint in [CaptureGate.taken, CaptureGate.ready, 'Show all four corner squares']) {
+        hints.add(hint);
+        await settle(tester);
+        final pill = tester.getRect(find.ancestor(of: find.text(hint), matching: find.byType(Container)).first);
+        expect(pill.top - guide.bottom, greaterThanOrEqualTo(8), reason: hint);
+        expect(tester.getRect(find.byKey(const Key('sheet-guide'))), guide, reason: 'the guide does not move as the hint changes');
+      }
+    });
+  }
+
   testWidgets('scan anywhere: neutral brackets over the whole box, still neutral after a quiz is read', (tester) async {
     final db = testDb(tester);
     await printed(tester, db, 'a4', 2);
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, const ScanScreen(), width: 390, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, quiz: quiz)]));
     expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, isNull);
-    expect(guideSize(tester), const Size(358, 352));
+    expect(guideSize(tester), const Size(358, 328));
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(1));

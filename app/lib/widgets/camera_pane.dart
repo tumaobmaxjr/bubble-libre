@@ -86,34 +86,38 @@ class _CameraPaneState extends State<CameraPane> {
                   fit: StackFit.expand,
                   children: [
                     if (source != null) source.preview(),
-                    // The box between the top row and the hint. A picture only: capture never looks at it.
-                    Positioned.fill(
-                      child: ClipRect(
-                        child: ExcludeSemantics(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 72, 16, 64),
-                            child: _Guide(widget.guide),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SafeArea(
-                      bottom: false,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
-                              spacing: 8,
-                              children: [
-                                widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
-                                if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
-                              ],
+                    // The guide fills the box between the top row and the hint; the pane clips its dim to the camera.
+                    ClipRect(
+                      child: SafeArea(
+                        bottom: false,
+                        child: CustomMultiChildLayout(
+                          delegate: _CameraLayout(),
+                          children: [
+                            // a picture only: capture never looks at it
+                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: _Guide(widget.guide))),
+                            // never shown: the room the tallest hints take, so no hint ever covers the guide
+                            LayoutId(
+                              id: _Slot.hint,
+                              // as big as the biggest child; it shows only the first, an empty box
+                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready)]),
                             ),
-                          ),
+                            LayoutId(
+                              id: _Slot.row,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
+                                  spacing: 8,
+                                  children: [
+                                    widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
+                                    if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
+                                  ],
+                                ),
+                              ),
+                            ),
                           // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
-                          Expanded(
+                          LayoutId(
+                            id: _Slot.body,
                             child: SingleChildScrollView(
                               reverse: true,
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -147,6 +151,7 @@ class _CameraPaneState extends State<CameraPane> {
                           ),
                         ],
                       ),
+                    ),
                     ),
                   ],
                 ),
@@ -211,6 +216,27 @@ class _CameraPaneState extends State<CameraPane> {
       ),
     );
   }
+}
+
+enum _Slot { guide, hint, row, body }
+
+/// The top row, and under it the body (a card or the hint). The guide's box is 16 from the sides; at least 72 from
+/// the top and 8 under the row, which grows when "1 moved" shows; and at least 64 from the foot and 8 over the tallest
+/// hint, so the pills never cover it on a small phone or with big text.
+class _CameraLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final row = layoutChild(_Slot.row, BoxConstraints.tightFor(width: size.width)).height; // unbounded height, as in a Column
+    final hint = layoutChild(_Slot.hint, BoxConstraints(maxWidth: math.max(0, size.width - 32))).height;
+    final top = math.max(72.0, row + 8), bottom = math.max(64.0, hint + 24 + 8);
+    layoutChild(_Slot.guide, BoxConstraints.tight(Size(math.max(0, size.width - 32), math.max(0, size.height - top - bottom))));
+    positionChild(_Slot.guide, Offset(16, top));
+    layoutChild(_Slot.body, BoxConstraints.tight(Size(size.width, math.max(0, size.height - row))));
+    positionChild(_Slot.body, Offset(0, row));
+  }
+
+  @override
+  bool shouldRelayout(_CameraLayout old) => false;
 }
 
 /// With an [aspect], the outline of a sheet of that shape, its four corner squares, and the camera outside it
