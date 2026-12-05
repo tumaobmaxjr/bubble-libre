@@ -372,7 +372,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   Text(s.studentId, style: sheetText(12, color: p.muted)),
                 ]),
               ),
-              if (mark != null) MarkPill(mark),
+              if (mark != null) StatusChip(markStatus(mark)),
             ]),
           ),
         ),

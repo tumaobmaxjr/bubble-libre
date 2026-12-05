@@ -57,7 +57,7 @@ class _MarkSheet extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
               Eyebrow(day == null ? quiz.name : '${quiz.name} · ${months[day.month - 1]} ${day.day}', padding: EdgeInsets.zero),
               Semantics(header: true, child: Text(lastFirst(student.name), style: sheetText(23, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.23))),
-              mark == null ? Text('No sheet scanned', style: sheetText(14, color: p.muted)) : Align(alignment: Alignment.centerLeft, child: MarkPill(mark!)),
+              mark == null ? Text('No sheet scanned', style: sheetText(14, color: p.muted)) : Align(alignment: Alignment.centerLeft, child: StatusChip(markStatus(mark!))),
             ]),
           ),
           IconButton(

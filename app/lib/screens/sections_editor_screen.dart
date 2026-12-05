@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../widgets/dashed_border.dart';
 import '../widgets/quiz_form.dart';
 
 /// The types this screen offers; A to C stays on a section that already has it.
@@ -101,7 +102,7 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
           child: CustomPaint(
-            foregroundPainter: _DashedBox(p.muted),
+            foregroundPainter: DashedBorder(p.muted, radius: _addRadius),
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
@@ -245,23 +246,3 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
 }
 
 /// Flutter has no dashed border: the canvas draws Add a section with one.
-class _DashedBox extends CustomPainter {
-  const _DashedBox(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke;
-    final box = RRect.fromRectAndRadius((Offset.zero & size).deflate(0.5), const Radius.circular(_addRadius));
-    for (final line in (Path()..addRRect(box)).computeMetrics()) {
-      for (var at = 0.0; at < line.length; at += 7) {
-        canvas.drawPath(line.extractPath(at, at + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBox old) => old.color != color;
-}

@@ -19,6 +19,14 @@ void main() {
     expect(p.needsYou, const Color(0xFFFFE14D));
     expect(p.note, const Color(0xFFFDFBEE));
     expect(p.red, const Color(0xFFB3261E));
+    expect(p.passed, const Color(0xFF1F6E45));
+    expect(p.passedSoft, const Color(0xFFE2F0E6));
+    expect(p.dangerSoft, const Color(0xFFFBECEA));
+    expect(p.missed, const Color(0xFF9C4600));
+    expect(p.missedSoft, const Color(0xFFFBEADB));
+    expect(p.excused, const Color(0xFF2C5DA8));
+    expect(p.excusedSoft, const Color(0xFFE4ECF8));
+    expect(p.exemptSoft, const Color(0xFFECEDEA));
   });
 
   // RuledRow merges title and subtitle semantics, which hides subtitle colour from
@@ -35,6 +43,23 @@ void main() {
       expect(contrast(p.muted, p.soft), greaterThanOrEqualTo(4.5));
       expect(bubbleLibreTheme(b).extension<Palette>(), p);
       expect(bubbleLibreTheme(b).textTheme.bodySmall!.color, p.muted);
+    });
+
+    test('${b.name} status colours: words reach AA on paper and on their fill, bar segments 3:1', () {
+      for (final (name, fg, fill) in [
+        ('passed', p.passed, p.passedSoft),
+        ('below', p.red, p.dangerSoft),
+        ('missed', p.missed, p.missedSoft),
+        ('excused', p.excused, p.excusedSoft),
+        ('exempt', p.muted, p.exemptSoft),
+      ]) {
+        expect(contrast(fg, p.paper), greaterThanOrEqualTo(4.5), reason: '$name on paper');
+        expect(contrast(fg, fill), greaterThanOrEqualTo(4.5), reason: '$name on its fill');
+      }
+      expect(contrast(p.onNeedsYou, p.needsYou), greaterThanOrEqualTo(4.5), reason: 'to check');
+      for (final bar in [p.passed, p.red, p.missed]) {
+        expect(contrast(bar, p.paper), greaterThanOrEqualTo(3));
+      }
     });
 
     test('${b.name} theme: pill buttons, primary ink and 56 high, secondary a 1 px outline', () {

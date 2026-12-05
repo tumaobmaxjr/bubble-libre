@@ -41,6 +41,8 @@ class BoardIcons {
   static final check = BoardIcon._(['M5 12.5l4.5 4.5L19 7.5']);
   static final arrowRight = BoardIcon._(['M4 12h15M13 6l6 6-6 6']);
   static final halfCircle = BoardIcon._([_circle(12, 12, 8)], filled: ['M12 4a8 8 0 0 1 0 16z']);
+  static final dash = BoardIcon._(['M7 12h10']);
+  static final clock = BoardIcon._([_circle(12, 12, 9), 'M12 7v5l3 2']);
   static final dashedCircle = BoardIcon._([_circle(12, 12, 8)], dash: true);
   static final calendar = BoardIcon._([_rect(4, 5, 16, 15, 2), 'M4 10h16M9 3v4M15 3v4']);
   static final bars = BoardIcon._(['M5 20V11M12 20V5M19 20v-6']);

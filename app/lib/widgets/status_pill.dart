@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'board_icons.dart';
+import 'dashed_border.dart';
 
 /// An outlined status pill: 26 high, stadium, 12/800. [icon] is drawn at 14. [strong] is the darker
 /// border of Moved here and Removed; [muted] greys the words (Not started, Not printed).
@@ -77,26 +78,53 @@ class ToCheckTile extends StatelessWidget {
   }
 }
 
-/// "Excused" or "Exempt": a soft fill with muted words, calm on purpose, as nothing is left to do.
-class MarkPill extends StatelessWidget {
-  const MarkPill(this.mark, {super.key});
+/// Where a student or a quiz stands.
+enum Status { passed, below, missed, excused, exempt, toCheck, done, notOnList, notScanned }
 
-  /// 'excused' or 'exempt'.
-  final String mark;
+/// A status pill: 26 high, stadium, 12/800, always with its word. Tinted fills, except Done, Not on the list yet
+/// (dashed) and Not scanned, which are outlined. [text] replaces the word, such as "Not started" or "1 to check".
+class StatusChip extends StatelessWidget {
+  const StatusChip(this.status, {super.key, this.text});
+
+  final Status status;
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
+    final (String word, Color fg, Color? fill, Color? border, BoardIcon? icon) = switch (status) {
+      Status.passed => ('Passed', p.passed, p.passedSoft, null, BoardIcons.check(stroke: 2.4)),
+      Status.below => ('Below', p.red, p.dangerSoft, null, null),
+      Status.missed => ('Missed', p.missed, p.missedSoft, null, null),
+      Status.excused => ('Excused', p.excused, p.excusedSoft, null, null),
+      Status.exempt => ('Exempt', p.muted, p.exemptSoft, null, null),
+      Status.toCheck => ('To check', p.onNeedsYou, p.needsYou, null, BoardIcons.flag),
+      Status.done => ('Done', p.passed, null, p.passed, BoardIcons.check(stroke: 2.6)),
+      Status.notOnList => ('Not on the list yet', p.muted, null, p.outline, BoardIcons.dash),
+      Status.notScanned => ('Not scanned', p.muted, null, p.outline, BoardIcons.clock),
+    };
+    final dashed = status == Status.notOnList;
+    final pill = Container(
       constraints: const BoxConstraints(minHeight: 26),
       padding: const EdgeInsets.symmetric(horizontal: 9),
-      decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(999)),
-      child: Center(widthFactor: 1, child: Text(markLabel(mark), maxLines: 1, style: sheetText(12, weight: FontWeight.w800, color: p.muted))),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(999),
+        border: border == null || dashed ? null : Border.all(color: border),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+        if (icon != null) icon(size: 14, color: fg),
+        Flexible(child: Text(text ?? word, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w800, color: fg))),
+      ]),
     );
+    return dashed ? CustomPaint(foregroundPainter: DashedBorder(border!, radius: 999), child: pill) : pill;
   }
 }
 
 String markLabel(String mark) => mark == 'excused' ? 'Excused' : 'Exempt';
+
+/// The status of a mark, 'excused' or 'exempt'.
+Status markStatus(String mark) => mark == 'excused' ? Status.excused : Status.exempt;
 
 /// "N tries" with the copy glyph: muted, no colour of its own. [compact] is glyph and number only, for the 60-wide cell.
 /// With [onTap] it is a 48 high button that opens the tries list; without, the row it sits in does the tapping.

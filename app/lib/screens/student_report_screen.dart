@@ -197,7 +197,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
                   semanticsLabel: '${fmtNum(q.right!)} of ${fmtNum(q.total!)}',
                 ),
           marked
-              ? MarkPill(markOf(q.result)!)
+              ? StatusChip(markStatus(markOf(q.result)!))
               : q.result == ReportResult.toCheck || q.result == ReportResult.notMatched
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
               : Text((scored || zero) && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
