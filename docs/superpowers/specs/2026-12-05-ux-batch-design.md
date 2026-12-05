@@ -25,7 +25,7 @@ looks the same in both themes. The `before_*.png` files there are today's golden
 | `SortFilter` / `SortFilterDark` | Before. The Students tab: the All · To check · Missing control, the sort in the header, the right-edge fade, status colours in the cells. A filter on. The sort sheet |
 | `StatusColours` / `StatusColoursDark` | Every status token with its hex and contrast. The bar, the pills and a summary row in use |
 | `SettingsAbout` / `SettingsAboutDark` | Before. Help and support (Support BubbleLibre, Report a problem, Message the developer), then About with the real version, How to use and the rows that open the browser. The two snack bars (§7 addendum) |
-| `SupportScreen` / `SupportScreenDark` | The in-app Support screen: the MariBank QR Ph card on white, the official-QR line, what support pays for, See our supporters. How the QR stays scannable. The snack bar (§7 addendum) |
+| `SupportScreen` / `SupportScreenDark` | The in-app Support screen: the MariBank QR Ph card on white, the official-QR line, where support goes, the Supporters block with Message the developer. How the QR stays scannable. The Messenger snack bar (§7 addendum, owner's final copy of 2026-12-06) |
 
 ## 1. New quiz is easier
 
@@ -487,7 +487,8 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
      - The panel has a `hair` border in light and a `line` border in dark.
    - `Scan with GCash, Maya or any bank app.`, centred and muted.
    - The official-QR line, on a `soft` panel with the shield glyph.
-   - The eyebrow `What support pays for`, then three rows that are not buttons: icon tile, title and subtitle, with
+   - *(Superseded 2026-12-06: the eyebrow, the rows and the link below follow "Support screen copy, owner's final".)*
+     The eyebrow `What support pays for`, then three rows that are not buttons: icon tile, title and subtitle, with
      nothing at the end.
    - A `RuledRow`, `See our supporters`, which opens `/support`, with the open-in-browser glyph.
    - The closing line.
@@ -523,7 +524,7 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
 | Where | String |
 |---|---|
 | Settings, section | `Help and support` |
-| Row | `Support BubbleLibre` / `Ways to give, and what it pays for` |
+| ~~Row~~ | ~~`Support BubbleLibre` / `Ways to give, and what it pays for`~~ *(superseded 2026-12-06, see below)* |
 | Row | `Report a problem` / `Don't send student names or photos of real sheets.` |
 | Row | `Message the developer` / `Don't send student names or photos of real sheets.` |
 | Row, About | `How to use` / `Make, print, scan and check a quiz` |
@@ -533,13 +534,13 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
 | Snack bar, every website link | `No browser could open it. Visit bubblelibre.vercel.app on any device.` (§7, unchanged) |
 | Snack bar, Messenger | `Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.` |
 | Support, title | `Support BubbleLibre` |
-| Support, intro | `BubbleLibre is free and has no ads. If it saves you time, you can help Max keep it going.` |
-| Support, under the card | `Scan with GCash, Maya or any bank app.` |
+| ~~Support, intro~~ | ~~`BubbleLibre is free and has no ads. If it saves you time, you can help Max keep it going.`~~ *(superseded 2026-12-06, see below)* |
+| ~~Support, under the card~~ | ~~`Scan with GCash, Maya or any bank app.`~~ *(superseded 2026-12-06, see below)* |
 | Support, official line | `The only official QR is in this app and on our website.` |
-| Support, eyebrow | `What support pays for` |
-| Support, rows | `Printing tests` / `Paper and ink to try every new sheet` · `Phones to test on` / `The low-cost phones many teachers use` · `Hosting` / `The website and the app downloads` |
-| Support, link | `See our supporters` / `bubblelibre.vercel.app/support` |
-| Support, closing line | `The app stays free whether you give or not. Thank you for using it.` |
+| ~~Support, eyebrow~~ | ~~`What support pays for`~~ *(superseded 2026-12-06, see below)* |
+| ~~Support, rows~~ | ~~`Printing tests` / `Paper and ink to try every new sheet` · `Phones to test on` / `The low-cost phones many teachers use` · `Hosting` / `The website and the app downloads`~~ *(superseded 2026-12-06, see below)* |
+| ~~Support, link~~ | ~~`See our supporters` / `bubblelibre.vercel.app/support`~~ *(superseded 2026-12-06, see below)* |
+| ~~Support, closing line~~ | ~~`The app stays free whether you give or not. Thank you for using it.`~~ *(superseded 2026-12-06, see below)* |
 
 ### URLs
 
@@ -551,7 +552,7 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
 | Website | `https://bubblelibre.vercel.app/` |
 | Report a problem | `https://bubblelibre.vercel.app/contact?v={version}`, e.g. `https://bubblelibre.vercel.app/contact?v=1.2.0%2B14` |
 | Message the developer | `https://m.me/tumaobmaxjr` |
-| See our supporters | `https://bubblelibre.vercel.app/support` |
+| ~~See our supporters~~ | ~~`https://bubblelibre.vercel.app/support`~~ *(superseded 2026-12-06, see below)* |
 
 ### Edge cases
 
@@ -559,10 +560,39 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
   nothing throws.
 - **Messenger not installed.** The browser opens m.me, which offers Messenger on the web. This is not an error.
 - **Neither Messenger nor a browser.** The Messenger snack bar shows, with the address to use from another device.
-- **A failed launch** on any row, See our supporters included, shows its snack bar on the screen that was tapped.
+- **A failed launch** on any row, the Support screen's Message the developer included, shows its snack bar on the screen that was tapped.
   The Support screen stays open.
 - **The version still loading** when Report a problem is tapped: the pubspec version goes in `v`.
 - **No signal.** The Support screen is all in the app. Only the links need the network, and they open in another app.
 - **Dark theme.** The card's panel stays white, and the QR is never inverted.
 - **Large text, 2×.** The warning subtitles wrap to three lines and the rows grow. The card doesn't scale with text.
 - **A small phone, 320 wide.** The card is 248 wide, and the QR about 225.
+
+## Support screen copy, owner's final, 2026-12-06 (replaces the Support rows of the §7 addendum copy table)
+
+Boards: `SupportScreen` / `SupportScreenDark` and the Support row of `SettingsAbout` / `SettingsAboutDark`, updated.
+
+| Where | String |
+|---|---|
+| Settings row | `Support BubbleLibre` / `Buy me a coffee` |
+| Support, intro | `BubbleLibre is free, has no ads, and never will. It's made by one developer, Max. If it saves you time, buy him a coffee.` |
+| Support, under the card | `Scan with GCash, Maya or any bank app. Every coffee counts.` |
+| Support, official line | `The only official QR is in this app and on our website.` (unchanged) |
+| Support, eyebrow | `Where your support goes` |
+| Support, items (title only, no subtitles) | `Maintenance` · `Fixing bugs` · `New features` · `Coffee` |
+| Support, supporters block, title | `Supporters` |
+| Support, supporters block, text | `To see our supporters, or to be named as one, message the developer. You're welcome whether you gave or not.` |
+| Support, supporters block, link | `Message the developer` → `https://m.me/tumaobmaxjr` (open-in-browser glyph; same launcher and snack bar as the Settings row) |
+| Support, closing | `The app stays free whether you give or not. Thank you for trusting it with your class.` |
+
+- **The old `See our supporters` link to `/support` is removed from the app.** The supporters are seen by messaging
+  the developer. The app links to no `/support` page, and never shows a supporter's name.
+- **No Tagalog words in the app.**
+- **The items** are four rows that are not buttons: a 36 icon tile (`soft`, radius 10) and the title in 17, nothing at
+  the end, a `hair` rule between them. Glyphs, new in `BoardIcons` and drawn like the rest: `wrench` (Maintenance),
+  `bug` (Fixing bugs), `sparkle` (New features) and `coffee` (Coffee). `phone` and `cloud` are no longer needed.
+- **The Supporters block** follows the items after a `hair` rule: the title `Supporters` in 17 bold, the text in 14
+  `muted`, then a `RuledRow`: the `chat` tile, `Message the developer`, the open-in-browser glyph. It is the Settings
+  row's launch: `https://m.me/tumaobmaxjr`, and on failure the Messenger snack bar
+  (`Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.`). The Support screen stays open.
+- **The URLs the Support screen opens:** only `https://m.me/tumaobmaxjr`.
