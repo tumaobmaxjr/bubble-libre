@@ -334,13 +334,15 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
                 child: Row(spacing: 10, children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-                      onPressed: () => _scan(t),
-                      child: const Text('Scan key sheet'),
+                  // from New quiz nothing is printed yet, so there is no key sheet to scan
+                  if (!widget.thenPrint)
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
+                        onPressed: () => _scan(t),
+                        child: const Text('Scan key sheet'),
+                      ),
                     ),
-                  ),
                   Expanded(
                     child: widget.thenPrint
                         ? FilledButton.icon(

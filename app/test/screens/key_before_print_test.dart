@@ -76,6 +76,7 @@ void main() {
     expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).thenPrint, isTrue);
     expect(find.text(_line), findsOneWidget);
     expect(find.text('Save key'), findsNothing);
+    expect(find.text('Scan key sheet'), findsNothing); // nothing is printed yet, so there is no sheet to scan
     expect(printed, isEmpty);
     expect((await _only(tester, db)).printedAt, isNull);
     expect(_saveAndPrint(tester).onPressed, isNull);

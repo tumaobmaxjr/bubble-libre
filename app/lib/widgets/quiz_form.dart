@@ -994,7 +994,7 @@ class _QuizFormState extends State<QuizForm> {
               minLines: 3,
               maxLines: 3,
               // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
-              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), LengthLimitingTextInputFormatter(_v.noteLimit)],
+              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), _NoteLimit(_v.noteLimit)],
             ),
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -1514,6 +1514,18 @@ class _QuizFormState extends State<QuizForm> {
         ),
       ),
     );
+  }
+}
+
+/// Stops a note at [limit]. One already over it (old data, or more per page) is never cut: the teacher shortens it.
+class _NoteLimit extends LengthLimitingTextInputFormatter {
+  _NoteLimit(int super.limit);
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final was = oldValue.text.characters.length;
+    if (was <= maxLength!) return super.formatEditUpdate(oldValue, newValue);
+    return newValue.text.characters.length < was ? newValue : oldValue;
   }
 }
 

@@ -166,6 +166,14 @@ void main() {
     expect(find.text('Shorten it to 160 characters.'), findsOneWidget);
     expect(tester.widget<Text>(find.text('170 / 160')).style?.color, Palette.light.red);
     expect(saveBlocked(tester), isTrue);
+    // one backspace takes one character: the formatter must not cut the teacher's last 9 at once
+    await tester.enterText(_note(), 'x' * 169);
+    await settle(tester);
+    expect(find.text('169 / 160'), findsOneWidget);
+    // and it can't grow while over
+    await tester.enterText(_note(), 'x' * 175);
+    await settle(tester);
+    expect(find.text('169 / 160'), findsOneWidget);
   });
 
   for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
