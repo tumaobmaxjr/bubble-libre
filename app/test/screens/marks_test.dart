@@ -198,6 +198,7 @@ void main() {
       expect(find.text('Excused or exempt · 1'), findsOneWidget);
       expect(find.text('Excused'), findsOneWidget); // Dan's pill
       expect(find.text('Everyone is scanned.'), findsNothing); // the marked ones still list
+      expect(find.text('1 of 4 students'), findsOneWidget); // the count line counts the Excused or exempt rows it shows
       // a marked row opens the mark sheet too, where the mark is cleared
       await tester.tap(find.text('Tan, Dan'));
       await settle(tester);

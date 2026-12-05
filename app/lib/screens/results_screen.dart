@@ -242,7 +242,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         if (markedRows.isNotEmpty) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
-                            child: Text('Excused or exempt · ${marked.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                            child: Text('Excused or exempt · ${markedRows.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
                           ),
                           RuledList(rows: markedRows),
                         ],
@@ -256,7 +256,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                                 }),
                         if (_filter != StudentFilter.all || searched)
                           FilterCount(
-                            shown: rows.length,
+                            shown: rows.length + markedRows.length, // what the screen lists, the Excused or exempt section too
                             total: v.rows.length + missing.length + marked.length,
                             searched: searched,
                             onShowAll: () => setState(() {
