@@ -85,8 +85,9 @@ void main() {
     expect(_chips(tester, 'Cruz, Ben'), [Status.toCheck]);
     expect(find.bySemanticsLabel('4. Reyes, Ana, ID 004217. 18 of 20, 90%, passed. Opens the sheet'), findsOneWidget);
     await _tap(tester, find.text('Missing 2'));
-    // the class has taken the quiz: the same word as the Students tab's cell and the summary
-    expect(_chips(tester, 'Lim, Dan'), [Status.missed]);
+    // Cruz is still to check, so the quiz is not Done: no sheet yet is Not scanned, as in the gradebook and the board
+    expect(_chips(tester, 'Lim, Dan'), [Status.notScanned]);
+    expect(find.bySemanticsLabel(RegExp(r'Lim, Dan.*Not scanned')), findsOneWidget);
     handle.dispose();
   });
 

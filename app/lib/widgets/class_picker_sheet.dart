@@ -51,7 +51,8 @@ class _ClassPickerSheetState extends ConsumerState<ClassPickerSheet> {
     return v;
   }
 
-  /// Ticks [added], raising the digits to fit them while no sheet is out.
+  /// Ticks [added], raising the digits to fit them while no sheet is out. A raise only happens before the quiz is first printed, so
+  /// the note asks for no reprint.
   void _tick(List<ClassChoice> added, {required bool locked}) {
     final v = _values!;
     v.classIds.addAll([for (final c in added) c.id]);
@@ -60,7 +61,7 @@ class _ClassPickerSheetState extends ConsumerState<ClassPickerSheet> {
     final longest = added.fold(0, (n, c) => c.longestId > n ? c.longestId : n);
     _note = v.raisedNote == null
         ? null
-        : 'ID digits go up to $longest to fit ${joinNames([for (final c in added) if (c.longestId == longest) c.name])}. Print the sheets again before you hand them out.';
+        : 'ID digits go up to $longest to fit ${joinNames([for (final c in added) if (c.longestId == longest) c.name])}.';
   }
 
   void _toggle(ClassChoice c, {required bool locked}) => setState(() {

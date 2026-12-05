@@ -7,7 +7,7 @@ import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
 import '../data/class_dashboard.dart' show classNumbers;
-import '../data/report.dart' show ReportResult, StudentReport, classReports, questionsOf;
+import '../data/report.dart' show StudentReport, classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
 import '../theme.dart';
@@ -205,8 +205,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     ),
                     Builder(builder: (_) {
                       Widget scanned(ResultRow r) => _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]);
-                      Widget unscanned(Student s, String? mark) =>
-                          _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.result == ReportResult.missed);
+                      // Missed only once the class's quiz is Done, when it counts as 0; before that the sheet may still come
+                      Widget unscanned(Student s, String? mark) => _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.countsAsZero ?? false);
                       final rows = switch (_view) {
                         _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) scanned(r)],
                         _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) scanned(r)],

@@ -119,7 +119,7 @@ void main() {
     await pumpScreen(tester, db, QuizScreen(quizId: quiz), height: 900);
     await _open(tester);
     await _tick(tester, 'Rizal');
-    const note = 'ID digits go up to 12 to fit Rizal. Print the sheets again before you hand them out.';
+    const note = 'ID digits go up to 12 to fit Rizal.';
     expect(find.text(note), findsOneWidget);
     expect(await _digits(tester, db, quiz), 6); // nothing written yet
     await _tap(tester, find.text('Save'));
@@ -166,7 +166,7 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(tester);
     expect(_ticked(tester, 'Sampaguita'), isTrue);
-    expect(find.text('ID digits go up to 8 to fit Sampaguita. Print the sheets again before you hand them out.'), findsOneWidget);
+    expect(find.text('ID digits go up to 8 to fit Sampaguita.'), findsOneWidget);
     expect(_saveOn(tester), isTrue);
   });
 

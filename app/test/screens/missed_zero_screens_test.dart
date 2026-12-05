@@ -12,6 +12,7 @@ import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -185,6 +186,9 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('out of 2 students: 1 below 50 percent')), findsOneWidget);
       expect(find.text(resultsLine), findsOneWidget);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/missed_results.png'));
+      await tester.tap(find.textContaining('Missing '));
+      await settle(tester);
+      expect(find.widgetWithText(StatusChip, 'Missed'), findsOneWidget); // Mia: Done, so she counts as 0
       handle.dispose();
     });
 
@@ -195,6 +199,11 @@ void main() {
       expect(find.text('72%'), findsOneWidget); // (75 + 70) / 2, floored below the 75 mark
       expect(find.text('0/2', findRichText: true), findsNothing);
       expect(find.text(resultsLine), findsNothing);
+      await tester.tap(find.textContaining('Missing '));
+      await settle(tester);
+      // not Done: Mia's sheet may still come, so she is Not scanned, never Missed
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Missed'), findsNothing);
     });
   });
 
