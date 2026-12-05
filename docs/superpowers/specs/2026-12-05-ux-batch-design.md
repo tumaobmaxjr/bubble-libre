@@ -24,7 +24,8 @@ looks the same in both themes. The `before_*.png` files there are today's golden
 | `ScanGuide` | Before. The A4 guide. The landscape half sheet. The neutral scan-anywhere guide |
 | `SortFilter` / `SortFilterDark` | Before. The Students tab: the All · To check · Missing control, the sort in the header, the right-edge fade, status colours in the cells. A filter on. The sort sheet |
 | `StatusColours` / `StatusColoursDark` | Every status token with its hex and contrast. The bar, the pills and a summary row in use |
-| `SettingsAbout` / `SettingsAboutDark` | Before. The About section with the real version and three rows that open the browser. The "no browser" snack bar |
+| `SettingsAbout` / `SettingsAboutDark` | Before. Help and support (Support BubbleLibre, Report a problem, Message the developer), then About with the real version, How to use and the rows that open the browser. The two snack bars (§7 addendum) |
+| `SupportScreen` / `SupportScreenDark` | The in-app Support screen: the MariBank QR Ph card on white, the official-QR line, what support pays for, See our supporters. How the QR stays scannable. The snack bar (§7 addendum) |
 
 ## 1. New quiz is easier
 
@@ -447,3 +448,121 @@ Before a quiz is Done for the class, a student with no sheet reads **"Not scanne
 The same student reads **"Missed"** (counts as 0) only once the quiz is Done. The legend and notes follow this.
 
 Change it at the root (`report.dart` and its callers) in Task 8, without changing the numbers: "Quizzes taken N of M" and every average stay as today. Only the word and its status token change.
+
+## §7 addendum, 2026-12-06: Help and support (the owner's decisions of 2026-12-05)
+
+Boards: `SettingsAbout` / `SettingsAboutDark` (updated) and `SupportScreen` / `SupportScreenDark` (new). This adds
+to §7 and drops nothing from it. The app still keeps no INTERNET permission: every link opens in another app.
+
+### Decisions
+
+1. **The foot of Settings, in order:**
+   - **Your data** (`Back up everything`, then Restore) and **Reports** (`Export gradebook`), as in the owner's
+     answer 4 above. Unchanged.
+   - **Help and support**, three `RuledRow`s:
+     - `Support BubbleLibre` pushes the in-app Support screen. It ends in a chevron, because it stays in the app.
+     - `Report a problem` opens `https://bubblelibre.vercel.app/contact?v={version}`, with the open-in-browser glyph.
+     - `Message the developer` opens `https://m.me/tumaobmaxjr`, with the open-in-browser glyph.
+   - **About**: §7 plus the owner's answer 3. First the brand row, then `How to use` (`/guide`), About BubbleLibre,
+     Privacy and Website, then the lock line.
+2. **The privacy warning is the subtitle** of Report a problem and Message the developer.
+   - It is the owner's sentence, in `ink` (not `muted`), after a 14 shield glyph.
+   - It is read at the moment of the tap and adds no step. There is no confirm sheet.
+   - The website's contact form repeats it; Messenger cannot.
+3. **The version in Report a problem.**
+   - `{version}` is the version provider's value (§7.3) as `{versionName}+{versionCode}`, e.g. `1.2.0+14`. While it
+     loads, it is the pubspec version, so it is never empty.
+   - The URL is `Uri.https('bubblelibre.vercel.app', '/contact', {'v': version})`, which gives
+     `https://bubblelibre.vercel.app/contact?v=1.2.0%2B14`.
+   - Nothing else is added: no name, class, quiz, device or locale.
+4. **Opening a link** follows §7.2 on every row: `launchUrl(uri, mode: LaunchMode.externalApplication)`, and `false`
+   or an exception shows a snack bar.
+   - `m.me` is an `https` link, so the `<queries>` entry of §7.2 covers it. The manifest gains nothing more.
+   - With Messenger installed, Android opens the link in Messenger. Without it, the browser opens Messenger on the
+     web. The app doesn't check which.
+5. **The Support screen** is a `TitledPage` (back arrow, `Support BubbleLibre`). It scrolls, and works offline.
+   - The intro.
+   - **The card:** `assets/support/maribank-card.png`, the owner's MariBank QR Ph card (558 × 781).
+     - It sits on a white (`#FFFFFF`) panel in both themes: radius 16, padding 16.
+     - The panel has a `hair` border in light and a `line` border in dark.
+   - `Scan with GCash, Maya or any bank app.`, centred and muted.
+   - The official-QR line, on a `soft` panel with the shield glyph.
+   - The eyebrow `What support pays for`, then three rows that are not buttons: icon tile, title and subtitle, with
+     nothing at the end.
+   - A `RuledRow`, `See our supporters`, which opens `/support`, with the open-in-browser glyph.
+   - The closing line.
+
+   The supporters list lives only on the website; the app never shows a supporter's name. Max may be named on this
+   screen. A new QR needs an app update.
+6. **The QR stays scannable by another phone.**
+   - **The quiet zone.** The QR is 53 modules across 507 of the card's 558 px, so a module is about 9.6 px. The
+     card's own white edge is 24 px, about 2.5 modules. The 16 white padding brings it past the 4 modules the QR
+     standard asks for: about 5.4 modules on a 390 phone and 6 on a 320 phone, in both themes.
+   - **The size.** The card is `min(screen width − 40 − 32, 320)` wide and keeps its aspect ratio.
+     - On a 390 phone the QR is about 290 wide, with a module of about 5.5.
+     - On a 320 phone it is about 225 (3.6 cm), with a module of about 4.3.
+     - The card ignores the text scale, and nothing crops or covers it.
+   - **Brightness is left alone.** Black on white scans at normal brightness. Forcing it up needs a plugin or
+     another channel, which this batch doesn't add. The device check scans it in dark theme at the phone's own
+     brightness.
+   - **Checked by the designer:**
+     - The asset decodes with OpenCV at full size, a half and a third.
+     - The 1× renders of both boards decode too.
+     - The payload is a QR Ph P2P code: it starts `000201` and holds `com.p2pqrpay`.
+     - Its sha256 is `a6df14804e6ac4c761ff5eb1b8a8d2dab9d5ac232e274b5dd576a443531fdadf`.
+   - **The screen reader** reads the card as
+     `MariBank QR Ph code for Max Tumaob Jr. Scan it with GCash, Maya or a bank app.`
+7. **New glyphs** in `BoardIcons`, drawn like the rest (24 grid, stroke 2, round ends):
+   - `heart`, `chat`, `book`, `globe`, `phone` and `cloud`;
+   - `external`, the open-in-browser glyph, if §7 hasn't added it yet.
+
+   `flag`, `shield`, `printer`, `people` and `lock` exist already.
+
+### Copy
+
+| Where | String |
+|---|---|
+| Settings, section | `Help and support` |
+| Row | `Support BubbleLibre` / `Ways to give, and what it pays for` |
+| Row | `Report a problem` / `Don't send student names or photos of real sheets.` |
+| Row | `Message the developer` / `Don't send student names or photos of real sheets.` |
+| Row, About | `How to use` / `Make, print, scan and check a quiz` |
+| Screen reader, Support row | `Support BubbleLibre, opens a screen` |
+| Screen reader, Report row | `Report a problem, opens the website's form in your browser. Don't send student names or photos of real sheets.` |
+| Screen reader, Message row | `Message the developer, Max, on Messenger. Don't send student names or photos of real sheets.` |
+| Snack bar, every website link | `No browser could open it. Visit bubblelibre.vercel.app on any device.` (§7, unchanged) |
+| Snack bar, Messenger | `Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.` |
+| Support, title | `Support BubbleLibre` |
+| Support, intro | `BubbleLibre is free and has no ads. If it saves you time, you can help Max keep it going.` |
+| Support, under the card | `Scan with GCash, Maya or any bank app.` |
+| Support, official line | `The only official QR is in this app and on our website.` |
+| Support, eyebrow | `What support pays for` |
+| Support, rows | `Printing tests` / `Paper and ink to try every new sheet` · `Phones to test on` / `The low-cost phones many teachers use` · `Hosting` / `The website and the app downloads` |
+| Support, link | `See our supporters` / `bubblelibre.vercel.app/support` |
+| Support, closing line | `The app stays free whether you give or not. Thank you for using it.` |
+
+### URLs
+
+| Row | URL, exactly |
+|---|---|
+| How to use | `https://bubblelibre.vercel.app/guide` |
+| About BubbleLibre | `https://bubblelibre.vercel.app/about` |
+| Privacy | `https://bubblelibre.vercel.app/privacy` |
+| Website | `https://bubblelibre.vercel.app/` |
+| Report a problem | `https://bubblelibre.vercel.app/contact?v={version}`, e.g. `https://bubblelibre.vercel.app/contact?v=1.2.0%2B14` |
+| Message the developer | `https://m.me/tumaobmaxjr` |
+| See our supporters | `https://bubblelibre.vercel.app/support` |
+
+### Edge cases
+
+- **No browser.** `launchUrl` returns false or throws, and the website snack bar shows. Nothing else changes, and
+  nothing throws.
+- **Messenger not installed.** The browser opens m.me, which offers Messenger on the web. This is not an error.
+- **Neither Messenger nor a browser.** The Messenger snack bar shows, with the address to use from another device.
+- **A failed launch** on any row, See our supporters included, shows its snack bar on the screen that was tapped.
+  The Support screen stays open.
+- **The version still loading** when Report a problem is tapped: the pubspec version goes in `v`.
+- **No signal.** The Support screen is all in the app. Only the links need the network, and they open in another app.
+- **Dark theme.** The card's panel stays white, and the QR is never inverted.
+- **Large text, 2×.** The warning subtitles wrap to three lines and the rows grow. The card doesn't scale with text.
+- **A small phone, 320 wide.** The card is 248 wide, and the QR about 225.
