@@ -6,6 +6,9 @@ import 'package:bubblelibre/widgets/board_icons.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/engine/phone/capture_gate.dart';
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/widgets/camera_pane.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
 
 import 'package:bubblelibre/engine/engine.dart';
@@ -282,14 +285,81 @@ void main() {
     expect(await savedResponses(tester, db, quiz), hasLength(2)); // ...and not lost either
   });
 
-  for (final height in [640.0, 844.0]) {
-    testWidgets('the guide is a portrait sheet on a phone $height high', (tester) async {
+  /// A quiz printed on [paper], [perPage] to a page, and its class.
+  Future<(int, int)> printed(WidgetTester tester, AppDb db, String paper, int perPage) async => (await tester.runAsync(() async {
+        final quiz = await createQuiz(db, {'name': 'Quiz', 'paper': paper, 'per_page': perPage, 'student_id_digits': 4, 'sections': [{...abcd, 'count': 5}]});
+        final list = await db.addClassList('Grade 8 Rizal');
+        await db.setQuizClasses(quiz, [list]);
+        return (quiz, list);
+      }))!;
+
+  Size guideSize(WidgetTester tester) => tester.getSize(find.byKey(const Key('sheet-guide')));
+
+  // On a 390 x 640 screen the bar takes 152: the box is 390 - 32 by 488 - 72 - 64.
+  for (final (name, paper, perPage, width, height) in [
+    ('A4', 'a4', 1, 352 * 210 / 297, 352.0),
+    ('2 per page, landscape and width-bound', 'a4', 2, 358.0, 358 * 148.5 / 210),
+    ('Letter', 'letter', 1, 352 * 215.9 / 279.4, 352.0),
+  ]) {
+    testWidgets('the guide is the shape of the cut sheet: $name', (tester) async {
       final db = testDb(tester);
-      final (quiz, list) = await seedClassQuiz(tester, db);
-      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), height: height, overrides: scanOverrides([]));
-      final guide = tester.getSize(find.byKey(const Key('sheet-guide')));
-      expect(guide.height / guide.width, closeTo(297 / 210, 0.01));
-      expect(guide.width, greaterThan(200)); // big enough to aim with
+      final (quiz, list) = await printed(tester, db, paper, perPage);
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, overrides: scanOverrides([]));
+      expect(guideSize(tester).width, closeTo(width, 0.5));
+      expect(guideSize(tester).height, closeTo(height, 0.5));
+      expect(tester.getCenter(find.byKey(const Key('sheet-guide'))), const Offset(195, 72 + 176));
+    });
+  }
+
+  // the layout can't make a 4-per-page quiz yet, so the pane gets the cut sheet's shape directly
+  testWidgets('the guide is the shape of the cut sheet: 4 per page', (tester) async {
+    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, guide: 105 / 148.5)), width: 390);
+    expect(guideSize(tester).width, closeTo(352 * 105 / 148.5, 0.5));
+    expect(guideSize(tester).height, closeTo(352, 0.5));
+  });
+
+  testWidgets("on the board's 520-high camera an A4 guide is 272 x 384", (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await printed(tester, db, 'a4', 1);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, height: 672, overrides: scanOverrides([]));
+    expect(guideSize(tester).width, closeTo(272, 0.6));
+    expect(guideSize(tester).height, closeTo(384, 0.1));
+  });
+
+  testWidgets('the guide stays under the status bar', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await printed(tester, db, 'a4', 1);
+    tester.view.padding = const FakeViewPadding(top: 40);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, overrides: scanOverrides([]));
+    expect(tester.getTopLeft(find.byKey(const Key('sheet-guide'))).dy, 40 + 72);
+  });
+
+  testWidgets('scan anywhere: neutral brackets over the whole box, still neutral after a quiz is read', (tester) async {
+    final db = testDb(tester);
+    await printed(tester, db, 'a4', 2);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(), width: 390, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, quiz: quiz)]));
+    expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, isNull);
+    expect(guideSize(tester), const Size(358, 352));
+    await tester.tap(find.byTooltip('Scan sheet'));
+    await settle(tester);
+    expect(await savedResponses(tester, db, quiz), hasLength(1));
+    expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, isNull);
+  });
+
+  for (final brightness in Brightness.values) {
+    final dark = brightness == Brightness.dark ? '_dark' : '';
+    testWidgets('golden: the half sheet guide (${brightness.name})', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await printed(tester, db, 'a4', 2);
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 390, height: 672, brightness: brightness, overrides: scanOverrides([]));
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_guide_half$dark.png'));
+    });
+
+    testWidgets('golden: the neutral guide (${brightness.name})', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const ScanScreen(), width: 390, height: 672, brightness: brightness, overrides: scanOverrides([]));
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_guide_anywhere$dark.png'));
     });
   }
 

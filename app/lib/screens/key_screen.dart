@@ -609,7 +609,13 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      body: CameraPane(source: _source, onShutter: _shutter, busy: _busy, banner: _banner, card: _explain ? const _ScanKeyCard() : null));
+      body: CameraPane(
+          source: _source,
+          guide: widget.template.widthMm / widget.template.heightMm,
+          onShutter: _shutter,
+          busy: _busy,
+          banner: _banner,
+          card: _explain ? const _ScanKeyCard() : null));
 
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {

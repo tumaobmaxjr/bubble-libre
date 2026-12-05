@@ -73,6 +73,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   late int? _classListId = widget.classListId;
   late final ScanFlow _flow;
   Future<CaptureSource>? _source;
+  double? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
@@ -84,6 +85,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     super.initState();
     ScanScreen.open++;
     _flow = ScanFlow(ref.read(dbProvider), quizId: widget.quizId, classId: widget.classListId)..addListener(_onFlow);
+    if (widget.quizId case final id?) {
+      allTemplates(ref.read(dbProvider)).then((all) {
+        final t = all[id];
+        if (mounted && t != null) setState(() => _guide = t.widthMm / t.heightMm);
+      });
+    }
     ref.read(scanFeedbackProvider).mode().then((m) {
       if (mounted) setState(() => _mode = m);
     });
@@ -172,6 +179,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       backgroundColor: cameraBlack,
       body: CameraPane(
         source: _source!,
+        guide: _guide,
         onShutter: _shutter,
         busy: _busy || _flow.waiting,
         banner: _banner,
