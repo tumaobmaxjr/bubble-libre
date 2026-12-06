@@ -63,3 +63,19 @@ light, where most window frames get the flags. The owner accepted that cost for 
 
 The marker-fit share is over its 2% bound; that check is a separate item. Status stays Proposed and the
 "Sheets per A4 page" flag stays off until the owner decides.
+
+### In-app stack (pass item 5, 2026-12-06)
+
+The owner printed the quiz "Half test" (20 items, A to D, 6-digit IDs, 2 per page) from the app on an Epson L5290,
+cut 12 halves, shaded them by hand for the 12 made-up students 100001 to 100012 (with faint, double and erased
+marks), and scanned them in the app on the Realme with auto-capture.
+- **Every half was saved to the right student.** 8 IDs read at once. 4 IDs were flagged `ambiguous`, and the teacher
+  picked the student, so none was saved to the wrong one.
+- **Every unsure answer was flagged,** never guessed: 21 flags in all (double, erased, faint, ambiguous, and one
+  `faded`).
+- **Two halves were scanned twice.** The repeat was saved as a sheet with no student, shown under "Sheets with no
+  student", and the owner removed it.
+- **After the check, all 240 answers matched the owner's written answers.** That is 0 silent errors.
+
+Item 5 passes. The marker-fit share (item 6, 4.58% against 2%) is still open, and status stays Proposed until the
+owner decides on the flag.
