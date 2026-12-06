@@ -559,7 +559,8 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   var _busy = false, _opened = false;
   String? _banner;
 
-  /// The card that says what to scan: until the first photo, and never over a camera that did not open.
+  /// The card that says what to scan, until the first photo. The pane hides it while the camera is off, and it is back
+  /// when Allow camera or Try again opens the camera.
   late var _explain = widget.explain;
 
   @override
@@ -583,9 +584,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     f.then((s) {
       s.multiUpIds = multiUpIdsOf([widget.template]);
     }, onError: (_) {});
-    f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy, scan: _shoot), onError: (_) {
-      if (mounted && identical(f, _source)) setState(() => _explain = false);
-    });
+    f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy, scan: _shoot), onError: (_) {}); // the pane shows why
   }
 
   /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.

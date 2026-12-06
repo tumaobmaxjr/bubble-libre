@@ -183,7 +183,8 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_camera_off.png'));
     await _tap(tester, 'Allow camera');
     expect(opens, 2);
-    expect(find.text('Hold the phone over the sheet'), findsOneWidget);
+    expect(find.byKey(const Key('sheet-guide')), findsOneWidget);
+    expect(find.text(_cardTitle), findsOneWidget); // the card comes back with the camera, in the hint's place
   });
 
   testWidgets('Set it later prints and opens no key screen', (tester) async {

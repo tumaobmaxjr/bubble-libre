@@ -212,6 +212,8 @@ void main() {
     expect(find.text(_failedLine), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expectNoCameraUi(tester);
+    // the torch only: the "to check" pill beside the shutter still works, so it is not drawn as off
+    expect(find.byWidgetPredicate((w) => w is Opacity && w.opacity == 0.45), findsOneWidget);
     await tester.tap(find.byTooltip('Torch'), warnIfMissed: false);
     await tester.pump();
     expect(camera.sources.single.torch, isEmpty);

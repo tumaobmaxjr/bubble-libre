@@ -270,7 +270,7 @@ class _CameraPaneState extends State<CameraPane> {
                       Flexible(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minWidth: 52),
-                          child: _dimIf(off != null, FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing)),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing), // still works: not dimmed
                         ),
                       ),
                     ],
@@ -284,7 +284,7 @@ class _CameraPaneState extends State<CameraPane> {
   }
 }
 
-/// The board draws the torch and the pill beside the shutter at 45% while the camera is off.
+/// The torch, at 45% while the camera is off, as the board draws it.
 Widget _dimIf(bool dim, Widget child) => dim ? Opacity(opacity: 0.45, child: child) : child;
 
 /// Why there is no camera, in one line and at most one button. Camera colours, the same in both themes.
