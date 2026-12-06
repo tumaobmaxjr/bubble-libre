@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The printed sheet · the note panel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFBF8}
+a{color:inherit;text-decoration:none}
+button{white-space:nowrap}
+</style>
+</helmet>
+<div id="board" style="width: 390px; height: 1441px; box-sizing: border-box; background: #FBFBF8; color: #1B1E21; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; position: relative; overflow: hidden">
+  <div style="padding: 52px 20px 0">
+    <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">The printed sheet · the note panel</div>
+    <div style="font-size: 15px; color: #5A5F65; margin-top: 6px; line-height: 1.4">The note prints without "From your teacher": just the bar and the words. Sheets stay white in both themes.</div>
+  </div>
+<div style="padding: 22px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Full page · before</div></div>
+<div style="margin: 0 12px; border: 1px dashed #C9CCD0; border-radius: 18px; overflow: hidden; opacity: .92"><div style="height: 128px; overflow: hidden"><img src="before_note_full.png" alt="Before: today's screen" style="display: block; width: 100%; height: auto; margin-top: -0px"></div></div>
+<div style="padding: 0 20px; font-size: 13px; color: #5A5F65; line-height: 1.45"><span style="display: block; margin-top: 10px">Today: the person glyph and FROM YOUR TEACHER, 5.2 mm, above the note.</span></div>
+<div style="padding: 30px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Full page · after</div></div>
+<div style="margin: 0 12px; border: 1px solid #C9CCD0; border-radius: 18px; overflow: hidden; position: relative; background: #FFFFFF"><img src="after_note_full.png" alt="" style="display: block; width: 100%; height: auto"></div>
+<div style="padding: 0 20px; font-size: 13px; color: #5A5F65; line-height: 1.45"><span style="display: block; margin-top: 10px">Just the bar and the note. The caption row goes, so the panel is <b>5.2 mm shorter</b>: the bar and the MARK legend move up 5.2 mm. The note keeps its size (9.75 pt), its width and its 160 characters.</span></div>
+<div style="padding: 30px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Half page · before</div></div>
+<div style="margin: 0 12px; border: 1px dashed #C9CCD0; border-radius: 18px; overflow: hidden; opacity: .92"><div style="height: 82px; overflow: hidden"><img src="before_note_half.png" alt="Before: today's screen" style="display: block; width: 100%; height: auto; margin-top: -0px"></div></div>
+<div style="padding: 0 20px; font-size: 13px; color: #5A5F65; line-height: 1.45"><span style="display: block; margin-top: 10px">Today the half page keeps 3.0 mm for the caption, and a 9.0 mm bar whether the note has one line or two.</span></div>
+<div style="padding: 30px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">Half page · after</div></div>
+<div style="margin: 0 12px; border: 1px solid #C9CCD0; border-radius: 18px; overflow: hidden; position: relative; background: #FFFFFF"><img src="after_note_half.png" alt="" style="display: block; width: 100%; height: auto"></div>
+<div style="padding: 0 20px; font-size: 13px; color: #5A5F65; line-height: 1.45"><span style="display: block; margin-top: 10px">The note starts at the panel top (37 mm), and the bar is as tall as the note: 2.9 mm a line. The panel is <b>6.1 mm shorter</b> with one line, <b>3.2 mm shorter</b> with two. It ends at 44.9 or 47.8 mm, inside the 51 mm limit.</span><span style="display: block; margin-top: 10px">The note keeps its fit rule: two lines at most, 2.2 mm cap down to 2.0 mm, 60 characters, the same width. <code>halfNoteFits</code> answers as before.</span></div>
+<div style="padding: 30px 20px 8px"><div style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A5F65">What does not move</div></div>
+<div style="margin: 0 12px; border: 1px solid #C9CCD0; border-radius: 18px; overflow: hidden; position: relative; background: #FBFBF8"><div style="padding: 12px 16px; font-size: 13px; line-height: 1.5"><div style="padding: 6px 0; border-top: 1px solid transparent"><b>The template.</b> The note is not in it: <code>layoutSheet</code> gives the same template with or without one.</div><div style="padding: 6px 0; border-top: 1px solid #E3E5E1"><b>Markers and bubbles.</b> Not one moves. The engine reads by template, so reading is unchanged.</div><div style="padding: 6px 0; border-top: 1px solid #E3E5E1"><b>The fit.</b> <code>halfNoteFits</code>, <code>halfNoteLimit</code> (60) and the 160 limit are unchanged: they depend on the width only.</div><div style="padding: 6px 0; border-top: 1px solid #E3E5E1"><b>Only ink moves:</b> the panel's rect in <code>newInkMm</code> shrinks, and the legend's rects move up. All stay 7 mm from every bubble.</div></div></div>
+  <div style="height: 40px"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1441}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

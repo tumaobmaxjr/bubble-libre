@@ -56,7 +56,8 @@ looks the same in both themes. The `before_*.png` files there are today's golden
    - Tapping the pill scrolls down 80% of the viewport in 300 ms. The fade and the pill hide once the list is within
      8 px of its end, and come back when it scrolls up.
    - The pill is excluded from semantics. Screen readers already announce the list as scrollable.
-4. **Problems are marked in red, with the reason, where they are.**
+4. **Problems are marked in red, with the reason, where they are.** (Simplified on 2026-12-06: a red border and one
+   reason, and the footer counts. See "Owner's phone test", C.)
    - `FormError` becomes red: its icon and its bold words use `palette.red`.
    - A field with a problem gets the theme's `errorBorder` (red). Its label turns red and gains the 16 px error glyph,
      so the colour is never the only sign.
@@ -260,7 +261,8 @@ None new. The hints stay. The guide is `ExcludeSemantics`, as today.
    - The To check count is a small yellow badge while it is above 0.
    - This replaces the three look-alike chips (`students_tab.dart:75-79`, `results_screen.dart:197-199`).
    - In the Students tab, To check and Missing become exclusive (today they are two booleans).
-2. **The sort lives in the column header.** The Student column header reads `Student, by last name` with a
+2. **The sort lives in the column header.** (Replaced on 2026-12-06: tap a heading to sort. See "Owner's phone
+   test", A.) The Student column header reads `Student, by last name` with a
    chevron, 48 high. Tapping it opens the `Sort students` sheet:
    - `Last name`, `First name` and `Student ID` everywhere;
    - `Score, lowest first` in Results while scores are shown.
@@ -602,3 +604,133 @@ Boards: `SupportScreen` / `SupportScreenDark` and the Support row of `SettingsAb
   row's launch: `https://m.me/tumaobmaxjr`, and on failure the Messenger snack bar
   (`Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.`). The Support screen stays open.
 - **The URLs the Support screen opens:** only `https://m.me/tumaobmaxjr`.
+
+## Owner's phone test, 2026-12-06
+
+The owner tested the batch on the Realme (PR #17) and asked for three changes. Each replaces part of an earlier
+section, named below; everything else there stands.
+
+| Board | Shows |
+|---|---|
+| `SortHeaders` / `SortHeadersDark` | Before (today's sort header and sheet). The Students tab sorted by Student; by Quiz 2, lowest then highest first; Student Z to A; scores hidden. Results by Student and by Score. What TalkBack says |
+| `NotePanel` / `NotePanelDark` | The printed panel before and after, full page and half page (real renders of `test-info.pdf` and `test-half.pdf`, the after made by taking out the caption rows). What does not move |
+| `SimpleProblems` / `SimpleProblemsDark` | Before (New quiz with two problems, New class). After: New quiz with two problems after a tap, the ID rule before a tap, New class with two problems |
+
+### A. Sort by tapping a column heading (replaces §5.2 and the sort sheet)
+
+The owner: "sorting should just be a click on the column header, with few words", like folders in a file explorer.
+
+1. **The headings are the sort.** Tap a heading to sort by it; tap the same heading again to reverse. A new heading
+   always starts A to Z, or lowest first.
+   - **Students tab:** `Student`, and each quiz column while scores are shown.
+   - **Results:** `Student`, and `Score` while scores are shown.
+   - **No.** is part of the Student button: a student's number is their place by last name, so sorting by No. and by
+     Student is the same order. The two headings make one 48-high target (No. alone is 28 wide, too narrow to tap).
+   - With scores hidden, the quiz headings and `Score` are plain text, not buttons: a score order would tell passed
+     from below.
+2. **The arrow.** The heading the list is sorted by is `ink`, 12/800, with a 14 arrow after its text (stroke 2.6,
+   `BoardIcons.arrowUp`, new, and the existing `arrowDown`). Up is A to Z or lowest first; down is Z to A or
+   highest first. The other headings are `muted`, 12/700, with no arrow. No other words: `Student, by last name`
+   and the chevron go.
+3. **The screen opens sorted by Student, A to Z** (by last name, as today), so the arrow shows on Student from the
+   start.
+4. **The rules already decided stay:**
+   - The sort lasts only while the screen is open.
+   - Hiding scores while sorted by a score column goes back to Student, A to Z.
+   - Rows keep their class number, whatever the order.
+   - Rows with no name (not on the list) and rows with no score on the sorted column (To check, Not scanned,
+     Excused, Exempt) go last, in No. order, in both directions. A Missed shows 0, so it sorts as 0.
+   - Ties keep No. order.
+5. **The sorts by first name and by Student ID go**, with the `Sort students` sheet. A teacher finds one student with
+   the search, which matches names and IDs.
+6. **Targets.** Every heading button is 48 high and at least 48 wide (a quiz column is 60; Results' `Score` gets
+   `minWidth: 48`). The large-text layout keeps No. on its own line above Student, and both stay one button.
+7. **Long press on a quiz heading** still shows its full name, as today.
+
+#### Copy
+
+| Where | String |
+|---|---|
+| Headings | `No.` · `Student` · `Score` · the quiz's short name (unchanged) |
+| Screen reader, Student | label `Student, sorted A to Z` · `Student, sorted Z to A` · `Student` (not sorted by it); tap hint `sort Z to A` · `sort A to Z` · `sort A to Z` |
+| Screen reader, Results' Score | label `Score, sorted lowest first` · `Score, sorted highest first` · `Score`; tap hint `sort highest first` · `sort lowest first` · `sort lowest first` |
+| Screen reader, a quiz column | label `{full quiz name}, sorted lowest score first` · `{full quiz name}, sorted highest score first` · `{full quiz name}`; tap hint `sort highest first` · `sort lowest first` · `sort by score, lowest first` |
+| Screen reader, a heading with scores hidden | its name only (`Score`, `{full quiz name}`), not a button |
+
+The tap hint goes in `Semantics.onTapHint`, so TalkBack says "Double tap to sort Z to A": the owner's "Tap to sort
+Z to A" in Android's own words.
+
+### B. The note prints without "From your teacher" (replaces the caption in AS10 and the half-page panel)
+
+The owner: "On the instructions, please remove 'From your teacher'."
+
+1. **The panel is the bar and the note.** The `FROM YOUR TEACHER` caption and its person glyph go from both panels.
+   The note, its font and size, its width and the black bar at the left stay.
+2. **Full page: the panel is 5.2 mm shorter.** The first note line starts at the panel top (42 mm), where the caption
+   was. The bar is `lines × 4.82 mm` tall (was `5.2 + lines × 4.82`). The 3.5 mm gap and the MARK legend follow, so
+   the legend and `Dark pencil · one per row` move up 5.2 mm.
+3. **Half page: the panel is 6.1 mm shorter with one line, 3.2 mm with two.** The first line starts at the panel top
+   (37 mm), where the caption was. The bar is `lines × 2.9 mm` (was 9.0 mm whatever the lines). The 0.2 mm gap and
+   the legend follow. The panel ends at 44.9 mm (one line) or 47.8 mm (two), inside the 51 mm limit (was 51.0).
+4. **A blank note is unchanged:** no bar, the legend at the panel top, as today.
+
+**The reading engine.** Nothing it reads changes:
+- **The template** does not hold the note or the panel. `layoutSheet` returns the same template with or without a
+  note (`pdf_test.dart`, "details on the sheet leave the layout"), and the Python layout has no note at all.
+- **Markers and bubbles** do not move. The engine reads by template, so every quiz, old or new, reads as before.
+- **The fit does not change.** `halfNoteFits`, `halfNoteLimit` (60) and the full page's 160 limit depend only on the
+  panel's width (`right − panelX − 2.65 mm`) and the two-line rule, and neither changes. The note's size range
+  (2.2 to 2.0 mm cap on the half page, 9.75 pt on the full page) is unchanged.
+- **Only ink moves:** the panel's rect in `newInkMm` gets shorter, and the legend's rects move up. Moving up takes
+  them further from the bubbles, which start at 124 mm on the full page and below the 55 mm section title on the half.
+
+#### Copy
+
+| Where | String |
+|---|---|
+| Printed panel | the note only; no caption |
+| Code comment, `quiz_form.dart:154` | `/// Printed on the sheet beside the ID block, above the MARK legend; kept in the quiz spec, left out when blank.` |
+
+### C. Simple problem marks, on every form (replaces §1.4 and the footer copy of §1)
+
+The owner: "The indication when something is missing, like when making a quiz, please make it simple. Too much is
+shown." Today one problem is said four ways: a red label with a glyph, a red border, a red reason with a glyph, and a
+footer that names every field.
+
+1. **One pattern: a red border, and one short reason under the field.**
+   - The field (or box) gets the red border, as today (`withProblem`; the Classes box and the hex field too).
+   - One reason line under it: 14/700 `red`, no glyph, 6 above it (`FieldProblem`).
+   - **The label stays as it is:** `muted`, no glyph. It still carries the reason for TalkBack (below).
+   - A field whose grey helper says the same as the reason hides the helper while the reason shows: the custom pass
+     mark's `Any number from 1 to 100`.
+2. **The footer only counts, and only after a tap.**
+   - Before a tap, the footer shows its usual summary, never a problem. The ID rule, an over-long note and a bad hex
+     colour already show their reason under their field at once, so the footer no longer repeats them
+     (`new_quiz_screen.dart:192`, `edit_quiz_screen.dart:299`, `new_class_screen.dart:408`).
+   - After a tap with problems: `Fix 1 thing.` or `Fix {2} things.`, 14/700 `red`, no glyph, in place of the
+     summary. The tap has scrolled to the first problem; the count says whether there is more below it.
+3. **The ID line under Classes** keeps its words and its `Use {12} digits` fix, without the glyph. The class sheet on
+   the Quiz screen (`class_picker_sheet.dart:181`) shows it the same way.
+4. **Every form:** New quiz, Edit quiz, New class and Edit class. The sections editor's line
+   (`sections_editor_screen.dart:84`) is a footer line, not a field problem, and keeps `FormError`.
+
+**The hard rules stay:**
+- A problem is never silent: each one shows its reason under its field, and the footer counts them after a tap.
+- Colour is never the only sign: the reason is words, and the count is words.
+- TalkBack reads the reason: the field reads `{label}, {reason}` (as today), and the reason line is a live region,
+  announced when it appears.
+- Tapping Create, Next, Save, Save draft, Import Excel or Type names with a problem still saves nothing, scrolls to
+  the first problem and puts the cursor in its field.
+
+#### Copy
+
+| Where | String |
+|---|---|
+| Footer, after a tap with problems | `Fix 1 thing.` · `Fix {2} things.` (was `Fix {2} things above: {Quiz name}, {Pass mark}.`) |
+| Reasons | unchanged: `Give the quiz a name.` · `Type a number from 1 to 100.` · the `countError` text · `Shorten it to {60} characters to fit {2} per page.` · the ID line · `Give the class a name.` · `Type a colour like #1F8F8F.` |
+| Screen reader, a field with a problem | `{label}, {reason}` (unchanged) |
+
+### Questions for the owner
+
+- **Sorting by first name or by ID goes.** The search finds a student by name or ID. If a teacher needs the list in
+  ID order (to match an ID-ordered printout), a tap on an `ID` heading could come back later.
