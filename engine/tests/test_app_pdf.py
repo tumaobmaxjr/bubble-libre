@@ -100,3 +100,18 @@ def test_app_half_pdf_uncut_refused(tmp_path):
     page = cv2.imread(str(tmp_path / "page.png"), cv2.IMREAD_GRAYSCALE)
     with pytest.raises(UncutSheet):
         scan(page, from_dict(layout_sheet(HALF_SPEC)))
+
+
+# the 100-item sheets app/test/sheet/pdf_test.dart prints (columns beside the ID block)
+@pytest.mark.skipif(not (BUILD / "test-100.pdf").exists(), reason="run `flutter test test/sheet/pdf_test.dart` in app/ first")
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="needs pdftoppm (poppler)")
+@pytest.mark.parametrize("name,digits", [("test-100", 6), ("test-100-12d", 12)])
+def test_app_100_item_pdf_scans_back_blank(tmp_path, name, digits):
+    subprocess.run(["pdftoppm", "-r", "254", "-gray", "-singlefile", "-png", str(BUILD / f"{name}.pdf"),
+                    str(tmp_path / "sheet")], check=True)
+    image = cv2.imread(str(tmp_path / "sheet.png"), cv2.IMREAD_GRAYSCALE)
+    spec = {"id": 12, "name": "Hundred", "student_id_digits": digits, "sections": [{"type": "options", "options": 4, "count": 100}]}
+    res = scan(image, from_dict(layout_sheet(spec)))
+    assert res.template_id == 12
+    assert all(res.responses[f"q{n}"] is None for n in range(1, 101))  # no printed ink read as a mark
+    assert [(f.question_id, f.reason) for f in res.flags] == [("student_id", "blank")]

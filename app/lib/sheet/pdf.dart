@@ -13,7 +13,7 @@ import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 
-import 'layout.dart' show textMm;
+import 'layout.dart' show textMm, yTop;
 import 'template.dart';
 import 'text_widths.dart';
 
@@ -43,8 +43,13 @@ double panelX(Template t) {
   return math.max(86.0, last + 8);
 }
 
-/// Top (mm) of the side panel: the half page has the Name field's rule at 36 and room down to 51 only.
-double panelTop(Template t) => t.perPage > 1 ? 37.0 : 42.0;
+/// Whether [t] has questions beside the ID block (a half page, or a full page laid out beside it, spec
+/// 2026-12-06-sheet-100): its panel then lives in the narrow band above them.
+bool topBand(Template t) =>
+    t.perPage > 1 || t.questions.any((q) => q.id != 'student_id' && q.centers.any((row) => row.any((c) => c.dy < yTop)));
+
+/// Top (mm) of the side panel: a top-band sheet has the Name field's rule at 36 and room down to 51 only.
+double panelTop(Template t) => topBand(t) ? 37.0 : 42.0;
 
 /// Longest teacher's note (characters) for 2 per page: two lines at 2.0 mm cap or more fit 60 W at 12 digits, and no letter,
 /// digit or plain punctuation but % is wider than W. Use [halfNoteFits] for the exact answer.
@@ -402,7 +407,7 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
 void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py) {
   const grey = PdfColor.fromInt(0xFF5A5F65), green = PdfColor.fromInt(0xFF3E8E5E), red = PdfColor.fromInt(0xFFB3261E);
   final x0 = panelX(t), right = t.widthMm - 20;
-  final half = t.perPage > 1;
+  final half = topBand(t);
   var y = panelTop(t); // top of the panel; the questions start at 124
   double cap(double size) => size * font.stringMetrics('H').height / PdfPageFormat.mm;
 

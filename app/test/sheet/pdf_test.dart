@@ -190,6 +190,56 @@ void main() {
     }
   });
 
+  // --- 100 questions on one page: columns beside the ID block, the half page's band (sheet-100) ---
+  Map<String, dynamic> spec100([int digits = 6]) => {
+        'id': 12, 'name': 'Hundred', 'student_id_digits': digits,
+        'sections': [{'type': 'options', 'options': 4, 'count': 100}],
+      };
+
+  test('a 100-item sheet\'s header, panel and legend keep 7 mm from every bubble centre', () async {
+    for (final (digits, text) in [(6, 'x' * 60), (12, 'W' * 60), (6, sample(halfNoteLimit))]) {
+      final t = Template.fromJson(layoutSheet(spec100(digits)));
+      await sheetPdf(t, info: SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: text));
+      expect(newInkMm, isNotEmpty);
+      for (final Rect r in newInkMm) {
+        expect(r.right, lessThanOrEqualTo(t.widthMm - 20 + .01), reason: '$r');
+        for (final c in t.allCenters()) {
+          final dx = [r.left - c.dx, c.dx - r.right, 0.0].reduce((a, b) => a > b ? a : b);
+          final dy = [r.top - c.dy, c.dy - r.bottom, 0.0].reduce((a, b) => a > b ? a : b);
+          expect(dx * dx + dy * dy, greaterThanOrEqualTo(49), reason: '$r is near the bubble at $c ($digits digits)');
+        }
+      }
+    }
+  });
+
+  test('the panel on a beside sheet ends by 51 mm with and without a note', () async {
+    for (final digits in [4, 12]) {
+      final t = Template.fromJson(layoutSheet(spec100(digits)));
+      for (final text in ['', 'Choose the best answer.', 'W' * 60]) {
+        await sheetPdf(t, info: SheetInfo(instructions: text));
+        expect(halfPanelBottomMm, lessThanOrEqualTo(51.0), reason: '$digits digits, "$text"');
+      }
+    }
+  });
+
+  test('a sheet that fits below the ID keeps the full-page panel', () async {
+    final t = Template.fromJson(layoutSheet(spec50()));
+    expect(topBand(t), isFalse);
+    expect(panelTop(t), 42.0);
+    expect(topBand(Template.fromJson(layoutSheet(spec100()))), isTrue);
+    expect(panelTop(Template.fromJson(layoutSheet(spec100()))), 37.0);
+  });
+
+  test('100-item sheets are written to build/ for the engine to scan', () async {
+    for (final (name, digits) in [('test-100', 6), ('test-100-12d', 12)]) {
+      final t = Template.fromJson(layoutSheet(spec100(digits)));
+      final bytes = await sheetPdf(t, info: SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: 'Choose the best answer.'));
+      File('build/$name.pdf')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(bytes);
+    }
+  });
+
   // --- the note panel without its caption (ux-batch Task 15) ---
   /// The first copy's ink at the panel's top left corner: the note's panel, or the MARK caption when there is no note.
   Rect atPanelTop(Template t) => newInkMm.singleWhere((r) => r.left == panelX(t) && r.top == panelTop(t));
