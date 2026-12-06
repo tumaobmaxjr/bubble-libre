@@ -25,6 +25,7 @@ class CameraPane extends StatefulWidget {
     this.card,
     this.trailing,
     this.guide,
+    this.flight,
   });
 
   final Future<CaptureSource> source;
@@ -52,6 +53,10 @@ class CameraPane extends StatefulWidget {
   /// Width over height of the cut sheet being scanned; null when the quiz is not known, for a neutral guide.
   final double? guide;
 
+  /// Drawn over the guide and under the top row and the card, so a card always paints over it. Given the guide's rect
+  /// in the layer's own coordinates and the layer's global top-left, for rects that are global.
+  final Widget Function(Rect guide, Offset origin)? flight;
+
   @override
   State<CameraPane> createState() => _CameraPaneState();
 }
@@ -61,6 +66,7 @@ class _CameraPaneState extends State<CameraPane> {
   CaptureSource? _source;
   CameraOff? _off; // why there is no camera; null while it works or is opening
   var _settingsFailed = false; // Open settings did not open
+  final _layoutKey = GlobalKey(), _guideKey = GlobalKey();
   late final AppLifecycleListener _life = AppLifecycleListener(onResume: _onResume);
 
   @override
@@ -125,6 +131,27 @@ class _CameraPaneState extends State<CameraPane> {
     }
   }
 
+  /// The flight layer, once the guide has been laid out (it has been by the time a sheet is saved). The flight starts
+  /// on the sheet's outline, not the box around it.
+  Widget? _flight() {
+    final build = widget.flight;
+    final layout = _layoutKey.currentContext?.findRenderObject();
+    Element? outline;
+    void find(Element e) {
+      if (outline != null) return;
+      if (e.widget.key == _Guide.outline) {
+        outline = e;
+        return;
+      }
+      e.visitChildren(find);
+    }
+
+    (_guideKey.currentContext as Element?)?.visitChildren(find);
+    final box = outline?.findRenderObject();
+    if (build == null || layout is! RenderBox || box is! RenderBox || !layout.hasSize || !box.hasSize) return null;
+    return build(box.localToGlobal(Offset.zero, ancestor: layout) & box.size, layout.localToGlobal(Offset.zero));
+  }
+
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
@@ -175,16 +202,18 @@ class _CameraPaneState extends State<CameraPane> {
                       child: SafeArea(
                         bottom: false,
                         child: CustomMultiChildLayout(
+                          key: _layoutKey,
                           delegate: _CameraLayout(),
                           children: [
                             // a picture only: capture never looks at it
-                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: _Guide(widget.guide))),
+                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide)))),
                             // never shown: the room the tallest hints take, so no hint ever covers the guide
                             LayoutId(
                               id: _Slot.hint,
                               // as big as the biggest child; it shows only the first, an empty box
                               child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready), const _HintPill(CaptureGate.stuck)]),
                             ),
+                            if (_flight() case final flight?) LayoutId(id: _Slot.flight, child: flight),
                             LayoutId(id: _Slot.row, child: topRow),
                           // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
                           LayoutId(
@@ -362,7 +391,7 @@ class _CameraOffState extends StatelessWidget {
   }
 }
 
-enum _Slot { guide, hint, row, body }
+enum _Slot { guide, hint, flight, row, body }
 
 /// The top row, and under it the body (a card or the hint). The guide's box is 16 from the sides; at least 72 from
 /// the top and 8 under the row, which grows when "1 moved" shows; and at least 64 from the foot and 8 over the tallest
@@ -375,6 +404,10 @@ class _CameraLayout extends MultiChildLayoutDelegate {
     final top = math.max(72.0, row + 8), bottom = math.max(64.0, hint + 24 + 8);
     layoutChild(_Slot.guide, BoxConstraints.tight(Size(math.max(0, size.width - 32), math.max(0, size.height - top - bottom))));
     positionChild(_Slot.guide, Offset(16, top));
+    if (hasChild(_Slot.flight)) {
+      layoutChild(_Slot.flight, BoxConstraints.tight(size));
+      positionChild(_Slot.flight, Offset.zero);
+    }
     layoutChild(_Slot.body, BoxConstraints.tight(Size(size.width, math.max(0, size.height - row))));
     positionChild(_Slot.body, Offset(0, row));
   }
@@ -389,7 +422,7 @@ class _Guide extends StatelessWidget {
   const _Guide(this.aspect);
   final double? aspect;
 
-  static const _key = Key('sheet-guide');
+  static const outline = Key('sheet-guide');
 
   /// One child in each corner, [inset] in from both edges.
   static List<Widget> _corners(double inset, Widget Function(Alignment) child) => [
@@ -404,7 +437,7 @@ class _Guide extends StatelessWidget {
       const arm = BorderSide(color: Color(0xD9FFFFFF), width: 3);
       const round = Radius.circular(10);
       return Stack(
-        key: _key,
+        key: outline,
         fit: StackFit.expand,
         children: _corners(0, (a) {
           final top = a.y < 0, left = a.x < 0;
@@ -433,7 +466,7 @@ class _Guide extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: ratio,
         child: CustomPaint(
-          key: _key,
+          key: outline,
           painter: const _DimOutside(),
           child: Container(
             decoration: BoxDecoration(border: Border.all(color: const Color(0xBFFFFFFF), width: 2), borderRadius: BorderRadius.circular(8)),

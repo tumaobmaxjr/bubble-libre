@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -54,6 +55,17 @@ void main() {
   tearDown(() => db.close());
 
   ScanFlow inMath() => ScanFlow(db, quizId: mathQuiz, classId: malunggay);
+
+  test('a clean scan\'s Saved card carries the straightened photo, as it was read', () async {
+    final photo = Uint8List.fromList([9, 8, 7]);
+    final flow = inMath();
+    await flow.handle(ScanOutcome(
+        templateId: mathQuiz, responses: {'student_id': '111111', 'q1': 'A', 'q2': 'A', 'q3': 'A'}, flags: const [], photoWebp: photo));
+    expect((flow.card as Saved).photo, photo);
+    final noPhoto = inMath();
+    await noPhoto.handle(sheet(mathQuiz, '222222'));
+    expect((noPhoto.card as Saved).photo, isNull);
+  });
 
   test('moved_quiz_saved_and_listed', () async {
     final flow = inMath();
