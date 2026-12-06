@@ -12,7 +12,7 @@ import '../screens/class_lists_screen.dart';
 import '../screens/new_class_screen.dart';
 import '../screens/sections_editor_screen.dart';
 import '../sheet/layout.dart';
-import '../sheet/pdf.dart' show SheetInfo, halfNoteFits, halfNoteLimit;
+import '../sheet/pdf.dart' show SheetInfo, halfNoteFits, halfNoteLimit, topBand;
 import '../sheet/template.dart';
 import '../theme.dart';
 import 'board_icons.dart';
@@ -246,8 +246,27 @@ class QuizFormValues extends ChangeNotifier {
     ].join(' ');
   }
 
-  /// What the teacher's note may be: the half page has room for less than the full page.
-  int get noteLimit => perPage > 1 ? halfNoteLimit : 160;
+  /// Whether this full-page quiz lays out with questions beside the ID block, so its panel is the half page's
+  /// two-line band (spec 2026-12-06-sheet-100). Asked of the layout once per base and sections.
+  bool get besideId {
+    if (perPage != 1) return false;
+    final key = '${jsonEncode(base)}|${jsonEncode(_sections)}';
+    if (key != _besideKey) {
+      _besideKey = key;
+      try {
+        _beside = topBand(Template.fromJson(layoutSheet({...base, 'sections': _sections, 'id': 0})));
+      } on TemplateError {
+        _beside = false; // the questions have their own error line
+      }
+    }
+    return _beside;
+  }
+
+  String? _besideKey;
+  var _beside = false;
+
+  /// What the teacher's note may be: a half page, or a sheet with questions beside the ID, has room for less.
+  int get noteLimit => perPage > 1 || besideId ? halfNoteLimit : 160;
 
   /// Why the note cannot be printed 2 per page, or null. A note is checked with the real fonts, so it is not known
   /// until [noteChecking] is false.
@@ -268,10 +287,12 @@ class QuizFormValues extends ChangeNotifier {
     noteError = null;
     if (text.isEmpty) return;
     if (length > noteLimit) {
-      noteError = 'Shorten it to $noteLimit characters${perPage > 1 ? ' to fit $perPage per page' : ''}.';
+      final fit = perPage > 1 ? ' to fit $perPage per page' : besideId ? ' to fit ${totalQuestions(_sections)} questions' : '';
+      noteError = 'Shorten it to $noteLimit characters$fit.';
       return;
     }
-    if (perPage < 2) return;
+    final beside = besideId;
+    if (perPage < 2 && !beside) return;
     final Template t;
     try {
       t = Template.fromJson(layoutSheet({...base, 'sections': _sections, 'id': 0}));
@@ -279,15 +300,18 @@ class QuizFormValues extends ChangeNotifier {
       return; // the questions have their own error line
     }
     noteChecking = true;
+    final doesNotFit = beside
+        ? "This note doesn't fit beside ${totalQuestions(_sections)} questions. Shorten it, or use fewer questions."
+        : "This note doesn't fit on a half page. Shorten it, or pick 1 per page.";
     halfNoteFits(t, text).then((ok) {
       if (seq != _noteSeq || _disposed) return;
       noteChecking = false;
-      if (!ok) noteError = "This note doesn't fit on a half page. Shorten it, or pick 1 per page.";
+      if (!ok) noteError = doesNotFit;
       notifyListeners();
     }, onError: (Object _) {
       if (seq != _noteSeq || _disposed) return;
       noteChecking = false;
-      noteError = "This note doesn't fit on a half page. Shorten it, or pick 1 per page.";
+      noteError = doesNotFit;
       notifyListeners();
     });
   }

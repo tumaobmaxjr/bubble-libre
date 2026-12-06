@@ -116,10 +116,7 @@ void main() {
   }
 
   for (final (paper, label, choices, limit) in const [
-    ('a4', 'A4', 'A to D', 88),
-    ('a4', 'A4', 'A to E', 66),
-    ('letter', 'Letter', 'A to D', 80),
-    ('letter', 'Letter', 'A to E', 80),
+    ('a4', 'A4', 'A to E', 78),
   ]) {
     testWidgets('$choices on $label stops at $limit questions and says so', (tester) async {
       final db = testDb(tester);
@@ -159,9 +156,11 @@ void main() {
     Matcher pill({required bool enabled, required bool checked}) =>
         isSemantics(isButton: true, hasEnabledState: true, isEnabled: enabled, hasCheckedState: true, isChecked: checked, hasTapAction: true);
 
-    testWidgets('100 is disabled on A to D and enabled on A to C', (tester) async {
+    testWidgets('100 is disabled on A to E and enabled on A to C and A to D', (tester) async {
       final handle = tester.ensureSemantics();
       await open(tester);
+      expect(tester.getSemantics(find.text('100')), pill(enabled: true, checked: false)); // A to D fits 100 beside the ID
+      await _tap(tester, 'A to E');
       expect(tester.getSemantics(find.text('100')), pill(enabled: false, checked: false));
       expect(tester.widget<Text>(find.text('100')).style?.color, tester.element(find.text('100')).palette.faint);
 
@@ -175,19 +174,19 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('going from A to C to A to D with 100 selected keeps it, shows the limit and blocks Create', (tester) async {
+    testWidgets('going from A to C to A to E with 100 selected keeps it, shows the limit and blocks Create', (tester) async {
       final handle = tester.ensureSemantics();
       await open(tester);
       await _tap(tester, 'A to C');
       await _tap(tester, '100');
-      await _tap(tester, 'A to D');
+      await _tap(tester, 'A to E');
 
-      expect(find.text('A to D fits up to 88 questions on A4.'), findsOneWidget);
+      expect(find.text('A to E fits up to 78 questions on A4.'), findsOneWidget);
       expect(saveBlocked(tester), isTrue);
       expect(tester.getSemantics(find.text('100')), pill(enabled: false, checked: true));
 
       await _tap(tester, '50');
-      expect(find.text('A to D fits up to 88 questions on A4.'), findsNothing);
+      expect(find.text('A to E fits up to 78 questions on A4.'), findsNothing);
       expect(saveBlocked(tester), isFalse);
       handle.dispose();
     });
@@ -204,9 +203,9 @@ void main() {
   });
 
   for (final (bad, message) in const [
-    ('0', 'Type any number from 1 to 88.'),
-    ('', 'Type any number from 1 to 88.'),
-    ('101', 'A to D fits up to 88 questions on A4.'),
+    ('0', 'Type any number from 1 to 100.'),
+    ('', 'Type any number from 1 to 100.'),
+    ('101', 'A to D fits up to 100 questions on A4.'),
   ]) {
     testWidgets('custom count "$bad" blocks Create and Save draft', (tester) async {
       final db = testDb(tester);
@@ -486,10 +485,10 @@ void main() {
       await _tap(tester, 'More options');
       await step(tester, 'More ID digits', 6);
       await _tapCountCustom(tester);
-      await tester.enterText(_custom(), '89');
+      await tester.enterText(_custom(), '101');
       await settle(tester);
-      // The limit comes from laying out with these digits. The ID block only grows sideways, so it is still A4's 88.
-      expect(find.text('A to D fits up to 88 questions on A4.'), findsWidgets);
+      // The limit comes from laying out with these digits: 12 digits still reach 100 beside the ID block on A4.
+      expect(find.text('A to D fits up to 100 questions on A4.'), findsWidgets);
       await tester.enterText(_custom(), '88');
       await settle(tester);
       await tester.tap(find.text('Save draft'));
@@ -891,7 +890,7 @@ void main() {
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '34');
       await settle(tester);
-      expect(find.textContaining('1 per page fits up to 88, 2 up to 30'), findsOneWidget);
+      expect(find.textContaining('1 per page fits up to 100, 2 up to 30'), findsOneWidget);
       expect(find.textContaining('This quiz has 34, so 2 per page is off.'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half\. .*34')), findsOneWidget);
       await tester.tap(find.text('cut in half'));

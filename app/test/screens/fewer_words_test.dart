@@ -10,7 +10,7 @@ import 'harness.dart';
 
 Finder _name() => find.byKey(const ValueKey('quiz-name'));
 Finder _note() => find.byKey(const ValueKey('quiz-instructions'));
-const _noFit = "100 won't fit: A to D fits up to 88 on A4. Pick fewer choices or a custom number.";
+const _noFit = "100 won't fit: A to E fits up to 78 on A4. Pick fewer choices or a custom number.";
 
 Future<void> _tap(WidgetTester tester, String text) async {
   await tester.tap(find.text(text).last);
@@ -96,6 +96,7 @@ void main() {
   testWidgets('a greyed count keeps the count and says why until the next change', (tester) async {
     final handle = tester.ensureSemantics();
     await _open(tester);
+    await _tap(tester, 'A to E'); // A to D now fits 100 on A4
     expect(tester.getSemantics(find.text('100')).hint, _noFit); // heard without a tap
     await _tap(tester, '100');
     expect(find.text(_noFit), findsOneWidget);
@@ -147,6 +148,40 @@ void main() {
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
 
+  testWidgets('a quiz laid out beside the ID has the two-line note: 60 characters, said with its question count', (tester) async {
+    await _open(tester);
+    await tester.enterText(_name(), 'Quiz');
+    await _tap(tester, 'More options');
+    await tester.enterText(_note(), 'x' * 85); // the field stops growing past its limit, so type first
+    await settle(tester);
+    await _tap(tester, '100');
+    expect(tester.widget<Text>(find.text('85 / 60')).style?.color, Palette.light.red);
+    expect(find.text('Shorten it to 60 characters to fit 100 questions.'), findsOneWidget);
+    expect(saveBlocked(tester), isTrue);
+  });
+
+  testWidgets('a note that passes the length but not the band says so; the same note at 50 questions is fine', (tester) async {
+    await _open(tester);
+    await tester.enterText(_name(), 'Quiz');
+    await _tap(tester, 'More options');
+    for (var i = 0; i < 6; i++) {
+      await tester.tap(find.byTooltip('More ID digits')); // 12 digits leave the least room beside the ID block
+      await settle(tester);
+    }
+    await tester.enterText(_note(), '%' * 60); // wider than W: 60 of them do not fit two lines
+    await _tap(tester, '50');
+    await settle(tester);
+    expect(find.textContaining("doesn't fit"), findsNothing);
+    await _tap(tester, '100');
+    await settle(tester);
+    expect(find.text("This note doesn't fit beside 100 questions. Shorten it, or use fewer questions."), findsOneWidget);
+    expect(saveBlocked(tester), isTrue);
+    await _tap(tester, '50');
+    await settle(tester);
+    expect(find.textContaining("doesn't fit"), findsNothing);
+    expect(saveBlocked(tester), isFalse);
+  });
+
   testWidgets('an old note over 160 on 1 per page says to shorten it', (tester) async {
     final db = testDb(tester);
     final from = (await tester.runAsync(() async {
@@ -177,6 +212,7 @@ void main() {
       await _tap(tester, 'cut in half');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
+      await _tap(tester, 'A to E'); // A to D now fits 100 on A4
       await _tap(tester, '100');
       // no textContrastGuideline: it reads this 13 px muted line's soft edges as its colour; contrast_test holds muted on paper
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

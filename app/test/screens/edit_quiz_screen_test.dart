@@ -170,7 +170,7 @@ void main() {
     await tester.enterText(_custom(), '101');
     await settle(tester);
     expect(saveBlocked(tester), isTrue);
-    expect(find.text('A to D fits up to 88 questions on A4.'), findsOneWidget);
+    expect(find.text('A to D fits up to 100 questions on A4.'), findsOneWidget);
   });
 
   group('a printed quiz', () {
