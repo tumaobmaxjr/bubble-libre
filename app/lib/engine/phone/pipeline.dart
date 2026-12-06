@@ -190,26 +190,24 @@ cv.Mat darknessMap(cv.Mat aligned, double bubbleDiameterMm) {
   return dark;
 }
 
-/// Zero-mean kernel that responds to a printed bubble outline of radius [r].
+/// Zero-mean kernel that responds to a printed bubble outline of radius [r]: the ring against the paper just
+/// outside it. The inside weighs nothing: it is the student's, and a shaded row once snapped onto paper (ADR-0005).
 cv.Mat _ringKernel(double r) {
   final big = (r + 0.8 * pxPerMm).ceil(), n = 2 * big + 1;
-  final ring = List.filled(n * n, false), disk = List.filled(n * n, false);
-  var nRing = 0, nRest = 0;
+  final ring = List.filled(n * n, false), outside = List.filled(n * n, false);
+  var nRing = 0, nOut = 0;
   for (var y = -big; y <= big; y++) {
     for (var x = -big; x <= big; x++) {
       final i = (y + big) * n + x + big, rr = math.sqrt(x * x + y * y);
       ring[i] = (rr - r).abs() <= 0.3 * pxPerMm;
-      disk[i] = rr <= big;
-      if (ring[i]) {
-        nRing++;
-      } else if (disk[i]) {
-        nRest++;
-      }
+      outside[i] = rr > r + 0.3 * pxPerMm && rr <= big;
+      if (ring[i]) nRing++;
+      if (outside[i]) nOut++;
     }
   }
-  final rest = -nRing / nRest;
+  final rest = -nRing / nOut;
   return cv.Mat.fromList(
-      n, n, cv.MatType.CV_32FC1, [for (var i = 0; i < n * n; i++) ring[i] ? 1.0 : (disk[i] ? rest : 0.0)]);
+      n, n, cv.MatType.CV_32FC1, [for (var i = 0; i < n * n; i++) ring[i] ? 1.0 : (outside[i] ? rest : 0.0)]);
 }
 
 /// For each question, the small (dx, dy) in px that best matches the printed outlines.
@@ -258,8 +256,13 @@ double _meanAt(Float32List img, int w, int cx, int cy, List<(int, int)> offsets)
   return sum / offsets.length;
 }
 
-/// Mean darkness inside each bubble, ignoring the printed outline.
-Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts) {
+/// The darkness a quarter of each bubble's inside stays under: scan.py `fill_scores(..., stat=quarter)`.
+Map<String, List<List<double>>> quarterScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts) =>
+    fillScores(dark, t, shifts, stat: (v) => _percentile(v, 25));
+
+/// Mean darkness inside each bubble, ignoring the printed outline (or another [stat] of those pixels).
+Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts,
+    {double Function(List<num>)? stat}) {
   final inner = t.bubbleDiameterMm / 2 * 0.6 * pxPerMm;
   final big = inner.ceil();
   final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner);
@@ -273,7 +276,10 @@ Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, 
               () {
                 final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);
                 final cx = pyRound(p.dx * pxPerMm + dx), cy = pyRound(p.dy * pxPerMm + dy);
-                return big <= cx && cx < w - big && big <= cy && cy < h - big ? _meanAt(px, w, cx, cy, mask) : 0.0;
+                if (!(big <= cx && cx < w - big && big <= cy && cy < h - big)) return 0.0;
+                return stat == null
+                    ? _meanAt(px, w, cx, cy, mask)
+                    : stat([for (final (x, y) in mask) px[(cy + y) * w + cx + x]]);
               }()
           ]
       ]

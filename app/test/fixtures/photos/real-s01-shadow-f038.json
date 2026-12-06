@@ -169,6 +169,12 @@
     ]
    ],
    "suggestion": "B"
+  },
+  {
+   "question": "q45",
+   "reason": "ambiguous",
+   "cells": [],
+   "suggestion": "C"
   }
  ],
  "markers_found": 4,

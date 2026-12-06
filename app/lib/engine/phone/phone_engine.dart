@@ -3,6 +3,7 @@
 /// reference by test/engine/photo_parity_test.dart.
 library;
 
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -49,8 +50,18 @@ class PhoneEngine implements Engine {
       final contrast = outlineContrast(dark, t, shifts);
       alignedBright = align(bright, t, markers);
       final blown = clipped(alignedBright, plateau(bright), t, shifts);
-      final scores = compensateContrast(fillScores(dark, t, shifts), contrast);
-      final th = sheetThresholds([for (final s in scores.values) for (final row in s) ...row]);
+      final raw = compensateContrast(fillScores(dark, t, shifts), contrast);
+      final th = sheetThresholds([for (final s in raw.values) for (final row in s) ...row]);
+      final scores = solidMarks(raw, compensateContrast(quarterScores(dark, t, shifts), contrast), th);
+      // a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
+      final far = {
+        for (final MapEntry(key: qid, value: (dx, dy)) in shifts.entries)
+          if (math.max(dx.abs(), dy.abs()) >= farShiftMm * pxPerMm) qid
+      };
+      final plain = far.isEmpty
+          ? null
+          : solidMarks(compensateContrast(fillScores(dark, t, {}), contrast),
+              compensateContrast(quarterScores(dark, t, {}), contrast), th);
       final washed = markerInk(dark, t) < washedInk;
 
       final responses = <String, Object?>{};
@@ -58,6 +69,9 @@ class PhoneEngine implements Engine {
       for (final q in t.questions) {
         var (value, fl) = readQuestion(q, scores[q.id]!, th);
         responses[q.id] = value;
+        if (fl.isEmpty && far.contains(q.id) && jsonEncode(readQuestion(q, plain![q.id]!, th).$1) != jsonEncode(value)) {
+          fl = [Flag(questionId: q.id, reason: 'ambiguous', cells: [], suggestion: value)];
+        }
         if ((contrast[q.id]! < lowContrast || blown[q.id]!) && fl.isEmpty) {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
         }

@@ -50,6 +50,20 @@ bool misaligned(Map<String, (double, double)> shifts) {
   return far >= maxFarFraction * math.max(shifts.length, 1);
 }
 
+/// A bubble that scores as a mark while a quarter of its inside is still paper is a line or a tick through it, not
+/// a shaded mark: score it unsure, so it is flagged, never read (scan.py `solid_marks`, ADR-0005).
+Map<String, List<List<double>>> solidMarks(
+    Map<String, List<List<double>>> scores, Map<String, List<List<double>>> quarters, Thresholds th) {
+  final unsure = (th.low + th.high) / 2;
+  return {
+    for (final MapEntry(key: qid, value: s) in scores.entries)
+      qid: [
+        for (var r = 0; r < s.length; r++)
+          [for (var c = 0; c < s[r].length; c++) s[r][c] >= th.high && quarters[qid]![r][c] < th.low ? unsure : s[r][c]]
+      ]
+  };
+}
+
 /// Scale up fill scores where outlines show lost contrast. Only ever boosts, so it cannot hide a mark.
 Map<String, List<List<double>>> compensateContrast(
     Map<String, List<List<double>>> scores, Map<String, double> contrast) {
@@ -157,7 +171,8 @@ int _best(List<int> cols, List<double> scores) =>
     case 'multi':
       final row = scores[0];
       final chosen = [for (var c = 0; c < row.length; c++) if (row[c] >= th.high) q.colLabels[c]];
-      final unsure = [for (var c = 0; c < row.length; c++) if (th.low <= row[c] && row[c] < th.high) c];
+      // a ghost too, as in a one-per-row question: a mark under glare can sink to a trace (ADR-0005)
+      final unsure = [for (var c = 0; c < row.length; c++) if (th.ghost <= row[c] && row[c] < th.high) c];
       if (unsure.isNotEmpty) {
         flags.add(Flag(questionId: q.id, reason: 'ambiguous', cells: [for (final c in unsure) (0, c)], suggestion: chosen));
         return (null, flags);

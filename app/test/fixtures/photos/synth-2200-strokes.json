@@ -1,0 +1,124 @@
+{
+ "template_id": 1,
+ "responses": {
+  "student_id": "",
+  "q41": "",
+  "r1": null,
+  "m1": [
+   null,
+   null,
+   null
+  ],
+  "q1": null,
+  "q2": null,
+  "q3": null,
+  "q4": null,
+  "q5": null,
+  "q6": null,
+  "q7": null,
+  "q8": null,
+  "q9": null,
+  "q10": null,
+  "q11": null,
+  "q12": null,
+  "q13": null,
+  "q14": null,
+  "q15": null,
+  "q16": null,
+  "q17": null,
+  "q18": null,
+  "q19": null,
+  "q20": null,
+  "q21": null,
+  "q22": null,
+  "q23": null,
+  "q24": null,
+  "q25": null,
+  "q26": null,
+  "q27": null,
+  "q28": null,
+  "q29": null,
+  "q30": null,
+  "q31": null,
+  "q32": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "E"
+  ],
+  "q33": [],
+  "q34": [],
+  "q35": [],
+  "q36": null,
+  "q37": null,
+  "q38": null,
+  "q39": null,
+  "q40": null,
+  "q42": null,
+  "q43": null,
+  "q44": null,
+  "q45": null,
+  "q46": null
+ },
+ "flags": [
+  {
+   "question": "student_id",
+   "reason": "blank",
+   "cells": [],
+   "suggestion": null
+  },
+  {
+   "question": "q1",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": "B"
+  },
+  {
+   "question": "q31",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     0
+    ]
+   ],
+   "suggestion": [
+    "C"
+   ]
+  }
+ ],
+ "markers_found": 4,
+ "thresholds": {
+  "empty": 0.038,
+  "filled": 0.495,
+  "ghost": 0.106,
+  "low": 0.198,
+  "high": 0.335
+ },
+ "template": "sample-quiz",
+ "label": {
+  "responses": {
+   "q1": null,
+   "q31": [
+    "C"
+   ],
+   "q32": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+   ]
+  },
+  "expect_flags": [
+   "q1",
+   "q31"
+  ]
+ }
+}

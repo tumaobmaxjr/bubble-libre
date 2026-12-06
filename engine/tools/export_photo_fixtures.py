@@ -228,6 +228,28 @@ def glare(sheets: dict) -> None:
             "responses": f.labels, "expect_flags": sorted(f.expect_flags), "faint_in_glare": q}})
 
 
+def strokes(sheets: dict) -> None:
+    """A pen line through a blank bubble (single and multi-select) and a row with every bubble shaded: the
+    reference flags the lines and reads the row (ADR-0005, 2026-12-06), and the phone must too."""
+    name = "sample-quiz"
+    t = from_dict(sheets[name])
+    rng = np.random.default_rng(2200)
+    img, ppm = render(t, SYNTH_DPI), SYNTH_DPI / 25.4
+    for c in range(5):
+        draw_mark(img, t.question("q32").centers[0, c], t, SYNTH_DPI, "pencil", rng)
+    draw_mark(img, t.question("q31").centers[0, 2], t, SYNTH_DPI, "pencil", rng)
+    for qid, col in (("q31", 0), ("q1", 1)):  # lines ending in the gaps beside the bubble
+        x, y = t.question(qid).centers[0, col]
+        cv2.line(img, (int((x - 3.2) * ppm), int(y * ppm)), (int((x + 3.2) * ppm), int(y * ppm)), 40,
+                 max(1, int(0.8 * ppm)), cv2.LINE_AA)
+    photo = photograph(img, rng, size=SYNTH_SIZE, realism="hard", dpi=SYNTH_DPI, shadow=False)
+    jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), SYNTH_QUALITY)
+    ref = reference(jpeg, sheets[name])
+    assert {"q1", "q31"} <= {f["question"] for f in ref["flags"]} and ref["responses"]["q32"] == list("ABCDE"), ref
+    write("synth-2200-strokes", jpeg, {**ref, "template": name, "label": {
+        "responses": {"q1": None, "q31": ["C"], "q32": list("ABCDE")}, "expect_flags": ["q1", "q31"]}})
+
+
 def main() -> None:
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
@@ -242,6 +264,7 @@ def main() -> None:
     synthetic(sheets)
     half_pages()
     glare(sheets)
+    strokes(sheets)
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:

@@ -89,9 +89,9 @@
  "thresholds": {
   "empty": 0.033,
   "filled": 0.781,
-  "ghost": 0.145,
+  "ghost": 0.146,
   "low": 0.295,
-  "high": 0.519
+  "high": 0.52
  },
  "template": "50-abcd",
  "label": {

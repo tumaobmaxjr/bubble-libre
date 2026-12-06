@@ -84,6 +84,14 @@
     ],
     [
      1,
+     4
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     1,
      5
     ],
     [
@@ -137,11 +145,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.122,
+  "empty": 0.123,
   "filled": 0.737,
-  "ghost": 0.214,
-  "low": 0.337,
-  "high": 0.521
+  "ghost": 0.215,
+  "low": 0.338,
+  "high": 0.522
  },
  "template": "50-abcd",
  "label": {
