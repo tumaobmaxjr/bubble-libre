@@ -123,14 +123,15 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('an invalid pass mark shows only the range, never an old count', (tester) async {
+  testWidgets('an invalid pass mark shows its reason, never an old count or the helper', (tester) async {
     await _open(tester);
     await _tap(tester, 'Custom'); // the pass mark's: the last one
     expect(find.text('14 of 20 to pass\nAny number from 1 to 100'), findsOneWidget);
     for (final bad in ['0', '', '101']) {
       await tester.enterText(find.byKey(const ValueKey('custom-pass')), bad);
       await settle(tester);
-      expect(find.text('Any number from 1 to 100'), findsOneWidget, reason: '"$bad"');
+      expect(find.text('Type a number from 1 to 100.'), findsOneWidget, reason: '"$bad"');
+      expect(find.text('Any number from 1 to 100'), findsNothing, reason: 'the reason replaces the helper: "$bad"');
       expect(find.textContaining('to pass'), findsNothing, reason: '"$bad"');
     }
   });

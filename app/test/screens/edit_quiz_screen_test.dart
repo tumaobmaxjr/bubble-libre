@@ -170,7 +170,7 @@ void main() {
     await tester.enterText(_custom(), '101');
     await settle(tester);
     expect(saveBlocked(tester), isTrue);
-    expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
+    expect(find.text('A to D fits up to 88 questions on A4.'), findsOneWidget);
   });
 
   group('a printed quiz', () {
@@ -579,14 +579,14 @@ void main() {
       expect(saveOn(tester), isTrue);
       await tickRizal(tester);
       const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
-      expect(find.widgetWithText(FormError, line), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, line), findsOneWidget); // the footer keeps its summary
       expect(find.textContaining('Use 12 digits'), findsNothing);
       expect(find.textContaining('ID digits set to'), findsNothing);
       await _tap(tester, 'More options');
       expect(find.text('6'), findsOneWidget);
       expect(saveOn(tester), isFalse);
       await _tap(tester, 'Save changes'); // on, but it only reveals
-      expect(find.widgetWithText(FormError, 'Fix 1 thing above: Classes.'), findsOneWidget);
+      expect(find.text('Fix 1 thing.'), findsOneWidget);
       expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
       await _tap(tester, 'Grade 8 Rizal');
       expect(find.text(line), findsNothing);
@@ -605,7 +605,7 @@ void main() {
         if (scanned) await _sheet(tester, db, id, c);
         await _pump(tester, db, id);
         const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
-        expect(find.widgetWithText(FormError, line), findsOneWidget); // under Classes, not in the footer
+        expect(find.widgetWithText(FieldProblem, line), findsOneWidget); // under Classes, not in the footer
         expect(saveOn(tester), isTrue);
 
         // a class ticked now still blocks, and the line is about it
@@ -614,7 +614,7 @@ void main() {
         await _tap(tester, 'Classes');
         await _tap(tester, 'Add another class');
         await _tap(tester, 'Grade 8 Narra');
-        expect(find.widgetWithText(FormError, line.replaceFirst('Rizal', 'Narra')), findsNWidgets(2));
+        expect(find.widgetWithText(FieldProblem, line.replaceFirst('Rizal', 'Narra')), findsOneWidget);
         expect(saveOn(tester), isFalse);
         await _tap(tester, 'Grade 8 Narra');
         expect(saveOn(tester), isTrue);
@@ -633,7 +633,7 @@ void main() {
       expect(saveOn(tester), isTrue); // the printed layout is kept: a warning only
       await tester.tap(find.text('50').first); // the count's pill; the pass mark has one too
       await settle(tester);
-      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsOneWidget);
       expect(saveOn(tester), isFalse);
       await _tap(tester, 'Use 12 digits');
       expect(saveOn(tester), isTrue);
@@ -650,7 +650,7 @@ void main() {
       final c = await longClass(tester, db);
       await tester.runAsync(() => db.setQuizClasses(id, [c]));
       await _pump(tester, db, id);
-      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsOneWidget);
       expect(saveOn(tester), isFalse);
       await _tap(tester, 'Use 12 digits');
       expect(saveOn(tester), isTrue);

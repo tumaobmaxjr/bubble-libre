@@ -177,8 +177,8 @@ class _ClassPickerSheetState extends ConsumerState<ClassPickerSheet> {
                     ),
                     if (problem != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Semantics(liveRegion: true, child: FormError(problem, action: ids?.use == null ? null : UseDigitsButton(ids!.use!, onPressed: () => v.digits = ids.use!))),
+                        padding: const EdgeInsets.only(top: 4),
+                        child: FieldProblem(problem, action: ids?.use == null ? null : UseDigitsButton(ids!.use!, onPressed: () => v.digits = ids.use!)),
                       )
                     else if (_note != null)
                       Padding(

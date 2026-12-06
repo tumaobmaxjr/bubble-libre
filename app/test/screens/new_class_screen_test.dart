@@ -115,7 +115,7 @@ void main() {
     await tester.enterText(_name(), 'Grade 8');
     await tester.enterText(_hex(), '#12');
     await settle(tester);
-    expect(find.text('Type a colour like #1F8F8F.'), findsNWidgets(2)); // by the colour and in the footer
+    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget); // by the colour only; the footer keeps its place
     expect(saveBlocked(tester), isTrue);
     await tester.tap(find.text('Create class'), warnIfMissed: false);
     await settle(tester);

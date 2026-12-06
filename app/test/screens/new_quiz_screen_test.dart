@@ -130,13 +130,13 @@ void main() {
       await _tap(tester, '100');
       await _tap(tester, choices);
       final message = find.text('$choices fits up to $limit questions on $label.');
-      expect(message, findsNWidgets(2)); // by the count and in the footer
+      expect(message, findsOneWidget); // under the count; the footer keeps its summary
       expect(saveBlocked(tester), isTrue);
 
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '${limit + 1}');
       await settle(tester);
-      expect(message, findsNWidgets(2));
+      expect(message, findsOneWidget);
       expect(saveBlocked(tester), isTrue);
 
       await tester.enterText(_custom(), '$limit');
@@ -182,7 +182,7 @@ void main() {
       await _tap(tester, '100');
       await _tap(tester, 'A to D');
 
-      expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
+      expect(find.text('A to D fits up to 88 questions on A4.'), findsOneWidget);
       expect(saveBlocked(tester), isTrue);
       expect(tester.getSemantics(find.text('100')), pill(enabled: false, checked: true));
 
@@ -217,7 +217,7 @@ void main() {
       await tester.enterText(_custom(), bad);
       await settle(tester);
       expect(saveBlocked(tester), isTrue);
-      expect(find.text(message), findsNWidgets(2));
+      expect(find.text(message), findsOneWidget);
 
       await tester.enterText(_custom(), '88');
       await settle(tester);
@@ -235,7 +235,7 @@ void main() {
     expect(find.text('Type any number that fits. The answer sheet prints with exactly that many rows.'), findsOneWidget);
     await tester.enterText(_custom(), '101');
     await settle(tester);
-    expect(find.text('True / False fits up to 100 questions on A4.'), findsNWidgets(2));
+    expect(find.text('True / False fits up to 100 questions on A4.'), findsOneWidget);
     expect(saveBlocked(tester), isTrue);
     await tester.enterText(_custom(), '100');
     await settle(tester);
@@ -558,8 +558,12 @@ void main() {
       expect(find.text(raised), findsNothing); // nothing was raised
       await _tap(tester, 'More options');
       await lower(tester, 6);
-      expect(find.text(rizal), findsNWidgets(2)); // under Classes and in the footer
-      expect(find.widgetWithText(FormError, rizal), findsNWidgets(2));
+      expect(find.text(rizal), findsOneWidget); // under Classes only: the footer keeps its summary
+      expect(find.widgetWithText(FieldProblem, rizal), findsOneWidget);
+      expect(find.text('Use 12 digits'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.textContaining('· Grade 8 Rizal ·'), findsOneWidget); // the footer keeps its summary, and no "Fix" before a tap
+      expect(find.textContaining('Fix '), findsNothing);
       expect(enabled(tester), isFalse);
       // the keyboard's Done saves nothing either
       await tester.enterText(_name(), 'Math Quiz 5');
@@ -597,7 +601,7 @@ void main() {
       await _tap(tester, 'Grade 8 Rizal');
       await _tap(tester, 'More options');
       await lower(tester, 6);
-      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsNWidgets(2));
+      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsOneWidget);
       expect(find.textContaining('Use '), findsNothing);
     });
 
@@ -645,9 +649,9 @@ void main() {
       }
       await _tap(tester, 'More options');
       await lower(tester, 6);
-      expect(find.text('IDs in Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(find.text('IDs in Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 6.'), findsOneWidget);
       await lower(tester, 1);
-      expect(find.text('IDs in Grade 8 Malunggay, Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 5.'), findsNWidgets(2));
+      expect(find.text('IDs in Grade 8 Malunggay, Grade 8 Narra and Grade 8 Rizal have up to 12 digits. This sheet holds 5.'), findsOneWidget);
     });
 
     testWidgets('a removed student\'s long ID is ignored', (tester) async {
@@ -667,7 +671,7 @@ void main() {
       await open(tester, db);
       await _tap(tester, 'Classes');
       await _tap(tester, 'Grade 8 Rizal');
-      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsNWidgets(2));
+      expect(find.text('IDs in Grade 8 Rizal have 14 digits. An answer sheet holds at most 12. Shorten them in the class list.'), findsOneWidget);
       expect(find.textContaining('ID digits set to'), findsNothing);
       expect(find.textContaining('Use '), findsNothing);
       expect(find.textContaining('· 12 ID digits'), findsOneWidget);

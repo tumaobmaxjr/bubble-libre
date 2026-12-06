@@ -44,7 +44,8 @@ void main() {
   testWidgets('a fresh New quiz shows no red; a tap on Next marks the empty name, focuses it and saves nothing', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
-    expect(find.byType(FormError), findsNothing);
+    expect(find.byType(FieldProblem), findsNothing);
+    expect(find.textContaining('Fix '), findsNothing);
     expect(_colorOf(tester, 'Quiz name'), Palette.light.muted);
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await settle(tester);
@@ -52,17 +53,19 @@ void main() {
     await _tap(tester, find.text('Next: answer key'));
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
     expect(find.text(_noName), findsOneWidget);
-    expect(find.widgetWithText(FormError, 'Fix 1 thing above: Quiz name.'), findsOneWidget);
+    expect(find.text('Fix 1 thing.'), findsOneWidget);
+    expect(_colorOf(tester, 'Fix 1 thing.'), Palette.light.red);
     expect(_colorOf(tester, _noName), Palette.light.red);
-    expect(_colorOf(tester, 'Quiz name'), Palette.light.red);
+    expect(_colorOf(tester, 'Quiz name'), Palette.light.muted, reason: 'the label keeps its look: the border and the reason say it');
+    expect(find.byIcon(Icons.error_outline), findsNothing);
     expect(tester.widget<EditableText>(find.descendant(of: _name(), matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
     expect(tester.getRect(_name()).top, greaterThanOrEqualTo(0));
     expect(tester.getRect(_name()).bottom, lessThan(640));
-    expect(tester.getRect(find.text('Quiz name')).top, greaterThanOrEqualTo(tester.getRect(find.byType(ListView)).top), reason: 'its red label shows too');
 
     await tester.enterText(_name(), 'Math Quiz 4');
     await settle(tester);
-    expect(find.byType(FormError), findsNothing);
+    expect(find.byType(FieldProblem), findsNothing);
+    expect(find.textContaining('Fix '), findsNothing);
   });
 
   testWidgets('Save draft with an empty name is a problem too', (tester) async {
@@ -73,16 +76,23 @@ void main() {
     expect(find.text(_noName), findsOneWidget);
   });
 
-  testWidgets('a typed pass mark of 0 is red at once, and the footer names both problems in screen order', (tester) async {
+  testWidgets('a typed pass mark of 0 is red at once, and the footer only counts both problems after a tap', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
     await _badPassMark(tester);
     expect(find.text(_badPass), findsOneWidget);
     expect(_colorOf(tester, _badPass), Palette.light.red);
-    expect(_colorOf(tester, 'Pass mark'), Palette.light.red);
+    expect(_colorOf(tester, 'Pass mark'), Palette.light.muted);
+    expect(find.text('Any number from 1 to 100'), findsNothing, reason: 'the reason replaces the helper that says the same');
     expect(find.text(_noName), findsNothing); // not until a tap
+    expect(find.textContaining('Fix '), findsNothing); // the footer shows its summary, not the problem
+    expect(find.textContaining('20 questions'), findsOneWidget);
     await _tap(tester, find.text('Next: answer key'));
-    expect(find.widgetWithText(FormError, 'Fix 2 things above: Quiz name, Pass mark.'), findsOneWidget);
+    expect(find.text('Fix 2 things.'), findsOneWidget);
+    expect(find.text(_noName), findsOneWidget);
+    expect(find.text(_badPass), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(tester.widget<EditableText>(find.descendant(of: _name(), matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
 
@@ -109,7 +119,7 @@ void main() {
     expect(find.byKey(const ValueKey('quiz-instructions')), findsNothing);
     await _tap(tester, find.text('Next: answer key'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsOneWidget);
-    expect(find.widgetWithText(FormError, 'Fix 1 thing above: Instructions.'), findsOneWidget);
+    expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
 
@@ -159,7 +169,7 @@ void main() {
     await settle(tester);
     await _tap(tester, find.text('Save changes'));
     expect(find.text(_noName), findsOneWidget);
-    expect(find.widgetWithText(FormError, 'Fix 1 thing above: Quiz name.'), findsOneWidget);
+    expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect((await tester.runAsync(() => db.getQuiz(id)))!.name, 'Math Quiz 3');
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Quiz page'), findsOneWidget);
@@ -170,11 +180,14 @@ void main() {
     await pumpScreen(tester, db, const NewClassScreen(), height: 640);
     await tester.enterText(find.byKey(const ValueKey('class-hex')), '#12');
     await settle(tester);
-    expect(find.text('Type a colour like #1F8F8F.'), findsWidgets);
+    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget); // under the field, not in the footer
+    expect(find.textContaining('Fix '), findsNothing); // before a tap the footer shows no problem
     await _tap(tester, find.text('Create class'));
-    expect(find.widgetWithText(FormError, 'Fix 2 things above: Name, Colour.'), findsOneWidget);
-    expect(_colorOf(tester, 'Name'), Palette.light.red);
-    expect(_colorOf(tester, 'Colour'), Palette.light.red);
+    expect(find.text('Fix 2 things.'), findsOneWidget);
+    expect(find.text(_noClassName), findsOneWidget);
+    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget);
+    expect(_colorOf(tester, 'Name'), Palette.light.muted);
+    expect(_colorOf(tester, 'Colour'), Palette.light.muted);
     expect(await tester.runAsync(db.allClassLists), isEmpty);
   });
 
@@ -199,7 +212,7 @@ void main() {
     expect(await tester.runAsync(db.allClassLists), isEmpty);
     expect(find.text(_noClassName), findsOneWidget);
     expect(_colorOf(tester, _noClassName), Palette.light.red);
-    expect(find.widgetWithText(FormError, 'Fix 1 thing above: Name.'), findsOneWidget);
+    expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect(find.bySemanticsLabel('Name, $_noClassName'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
     await settle(tester);
@@ -225,6 +238,16 @@ void main() {
       await _tap(tester, find.text('Next: answer key'));
       await expectGuidelines(tester);
       await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_problems$suffix.png'));
+    });
+
+    testWidgets('new_class_problems$suffix', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewClassScreen(), width: 390, height: 760, brightness: brightness);
+      await tester.enterText(find.byKey(const ValueKey('class-hex')), '#1F8F');
+      await settle(tester);
+      await _tap(tester, find.text('Create class'));
+      await expectGuidelines(tester);
+      await expectLater(find.byType(NewClassScreen), matchesGoldenFile('goldens/new_class_problems$suffix.png'));
     });
   }
 }

@@ -184,12 +184,11 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           listenable: v,
           builder: (context, _) {
             final ids = idProblem(v, choices)?.text;
-            final problem = ids ?? v.error;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
               title: 'New quiz',
-              summary: problem != null ? FormError(problem) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
+              summary: Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
               onSecondary: v.noteChecking ? null : () => _saveDraft(v), // busy: the note is not checked yet
               primary: _keyMethod == _KeyMethod.typeIn ? 'Next: answer key' : 'Create and print',

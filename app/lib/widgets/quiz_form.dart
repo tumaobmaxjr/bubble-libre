@@ -468,7 +468,7 @@ class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key, this.problem, this.size = 14, this.gap = 6});
   final String text;
 
-  /// What is wrong with the field: the label turns red, gains the error glyph and is read with this.
+  /// What is wrong with the field: the label looks as usual (the border and the reason say it) and is read with this.
   final String? problem;
   final double size, gap;
 
@@ -477,11 +477,8 @@ class FieldLabel extends StatelessWidget {
     final p = context.palette;
     final label = Text(text,
         semanticsLabel: problem == null ? null : '$text, $problem',
-        style: sheetText(size, weight: FontWeight.w700, color: problem == null ? p.muted : p.red));
-    return Padding(
-      padding: EdgeInsets.only(bottom: gap),
-      child: problem == null ? label : Row(spacing: 6, children: [Icon(Icons.error_outline, size: 16, color: p.red), Flexible(child: label)]),
-    );
+        style: sheetText(size, weight: FontWeight.w700, color: p.muted));
+    return Padding(padding: EdgeInsets.only(bottom: gap), child: label);
   }
 }
 
@@ -698,7 +695,7 @@ class _FormPageState extends State<FormPage> {
   Widget build(BuildContext context) {
     final FormPage(:closeIcon, :closeLabel, :centered, :note, :eyebrow, :title, :children, :secondary, :primary, :primaryIcon, :problems) = widget;
     final summary = widget.revealed && problems.isNotEmpty
-        ? FormError('Fix ${plural(problems.length, 'thing')} above: ${problems.map((x) => x.field).join(', ')}.')
+        ? Text('Fix ${plural(problems.length, 'thing')}.', style: sheetText(14, weight: FontWeight.w700, color: context.palette.red))
         : widget.summary;
     final p = context.palette;
     final stacked = largeText(context);
@@ -828,14 +825,26 @@ class FormError extends StatelessWidget {
       ]);
 }
 
-/// A problem's reason under its field, read out when it first shows.
+/// A problem's reason under its field: one red line, read out when it first shows.
 class FieldProblem extends StatelessWidget {
-  const FieldProblem(this.text, {super.key});
+  const FieldProblem(this.text, {super.key, this.action});
   final String text;
 
+  /// A button under the words that fixes it.
+  final Widget? action;
+
   @override
-  Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, container: true, child: FormError(text)));
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(text, style: sheetText(14, weight: FontWeight.w700, color: context.palette.red)),
+            if (action != null) Transform.translate(offset: const Offset(-12, 0), child: action), // its words line up with the line's
+          ]),
+        ),
+      );
 }
 
 /// The red box of a field with a problem, in place of the theme's usual one.
@@ -1191,7 +1200,7 @@ class _QuizFormState extends State<QuizForm> {
   /// and a chevron.
   Widget _collapsible(Palette p, String title, String summary, bool open, VoidCallback toggle, List<Widget> children, {String? problem}) {
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(border: Border.all(color: problem == null ? p.outline : p.red), borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Semantics(
@@ -1206,7 +1215,7 @@ class _QuizFormState extends State<QuizForm> {
               child: Row(spacing: 12, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (problem == null) Text(title, style: sheetText(15, weight: FontWeight.w700)) else FieldLabel(title, problem: problem, size: 15, gap: 0),
+                    Text(title, semanticsLabel: problem == null ? null : '$title, $problem', style: sheetText(15, weight: FontWeight.w700)),
                     if (summary.isNotEmpty)
                       Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(12, color: p.muted)),
                   ]),
@@ -1389,7 +1398,8 @@ class _QuizFormState extends State<QuizForm> {
               ]),
             ),
             // a value that can't be used has no count: the last good one would read as its own
-            Expanded(child: Text([if (bad == null && right.isNotEmpty) right, 'Any number from 1 to 100'].join('\n'), style: sheetText(13, color: p.muted).copyWith(height: 1.35))),
+            // the reason says the range, so the helper steps aside while it shows
+            Expanded(child: bad != null ? const SizedBox.shrink() : Text([if (right.isNotEmpty) right, 'Any number from 1 to 100'].join('\n'), style: sheetText(13, color: p.muted).copyWith(height: 1.35))),
             ]),
             if (bad != null) FieldProblem(bad),
           ]),
@@ -1477,13 +1487,13 @@ class _QuizFormState extends State<QuizForm> {
   /// Under the Classes box: IDs the sheet can't hold, or that the digits were raised, or that no class is ticked.
   Widget? _underClasses(Palette p) {
     if (idProblem(_v, widget.classes, locked: widget.keepsPrint) case final problem?) {
-      return _gap(Semantics(
-        liveRegion: true,
-        child: FormError(
+      return _gap(
+        top: 0,
+        FieldProblem(
           problem.text,
           action: problem.use == null ? null : UseDigitsButton(problem.use!, onPressed: () => _v.digits = problem.use!),
         ),
-      ));
+      );
     }
     if (_v.raisedNote case final note?) return _gap(top: 8, Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.4)));
     if (widget.editing || widget.classes.any((c) => _v.classIds.contains(c.id))) return null;

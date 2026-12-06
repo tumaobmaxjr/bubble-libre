@@ -141,13 +141,13 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         if (mounted) _openClass(id);
       });
 
-  /// A field's label: 14/700 muted, with an optional icon; red with the error glyph on a [problem].
-  Widget _label(String text, {BoardIcon? icon, double bottom = 6, bool problem = false}) {
-    final color = problem ? context.palette.red : context.palette.muted;
+  /// A field's label: 14/700 muted, with an optional icon. A problem shows in the field's border and the reason under it.
+  Widget _label(String text, {BoardIcon? icon, double bottom = 6}) {
+    final color = context.palette.muted;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Row(spacing: 6, children: [
-        if (problem) Icon(Icons.error_outline, size: 16, color: color) else if (icon != null) icon(size: 16, color: color),
+        if (icon != null) icon(size: 16, color: color),
         Expanded(child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: color))),
       ]),
     );
@@ -250,10 +250,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         },
       );
 
-  Widget _section(String label, Widget child, {Key? key, double top = 22, BoardIcon? icon, double bottom = 8, bool problem = false, Widget? after}) => Padding(
+  Widget _section(String label, Widget child, {Key? key, double top = 22, BoardIcon? icon, double bottom = 8, Widget? after}) => Padding(
         key: key,
         padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_label(label, icon: icon, bottom: bottom, problem: problem), child, ?after]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_label(label, icon: icon, bottom: bottom), child, ?after]),
       );
 
   /// Paper or ink, whichever stands out more on the swatch: a paper tick on Cyan would be 2.97:1.
@@ -405,7 +405,6 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
       closeLabel: editing ? 'Close' : 'Close without saving',
       note: editing ? 'Name and colour change when you save' : null, // student edits are saved at once
       title: editing ? 'Edit class' : 'New class',
-      summary: _typed == null ? const FormError(_badColour) : null,
       primary: editing ? 'Save changes' : 'Create class',
       primaryIcon: Icons.check_rounded,
       onPrimary: _save,
@@ -419,7 +418,6 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         _section(
           'Name',
           key: _nameKey,
-          problem: noName,
           top: 20,
           Semantics(
             label: noName ? 'Name, $_noName' : 'Name',
@@ -435,7 +433,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
           ),
           after: noName ? const FieldProblem(_noName) : null,
         ),
-        _section('Colour', key: _colourKey, problem: _typed == null, icon: BoardIcons.palette, bottom: 12,
+        _section('Colour', key: _colourKey, icon: BoardIcons.palette, bottom: 12,
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_swatches(p), _custom(p), if (_typed == null) const FieldProblem(_badColour)])),
         _section(
           'Preview',
