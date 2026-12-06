@@ -105,6 +105,11 @@ def random_per_page_spec(rng: random.Random, i: int) -> dict:
     return spec
 
 
+def _beside(template: dict) -> bool:
+    """Does any answer block start above the classic question area (beside the ID block)?"""
+    return any(b["y_mm"] < layout.Y_TOP for b in template["blocks"] if b["type"] != "code")
+
+
 def png_b64(gray: np.ndarray) -> str:
     ok, buf = cv2.imencode(".png", gray)
     assert ok
@@ -193,6 +198,24 @@ def main() -> None:
             layouts.append({"spec": spec, "template": layout_sheet(spec)})
         except LayoutError:
             layouts.append({"spec": spec, "error": True})
+    # Then 20 more specs that only fit beside the ID block (the first 60 stay as they were, classic-first).
+    rng2, extra = random.Random(2028), 0
+    for i in range(100, 100000):
+        if extra == 20:
+            break
+        spec = random_spec(rng2, i)
+        try:
+            layout._layout(spec, beside=False)
+            continue
+        except LayoutError:
+            pass
+        try:
+            layouts.append({"spec": spec, "template": layout_sheet(spec)})
+            extra += 1
+        except LayoutError:
+            pass  # too big for either layout
+    n_beside = sum(1 for c in layouts if "template" in c and _beside(c["template"]))
+    assert n_beside >= 0.2 * len(layouts), (n_beside, len(layouts))
     write(FIXTURES / "random_layouts.json", layouts)
 
     # Same, laid out 1 or 2 per page, with the engine's message when it raises.

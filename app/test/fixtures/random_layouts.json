@@ -239,7 +239,117 @@
     }
    ]
   },
-  "error": true
+  "template": {
+   "format": 1,
+   "id": 2,
+   "name": "Random 2",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 4,
+     "title": "Rate 2 to 4",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 7
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 196.0,
+     "first": 8,
+     "count": 10
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "x_mm": 77.34,
+     "y_mm": 67.0,
+     "first": 18,
+     "count": 13
+    },
+    {
+     "type": "ranking",
+     "id": "q31",
+     "label": "31.",
+     "items": [
+      "a/b",
+      "Fair",
+      "na\u00efve",
+      "$5",
+      "Caf\u00e9"
+     ],
+     "x_mm": 81.58,
+     "y_mm": 160.6
+    },
+    {
+     "type": "numerical",
+     "id": "q32",
+     "label": "32.",
+     "digits": 3,
+     "x_mm": 126.83,
+     "y_mm": 67.6
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "title": "Select all that apply",
+     "x_mm": 126.83,
+     "y_mm": 142.6,
+     "first": 33,
+     "count": 10
+    },
+    {
+     "type": "matrix",
+     "id": "q43",
+     "label": "43.",
+     "rows": [
+      "Clear",
+      "na\u00efve",
+      "$5"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "x_mm": 131.06,
+     "y_mm": 218.2
+    }
+   ]
+  }
  },
  {
   "spec": {
@@ -688,7 +798,114 @@
     }
    ]
   },
-  "error": true
+  "template": {
+   "format": 1,
+   "id": 8,
+   "name": "Random 8",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 18
+    },
+    {
+     "type": "matrix",
+     "id": "q19",
+     "label": "19.",
+     "rows": [
+      "MMMM",
+      "Clear",
+      "na\u00efve"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "x_mm": 84.99,
+     "y_mm": 67.6
+    },
+    {
+     "type": "numerical",
+     "id": "q20",
+     "label": "20.",
+     "digits": 5,
+     "x_mm": 80.75,
+     "y_mm": 101.2
+    },
+    {
+     "type": "ranking",
+     "id": "q21",
+     "label": "21.",
+     "items": [
+      "MMMM",
+      "a/b",
+      "WWWWW",
+      "Mathematics",
+      "Caf\u00e9"
+     ],
+     "x_mm": 96.84,
+     "y_mm": 176.8
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 80.75,
+     "y_mm": 221.8,
+     "first": 22,
+     "count": 6
+    },
+    {
+     "type": "true_false",
+     "x_mm": 142.09,
+     "y_mm": 67.0,
+     "first": 28,
+     "count": 32
+    },
+    {
+     "type": "true_false",
+     "x_mm": 167.84,
+     "y_mm": 67.0,
+     "first": 60,
+     "count": 1
+    }
+   ]
+  }
  },
  {
   "spec": {
@@ -1692,7 +1909,103 @@
     }
    ]
   },
-  "error": true
+  "template": {
+   "format": 1,
+   "id": 19,
+   "name": "Random 19",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 22
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "x_mm": 77.34,
+     "y_mm": 67.0,
+     "first": 23,
+     "count": 16
+    },
+    {
+     "type": "ranking",
+     "id": "q39",
+     "label": "39.",
+     "items": [
+      "Caf\u00e9",
+      "na\u00efve"
+     ],
+     "x_mm": 81.58,
+     "y_mm": 178.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 77.34,
+     "y_mm": 205.6,
+     "first": 40,
+     "count": 11
+    },
+    {
+     "type": "true_false",
+     "x_mm": 116.09,
+     "y_mm": 67.0,
+     "first": 51,
+     "count": 6
+    },
+    {
+     "type": "multi_select",
+     "options": 2,
+     "title": "Select all that apply",
+     "x_mm": 116.09,
+     "y_mm": 118.0,
+     "first": 57,
+     "count": 1
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 6,
+     "title": "Rate 2 to 6",
+     "x_mm": 116.09,
+     "y_mm": 139.0,
+     "first": 58,
+     "count": 1
+    }
+   ]
+  }
  },
  {
   "spec": {
@@ -4107,7 +4420,118 @@
     }
    ]
   },
-  "error": true
+  "template": {
+   "format": 1,
+   "id": 45,
+   "name": "Random 45",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 12,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "a/b",
+      "Clear"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 32.0,
+     "y_mm": 139.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 166.6,
+     "first": 2,
+     "count": 15
+    },
+    {
+     "type": "true_false",
+     "x_mm": 61.09,
+     "y_mm": 139.0,
+     "first": 17,
+     "count": 7
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 61.09,
+     "y_mm": 196.0,
+     "first": 24,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 93.17,
+     "y_mm": 139.0,
+     "first": 34,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 118.92,
+     "y_mm": 139.0,
+     "first": 54,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "x_mm": 151.01,
+     "y_mm": 67.0,
+     "first": 74,
+     "count": 19
+    },
+    {
+     "type": "matrix",
+     "id": "q93",
+     "label": "93.",
+     "rows": [
+      "Caf\u00e9",
+      "Fair"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "x_mm": 152.7,
+     "y_mm": 196.6
+    }
+   ]
+  }
  },
  {
   "spec": {
@@ -5672,6 +6096,3008 @@
      "y_mm": 139.0,
      "first": 76,
      "count": 10
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 107,
+   "name": "Random 107",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "na\u00efve",
+      "$5"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 14
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    },
+    {
+     "type": "true_false",
+     "count": 29
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "count": 19
+    },
+    {
+     "type": "true_false",
+     "count": 39
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 107,
+   "name": "Random 107",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "na\u00efve",
+      "$5"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 33.24,
+     "y_mm": 139.6
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 166.6,
+     "first": 2,
+     "count": 14
+    },
+    {
+     "type": "numerical",
+     "id": "q16",
+     "label": "16.",
+     "digits": 2,
+     "x_mm": 77.34,
+     "y_mm": 67.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 77.34,
+     "y_mm": 142.6,
+     "first": 17,
+     "count": 22
+    },
+    {
+     "type": "true_false",
+     "x_mm": 109.43,
+     "y_mm": 67.0,
+     "first": 39,
+     "count": 7
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "title": "Choose one",
+     "x_mm": 109.43,
+     "y_mm": 124.0,
+     "first": 46,
+     "count": 19
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 109.43,
+     "y_mm": 253.0,
+     "first": 65,
+     "count": 3
+    },
+    {
+     "type": "true_false",
+     "x_mm": 141.51,
+     "y_mm": 67.0,
+     "first": 68,
+     "count": 34
+    },
+    {
+     "type": "true_false",
+     "x_mm": 167.26,
+     "y_mm": 67.0,
+     "first": 102,
+     "count": 2
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 116,
+   "name": "Random 116",
+   "paper": "a4",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "a/b",
+      "WWWWW",
+      "MMMM",
+      "Clear"
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "count": 39
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 8
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "count": 13
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "Caf\u00e9"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "count": 14
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 116,
+   "name": "Random 116",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "\u65e5\u672c",
+      "a/b",
+      "WWWWW",
+      "MMMM",
+      "Clear"
+     ],
+     "x_mm": 36.54,
+     "y_mm": 139.6
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 184.6,
+     "first": 2,
+     "count": 15
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "x_mm": 81.79,
+     "y_mm": 67.0,
+     "first": 17,
+     "count": 24
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 81.79,
+     "y_mm": 226.0,
+     "first": 41,
+     "count": 8
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "title": "Select all that apply",
+     "x_mm": 133.54,
+     "y_mm": 67.0,
+     "first": 49,
+     "count": 13
+    },
+    {
+     "type": "matrix",
+     "id": "q62",
+     "label": "62.",
+     "rows": [
+      "Caf\u00e9"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "x_mm": 135.23,
+     "y_mm": 160.6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "title": "Rate 2 to 8",
+     "x_mm": 133.54,
+     "y_mm": 181.6,
+     "first": 63,
+     "count": 14
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 118,
+   "name": "Random 118",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 16
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "Fair",
+      "\u65e5\u672c"
+     ],
+     "columns": [
+      1
+     ]
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "count": 37
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "a/b",
+      "Caf\u00e9",
+      "WWWWW"
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 12
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 118,
+   "name": "Random 118",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 16
+    },
+    {
+     "type": "matrix",
+     "id": "q17",
+     "label": "17.",
+     "rows": [
+      "Fair",
+      "\u65e5\u672c"
+     ],
+     "columns": [
+      "1"
+     ],
+     "x_mm": 30.2,
+     "y_mm": 250.6
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "title": "Choose one",
+     "x_mm": 77.34,
+     "y_mm": 67.0,
+     "first": 18,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 77.34,
+     "y_mm": 142.0,
+     "first": 28,
+     "count": 22
+    },
+    {
+     "type": "true_false",
+     "x_mm": 135.59,
+     "y_mm": 67.0,
+     "first": 50,
+     "count": 15
+    },
+    {
+     "type": "ranking",
+     "id": "q65",
+     "label": "65.",
+     "items": [
+      "a/b",
+      "Caf\u00e9",
+      "WWWWW"
+     ],
+     "x_mm": 143.13,
+     "y_mm": 172.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 135.59,
+     "y_mm": 205.6,
+     "first": 66,
+     "count": 11
+    },
+    {
+     "type": "true_false",
+     "x_mm": 175.38,
+     "y_mm": 67.0,
+     "first": 77,
+     "count": 1
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 126,
+   "name": "Random 126",
+   "paper": "a4",
+   "student_id_digits": 10,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 36
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "$5",
+      "WWWWW"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 30
+    },
+    {
+     "type": "numerical",
+     "digits": 5
+    },
+    {
+     "type": "true_false",
+     "count": 9
+    },
+    {
+     "type": "true_false",
+     "count": 5
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 126,
+   "name": "Random 126",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 10,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 22
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "x_mm": 80.75,
+     "y_mm": 139.0,
+     "first": 23,
+     "count": 14
+    },
+    {
+     "type": "matrix",
+     "id": "q37",
+     "label": "37.",
+     "rows": [
+      "$5",
+      "WWWWW"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 88.29,
+     "y_mm": 238.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 80.75,
+     "y_mm": 265.6,
+     "first": 38,
+     "count": 1
+    },
+    {
+     "type": "true_false",
+     "x_mm": 132.5,
+     "y_mm": 67.0,
+     "first": 39,
+     "count": 29
+    },
+    {
+     "type": "numerical",
+     "id": "q68",
+     "label": "68.",
+     "digits": 5,
+     "x_mm": 158.25,
+     "y_mm": 67.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 158.25,
+     "y_mm": 142.6,
+     "first": 69,
+     "count": 9
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 158.25,
+     "y_mm": 211.6,
+     "first": 78,
+     "count": 5
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 129,
+   "name": "Random 129",
+   "paper": "letter",
+   "student_id_digits": 12,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 2
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "count": 17
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "count": 33
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Caf\u00e9",
+      "a/b",
+      "MMMM",
+      "\u65e5\u672c"
+     ]
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "MMMM",
+      "\u65e5\u672c",
+      "i",
+      "Clear"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 25
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 129,
+   "name": "Random 129",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 12,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 2,
+     "x_mm": 29.0,
+     "y_mm": 139.6
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 214.6,
+     "first": 2,
+     "count": 7
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "x_mm": 61.25,
+     "y_mm": 139.0,
+     "first": 9,
+     "count": 10
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "title": "Choose one",
+     "x_mm": 61.25,
+     "y_mm": 214.0,
+     "first": 19,
+     "count": 7
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "x_mm": 100.0,
+     "y_mm": 139.0,
+     "first": 26,
+     "count": 20
+    },
+    {
+     "type": "options",
+     "options": 4,
+     "x_mm": 138.75,
+     "y_mm": 67.0,
+     "first": 46,
+     "count": 6
+    },
+    {
+     "type": "ranking",
+     "id": "q52",
+     "label": "52.",
+     "items": [
+      "Caf\u00e9",
+      "a/b",
+      "MMMM",
+      "\u65e5\u672c"
+     ],
+     "x_mm": 142.82,
+     "y_mm": 118.6
+    },
+    {
+     "type": "matrix",
+     "id": "q53",
+     "label": "53.",
+     "rows": [
+      "MMMM",
+      "\u65e5\u672c",
+      "i",
+      "Clear"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "x_mm": 142.82,
+     "y_mm": 158.2
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 138.75,
+     "y_mm": 197.2,
+     "first": 54,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 181.57,
+     "y_mm": 67.0,
+     "first": 64,
+     "count": 15
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 130,
+   "name": "Random 130",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 31
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "\u65e5\u672c",
+      "WWWWW",
+      "Caf\u00e9",
+      "$5"
+     ]
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 29
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 130,
+   "name": "Random 130",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "x_mm": 61.09,
+     "y_mm": 139.0,
+     "first": 21,
+     "count": 11
+    },
+    {
+     "type": "ranking",
+     "id": "q32",
+     "label": "32.",
+     "items": [
+      "Fair",
+      "\u65e5\u672c",
+      "WWWWW",
+      "Caf\u00e9",
+      "$5"
+     ],
+     "x_mm": 68.62,
+     "y_mm": 220.6
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 113.87,
+     "y_mm": 67.0,
+     "first": 33,
+     "count": 29
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 144,
+   "name": "Random 144",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 6,
+     "count": 8
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "count": 11
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "count": 25
+    },
+    {
+     "type": "options",
+     "options": 5,
+     "count": 33
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 144,
+   "name": "Random 144",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 6,
+     "title": "Rate 0 to 6",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 8
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 202.0,
+     "first": 9,
+     "count": 11
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "title": "Select all that apply",
+     "x_mm": 87.25,
+     "y_mm": 67.0,
+     "first": 20,
+     "count": 25
+    },
+    {
+     "type": "options",
+     "options": 5,
+     "title": "Choose one",
+     "x_mm": 87.25,
+     "y_mm": 232.0,
+     "first": 45,
+     "count": 7
+    },
+    {
+     "type": "options",
+     "options": 5,
+     "x_mm": 135.59,
+     "y_mm": 67.0,
+     "first": 52,
+     "count": 26
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 148,
+   "name": "Random 148",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 16
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 7,
+     "count": 7
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "count": 4
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 20
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 2,
+     "count": 11
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "a/b",
+      "Clear",
+      "MMMM",
+      "WWWWW"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 148,
+   "name": "Random 148",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 16
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 7,
+     "title": "Rate 3 to 7",
+     "x_mm": 29.0,
+     "y_mm": 250.0,
+     "first": 17,
+     "count": 4
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 7,
+     "x_mm": 74.25,
+     "y_mm": 67.0,
+     "first": 21,
+     "count": 3
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "title": "Choose one",
+     "x_mm": 74.25,
+     "y_mm": 100.0,
+     "first": 24,
+     "count": 4
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "title": "Select all that apply",
+     "x_mm": 74.25,
+     "y_mm": 139.0,
+     "first": 28,
+     "count": 20
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 2,
+     "title": "Rate 0 to 2",
+     "x_mm": 126.0,
+     "y_mm": 67.0,
+     "first": 48,
+     "count": 11
+    },
+    {
+     "type": "matrix",
+     "id": "q59",
+     "label": "59.",
+     "rows": [
+      "a/b",
+      "Clear",
+      "MMMM",
+      "WWWWW"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 133.54,
+     "y_mm": 148.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 158,
+   "name": "Random 158",
+   "paper": "a4",
+   "student_id_digits": 4,
+   "sections": [
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 15
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "Caf\u00e9",
+      "i",
+      "\u65e5\u672c"
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 2,
+     "count": 18
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 7
+    },
+    {
+     "type": "true_false",
+     "count": 20
+    },
+    {
+     "type": "numerical",
+     "digits": 1
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 158,
+   "name": "Random 158",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 4,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 15
+    },
+    {
+     "type": "ranking",
+     "id": "q16",
+     "label": "16.",
+     "items": [
+      "Fair",
+      "Caf\u00e9",
+      "i",
+      "\u65e5\u672c"
+     ],
+     "x_mm": 30.7,
+     "y_mm": 244.6
+    },
+    {
+     "type": "multi_select",
+     "options": 2,
+     "title": "Select all that apply",
+     "x_mm": 80.75,
+     "y_mm": 67.0,
+     "first": 17,
+     "count": 18
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "title": "Select all that apply",
+     "x_mm": 80.75,
+     "y_mm": 190.0,
+     "first": 35,
+     "count": 7
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 80.75,
+     "y_mm": 247.0,
+     "first": 42,
+     "count": 4
+    },
+    {
+     "type": "true_false",
+     "x_mm": 132.5,
+     "y_mm": 67.0,
+     "first": 46,
+     "count": 16
+    },
+    {
+     "type": "numerical",
+     "id": "q62",
+     "label": "62.",
+     "digits": 1,
+     "x_mm": 132.5,
+     "y_mm": 178.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 167,
+   "name": "Random 167",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "na\u00efve",
+      "$5"
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "Clear",
+      "i"
+     ]
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 16
+    },
+    {
+     "type": "true_false",
+     "count": 37
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "MMMM",
+      "Caf\u00e9"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 3,
+     "count": 15
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 167,
+   "name": "Random 167",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "na\u00efve",
+      "$5"
+     ],
+     "x_mm": 33.24,
+     "y_mm": 139.6
+    },
+    {
+     "type": "ranking",
+     "id": "q2",
+     "label": "2.",
+     "items": [
+      "\u65e5\u672c",
+      "Clear",
+      "i"
+     ],
+     "x_mm": 32.0,
+     "y_mm": 167.2
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 200.2,
+     "first": 3,
+     "count": 9
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "x_mm": 80.75,
+     "y_mm": 139.0,
+     "first": 12,
+     "count": 7
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 80.75,
+     "y_mm": 196.0,
+     "first": 19,
+     "count": 10
+    },
+    {
+     "type": "true_false",
+     "x_mm": 132.5,
+     "y_mm": 67.0,
+     "first": 29,
+     "count": 27
+    },
+    {
+     "type": "matrix",
+     "id": "q56",
+     "label": "56.",
+     "rows": [
+      "MMMM",
+      "Caf\u00e9"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "x_mm": 136.57,
+     "y_mm": 244.6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 3,
+     "title": "Rate 1 to 3",
+     "x_mm": 175.32,
+     "y_mm": 67.0,
+     "first": 57,
+     "count": 15
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 188,
+   "name": "Random 188",
+   "paper": "letter",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "numerical",
+     "digits": 6
+    },
+    {
+     "type": "true_false",
+     "count": 8
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 19
+    },
+    {
+     "type": "numerical",
+     "digits": 3
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Mathematics",
+      "i"
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "na\u00efve",
+      "i",
+      "Mathematics",
+      "a/b",
+      "MMMM"
+     ]
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 188,
+   "name": "Random 188",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "numerical",
+     "id": "q1",
+     "label": "1.",
+     "digits": 6,
+     "x_mm": 29.0,
+     "y_mm": 139.6
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 214.6,
+     "first": 2,
+     "count": 7
+    },
+    {
+     "type": "true_false",
+     "x_mm": 80.75,
+     "y_mm": 139.0,
+     "first": 9,
+     "count": 1
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "title": "Select all that apply",
+     "x_mm": 80.75,
+     "y_mm": 160.0,
+     "first": 10,
+     "count": 16
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "x_mm": 139.0,
+     "y_mm": 67.0,
+     "first": 26,
+     "count": 3
+    },
+    {
+     "type": "numerical",
+     "id": "q29",
+     "label": "29.",
+     "digits": 3,
+     "x_mm": 139.0,
+     "y_mm": 100.6
+    },
+    {
+     "type": "ranking",
+     "id": "q30",
+     "label": "30.",
+     "items": [
+      "Mathematics",
+      "i"
+     ],
+     "x_mm": 155.09,
+     "y_mm": 176.2
+    },
+    {
+     "type": "ranking",
+     "id": "q31",
+     "label": "31.",
+     "items": [
+      "na\u00efve",
+      "i",
+      "Mathematics",
+      "a/b",
+      "MMMM"
+     ],
+     "x_mm": 155.09,
+     "y_mm": 203.8
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 198,
+   "name": "Random 198",
+   "paper": "a4",
+   "student_id_digits": 7,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "i",
+      "Caf\u00e9",
+      "Clear",
+      "$5"
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 3,
+     "count": 13
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "count": 15
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Clear",
+      "Caf\u00e9",
+      "\u65e5\u672c",
+      "MMMM"
+     ]
+    },
+    {
+     "type": "options",
+     "options": 5,
+     "count": 24
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "count": 6
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 198,
+   "name": "Random 198",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 7,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "i",
+      "Caf\u00e9",
+      "Clear",
+      "$5"
+     ],
+     "x_mm": 32.0,
+     "y_mm": 139.6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 3,
+     "title": "Rate 2 to 3",
+     "x_mm": 29.0,
+     "y_mm": 178.6,
+     "first": 2,
+     "count": 13
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 2,
+     "max": 8,
+     "title": "Rate 2 to 8",
+     "x_mm": 70.75,
+     "y_mm": 139.0,
+     "first": 15,
+     "count": 15
+    },
+    {
+     "type": "ranking",
+     "id": "q30",
+     "label": "30.",
+     "items": [
+      "Clear",
+      "Caf\u00e9",
+      "\u65e5\u672c",
+      "MMMM"
+     ],
+     "x_mm": 74.82,
+     "y_mm": 244.6
+    },
+    {
+     "type": "options",
+     "options": 5,
+     "title": "Choose one",
+     "x_mm": 129.0,
+     "y_mm": 67.0,
+     "first": 31,
+     "count": 24
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "title": "Choose one",
+     "x_mm": 129.0,
+     "y_mm": 226.0,
+     "first": 55,
+     "count": 6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 204,
+   "name": "Random 204",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "options",
+     "options": 6,
+     "count": 23
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 6,
+     "count": 10
+    },
+    {
+     "type": "numerical",
+     "digits": 2
+    },
+    {
+     "type": "numerical",
+     "digits": 4
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "count": 9
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 204,
+   "name": "Random 204",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 20
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "x_mm": 80.75,
+     "y_mm": 139.0,
+     "first": 21,
+     "count": 3
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 3,
+     "max": 6,
+     "title": "Rate 3 to 6",
+     "x_mm": 80.75,
+     "y_mm": 172.0,
+     "first": 24,
+     "count": 10
+    },
+    {
+     "type": "numerical",
+     "id": "q34",
+     "label": "34.",
+     "digits": 2,
+     "x_mm": 132.5,
+     "y_mm": 67.6
+    },
+    {
+     "type": "numerical",
+     "id": "q35",
+     "label": "35.",
+     "digits": 4,
+     "x_mm": 132.5,
+     "y_mm": 143.2
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "title": "Rate 0 to 1",
+     "x_mm": 132.5,
+     "y_mm": 218.2,
+     "first": 36,
+     "count": 6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 0,
+     "max": 1,
+     "x_mm": 171.25,
+     "y_mm": 67.0,
+     "first": 42,
+     "count": 3
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 206,
+   "name": "Random 206",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "MMMM",
+      "\u65e5\u672c",
+      "Mathematics",
+      "na\u00efve"
+     ]
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 39
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "count": 21
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 206,
+   "name": "Random 206",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "MMMM",
+      "\u65e5\u672c",
+      "Mathematics",
+      "na\u00efve"
+     ],
+     "x_mm": 45.09,
+     "y_mm": 139.6
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 178.6,
+     "first": 2,
+     "count": 13
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "x_mm": 83.84,
+     "y_mm": 67.0,
+     "first": 15,
+     "count": 26
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "title": "Select all that apply",
+     "x_mm": 83.84,
+     "y_mm": 238.0,
+     "first": 41,
+     "count": 3
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "x_mm": 135.59,
+     "y_mm": 67.0,
+     "first": 44,
+     "count": 18
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 243,
+   "name": "Random 243",
+   "paper": "a4",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "\u65e5\u672c",
+      "Clear",
+      "Fair"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 17
+    },
+    {
+     "type": "true_false",
+     "count": 40
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "count": 40
+    },
+    {
+     "type": "true_false",
+     "count": 26
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 243,
+   "name": "Random 243",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "\u65e5\u672c",
+      "Clear",
+      "Fair"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "x_mm": 32.0,
+     "y_mm": 139.6
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 172.6,
+     "first": 2,
+     "count": 17
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 80.75,
+     "y_mm": 139.0,
+     "first": 19,
+     "count": 22
+    },
+    {
+     "type": "true_false",
+     "x_mm": 112.84,
+     "y_mm": 67.0,
+     "first": 41,
+     "count": 18
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "title": "Choose one",
+     "x_mm": 112.84,
+     "y_mm": 190.0,
+     "first": 59,
+     "count": 14
+    },
+    {
+     "type": "options",
+     "options": 2,
+     "x_mm": 144.33,
+     "y_mm": 67.0,
+     "first": 73,
+     "count": 26
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 144.33,
+     "y_mm": 238.0,
+     "first": 99,
+     "count": 6
+    },
+    {
+     "type": "true_false",
+     "x_mm": 176.41,
+     "y_mm": 67.0,
+     "first": 105,
+     "count": 20
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 261,
+   "name": "Random 261",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "true_false",
+     "count": 30
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "$5"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "i"
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "count": 18
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "Clear",
+      "\u65e5\u672c"
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 36
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 261,
+   "name": "Random 261",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 139.0,
+     "first": 1,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "x_mm": 61.09,
+     "y_mm": 139.0,
+     "first": 21,
+     "count": 10
+    },
+    {
+     "type": "matrix",
+     "id": "q31",
+     "label": "31.",
+     "rows": [
+      "$5"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "x_mm": 58.69,
+     "y_mm": 214.6
+    },
+    {
+     "type": "ranking",
+     "id": "q32",
+     "label": "32.",
+     "items": [
+      "Fair",
+      "i"
+     ],
+     "x_mm": 62.29,
+     "y_mm": 236.2
+    },
+    {
+     "type": "multi_select",
+     "options": 3,
+     "title": "Select all that apply",
+     "x_mm": 110.44,
+     "y_mm": 67.0,
+     "first": 33,
+     "count": 18
+    },
+    {
+     "type": "ranking",
+     "id": "q51",
+     "label": "51.",
+     "items": [
+      "Fair",
+      "Clear",
+      "\u65e5\u672c"
+     ],
+     "x_mm": 113.44,
+     "y_mm": 190.6
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "title": "Select all that apply",
+     "x_mm": 110.44,
+     "y_mm": 223.6,
+     "first": 52,
+     "count": 5
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "x_mm": 158.78,
+     "y_mm": 67.0,
+     "first": 57,
+     "count": 31
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 262,
+   "name": "Random 262",
+   "paper": "letter",
+   "student_id_digits": 11,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "MMMM"
+     ],
+     "columns": [
+      1,
+      2
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Fair",
+      "$5",
+      "i",
+      "WWWWW",
+      "Clear"
+     ]
+    },
+    {
+     "type": "true_false",
+     "count": 35
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "$5",
+      "\u65e5\u672c",
+      "Caf\u00e9"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "count": 27
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 262,
+   "name": "Random 262",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 11,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "MMMM"
+     ],
+     "columns": [
+      "1",
+      "2"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    },
+    {
+     "type": "ranking",
+     "id": "q2",
+     "label": "2.",
+     "items": [
+      "Fair",
+      "$5",
+      "i",
+      "WWWWW",
+      "Clear"
+     ],
+     "x_mm": 36.54,
+     "y_mm": 161.2
+    },
+    {
+     "type": "true_false",
+     "title": "True / False",
+     "x_mm": 29.0,
+     "y_mm": 206.2,
+     "first": 3,
+     "count": 8
+    },
+    {
+     "type": "true_false",
+     "x_mm": 81.79,
+     "y_mm": 139.0,
+     "first": 11,
+     "count": 20
+    },
+    {
+     "type": "true_false",
+     "x_mm": 107.54,
+     "y_mm": 139.0,
+     "first": 31,
+     "count": 7
+    },
+    {
+     "type": "matrix",
+     "id": "q38",
+     "label": "38.",
+     "rows": [
+      "$5",
+      "\u65e5\u672c",
+      "Caf\u00e9"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 109.23,
+     "y_mm": 196.6
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "title": "Select all that apply",
+     "x_mm": 107.54,
+     "y_mm": 229.6,
+     "first": 39,
+     "count": 4
+    },
+    {
+     "type": "multi_select",
+     "options": 5,
+     "x_mm": 155.88,
+     "y_mm": 67.0,
+     "first": 43,
+     "count": 23
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 266,
+   "name": "Random 266",
+   "paper": "a4",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "a/b",
+      "Clear",
+      "Caf\u00e9",
+      "MMMM"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    {
+     "type": "matrix",
+     "rows": [
+      "na\u00efve",
+      "MMMM",
+      "i"
+     ],
+     "columns": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "$5",
+      "Caf\u00e9",
+      "a/b",
+      "Fair"
+     ]
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "count": 33
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "count": 7
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "Caf\u00e9",
+      "Clear",
+      "Fair",
+      "i",
+      "na\u00efve"
+     ]
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 266,
+   "name": "Random 266",
+   "page": {
+    "width_mm": 210.0,
+    "height_mm": 297.0
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 170.0,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "a/b",
+      "Clear",
+      "Caf\u00e9",
+      "MMMM"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    },
+    {
+     "type": "matrix",
+     "id": "q2",
+     "label": "2.",
+     "rows": [
+      "na\u00efve",
+      "MMMM",
+      "i"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "x_mm": 33.24,
+     "y_mm": 179.2
+    },
+    {
+     "type": "ranking",
+     "id": "q3",
+     "label": "3.",
+     "items": [
+      "$5",
+      "Caf\u00e9",
+      "a/b",
+      "Fair"
+     ],
+     "x_mm": 30.7,
+     "y_mm": 212.8
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "title": "Select all that apply",
+     "x_mm": 29.0,
+     "y_mm": 251.8,
+     "first": 4,
+     "count": 4
+    },
+    {
+     "type": "multi_select",
+     "options": 7,
+     "x_mm": 87.25,
+     "y_mm": 67.0,
+     "first": 8,
+     "count": 29
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "title": "Select all that apply",
+     "x_mm": 87.25,
+     "y_mm": 256.0,
+     "first": 37,
+     "count": 3
+    },
+    {
+     "type": "multi_select",
+     "options": 4,
+     "x_mm": 145.5,
+     "y_mm": 67.0,
+     "first": 40,
+     "count": 4
+    },
+    {
+     "type": "ranking",
+     "id": "q44",
+     "label": "44.",
+     "items": [
+      "Caf\u00e9",
+      "Clear",
+      "Fair",
+      "i",
+      "na\u00efve"
+     ],
+     "x_mm": 149.74,
+     "y_mm": 106.6
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 291,
+   "name": "Random 291",
+   "paper": "letter",
+   "student_id_digits": 6,
+   "sections": [
+    {
+     "type": "ranking",
+     "items": [
+      "i",
+      "\u65e5\u672c",
+      "$5",
+      "Fair",
+      "MMMM"
+     ]
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "count": 33
+    },
+    {
+     "type": "numerical",
+     "digits": 6
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "count": 11
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 291,
+   "name": "Random 291",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 6,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "ranking",
+     "id": "q1",
+     "label": "1.",
+     "items": [
+      "i",
+      "\u65e5\u672c",
+      "$5",
+      "Fair",
+      "MMMM"
+     ],
+     "x_mm": 33.07,
+     "y_mm": 139.6
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 184.6,
+     "first": 2,
+     "count": 12
+    },
+    {
+     "type": "options",
+     "options": 7,
+     "x_mm": 87.25,
+     "y_mm": 67.0,
+     "first": 14,
+     "count": 21
+    },
+    {
+     "type": "numerical",
+     "id": "q35",
+     "label": "35.",
+     "digits": 6,
+     "x_mm": 145.5,
+     "y_mm": 67.6
+    },
+    {
+     "type": "options",
+     "options": 6,
+     "title": "Choose one",
+     "x_mm": 145.5,
+     "y_mm": 142.6,
+     "first": 36,
+     "count": 11
+    }
+   ]
+  }
+ },
+ {
+  "spec": {
+   "id": 301,
+   "name": "Random 301",
+   "paper": "letter",
+   "student_id_digits": 5,
+   "sections": [
+    {
+     "type": "matrix",
+     "rows": [
+      "Clear",
+      "Mathematics",
+      "a/b"
+     ],
+     "columns": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "count": 25
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "count": 14
+    },
+    {
+     "type": "ranking",
+     "items": [
+      "\u65e5\u672c",
+      "Fair",
+      "WWWWW"
+     ]
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 3,
+     "count": 14
+    }
+   ]
+  },
+  "template": {
+   "format": 1,
+   "id": 301,
+   "name": "Random 301",
+   "page": {
+    "width_mm": 215.9,
+    "height_mm": 279.4
+   },
+   "bubble": {
+    "diameter_mm": 4.5,
+    "pitch_x_mm": 6.5,
+    "pitch_y_mm": 6.0
+   },
+   "marker": {
+    "size_mm": 12.0,
+    "margin_mm": 8.0
+   },
+   "name_field": {
+    "x_mm": 20,
+    "y_mm": 26,
+    "w_mm": 175.9,
+    "h_mm": 10
+   },
+   "blocks": [
+    {
+     "type": "code",
+     "id": "student_id",
+     "label": "Student ID",
+     "digits": 5,
+     "x_mm": 30.0,
+     "y_mm": 56.0,
+     "required": true
+    },
+    {
+     "type": "matrix",
+     "id": "q1",
+     "label": "1.",
+     "rows": [
+      "Clear",
+      "Mathematics",
+      "a/b"
+     ],
+     "columns": [
+      "1",
+      "2",
+      "3"
+     ],
+     "x_mm": 45.09,
+     "y_mm": 139.6
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "title": "Choose one",
+     "x_mm": 29.0,
+     "y_mm": 172.6,
+     "first": 2,
+     "count": 14
+    },
+    {
+     "type": "options",
+     "options": 3,
+     "x_mm": 77.34,
+     "y_mm": 67.0,
+     "first": 16,
+     "count": 11
+    },
+    {
+     "type": "multi_select",
+     "options": 6,
+     "title": "Select all that apply",
+     "x_mm": 77.34,
+     "y_mm": 148.0,
+     "first": 27,
+     "count": 14
+    },
+    {
+     "type": "ranking",
+     "id": "q41",
+     "label": "41.",
+     "items": [
+      "\u65e5\u672c",
+      "Fair",
+      "WWWWW"
+     ],
+     "x_mm": 136.63,
+     "y_mm": 67.6
+    },
+    {
+     "type": "ordinal_scale",
+     "min": 1,
+     "max": 3,
+     "title": "Rate 1 to 3",
+     "x_mm": 129.09,
+     "y_mm": 100.6,
+     "first": 42,
+     "count": 14
     }
    ]
   }
