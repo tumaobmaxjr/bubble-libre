@@ -40,6 +40,8 @@ class BoardIcons {
   static final plus = BoardIcon._(['M12 5v14M5 12h14']);
   static final check = BoardIcon._(['M5 12.5l4.5 4.5L19 7.5']);
   static final arrowDown = BoardIcon._(['M12 5v14M6 13l6 6 6-6']);
+  static final arrowUp = BoardIcon._(['M12 19V5M6 11l6-6 6 6']);
+  static final arrowUpDown = BoardIcon._(['M7 20V4M3 8l4-4 4 4', 'M17 4v16M13 16l4 4 4-4']);
   static final arrowRight = BoardIcon._(['M4 12h15M13 6l6 6-6 6']);
   static final halfCircle = BoardIcon._([_circle(12, 12, 8)], filled: ['M12 4a8 8 0 0 1 0 16z']);
   static final dash = BoardIcon._(['M7 12h10']);
@@ -97,6 +99,10 @@ class BoardIcon extends StatelessWidget {
   final List<String> _paths, filled;
   final bool dash;
   final double? size;
+
+  /// The drawing, so a test can tell one icon from another.
+  List<String> get paths => _paths;
+
   final double strokeWidth;
   final Color? color;
 

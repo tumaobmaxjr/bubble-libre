@@ -125,7 +125,7 @@ void main() {
         expect(_top(tester, find.text(names[i])), greaterThan(_top(tester, find.text(names[i - 1]))), reason: '${names[i]} after ${names[i - 1]}');
       }
       final columns = find.byType(StudentColumns);
-      for (final q in ['No.', 'Student, by last name', 'Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
+      for (final q in ['No.', 'Student', 'Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
         expect(find.descendant(of: columns, matching: find.text(q)), findsOneWidget);
       }
       expect(find.descendant(of: columns, matching: find.byTooltip('Quiz 3')), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
       expect(find.text('Missed'), findsNWidgets(2)); // Cy and Dan on Quiz 3, Done
       expect(find.text('Not\nscanned'), findsNWidgets(4)); // Ben Q4; Cy Q4; Dan Q2, Q4: not Done
-      expect(find.text('Student, by last name'), findsOneWidget);
+      expect(find.text('Student'), findsOneWidget);
       expect(find.bySemanticsLabel('Show only sheets to check, 1'), findsOneWidget);
       expect(find.text('Missing 3'), findsOneWidget);
       expect(find.text('scanned'), findsOneWidget); // the legend
@@ -446,7 +446,7 @@ void main() {
       });
       await pumpDashboard(tester, db, c, height: 640);
       expect(tester.takeException(), isNull);
-      final tabs = find.byType(DashTabs), header = find.text('Student, by last name');
+      final tabs = find.byType(DashTabs), header = find.text('Student');
       final tabsAt = _top(tester, tabs);
       final scroll = find.byType(CustomScrollView);
       await tester.drag(scroll, const Offset(0, -700));
@@ -600,6 +600,11 @@ void main() {
         await tester.tap(find.text('Show scores'));
         await settle(tester);
         await shot(tester, 'class_students_shown$suffix');
+        await tester.tap(find.text('Quiz 2'));
+        await settle(tester);
+        await tester.tap(find.text('Quiz 2'));
+        await settle(tester);
+        await shot(tester, 'class_students_sorted$suffix'); // Quiz 2, highest first
       });
 
       testWidgets('quizzes$suffix', (tester) async {

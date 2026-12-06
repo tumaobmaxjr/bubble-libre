@@ -91,7 +91,7 @@ void main() {
       await pumpScreen(tester, db, Scaffold(
         body: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SizedBox(height: 40),
-          StudentColumns(data.quizzes, controller: ScrollController(), sort: StudentSort.lastName, onSort: () {}),
+          StudentColumns(data.quizzes, controller: ScrollController(), sort: defaultSort, onSort: (_) {}, scores: true),
           Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 1}, scores: true, controller: ScrollController(), filter: StudentFilter.all, searched: false, onOpen: (_) {}, onMark: (_, _) {}))),
           StudentLegend(scores: true, rows: [for (final r in shown) ...r.rows], tries: 3, percents: true),
         ])),

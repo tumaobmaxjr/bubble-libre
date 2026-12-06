@@ -75,42 +75,52 @@ class StudentColumns extends StatelessWidget {
     return [for (final (i, q) in quizzes.indexed) shorts.where((s) => s == shorts[i]).length > 1 ? q.quiz.name.trim() : shorts[i]];
   }
 
-  /// The pinned height: the sort header's 48, or the quiz names when they are taller, and the line under them.
-  static double extent(BuildContext context, List<QuizEntry> quizzes) {
+  /// The pinned height: the sort heading's 48, or the quiz names when they are taller, and the line under them.
+  static double extent(BuildContext context, List<QuizEntry> quizzes, {bool scores = true}) {
     final scale = MediaQuery.textScalerOf(context).scale(12);
-    final perLine = (_cellWidth - 4) / (scale * .6); // about how many characters of 12/700 fit
+    final perLine = (_cellWidth - 4 - (scores ? 17 : 0)) / (scale * .6); // about how many characters of 12/700 fit, beside the arrow
     final lines = labels(quizzes).any((l) => l.length > perLine) ? 2 : 1;
-    // with big text "No." has a line of its own, and the sort header wraps onto two under it
+    // with big text "No." has a line of its own, and the Student heading under it
     final student = largeText(context) ? scale * 1.3 + (scale * 2.6).clamp(48, double.infinity) : 48.0;
     return (scale * 1.3 * lines + 6).clamp(student, double.infinity) + 1;
   }
 
-  const StudentColumns(this.quizzes, {super.key, required this.controller, required this.sort, required this.onSort});
+  const StudentColumns(this.quizzes, {super.key, required this.controller, required this.sort, required this.onSort, required this.scores});
 
   final List<QuizEntry> quizzes;
   final ScrollController controller;
-  final StudentSort sort;
-  final VoidCallback onSort;
+  final ColumnSort sort;
+
+  /// Tapped a heading: null for Student, else the quiz's id.
+  final ValueChanged<int?> onSort;
+
+  /// With scores hidden the quiz headings are plain text: a score order would tell passed from below.
+  final bool scores;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final style = sheetText(12, weight: FontWeight.w700, color: p.muted);
     final labels = StudentColumns.labels(quizzes);
-    final number = SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style)));
-    final header = SortHeader(sort, onTap: onSort);
+    final byName = sort.scoreOf == null;
+    // No. and Student are one button: a student's number is their place by last name, so the two sorts are the same
+    final student = SortHeading(
+      name: 'Student',
+      kind: SortKind.name,
+      sorted: byName,
+      down: sort.down,
+      onTap: () => onSort(null),
+      builder: (style, arrow) {
+        final number = SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style)));
+        final name = Row(mainAxisSize: MainAxisSize.min, children: [Text('Student', style: style), ?arrow]);
+        return largeText(context)
+            ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [number, name])
+            : Row(mainAxisSize: MainAxisSize.min, children: [number, Padding(padding: const EdgeInsets.only(left: 4), child: name)]);
+      },
+    );
     return Container(
       decoration: BoxDecoration(color: p.paper, border: Border(bottom: BorderSide(color: p.ink))),
       child: Row(children: [
-        if (largeText(context))
-          SizedBox(
-            width: numWidth(context) + _nameWidth,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [number, Flexible(child: header)]),
-          )
-        else ...[
-          number,
-          SizedBox(width: _nameWidth, child: Padding(padding: const EdgeInsets.only(left: 4), child: header)),
-        ],
+        SizedBox(width: numWidth(context) + _nameWidth, child: student),
         Expanded(
           child: _EdgeFade(
             controller: controller,
@@ -124,14 +134,21 @@ class StudentColumns extends StatelessWidget {
                   SizedBox(
                     width: _cellWidth,
                     // Long press says which quiz it is in full; a screen reader gets the full name too.
-                    child: Semantics(
-                      label: q.quiz.name,
-                      excludeSemantics: true,
-                      child: Tooltip(
-                        message: q.quiz.name,
-                        child: Padding(
+                    child: Tooltip(
+                      message: q.quiz.name,
+                      child: SortHeading(
+                        name: q.quiz.name,
+                        kind: SortKind.quiz,
+                        sorted: sort.scoreOf == q.quiz.id,
+                        down: sort.down,
+                        onTap: scores ? () => onSort(q.quiz.id) : null,
+                        alignment: Alignment.center,
+                        builder: (style, arrow) => Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Center(heightFactor: 1, child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Flexible(child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                            ?arrow,
+                          ]),
                         ),
                       ),
                     ),
@@ -417,8 +434,18 @@ List<Widget> studentRows(
   ];
 }
 
+/// A report's score on a quiz as the Students tab shows it: the percent, 0 for a Missed that counts, else none.
+num? scoreOn(StudentReport r, int quizId) {
+  for (final x in r.rows) {
+    if (x.quiz.id != quizId) continue;
+    if (x.result == ReportResult.passed || x.result == ReportResult.below) return x.percent;
+    return x.countsAsZero ? 0 : null;
+  }
+  return null;
+}
+
 /// Search by name or ID, then the filter, in the sort's order.
-List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required StudentFilter filter, required StudentSort sort}) => sortStudents(
+List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required StudentFilter filter, required ColumnSort sort}) => sortStudents(
       [
         for (final r in byLastName(reports))
           if (matchesStudent(r.student, query) &&
@@ -426,5 +453,5 @@ List<StudentReport> filterStudents(List<StudentReport> reports, String query, {r
             r
       ],
       sort,
-      (r) => (name: r.student.name, id: r.student.studentId, score: null),
+      (r) => (name: r.student.name, score: sort.scoreOf == null ? null : scoreOn(r, sort.scoreOf!)),
     );

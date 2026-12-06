@@ -1,6 +1,7 @@
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/class_dashboard/students_tab.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
+import 'package:bubblelibre/widgets/board_icons.dart';
 import 'package:bubblelibre/widgets/student_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -27,12 +28,17 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
   await settle(tester);
 }
 
-Future<void> _sortBy(WidgetTester tester, String option) async {
-  await _tap(tester, find.byType(SortHeader));
-  expect(find.text('Sort students'), findsOneWidget);
-  await _tap(tester, find.text(option).last); // Results has a Score column too
-  expect(find.text('Sort students'), findsNothing);
+Finder _heading(String name) => find.byWidgetPredicate((w) => w is SortHeading && w.name == name);
+
+/// Which arrow a heading shows: up, down, or the faint up-down; null for none.
+String? _arrow(WidgetTester tester, String name) {
+  final icons = find.descendant(of: _heading(name), matching: find.byType(BoardIcon));
+  if (icons.evaluate().isEmpty) return null;
+  final paths = tester.widget<BoardIcon>(icons).paths;
+  return {BoardIcons.arrowUp.paths.first: 'up', BoardIcons.arrowDown.paths.first: 'down', BoardIcons.arrowUpDown.paths.first: 'updown'}[paths.first];
 }
+
+String? _hint(WidgetTester tester, String name) => tester.getSemantics(_heading(name)).hintOverrides?.onTapHint;
 
 Future<(int, int)> _results(WidgetTester tester, AppDb db, {bool scores = true, double height = 1400, double width = 360, Brightness brightness = Brightness.light}) async {
   if (scores) await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
@@ -78,65 +84,105 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('each sort orders the rows, the header names it, and numbers never change', (tester) async {
+    testWidgets('tapping Student sorts A to Z then Z to A; No. does the same; numbers never change', (tester) async {
       final db = testDb(tester);
       await _results(tester, db);
       const numbers = {'Reyes, Ana': '4', 'Cruz, Ben': '1', 'Lim, Dan': '3', 'Garcia, Mia': '2'};
-      expect(find.text('Student, by last name'), findsOneWidget);
-      expect(tester.getSize(find.byType(SortHeader)).height, greaterThanOrEqualTo(48));
-      for (final (option, header, order) in [
-        ('First name', 'Student, by first name', ['Reyes, Ana', 'Cruz, Ben', 'Lim, Dan', 'Garcia, Mia']),
-        ('Student ID', 'Student, by ID', ['Garcia, Mia', 'Cruz, Ben', 'Lim, Dan', 'Reyes, Ana']),
-        ('Score', 'Student, by score', ['Lim, Dan', 'Reyes, Ana', 'Cruz, Ben', 'Garcia, Mia']),
-        ('Last name', 'Student, by last name', ['Cruz, Ben', 'Garcia, Mia', 'Lim, Dan', 'Reyes, Ana']),
-      ]) {
-        await _sortBy(tester, option);
-        expect(find.text(header), findsOneWidget);
-        expect(rowNames(tester, _names), order, reason: option);
-        expect(_numbers(tester), numbers, reason: option);
-      }
+      expect(find.text('Sort students'), findsNothing);
+      expect(find.textContaining('Student, by'), findsNothing);
+      await _tap(tester, find.text('Student'));
+      expect(rowNames(tester, _names), ['Reyes, Ana', 'Lim, Dan', 'Garcia, Mia', 'Cruz, Ben']);
+      expect(_numbers(tester), numbers);
+      await _tap(tester, find.text('No.'));
+      expect(rowNames(tester, _names), ['Cruz, Ben', 'Garcia, Mia', 'Lim, Dan', 'Reyes, Ana']);
+      expect(_numbers(tester), numbers);
     });
 
-    testWidgets('the sort sheet shows the class\'s first four; hiding scores drops Score and goes back to last name', (tester) async {
+    testWidgets('Score: lowest first, then highest first; rows with no score stay last', (tester) async {
       final db = testDb(tester);
       await _results(tester, db);
-      await _tap(tester, find.byType(SortHeader));
-      for (final t in ['Cruz, Garcia, Lim, Reyes', 'Ana, Ben, Dan, Mia', 'Lowest first', 'Lowest first, on this quiz']) {
-        expect(find.text(t), findsOneWidget, reason: t);
-      }
-      await _tap(tester, find.text('Lowest first, on this quiz'));
-      await _tap(tester, find.text('Hide scores'));
-      expect(find.text('Student, by last name'), findsOneWidget);
+      await _tap(tester, find.text('Score'));
+      expect(rowNames(tester, _names), ['Lim, Dan', 'Reyes, Ana', 'Cruz, Ben', 'Garcia, Mia']);
+      await _tap(tester, find.text('Score'));
+      expect(rowNames(tester, _names), ['Reyes, Ana', 'Lim, Dan', 'Cruz, Ben', 'Garcia, Mia']);
+      await _tap(tester, find.text('Student')); // a new heading starts A to Z
       expect(rowNames(tester, _names), ['Cruz, Ben', 'Garcia, Mia', 'Lim, Dan', 'Reyes, Ana']);
-      await _tap(tester, find.byType(SortHeader));
-      expect(find.text('Lowest first, on this quiz'), findsNothing);
-      await tester.tapAt(const Offset(5, 5));
-      await settle(tester);
-      await _tap(tester, find.text('Show scores'));
-      expect(find.text('Student, by last name'), findsOneWidget); // it does not come back
     });
 
-    testWidgets('large text on a narrow phone: the sort header wraps under No., with no overflow', (tester) async {
+    testWidgets('every sortable heading shows an arrow, faint unless sorted by it; a tap on the arrow sorts', (tester) async {
+      final db = testDb(tester);
+      await _results(tester, db);
+      expect(_arrow(tester, 'Student'), 'up');
+      expect(_arrow(tester, 'Score'), 'updown');
+      await tester.tap(find.descendant(of: _heading('Score'), matching: find.byType(BoardIcon)));
+      await settle(tester);
+      expect(_arrow(tester, 'Score'), 'up');
+      expect(_arrow(tester, 'Student'), 'updown');
+      expect(rowNames(tester, _names), ['Lim, Dan', 'Reyes, Ana', 'Cruz, Ben', 'Garcia, Mia']);
+      await _tap(tester, find.text('Score'));
+      expect(_arrow(tester, 'Score'), 'down');
+    });
+
+    testWidgets('hiding scores while sorted by Score goes back to Student A to Z; Score is plain text', (tester) async {
+      final handle = tester.ensureSemantics();
+      final db = testDb(tester);
+      await _results(tester, db);
+      await _tap(tester, find.text('Score'));
+      await _tap(tester, find.text('Hide scores'));
+      expect(rowNames(tester, _names), ['Cruz, Ben', 'Garcia, Mia', 'Lim, Dan', 'Reyes, Ana']);
+      expect(_arrow(tester, 'Student'), 'up');
+      expect(_arrow(tester, 'Score'), isNull);
+      await tester.tap(find.text('Score'), warnIfMissed: false);
+      await settle(tester);
+      expect(rowNames(tester, _names), ['Cruz, Ben', 'Garcia, Mia', 'Lim, Dan', 'Reyes, Ana']);
+      expect(tester.getSemantics(_heading('Score')).getSemanticsData().flagsCollection.isButton, isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('what TalkBack says', (tester) async {
+      final handle = tester.ensureSemantics();
+      final db = testDb(tester);
+      await _results(tester, db);
+      expect(find.bySemanticsLabel('Student, sorted A to Z'), findsOneWidget);
+      expect(_hint(tester, 'Student'), 'sort Z to A');
+      expect(find.bySemanticsLabel('Score'), findsOneWidget);
+      expect(_hint(tester, 'Score'), 'sort lowest first');
+      await _tap(tester, find.text('Score'));
+      expect(find.bySemanticsLabel('Score, sorted lowest first'), findsOneWidget);
+      expect(_hint(tester, 'Score'), 'sort highest first');
+      expect(_hint(tester, 'Student'), 'sort A to Z');
+      await _tap(tester, find.text('Score'));
+      expect(find.bySemanticsLabel('Score, sorted highest first'), findsOneWidget);
+      expect(_hint(tester, 'Score'), 'sort lowest first');
+      handle.dispose();
+    });
+
+    testWidgets('every heading is at least 48 x 48, at 2x text too', (tester) async {
+      final db = testDb(tester);
+      await _results(tester, db);
+      for (final name in ['Student', 'Score']) {
+        final size = tester.getSize(find.descendant(of: _heading(name), matching: find.byType(InkWell)));
+        expect(size.height, greaterThanOrEqualTo(48), reason: name);
+        expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      }
+    });
+
+    testWidgets('large text on a narrow phone: Student is under No., one button, with no overflow', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final db = testDb(tester);
       await _results(tester, db, width: 312, height: 2400);
       expect(tester.takeException(), isNull);
-      expect(tester.getTopLeft(find.byType(SortHeader)).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('No.')).dy));
+      expect(tester.getTopLeft(find.text('Student')).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('No.')).dy));
+      for (final name in ['Student', 'Score']) {
+        final size = tester.getSize(find.descendant(of: _heading(name), matching: find.byType(InkWell)));
+        expect(size.height, greaterThanOrEqualTo(48), reason: name);
+        expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      }
       final missing = tester.renderObject<RenderParagraph>(find.descendant(of: find.byType(StudentFilterTrack), matching: find.textContaining('Missing', findRichText: true)).last);
       expect(missing.getMaxIntrinsicWidth(double.infinity), isPositive);
       expect(missing.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 7)), hasLength(1)); // not cut in two
     });
-
-    for (final brightness in Brightness.values) {
-      testWidgets('golden: the sort sheet, ${brightness.name}', (tester) async {
-        final db = testDb(tester);
-        await _results(tester, db, height: 844, width: 390, brightness: brightness);
-        await _tap(tester, find.byType(SortHeader));
-        await expectGuidelines(tester);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sort_sheet${brightness == Brightness.dark ? '_dark' : ''}.png'));
-      });
-    }
   });
 
   group('Students tab', () {
@@ -161,19 +207,80 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('sorts by first name and ID without renumbering; there is no Score', (tester) async {
+    testWidgets('sorts by tapping a heading; numbers never change; quiz headings sort by score', (tester) async {
       final db = testDb(tester);
       await pumpDashboard(tester, db, await seedDashboard(tester, db));
       await _tap(tester, find.text('Show scores'));
-      await _tap(tester, find.byType(SortHeader));
-      expect(find.text('Score'), findsNothing);
-      await _tap(tester, find.text('First name'));
-      expect(find.text('Student, by first name'), findsOneWidget);
-      expect(order(tester), ['Reyes, Ana', 'Cruz, Ben', 'Lim, Cy', 'Tan, Dan']);
-      expect(find.descendant(of: find.byType(StudentTableRow).first, matching: find.text('3')), findsOneWidget); // Reyes keeps 3
-      await _sortBy(tester, 'Student ID');
-      expect(order(tester), ['Reyes, Ana', 'Cruz, Ben', 'Lim, Cy', 'Tan, Dan']);
-      expect(find.text('Student, by ID'), findsOneWidget);
+      expect(order(tester), ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan']);
+      await _tap(tester, find.text('Student'));
+      expect(order(tester), ['Tan, Dan', 'Reyes, Ana', 'Lim, Cy', 'Cruz, Ben']);
+      expect(find.descendant(of: find.byType(StudentTableRow).first, matching: find.text('4')), findsOneWidget); // Tan keeps 4
+      await _tap(tester, find.text('No.'));
+      expect(order(tester), ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan']);
+      await _tap(tester, find.text('Quiz 2'));
+      expect(order(tester), ['Lim, Cy', 'Cruz, Ben', 'Reyes, Ana', 'Tan, Dan']); // Ana's is to check, Dan has none: last
+      await _tap(tester, find.text('Quiz 2'));
+      expect(order(tester), ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan']);
+      expect(find.text('Sort students'), findsNothing);
+    });
+
+    testWidgets('the arrows: faint on every sortable heading, solid on the sorted one; none with scores hidden', (tester) async {
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedDashboard(tester, db));
+      expect(_arrow(tester, 'Student'), 'up'); // Student sorts with scores hidden; the quizzes do not
+      expect(_arrow(tester, 'Quiz 2'), isNull);
+      await _tap(tester, find.text('Show scores'));
+      expect(_arrow(tester, 'Student'), 'up');
+      for (final q in ['Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']) {
+        expect(_arrow(tester, q), 'updown', reason: q);
+      }
+      await tester.tap(find.descendant(of: _heading('Quiz 2'), matching: find.byType(BoardIcon)));
+      await settle(tester);
+      expect(_arrow(tester, 'Quiz 2'), 'up');
+      expect(_arrow(tester, 'Student'), 'updown');
+      await _tap(tester, find.text('Quiz 2'));
+      expect(_arrow(tester, 'Quiz 2'), 'down');
+    });
+
+    testWidgets('with scores hidden the quiz headings do nothing; hiding while sorted by a quiz goes back to Student', (tester) async {
+      final handle = tester.ensureSemantics();
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedDashboard(tester, db));
+      await tester.tap(find.text('Quiz 2'), warnIfMissed: false);
+      await settle(tester);
+      expect(order(tester), ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan']);
+      expect(tester.getSemantics(_heading('Quiz 2')).getSemanticsData().flagsCollection.isButton, isFalse);
+      await _tap(tester, find.text('Show scores'));
+      await _tap(tester, find.text('Quiz 2'));
+      expect(order(tester), ['Lim, Cy', 'Cruz, Ben', 'Reyes, Ana', 'Tan, Dan']);
+      await _tap(tester, find.text('Hide scores'));
+      expect(order(tester), ['Cruz, Ben', 'Lim, Cy', 'Reyes, Ana', 'Tan, Dan']);
+      expect(_arrow(tester, 'Student'), 'up');
+      handle.dispose();
+    });
+
+    testWidgets('what TalkBack says; every heading is at least 48 x 48', (tester) async {
+      final handle = tester.ensureSemantics();
+      final db = testDb(tester);
+      await pumpDashboard(tester, db, await seedDashboard(tester, db));
+      await _tap(tester, find.text('Show scores'));
+      expect(find.bySemanticsLabel('Student, sorted A to Z'), findsOneWidget);
+      expect(_hint(tester, 'Student'), 'sort Z to A');
+      expect(find.bySemanticsLabel('Quiz 2'), findsOneWidget);
+      expect(_hint(tester, 'Quiz 2'), 'sort by score, lowest first');
+      await _tap(tester, find.text('Quiz 2'));
+      expect(find.bySemanticsLabel('Quiz 2, sorted lowest score first'), findsOneWidget);
+      expect(_hint(tester, 'Quiz 2'), 'sort highest first');
+      expect(_hint(tester, 'Student'), 'sort A to Z');
+      await _tap(tester, find.text('Quiz 2'));
+      expect(find.bySemanticsLabel('Quiz 2, sorted highest score first'), findsOneWidget);
+      expect(_hint(tester, 'Quiz 2'), 'sort lowest first');
+      for (final name in ['Student', 'Quiz 1', 'Quiz 2']) {
+        final size = tester.getSize(find.descendant(of: _heading(name), matching: find.byType(InkWell)));
+        expect(size.height, greaterThanOrEqualTo(48), reason: name);
+        expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      }
+      handle.dispose();
     });
 
     testWidgets('the right edge fades while quiz columns are off screen, and clears at the end', (tester) async {
@@ -194,13 +301,18 @@ void main() {
       expect(_fade(tester), isFalse);
     });
 
-    testWidgets('large text: the sort header wraps under No., with no overflow', (tester) async {
+    testWidgets('large text: Student is under No., one 48-high button, with no overflow', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final db = testDb(tester);
       await pumpDashboard(tester, db, await seedDashboard(tester, db), width: 360, height: 2400);
       expect(tester.takeException(), isNull);
-      expect(tester.getTopLeft(find.byType(SortHeader)).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('No.')).dy));
+      expect(tester.getTopLeft(find.text('Student')).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('No.')).dy));
+      for (final name in ['Student']) {
+        final size = tester.getSize(find.descendant(of: _heading(name), matching: find.byType(InkWell)));
+        expect(size.height, greaterThanOrEqualTo(48), reason: name);
+        expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      }
     });
   });
 }

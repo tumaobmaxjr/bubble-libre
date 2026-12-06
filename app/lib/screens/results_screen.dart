@@ -6,7 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
-import '../data/class_dashboard.dart' show StudentSort, classNumbers, sortStudents;
+import '../data/class_dashboard.dart' show ColumnSort, classNumbers, defaultSort, sortStudents;
 import '../data/report.dart' show StudentReport, classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
@@ -65,7 +65,7 @@ class ResultsScreen extends ConsumerStatefulWidget {
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   var _filter = StudentFilter.all;
-  var _sort = StudentSort.lastName; // lasts this visit only
+  ColumnSort _sort = defaultSort; // lasts this visit only
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
   final _search = TextEditingController();
 
@@ -75,10 +75,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     super.dispose();
   }
 
-  Future<void> _pickSort(List<String> names, bool scores) async {
-    final pick = await showSortSheet(context, current: _sort, names: names, score: scores);
-    if (pick != null && mounted) setState(() => _sort = pick);
-  }
+  /// Tapped a heading: the sorted one reverses, another starts A to Z or lowest first. [score] is this quiz's id.
+  void _sortBy(int? score) => setState(() => _sort = (scoreOf: score, down: _sort.scoreOf == score && !_sort.down));
 
   Future<void> _save(Quiz quiz, Quiz root, ClassList list, List<SheetView> sheets, List<SheetView> tries) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -200,7 +198,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         scores: scores,
                         onScores: () => setState(() {
                           _reveal = !scores;
-                          if (scores && _sort == StudentSort.score) _sort = StudentSort.lastName; // being hidden now
+                          if (scores && _sort.scoreOf != null) _sort = defaultSort; // being hidden now
                         }),
                       ),
                     ),
@@ -228,7 +226,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             score: null,
                             row: _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.countsAsZero ?? false),
                           );
-                      List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, id: x.id, score: x.score))) x.row];
+                      List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, score: x.score))) x.row];
                       final without = [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)];
                       final excused = [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])];
                       List<Widget> listed(bool Function(ResultRow) test) => sorted([
@@ -246,7 +244,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       // under Missing, the excused and exempt have a section of their own
                       final markedRows = _filter == StudentFilter.missing ? sorted(excused) : const <Widget>[];
                       final searched = _search.text.trim().isNotEmpty;
-                      Widget header() => _columns(context, () => _pickSort([for (final r in reports) r.student.name], scores));
+                      Widget header() => _columns(context, quiz.id, scores);
                       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         if (rows.isNotEmpty) ...[header(), RuledList(rows: rows)],
                         if (markedRows.isNotEmpty) ...[heading('Excused or exempt · ${markedRows.length}'), RuledList(rows: markedRows)],
@@ -367,20 +365,37 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
-  /// The list's column header. With big text the sort header goes under No.
-  Widget _columns(BuildContext context, VoidCallback onSort) {
-    final style = sheetText(12, weight: FontWeight.w700, color: context.palette.muted);
-    final number = SizedBox(width: numWidth(context), child: Text('No.', textAlign: TextAlign.right, style: style));
-    final score = Padding(padding: const EdgeInsets.only(right: 29), child: Text('Score', style: style)); // clear of the chevrons
-    final sort = SortHeader(_sort, onTap: onSort);
+  /// The list's column header: No. and Student are one heading, Score another while scores are shown. With big text No. is on a line above Student.
+  Widget _columns(BuildContext context, int quizId, bool scores) {
+    final student = SortHeading(
+      name: 'Student',
+      kind: SortKind.name,
+      sorted: _sort.scoreOf == null,
+      down: _sort.down,
+      onTap: () => _sortBy(null),
+      builder: (style, arrow) {
+        final number = SizedBox(width: numWidth(context), child: Text('No.', textAlign: TextAlign.right, style: style));
+        final name = Row(mainAxisSize: MainAxisSize.min, children: [Text('Student', style: style), ?arrow]);
+        return largeText(context)
+            ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [number, name])
+            : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [number, name]);
+      },
+    );
+    final score = Padding(
+      padding: const EdgeInsets.only(right: 29), // clear of the chevrons
+      child: SortHeading(
+        name: 'Score',
+        kind: SortKind.score,
+        sorted: _sort.scoreOf == quizId,
+        down: _sort.down,
+        onTap: scores ? () => _sortBy(quizId) : null,
+        alignment: Alignment.centerRight,
+        builder: (style, arrow) => Row(mainAxisSize: MainAxisSize.min, children: [Text('Score', style: style), ?arrow]),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
-      child: largeText(context)
-          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [number, score]),
-              sort,
-            ])
-          : Row(spacing: 8, children: [number, Expanded(child: sort), score]),
+      child: Row(children: [Expanded(child: student), score]),
     );
   }
 

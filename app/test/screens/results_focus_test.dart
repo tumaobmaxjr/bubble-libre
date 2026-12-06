@@ -53,7 +53,7 @@ void main() {
     final db = testDb(tester);
     final (_, list) = await _pump(tester, db);
     expect(find.text('No.'), findsOneWidget);
-    expect(find.text('Student, by last name'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
     // Cruz, Garcia, Lim, Reyes, Tan
     expect([for (final n in ['Cruz, Ben', 'Reyes, Ana', 'Tan, Dan']) _number(tester, n)], ['1', '4', '5']);
     await _tap(tester, find.text('Missing 2'));

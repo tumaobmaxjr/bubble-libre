@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../data/class_dashboard.dart';
 import '../screens/class_dashboard/parts.dart' show DashChip;
 import '../theme.dart';
 import 'board_icons.dart';
@@ -104,89 +103,69 @@ class StudentFilterTrack extends StatelessWidget {
   }
 }
 
-/// The Student column's header: says how the list is sorted, and opens the sort sheet. 48 high.
-class SortHeader extends StatelessWidget {
-  const SortHeader(this.sort, {super.key, required this.onTap});
+/// Which words a [SortHeading] says: A to Z, lowest score first, or a quiz column's.
+enum SortKind { name, score, quiz }
 
-  final StudentSort sort;
-  final VoidCallback onTap;
+/// A heading that sorts: tapping it sorts by it, tapping it again reverses. After its text [builder] gets an arrow: `ink`
+/// and up or down when the list is [sorted] by it, a faint up-down one when not. With [onTap] null (scores hidden) it is
+/// plain text, no button and no arrow. At least 48 × 48.
+class SortHeading extends StatelessWidget {
+  const SortHeading({
+    super.key,
+    required this.name,
+    required this.kind,
+    required this.sorted,
+    required this.down,
+    required this.onTap,
+    required this.builder,
+    this.alignment = Alignment.centerLeft,
+  });
+
+  /// What a screen reader calls it: `Student`, `Score`, a quiz's full name.
+  final String name;
+  final SortKind kind;
+  final bool sorted, down;
+  final VoidCallback? onTap;
+  final Alignment alignment;
+
+  /// Lays out the text in the given style, then the arrow (null when the heading does not sort).
+  final Widget Function(TextStyle style, Widget? arrow) builder;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final by = switch (sort) {
-      StudentSort.lastName => 'last name',
-      StudentSort.firstName => 'first name',
-      StudentSort.id => 'ID',
-      StudentSort.score => 'score',
+    final style = sheetText(12, weight: sorted ? FontWeight.w800 : FontWeight.w700, color: sorted ? p.ink : p.muted);
+    if (onTap == null) return Semantics(label: name, excludeSemantics: true, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Align(alignment: alignment, child: builder(style, null))));
+    final (low, high) = switch (kind) {
+      SortKind.name => ('A to Z', 'Z to A'),
+      SortKind.score => ('lowest first', 'highest first'),
+      SortKind.quiz => ('lowest score first', 'highest score first'),
     };
+    final label = !sorted ? name : '$name, sorted ${down ? high : low}';
+    final hint = sorted && !down
+        ? 'sort ${kind == SortKind.quiz ? 'highest first' : high}'
+        : sorted
+            ? 'sort ${kind == SortKind.quiz ? 'lowest first' : low}'
+            : kind == SortKind.quiz ? 'sort by score, lowest first' : 'sort $low';
+    final arrow = Padding(
+      padding: const EdgeInsets.only(left: 3),
+      child: sorted
+          ? (down ? BoardIcons.arrowDown : BoardIcons.arrowUp)(size: 14, color: p.ink, stroke: 2.6)
+          : BoardIcons.arrowUpDown(size: 14, color: p.muted, stroke: 2.2),
+    );
     return Semantics(
       button: true,
+      label: label,
+      onTap: onTap,
+      onTapHint: hint,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Row(spacing: 3, children: [
-            Flexible(child: Text('Student, by $by', maxLines: 2, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w700, color: p.ink))),
-            BoardIcons.chevronDown(size: 14, color: p.ink, stroke: 2.4),
-          ]),
-        ),
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48, minWidth: 48), child: Align(alignment: alignment, child: builder(style, arrow))),
       ),
     );
   }
 }
-
-/// The `Sort students` sheet. [names] are the class's, for the examples. Returns the pick, or null when dismissed.
-Future<StudentSort?> showSortSheet(BuildContext context, {required StudentSort current, required List<String> names, bool score = false}) =>
-    showPaperSheet<StudentSort>(context, (context) {
-      final p = context.palette;
-      String? firstFour(StudentSort sort, String Function(String) part) {
-        final four = sortStudents(names, sort, (n) => (name: n, id: '', score: null)).take(4);
-        return four.isEmpty ? null : four.map(part).join(', ');
-      }
-
-      Widget option(StudentSort sort, String title, String? note) {
-        final on = sort == current;
-        return Semantics(
-          inMutuallyExclusiveGroup: true,
-          checked: on,
-          child: InkWell(
-            onTap: () => Navigator.pop(context, sort),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 52),
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-              child: Row(spacing: 12, children: [
-                Container(
-                  width: 20,
-                  height: 20,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? p.ink : p.muted, width: 2)),
-                  child: on ? Container(width: 10, height: 10, decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle)) : null,
-                ),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                    if (note != null) Text(note, style: sheetText(12, color: p.muted)),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        );
-      }
-
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.only(bottom: 8), child: Semantics(header: true, child: Text('Sort students', style: sheetTitle(p.ink)))),
-          option(StudentSort.lastName, 'Last name', firstFour(StudentSort.lastName, surname)),
-          option(StudentSort.firstName, 'First name', firstFour(StudentSort.firstName, givenName)),
-          option(StudentSort.id, 'Student ID', 'Lowest first'),
-          if (score) option(StudentSort.score, 'Score', 'Lowest first, on this quiz'),
-        ]),
-      );
-    });
 
 /// Under a filtered or searched list: how many of the class show, and the way back to everyone.
 class FilterCount extends StatelessWidget {

@@ -19,7 +19,7 @@ import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
-import '../data/class_dashboard.dart' show StudentSort, classNumbers, markOf;
+import '../data/class_dashboard.dart' show ColumnSort, classNumbers, defaultSort, markOf;
 import 'class_dashboard/load.dart';
 import 'class_dashboard/parts.dart';
 import 'class_dashboard/quizzes_hard_tabs.dart';
@@ -143,7 +143,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   final _search = TextEditingController(); // the field is rebuilt with its tab: the text and the filter live here
   bool? _scores; // "Show scores" lasts this visit only; null follows the Setting
   var _filter = StudentFilter.all;
-  var _sort = StudentSort.lastName; // lasts this visit only
+  ColumnSort _sort = defaultSort; // lasts this visit only
   // The quiz columns of the pinned header follow those of the rows.
   final _rows = ScrollController(), _headRow = ScrollController();
 
@@ -276,10 +276,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
         ),
       ]);
 
-  Future<void> _pickSort(DashboardData data) async {
-    final pick = await showSortSheet(context, current: _sort, names: [for (final r in data.reports) r.student.name]);
-    if (pick != null && mounted) setState(() => _sort = pick);
-  }
+  /// Tapped a heading: the sorted one reverses, another starts A to Z or lowest first.
+  void _sortBy(int? scoreOf) => setState(() => _sort = (scoreOf: scoreOf, down: _sort.scoreOf == scoreOf && !_sort.down));
 
   List<Widget> _students(BuildContext context, DashboardData data, bool scores) {
     final shown = filterStudents(data.reports, _search.text, filter: _filter, sort: _sort);
@@ -291,7 +289,10 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           scores: scores,
           search: _search,
           onSearch: (_) => setState(() {}),
-          onScores: () => setState(() => _scores = !scores),
+          onScores: () => setState(() {
+            _scores = !scores;
+            if (scores && _sort.scoreOf != null) _sort = defaultSort; // being hidden now
+          }),
           filter: _filter,
           onFilter: (f) => setState(() => _filter = f),
         ),
@@ -299,8 +300,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
       SliverPersistentHeader(
         pinned: true,
         delegate: PinnedBar(
-          extent: StudentColumns.extent(context, data.quizzes),
-          child: StudentColumns(data.quizzes, controller: _headRow, sort: _sort, onSort: () => _pickSort(data)),
+          extent: StudentColumns.extent(context, data.quizzes, scores: scores),
+          child: StudentColumns(data.quizzes, controller: _headRow, sort: _sort, onSort: _sortBy, scores: scores),
         ),
       ),
       SliverList.list(children: [
