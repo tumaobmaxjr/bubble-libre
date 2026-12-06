@@ -13,6 +13,8 @@ import 'scan_helpers.dart';
 
 /// Board ScanShutter, frame 2: stuck in dim light. Camera colours, so one file serves both themes.
 void main() {
+  setUpAll(loadBundledFont); // the app's font, as every other golden: the board's words, not test boxes
+
   for (final (name, scale) in [('scan_stuck', 1.0), ('scan_stuck_big_text', 2.0)]) {
     testWidgets('golden: $name', (tester) async {
       final db = testDb(tester);

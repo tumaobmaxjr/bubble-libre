@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
+import '../data/quiz_data.dart' show SheetView;
+import '../data/tries.dart';
 import '../theme.dart';
 
 /// "Remove this sheet?" for both screens that can remove one. [otherTries] are the student's other sheets on the quiz
@@ -22,15 +24,25 @@ Future<bool?> confirmRemoveSheet(BuildContext context, {required int otherTries}
       ),
     );
 
-/// Confirms, deletes and says so on the root messenger, which outlives a screen that pops. False: nothing was removed
-/// (cancelled, or the delete failed and said so). Never silent.
-Future<bool> removeSheet(BuildContext context, AppDb db, int sheetId, {required int otherTries}) async {
+/// Confirms, deletes and says so on the root messenger, which outlives a screen that pops. The student's other tries
+/// are counted on [quizId] and its retake quizzes. False: nothing was removed (cancelled, or a read or the delete failed
+/// and said so). Never silent.
+Future<bool> removeSheet(BuildContext context, AppDb db, SheetView s, {required int quizId}) async {
   final messenger = ScaffoldMessenger.of(context);
-  if (await confirmRemoveSheet(context, otherTries: otherTries) != true) return false;
+  const failed = SnackBar(content: Text("Couldn't remove the sheet. Try again."));
+  final int others;
   try {
-    await db.deleteSheet(sheetId);
+    final student = s.student;
+    others = student == null ? 0 : (await sheetsOfStudent(db, quizId, student.id)).where((r) => r.id != s.row.id).length;
   } catch (_) {
-    messenger.showSnackBar(const SnackBar(content: Text("Couldn't remove the sheet. Try again.")));
+    messenger.showSnackBar(failed);
+    return false;
+  }
+  if (!context.mounted || await confirmRemoveSheet(context, otherTries: others) != true) return false;
+  try {
+    await db.deleteSheet(s.row.id);
+  } catch (_) {
+    messenger.showSnackBar(failed);
     return false;
   }
   messenger.showSnackBar(const SnackBar(content: Text('Sheet removed.')));

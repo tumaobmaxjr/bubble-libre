@@ -9,7 +9,6 @@ import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
 import '../data/quiz_data.dart';
-import '../data/tries.dart';
 import '../engine/engine.dart' show Flag;
 import '../sheet/template.dart';
 import '../theme.dart';
@@ -60,10 +59,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
   Future<void> _remove(SheetView s) async {
     final db = ref.read(dbProvider);
     final nav = Navigator.of(context);
-    final student = s.student;
-    final others = student == null ? 0 : (await sheetsOfStudent(db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
-    if (!mounted) return;
-    if (await removeSheet(context, db, s.row.id, otherTries: others)) nav.pop(true);
+    if (await removeSheet(context, db, s, quizId: widget.quizId)) nav.pop(true);
   }
 
   @override

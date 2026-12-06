@@ -138,10 +138,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Future<void> _remove(SheetView s) async {
-    final student = s.student;
-    final others = student == null ? 0 : (await sheetsOfStudent(_db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
-    if (!mounted) return;
-    if (await removeSheet(context, _db, s.row.id, otherTries: others) && mounted) setState(() => _done++);
+    if (await removeSheet(context, _db, s, quizId: widget.quizId) && mounted) setState(() => _done++);
   }
 
   @override

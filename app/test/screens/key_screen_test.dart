@@ -594,5 +594,6 @@ void main() {
     await settle(tester);
     expect(camera.torch, [true]);
     expect(torchBackground(tester), const Color(0xFF23262A)); // not lit
+    expect(find.text('This phone has no flashlight.'), findsOneWidget); // never silent: the key camera says so too
   });
 }

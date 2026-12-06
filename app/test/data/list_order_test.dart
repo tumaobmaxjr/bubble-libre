@@ -96,6 +96,17 @@ void main() {
     expect(at, inInclusiveRange(before, before + 5));
   });
 
+  test('two edits in the same second finish: a stamp that writes the value it had cannot loop either', () async {
+    // the 2nd stamp leaves changed_at as it was (NEW IS OLD); only SQLite's recursive_triggers, off, stops a re-run
+    for (var i = 0; i < 3; i++) {
+      await w.db.renameQuiz(w.q2, 'Again $i');
+      await w.db.renameClassList(w.a, 'Class A$i');
+    }
+    expect(await w.db.customSelect('PRAGMA recursive_triggers').getSingle().then((r) => r.data.values.single), 0);
+    expect(await w.stamped('quizzes'), {w.q2});
+    expect(await w.stamped('class_lists'), {w.a});
+  });
+
   test('a class and a quiz that nothing touched keep their stamp', () async {
     await w.db.renameClassList(w.a, 'Class A3');
     expect(await w.stamped('class_lists'), {w.a});

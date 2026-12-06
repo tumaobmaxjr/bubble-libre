@@ -28,6 +28,15 @@ class _CantDelete extends AppDb {
   Future<void> deleteSheet(int id) => throw StateError('disk full');
 }
 
+/// A database whose reads of retake quizzes fail once [failing] is set: the confirm cannot count the other tries.
+class _CantCount extends AppDb {
+  _CantCount() : super.memory();
+  var failing = false;
+
+  @override
+  Future<List<Quiz>> retakesOf(int quizId) => failing ? throw StateError('disk error') : super.retakesOf(quizId);
+}
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -142,6 +151,25 @@ void main() {
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!, hasLength(1));
   });
 
+  testWidgets('a count of the other tries that fails says so before any confirm, and keeps the sheet', (tester) async {
+    final db = _CantCount();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    });
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final id = await sheet(tester, db, quiz, list);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: id));
+    await reveal(tester);
+    db.failing = true;
+    await tester.tap(find.text(_remove));
+    await settle(tester);
+    expect(find.text('Remove this sheet?'), findsNothing);
+    expect(find.text("Couldn't remove the sheet. Try again."), findsOneWidget);
+    db.failing = false;
+    expect((await tester.runAsync(() => db.sheetsFor(quiz)))!, hasLength(1));
+  });
+
   testWidgets("removing try 2 of 3 makes the old try 3 the student's try 2", (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -206,12 +234,14 @@ void main() {
       final db = testDb(tester);
       final (quiz, list) = await seedClassQuiz(tester, db);
       await sheet(tester, db, quiz, list, at: DateTime(2026, 11, 1, 9, 30));
+      await sheet(tester, db, quiz, list, at: DateTime(2026, 11, 2, 9, 30)); // two other tries, as the board draws it
       final id = await sheet(tester, db, quiz, list, at: DateTime(2026, 11, 4, 9, 47));
       await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: id), brightness: b, height: 844);
       await reveal(tester);
       await expectLater(find.byType(StudentSheetScreen), matchesGoldenFile('goldens/sheet_remove_button$dark.png'));
       await tester.tap(find.text(_remove));
       await settle(tester);
+      expect(find.text('$_body The other 2 tries stay.'), findsOneWidget);
       await expectGuidelines(tester);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sheet_remove_confirm_tries$dark.png'));
     });
