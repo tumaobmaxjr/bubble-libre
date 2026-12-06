@@ -857,6 +857,33 @@ void main() {
       expect(find.text('cut in 4'), findsNothing);
     });
 
+    testWidgets('2 per page says it saves paper and trees, in words', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      expect(find.text('saves paper and trees'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 per page, cut in half, saves paper and trees'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 per page, full page'), findsOneWidget); // 1 per page gets no cue
+      handle.dispose();
+    });
+
+    testWidgets('the cue is green when 2 is not picked, and paper colour on the ink pill when it is', (tester) async {
+      await open(tester);
+      final p = tester.element(find.text('saves paper and trees')).palette;
+      Color cue() => tester.widget<Text>(find.text('saves paper and trees')).style!.color!;
+      expect(cue(), p.passed);
+      await _tap(tester, 'cut in half');
+      expect(cue(), p.paper);
+    });
+
+    testWidgets('at 2x text the cue wraps without overflow and still meets the guidelines', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await open(tester);
+      expect(find.text('saves paper and trees'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectGuidelines(tester);
+    });
+
     testWidgets('the footer says 2 per A4 page when cut in half', (tester) async {
       await open(tester);
       expect(find.textContaining('· 1 per A4 page'), findsOneWidget);
@@ -893,7 +920,7 @@ void main() {
       await settle(tester);
       expect(find.textContaining('1 per page fits up to 88, 2 up to 30'), findsOneWidget);
       expect(find.textContaining('This quiz has 34, so 2 per page is off.'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half\. .*34')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half, saves paper and trees\. .*34')), findsOneWidget);
       await tester.tap(find.text('cut in half'));
       await settle(tester);
       expect((await saved(tester)).containsKey('per_page'), isFalse);
