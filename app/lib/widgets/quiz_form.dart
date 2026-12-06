@@ -20,18 +20,8 @@ import 'class_dot.dart';
 import 'page.dart';
 import 'sheet_preview.dart';
 
-/// "Sheets per A4 page" stays off until 2 per page has passed the paper gate (docs/adr/0009-multi-up-sheets.md).
-/// The paper-gate build turns it on with --dart-define=MULTI_UP_SHEETS=true.
-const multiUpSheets = bool.fromEnvironment('MULTI_UP_SHEETS');
-
-/// Tests turn the control on without touching the compile-time flag.
-@visibleForTesting
-bool? multiUpOverride;
-
-bool get multiUpOn => multiUpOverride ?? multiUpSheets;
-
-/// The quiz ids of [templates] printed 2 or 4 per page, while that is on.
-Set<int> multiUpIdsOf(Iterable<Template> templates) => multiUpOn ? {for (final t in templates) if (t.perPage > 1) t.id} : {};
+/// The quiz ids of [templates] printed 2 or 4 per page.
+Set<int> multiUpIdsOf(Iterable<Template> templates) => {for (final t in templates) if (t.perPage > 1) t.id};
 
 /// The most Student ID columns a sheet can have.
 
@@ -1053,7 +1043,7 @@ class _QuizFormState extends State<QuizForm> {
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
-        if (multiUpOn) _perPage(p),
+        _perPage(p),
         Container(
           key: _v._noteKey,
           decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -1090,10 +1080,9 @@ class _QuizFormState extends State<QuizForm> {
         ),
         if (widget.moreExtra != null) widget.moreExtra!,
         if (_v.simple) _mixRow(p),
-        if (multiUpOn) _preview(),
+        _preview(),
       ])),
       if (!_moreOpen && _v.noteError != null) _gap(top: 0, FieldProblem(_v.noteError!)),
-      if (!multiUpOn) _gap(_preview()),
     ]);
   }
 

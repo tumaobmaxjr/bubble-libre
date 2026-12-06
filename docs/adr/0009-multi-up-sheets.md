@@ -1,6 +1,6 @@
 # ADR-0009: Two (later four) answer sheets per A4 page
 
-**Status:** Proposed · **Date:** 2026-11-26
+**Status:** Accepted for 2 per page (owner, 2026-12-06); 4 per page stays future · **Date:** 2026-11-26, accepted 2026-12-06
 
 ## Context
 
@@ -29,8 +29,9 @@ after. Design: `docs/superpowers/specs/2026-11-26-half-page-sheets-design.md`.
   from different copies.
 - Letters inside bubbles are a constant (`LETTERS_IN_BUBBLES`, starting false) decided by an A/B test, synthetic
   then on paper, with the rule fixed in the spec; they apply to multi-up sheets only.
-- The New quiz control ("Sheets per A4 page") stays behind a compile-time flag until 2 per page passes its paper
-  gate; 4 per page stays hidden until its own gate. Once 2 per page passes, it becomes the default where it fits.
+- The New quiz control ("Sheets per A4 page") stayed behind a compile-time flag until 2 per page passed its paper
+  gate; since 2026-12-06 it shows in every build, offering 1 or 2 per page (1 stays the default). 4 per page stays
+  hidden until its own gate.
 
 ## Consequences
 
@@ -77,5 +78,11 @@ marks), and scanned them in the app on the Realme with auto-capture.
   student", and the owner removed it.
 - **After the check, all 240 answers matched the owner's written answers.** That is 0 silent errors.
 
-Item 5 passes. The marker-fit share (item 6, 4.58% against 2%) is still open, and status stays Proposed until the
-owner decides on the flag.
+Item 5 passes. The marker-fit share (item 6, 4.58% against 2%) was still open, and status stayed Proposed until the
+owner decided on the flag.
+
+### Decision (owner, 2026-12-06)
+
+The owner turned on 2 per page for everyone and asked for the marker-fit refusals to be fixed alongside. The
+compile-time flag is gone: "Sheets per A4 page" shows in every build. 4 per page stays future, behind its own gate.
+

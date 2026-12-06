@@ -107,8 +107,6 @@ void main() {
   });
 
   testWidgets('a problem inside a closed More options opens it on the tap', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     final db = testDb(tester);
     await _open(tester, db, height: 1800);
     await tester.enterText(_name(), 'Quiz');
@@ -128,7 +126,7 @@ void main() {
 
   testWidgets('More below shows on a long form, its tap scrolls, and it hides at the end', (tester) async {
     final db = testDb(tester);
-    await _open(tester, db);
+    await _open(tester, db, height: 480); // the sheet sits in More options, so the closed form is a page shorter
     expect(find.text(_more), findsOneWidget);
     expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility, isTrue);
     final target = find.ancestor(of: find.text(_more), matching: find.byType(InkWell)).first;

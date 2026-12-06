@@ -7,6 +7,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Added
 
+- Print 2 answer sheets per A4 page and cut them in half.
 - Type it in now: you can set the answer key before you print, so the key is never lost on the way to the printer.
 - Add on a quiz opens a short list of your classes to tick, with New class at the end.
 - Settings has Help and support: Report a problem, Message the developer, and a Support BubbleLibre screen with the

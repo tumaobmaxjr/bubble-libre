@@ -298,6 +298,10 @@ void main() {
 
         if (screen == 'Edit quiz') {
           await pump(EditQuizScreen(quizId: id));
+          await tester.tap(find.text('More options')); // the sheet shows under Sheets per A4 page
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+          await tester.pump();
           expect(shown, isNotEmpty);
         }
         await pump(QuizScreen(quizId: id));

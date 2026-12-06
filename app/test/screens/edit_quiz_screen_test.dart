@@ -530,7 +530,7 @@ void main() {
       await _tap(tester, 'More options');
       expect(button(tester, 'More ID digits').onPressed, isNull);
       expect(button(tester, 'Fewer ID digits').onPressed, isNull);
-      expect(find.text('Locked: sheets are out there'), findsOneWidget);
+      expect(find.text('Locked: sheets are out there'), findsNWidgets(2)); // the digits and the sheets per page
     });
 
     testWidgets('a scanned quiz\'s digits cannot change', (tester) async {
@@ -678,8 +678,6 @@ void main() {
   }
 
   group('Sheets per A4 page', () {
-    setUp(() => multiUpOverride = true);
-    tearDown(() => multiUpOverride = null);
 
     testWidgets('an unprinted quiz changes from 1 to 2 per page and its sheet is re-laid out', (tester) async {
       final db = testDb(tester);

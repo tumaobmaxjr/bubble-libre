@@ -820,8 +820,6 @@ void main() {
   });
 
   group('Sheets per A4 page', () {
-    setUp(() => multiUpOverride = true);
-    tearDown(() => multiUpOverride = null);
 
     Future<void> open(WidgetTester tester, {String paper = 'a4'}) async {
       final db = testDb(tester);
@@ -864,14 +862,6 @@ void main() {
       expect(find.textContaining('· 1 per A4 page'), findsOneWidget);
       await _tap(tester, 'cut in half');
       expect(find.textContaining('· 2 per A4 page'), findsOneWidget);
-    });
-
-    testWidgets('with multiUpSheets false, New quiz shows no per page control', (tester) async {
-      multiUpOverride = null;
-      expect(multiUpSheets, isFalse);
-      await open(tester);
-      expect(find.text('Sheets per A4 page'), findsNothing);
-      expect((await saved(tester)).containsKey('per_page'), isFalse);
     });
 
     testWidgets('default is 1, and a spec with per page 1 has no per_page key', (tester) async {
@@ -997,33 +987,27 @@ void main() {
       }
     }
 
-    for (final on in [true, false]) {
-      testWidgets('New quiz shows the sheet ${on ? 'under Sheets per A4 page' : 'under More options'} and it follows the form', (tester) async {
-        multiUpOverride = on;
-        addTearDown(() => multiUpOverride = null);
-        final asked = <int>[];
-        final db = testDb(tester);
-        await tester.runAsync(() => db.setPref('paper', 'a4'));
-        await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async {
-          asked.add(pdf.length);
-          return fakeSheetRaster(pdf);
-        });
-        if (on) await _tap(tester, 'More options');
-        await rendered(tester);
-        expect(find.byType(SheetPreview), findsOneWidget);
-        expect(asked, hasLength(1));
-        if (on) {
-          final preview = tester.getTopLeft(find.byType(SheetPreview)).dy;
-          expect(preview, greaterThan(tester.getBottomLeft(find.text('Sheets per A4 page')).dy));
-          await _tap(tester, 'cut in half');
-          await rendered(tester);
-          expect(asked, hasLength(2));
-        }
-        await tester.enterText(_name(), 'Math Quiz 4');
-        await rendered(tester);
-        expect(asked, hasLength(on ? 3 : 2));
+    testWidgets('New quiz shows the sheet under Sheets per A4 page and it follows the form', (tester) async {
+      final asked = <int>[];
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async {
+        asked.add(pdf.length);
+        return fakeSheetRaster(pdf);
       });
-    }
+      await _tap(tester, 'More options');
+      await rendered(tester);
+      expect(find.byType(SheetPreview), findsOneWidget);
+      expect(asked, hasLength(1));
+      final preview = tester.getTopLeft(find.byType(SheetPreview)).dy;
+      expect(preview, greaterThan(tester.getBottomLeft(find.text('Sheets per A4 page')).dy));
+      await _tap(tester, 'cut in half');
+      await rendered(tester);
+      expect(asked, hasLength(2));
+      await tester.enterText(_name(), 'Math Quiz 4');
+      await rendered(tester);
+      expect(asked, hasLength(3));
+    });
 
     testWidgets('the sheet previewed is the sheet printed: same id, date, class and note', (tester) async {
       final db = testDb(tester);
@@ -1065,6 +1049,7 @@ void main() {
         }),
       ]);
       await tester.enterText(_name(), 'Quiz');
+      await _tap(tester, 'More options');
       await rendered(tester);
       expect(find.text("Can't show the preview"), findsOneWidget);
       await _tap(tester, 'Answer key');

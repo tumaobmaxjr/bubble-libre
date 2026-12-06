@@ -3,7 +3,6 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/theme.dart';
-import 'package:bubblelibre/widgets/quiz_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,8 +59,6 @@ void main() {
   });
 
   testWidgets('the footer and the closed More options follow the sheets per page', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     await _open(tester);
     expect(find.text('Wed, Nov 11 · 6 ID digits · 1 per page'), findsOneWidget);
     await _tap(tester, 'More options');
@@ -72,8 +69,6 @@ void main() {
   });
 
   testWidgets('More options holds the rare settings in order, with Mix question types last', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     await _open(tester, height: 2200);
     await _tap(tester, 'More options');
     expect(find.text('Columns on the sheet'), findsOneWidget);
@@ -92,8 +87,6 @@ void main() {
   });
 
   testWidgets('on Letter the control is named for Letter', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     await _open(tester, paper: 'letter');
     await _tap(tester, 'More options');
     expect(find.text('Sheets per Letter page'), findsOneWidget);
@@ -137,8 +130,6 @@ void main() {
   });
 
   testWidgets('a note too long for 2 per page: red counter, the line, and More options opens on the tap', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     final db = await _open(tester);
     await tester.enterText(_name(), 'Quiz');
     await _tap(tester, 'More options');
@@ -179,8 +170,6 @@ void main() {
 
   for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
     testWidgets('new_quiz_why$suffix', (tester) async {
-      multiUpOverride = true;
-      addTearDown(() => multiUpOverride = null);
       await _open(tester, brightness: brightness);
       await tester.enterText(_name(), 'Math Quiz 4');
       await _tap(tester, 'More options');

@@ -5,7 +5,6 @@ import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
-import 'package:bubblelibre/widgets/quiz_form.dart';
 import 'package:bubblelibre/engine/capture.dart';
 import 'dart:typed_data';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -52,8 +51,6 @@ void main() {
   });
 
   testWidgets('the scanner tells the gate which quizzes are printed 2 per page', (tester) async {
-    multiUpOverride = true;
-    addTearDown(() => multiUpOverride = null);
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     final half = await tester.runAsync(() => createQuiz(db, {'name': 'Half', 'paper': 'a4', 'student_id_digits': 6, 'per_page': 2, 'sections': [{...abcd, 'count': 20}]}));
@@ -64,19 +61,6 @@ void main() {
     ]);
     await settle(tester);
     expect(camera.multiUpIds, {half});
-  });
-
-  testWidgets('with multiUpSheets false the gate never says cut first', (tester) async {
-    final db = testDb(tester);
-    final (quiz, list) = await seedClassQuiz(tester, db);
-    await tester.runAsync(() => createQuiz(db, {'name': 'Half', 'paper': 'a4', 'student_id_digits': 6, 'per_page': 2, 'sections': [{...abcd, 'count': 20}]}));
-    final camera = FakeCaptureSource(Uint8List.fromList([1, 2, 3]));
-    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
-      engineProvider.overrideWithValue(StubEngine([])),
-      captureProvider.overrideWithValue(() async => camera),
-    ]);
-    await settle(tester);
-    expect(camera.multiUpIds, isEmpty);
   });
 
   testWidgets('scanning a key on an uncut page says the same words as the Cut card', (tester) async {
