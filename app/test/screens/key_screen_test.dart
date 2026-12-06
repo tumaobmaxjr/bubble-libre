@@ -384,7 +384,7 @@ void main() {
         overrides: scanOverrides([() => outcome('000000', {'q1': 'C', 'q2': 'D'})]));
     await tester.tap(find.text('Scan key sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('A0 · B0 · C1 · D1'), findsOneWidget);
   });
@@ -415,7 +415,7 @@ void main() {
     ]));
     await tester.tap(find.text('Scan the answer sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
 
     expect(inRow('q3', find.text('? tap to fix')), findsOneWidget);
@@ -556,7 +556,7 @@ void main() {
     ]);
     await tester.tap(find.text('Scan the answer sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining("Can't read this sheet"), findsOneWidget);
     expect(find.text('retake it, please'), findsNothing); // no engine words

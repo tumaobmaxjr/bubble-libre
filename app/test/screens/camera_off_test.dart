@@ -74,7 +74,7 @@ Future<Camera> pumpScan(WidgetTester tester, List<String> codes,
   return camera;
 }
 
-bool _shutterOn(WidgetTester tester) => tester.getSemantics(find.byTooltip('Scan sheet')).flagsCollection.isEnabled != Tristate.isFalse;
+bool _shutterOn(WidgetTester tester) => tester.getSemantics(find.byTooltip('Take the photo now')).flagsCollection.isEnabled != Tristate.isFalse;
 
 void expectNoCameraUi(WidgetTester tester) {
   expect(find.byKey(const Key('sheet-guide')), findsNothing);

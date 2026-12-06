@@ -142,7 +142,7 @@ void main() {
     expect(printed, ['Math Quiz 4']);
     expect(find.text(_cardTitle), findsOneWidget);
     expect(find.text(_cardBody), findsOneWidget);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text(_cardTitle), findsNothing);
     expect(find.textContaining("Can't read this sheet."), findsOneWidget);

@@ -31,7 +31,7 @@ void main() {
       {Brightness brightness = Brightness.light}) async {
     await pumpScreen(tester, db, screen, overrides: scanOverrides(outcomes), brightness: brightness);
     tester.view.physicalSize = const Size(390, 844);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
   }
 
@@ -112,12 +112,12 @@ void main() {
           [() => outcome('004217', answers), () => outcome('004217', answers), () => throw ScanFailure('no markers')],
           brightness: brightness);
       await tester.pump(const Duration(seconds: 2)); // the saved card goes by itself
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget); // no golden: the card says the time it was saved
       await tester.tap(find.text('Keep first'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       await golden(tester, 'scan_card_cant_read$suffix');
     });

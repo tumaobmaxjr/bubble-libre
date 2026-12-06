@@ -43,7 +43,7 @@ void main() {
       });
 
   Future<void> scanOnce(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
   }
 

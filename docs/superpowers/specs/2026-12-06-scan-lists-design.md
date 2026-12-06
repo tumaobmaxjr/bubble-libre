@@ -236,7 +236,7 @@ The camera is drawn in camera colours, so it is the same in both themes, as in `
 
 | Where | Text |
 |---|---|
-| Stuck hint (`CaptureGate.stuck`) | Can't get a sharp photo. Turn on the light, or tap the round button to take it now. |
+| Stuck hint (`CaptureGate.stuck`) | Too dark or blurry. Tap the button to take it.(owner, 2026-12-06) |
 | Shutter tooltip and TalkBack | Take the photo now |
 | Sort strip label | Sort |
 | Sort headings | Changed · Name · Date (Date on Home only) |
@@ -260,6 +260,8 @@ The saved animation has no words. The `Saved` card keeps its copy.
 - **Shutter tap while stuck:** `takeNow()` already resets the gate (`hint = taken`), so the stuck pill goes.
 - **Big text (2.0):** the stuck pill is up to 3 lines. It joins the pane's `IndexedStack` of hint sizes, so the guide
   is laid out above the tallest hint and no pill covers it.
+  The stuck copy is no longer than "Got it…", so the room and the guide keep today's size at 1x. The stuck pill alone
+  caps its text scale at 1.5 (`withClampedTextScaling`): at 2.0 it would be taller than the camera.
 - **Two sheets saved within 650 ms:** the second restarts the flight. Only one flight is ever on screen.
 - **Saved, then a problem card mid-flight:** the flight is removed at once, and the card is never covered.
 - **Leaving the scanner mid-flight:** the controller is disposed with the screen.

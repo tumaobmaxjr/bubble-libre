@@ -117,7 +117,12 @@ class _CameraPaneState extends State<CameraPane> {
     final want = !_torch;
     final ok = await source.setTorch(want).catchError((_) => false);
     _switching = false;
-    if (mounted && ok) setState(() => _torch = want);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _torch = want);
+    } else if (want) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This phone has no flashlight.')));
+    }
   }
 
   @override
@@ -178,7 +183,7 @@ class _CameraPaneState extends State<CameraPane> {
                             LayoutId(
                               id: _Slot.hint,
                               // as big as the biggest child; it shows only the first, an empty box
-                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready)]),
+                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready), const _HintPill(CaptureGate.stuck)]),
                             ),
                             LayoutId(id: _Slot.row, child: topRow),
                           // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
@@ -242,9 +247,9 @@ class _CameraPaneState extends State<CameraPane> {
                       )),
                       Semantics(
                         button: true,
-                        enabled: off != null ? false : null, // "Scan sheet, disabled"
+                        enabled: off != null ? false : null, // "Take the photo now, disabled"
                         child: Tooltip(
-                          message: 'Scan sheet',
+                          message: 'Take the photo now',
                           child: InkResponse(
                             onTap: snap.hasData && !widget.busy && off == null ? widget.onShutter : null,
                             radius: 40,
@@ -467,10 +472,10 @@ class _HintPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ready = text == CaptureGate.ready;
+    final ready = text == CaptureGate.ready, stuck = text == CaptureGate.stuck;
     final colour = ready ? Palette.light.ink : Colors.white;
     final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
-    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : null;
+    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : stuck ? BoardIcons.arrowDown(size: 18, color: colour, stroke: 2.2) : null;
     final pill = Container(
       constraints: const BoxConstraints(maxWidth: 320), // the board's
       padding: EdgeInsets.symmetric(horizontal: ready ? 16 : 14, vertical: ready ? 10 : 8),
@@ -479,7 +484,9 @@ class _HintPill extends StatelessWidget {
           ? words
           : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [ExcludeSemantics(child: glyph), Flexible(child: words)]),
     );
-    // only ready is announced: reading out every hint would chatter
-    return ready ? Semantics(container: true, liveRegion: true, child: pill) : pill;
+    // only ready and stuck are announced: reading out every hint would chatter
+    if (!stuck) return ready ? Semantics(container: true, liveRegion: true, child: pill) : pill;
+    // 100 characters at text x2 are taller than the camera and would shrink the guide to nothing: cap this one pill at x1.5
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: Semantics(container: true, liveRegion: true, child: pill));
   }
 }

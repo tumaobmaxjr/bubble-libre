@@ -23,7 +23,7 @@ void main() {
     final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides(feedback: fb, [() => throw ScanFailure('Only 3 markers found; retake it with the whole sheet in view.')]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text("Can't read this sheet"), findsOneWidget);
     expect(find.text('Retake'), findsOneWidget);
@@ -41,7 +41,7 @@ void main() {
     final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides(feedback: fb, [() => throw UncutSheet('Cut the sheet in half first')]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Cut the sheet in half first'), findsOneWidget);
     expect(find.text('Show one sheet at a time'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
         overrides: scanOverrides([() => throw UncutSheet('Cut the sheet in half first')]));
     await tester.tap(find.text('Scan key sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining('Cut the sheet in half first'), findsOneWidget);
     expect(find.textContaining('Show one sheet at a time'), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides([() => throw StateError('internal detail')]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text(plain), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);
@@ -112,7 +112,7 @@ void main() {
         overrides: scanOverrides([() => throw StateError('internal detail')]));
     await tester.tap(find.text('Scan key sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text(plain), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);
@@ -125,7 +125,7 @@ void main() {
         overrides: scanOverrides([() => throw QuizNotOnPhone('no known template found (marker template id seen: 5)')]));
     await tester.tap(find.text('Scan key sheet'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining("This isn't this quiz's sheet"), findsOneWidget);
     expect(find.textContaining('template'), findsNothing);

@@ -51,7 +51,7 @@ Regenerate drift code with `dart run build_runner build --delete-conflicting-out
   - `reset(armed: false)` and `reset(armed: true)` clear the count.
   - A doubled marker (cut first) never gives `stuck`.
 - [ ] **Make it pass.**
-  - Add `static const stuck = "Can't get a sharp photo. Turn on the light, or tap the round button to take it now.";`
+  - Add `static const stuck = "Too dark or blurry. Tap the button to take it.";`
     and `static const stuckFrames = 10;`.
   - In `feed`, count armed frames whose `_feed` left `hint == 'Hold still'`, and reset the count on any other hint.
     At `stuckFrames` or more, set `hint = stuck`.

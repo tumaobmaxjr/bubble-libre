@@ -11,7 +11,7 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db, students: const [('4217', 'Ana Reyes')]);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', {'q1': 'A'})]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.studentRowId, isNotNull);
@@ -26,11 +26,11 @@ void main() {
             () => outcome('004217', {'q1': 'A'}),
             () => outcome('004217', {'q1': 'B'}),
           ]));
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       expect(find.text('Reyes, Ana'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
       await tester.tap(find.text(choice));

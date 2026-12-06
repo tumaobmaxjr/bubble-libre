@@ -15,7 +15,7 @@ void main() {
 
   Future<void> scanHome(WidgetTester tester, AppDb db, ScanOutcome Function() sheet) async {
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([sheet, sheet]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
   }
 
