@@ -18,6 +18,8 @@ import 'screens/harness.dart';
 
 Future<void> teacherFlow(WidgetTester tester, Fixture fixture, {List<Override> overrides = const []}) async {
   final db = FirstQuizIsId1();
+  // The fixture photos are of a Letter sheet; pin it, or a phone whose region prints A4 lays out a different sheet.
+  await tester.runAsync(() => db.setPref('paper', 'letter'));
   final printed = <String>[], csvs = <String>[];
   final gradebooks = <Uint8List>[];
   final backups = <String>[];

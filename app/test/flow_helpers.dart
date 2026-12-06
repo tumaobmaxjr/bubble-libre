@@ -71,11 +71,14 @@ Future<void> addPeriod3(WidgetTester tester) async {
 /// On New quiz: 20 A to D and 70% are the defaults, Period 3 ticked, on to the key.
 Future<void> fillNewQuiz(WidgetTester tester) async {
   await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Math Quiz 3');
+  // On a phone the keyboard is really up, and FormPage hides its footer under it: close it as a teacher would.
+  FocusManager.instance.primaryFocus?.unfocus();
   await settle(tester);
   expect(find.text('14 of 20 to pass'), findsOneWidget);
   await tapText(tester, 'Classes');
   await tapText(tester, 'Period 3');
-  expect(find.text('20 questions · Period 3 · 1 per Letter page'), findsOneWidget);
+  final footers = [for (final e in find.textContaining(' · ', skipOffstage: false).evaluate()) e.widget is Text ? (e.widget as Text).data : e.widget.toString()];
+  expect(find.text('20 questions · Period 3 · 1 per Letter page'), findsOneWidget, reason: 'the footer lines found: $footers');
   await tapText(tester, 'Next: answer key');
 }
 
