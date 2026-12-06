@@ -120,6 +120,39 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   blank, as in that xfail; glare on one marker, shadow, motion blur and overexposure only lower the measure, which
   only adds flags; a printer low on toner looks like a copy and gets the same `faded` flags; in real use students
   mark the copy in pencil, so their marks are not copied, and only the printed ink is light.
+- **2026-12-06: multi-select silent errors (sheet-100 review).** Three causes, all older than sheet-100, all on
+  multi-select rows, which have no one-per-row check to fall back on:
+  1. *A fully shaded row snapped onto paper.* The shift search's ring kernel weighed a bubble's inside against its
+     outline. Once photo blur closes the light gap between a mark and its outline, a shaded bubble scores negative
+     at its true place (classic multi-select sheet, photo 29, q4: -164 there, +244 at the 3 mm search edge), so any
+     outline edge nearby wins and `1.15 × centre` is no bar at all. q4 snapped (16, -23) px, every bubble scored ≤
+     0.05 and [A, B, C, D] read as a confident []. The kernel now sets the inside to zero and sets the ring against
+     the paper just outside it: q4 finds (-10, 0) like its neighbours. Nothing flagged the snap: `misaligned` counts
+     far shifts over the whole page (10%), and the read rules see only scores. So any question shifted ≥ 2 mm
+     (`FAR_SHIFT_MM`) is now also read unshifted, and flagged `ambiguous` when the two reads differ.
+  2. *A pen line through a blank bubble read as a mark.* The fill score is a mean, and a 0.8 mm line across the
+     inner disk can pass `high` (classic sheet, photo 22, q39: A 0.426 against high 0.419; ['A', 'B'] read for
+     ['B']). Its 25th percentile stays paper (0.135, low 0.24); a shaded B's is 0.64. Now, a bubble at or above
+     `high` whose 25th percentile is under `low` scores unsure (`solid_marks`), so it is flagged. On every
+     third/sixth read corpus frame (14,858 marks) no real mark has its 25th percentile under `low`; the closest is
+     0.08 of the low-high gap above it (s07, window light).
+  3. *A shaded bubble under glare sank to a ghost.* Classic multi-select hard synth, photo 64, q23: B at 0.11 (ghost
+     0.10, low 0.20, outline contrast 0.52) read [A, C, D] for [A, B, C, D]. One-per-row questions flag a ghost;
+     multi-select ignored it. It now flags it too.
+  Results, before → after (`bubblelibre eval`, 0 silent throughout): full-page corpus 900 frames, read 52.33% both,
+  flag 5.52% → 5.93% (the far-shift check: 91 flags in 471 read frames; the shape check: 1 bubble); half kit 2,180
+  frames, read 65.78% both, flag 14.54% → 14.57% (glare group 15.77% → 16.17%). Synthetic hard evals (seed [3, k],
+  120 photos each), silent before → after, read, flag: 100 A-D 6d 0 → 0, 78.3% both, 12.2% → 12.5%; 100 A-D 12d
+  0 → 0, 64.2% both, 12.6% → 13.4%; 90 A-E 4d 0 → 0, 78.3% both, 13.5% → 14.0%; mixed 82 (20 T/F, 40 A-D, 22
+  multi-select) 1 → 0, 80.0% both, 10.1% → 11.0%; Letter 92 A-D 12d 0 → 0, 82.5% → 81.7% (one page with a 2 mm
+  bend now has 10 of 93 shifts at 2 mm, not 9, and is refused as misaligned), 13.8% → 14.2%; 88 A-D 12d 0 → 0,
+  75.8% both, 13.2% → 13.6%; 60 multi-select 6d 2 → 0, 75.8% → 75.0%, 3.7% → 4.3%. The review's repros: every third
+  row fully shaded (40 photos) 1 → 0; a pen line from a column-1 mark through a column-2 bubble (60 photos) 1 → 0,
+  flag 6.6% → 7.6%. Tests: `test_fully_marked_row_keeps_its_place`, `test_pen_line_through_a_blank_bubble_is_not_a_mark`,
+  `test_far_shift_that_changes_the_read_is_flagged`, `test_faint_trace_in_a_multi_select_row_is_flagged`; phone
+  parity photo `synth-2200-strokes`. Untested: two crossing lines (an X) or a thick tick may cover more than
+  three quarters of a bubble and pass as a mark; a single-choice row then still has its one-per-row check, a
+  multi-select row has not.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past
