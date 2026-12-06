@@ -96,7 +96,7 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
   throw QuizNotOnPhone('no known template found (marker template id seen: $tid)');
 }
 
-// Every mix of copies misses by > 6 mm; real read frames reach 2 mm in about 1% (spec, "The marker-fit check").
+// Every mix of copies misses by > 3.4 mm; real read half-sheet frames reach 1.84 mm (ADR-0009).
 const maxMarkerFitMm = 2.0;
 
 /// Photo px -> template px ([pxPerMm]) from the template's 4 markers, and the markers used.
@@ -123,7 +123,9 @@ const maxMarkerFitMm = 2.0;
   }
   final srcM = cv.Mat.fromList(src.length ~/ 2, 2, cv.MatType.CV_64FC1, src);
   final dstM = cv.Mat.fromList(dst.length ~/ 2, 2, cv.MatType.CV_64FC1, dst);
-  final h = cv.findHomography(srcM, dstM, method: cv.RANSAC, ransacReprojThreshold: 4.0);
+  // least squares over all 16 corners: RANSAC's 0.5 mm inlier bound is under the corner noise of a small
+  // frame, so it dropped a whole marker and extrapolated its corner mm off (ADR-0009, marker-fit refusals)
+  final h = cv.findHomography(srcM, dstM, method: 0);
   srcM.dispose();
   dstM.dispose();
   if (h.isEmpty) {
@@ -134,7 +136,7 @@ const maxMarkerFitMm = 2.0;
 }
 
 /// Largest distance in mm of the markers' 16 corners, mapped by [h], from their template positions.
-/// All corners count, not only RANSAC's inliers, so a marker from another copy always shows.
+/// The fit uses every corner, so a marker from another copy always shows.
 double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
   final wanted = {for (final MapEntry(key: c, value: mid) in t.markerIds().entries) mid: c};
   final squares = t.markerSquaresMm();

@@ -72,11 +72,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.121,
-  "filled": 0.855,
-  "ghost": 0.231,
-  "low": 0.378,
-  "high": 0.598
+  "empty": 0.12,
+  "filled": 0.85,
+  "ghost": 0.229,
+  "low": 0.375,
+  "high": 0.595
  },
  "template": "50-abcd",
  "label": {

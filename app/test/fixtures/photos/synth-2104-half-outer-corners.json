@@ -1,5 +1,5 @@
 {
- "error": "the corner squares don't fit one sheet (149.6 mm off); retake with all four corner squares in view",
+ "error": "the corner squares don't fit one sheet (3.6 mm off); retake with all four corner squares in view",
  "template": "half-20abcd",
  "label": {
   "refuse": "marker_fit"

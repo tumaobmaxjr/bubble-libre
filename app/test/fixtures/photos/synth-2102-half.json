@@ -74,11 +74,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.064,
-  "filled": 0.791,
+  "empty": 0.065,
+  "filled": 0.789,
   "ghost": 0.173,
   "low": 0.318,
-  "high": 0.536
+  "high": 0.535
  },
  "template": "half-20abcd",
  "label": {

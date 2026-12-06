@@ -81,6 +81,12 @@
    "suggestion": "D"
   },
   {
+   "question": "q37",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
+  },
+  {
    "question": "q38",
    "reason": "erased",
    "cells": [
@@ -94,13 +100,19 @@
     ]
    ],
    "suggestion": "B"
+  },
+  {
+   "question": "q46",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
   }
  ],
  "markers_found": 4,
  "thresholds": {
   "empty": 0.068,
   "filled": 0.37,
-  "ghost": 0.113,
+  "ghost": 0.114,
   "low": 0.174,
   "high": 0.264
  },

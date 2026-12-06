@@ -55,6 +55,18 @@
  },
  "flags": [
   {
+   "question": "q5",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
+  },
+  {
+   "question": "q17",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
+  },
+  {
    "question": "q27",
    "reason": "ambiguous",
    "cells": [
@@ -64,6 +76,12 @@
     ]
    ],
    "suggestion": "D"
+  },
+  {
+   "question": "q32",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
   },
   {
    "question": "q34",
@@ -79,15 +97,21 @@
     ]
    ],
    "suggestion": null
+  },
+  {
+   "question": "q40",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
   }
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.063,
+  "empty": 0.064,
   "filled": 0.423,
-  "ghost": 0.117,
-  "low": 0.189,
-  "high": 0.297
+  "ghost": 0.118,
+  "low": 0.19,
+  "high": 0.298
  },
  "template": "50-abcd",
  "label": {

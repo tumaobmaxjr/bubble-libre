@@ -55,6 +55,12 @@
  },
  "flags": [
   {
+   "question": "q4",
+   "reason": "faded",
+   "cells": [],
+   "suggestion": null
+  },
+  {
    "question": "q12",
    "reason": "multiple",
    "cells": [

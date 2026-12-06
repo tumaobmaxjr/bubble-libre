@@ -99,10 +99,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.121,
-  "filled": 0.741,
-  "ghost": 0.214,
-  "low": 0.338,
-  "high": 0.524
+  "filled": 0.748,
+  "ghost": 0.215,
+  "low": 0.341,
+  "high": 0.529
  },
  "template": "50-abcd",
  "label": {

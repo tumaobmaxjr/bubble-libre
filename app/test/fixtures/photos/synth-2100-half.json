@@ -42,11 +42,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.042,
-  "filled": 0.609,
-  "ghost": 0.127,
+  "empty": 0.043,
+  "filled": 0.608,
+  "ghost": 0.128,
   "low": 0.241,
-  "high": 0.411
+  "high": 0.41
  },
  "template": "half-20abcd",
  "label": {

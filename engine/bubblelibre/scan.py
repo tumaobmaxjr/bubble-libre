@@ -41,7 +41,7 @@ class MarkerFit(ScanError):
     """On a multi-up sheet, the four markers don't fit one flat copy: mixed copies, or a bad marker."""
 
 
-# Every mix of copies misses by > 6 mm; real read frames reach 2 mm in about 1% (spec, "The marker-fit check").
+# Every mix of copies misses by > 3.4 mm; real read half-sheet frames reach 1.84 mm (ADR-0009).
 MAX_MARKER_FIT_MM = 2.0
 
 
@@ -163,7 +163,9 @@ def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
             dst.append(squares[wanted[mid]] * PX_PER_MM)
     if len(used) < 4:
         raise ScanError(f"only {len(used)} of 4 corner squares found; retake with all four corner squares in view")
-    H, _ = cv2.findHomography(np.concatenate(src), np.concatenate(dst), cv2.RANSAC, 4.0)
+    # least squares over all 16 corners: RANSAC's 0.5 mm inlier bound is under the corner noise of a small
+    # frame, so it dropped a whole marker and extrapolated its corner mm off (ADR-0009, marker-fit refusals)
+    H, _ = cv2.findHomography(np.concatenate(src), np.concatenate(dst), 0)
     if H is None:
         raise ScanError("could not compute alignment")
     return H, used
@@ -171,7 +173,7 @@ def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
 
 def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray) -> float:
     """Largest distance in mm of the markers' 16 corners, mapped by H, from their template positions.
-    All corners count, not only RANSAC's inliers, so a marker from another copy always shows."""
+    The fit uses every corner, so a marker from another copy always shows."""
     wanted = {mid: c for c, mid in t.marker_ids().items()}
     squares = t.marker_squares_mm()
     src = np.concatenate([pts for _, pts in markers]).reshape(-1, 1, 2)

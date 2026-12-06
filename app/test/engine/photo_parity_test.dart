@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:bubblelibre/engine/engine.dart';
@@ -260,7 +261,7 @@ void main() {
           for (final c in [0, 1, 2, 3])
             (ids[c]!, [for (final p in squares[c]!) ui.Offset(p.dx * 10, (p.dy + (c < 2 ? 0 : yOffBottom)) * 10)])
         ];
-    for (final (yOff, check) in [(0.0, lessThan(0.01)), (t.heightMm, greaterThan(3 * maxMarkerFitMm))]) {
+    for (final (yOff, check) in [(0.0, lessThan(0.01)), (t.heightMm, greaterThan(1.5 * maxMarkerFitMm))]) {
       final markers = view(yOff);
       final h = markerHomography(t, markers).$1;
       expect(markerFitMm(t, markers, h), check);
@@ -269,14 +270,32 @@ void main() {
     expect(maxMarkerFitMm, 2.0);
   });
 
+  test('markerFitMm: one copy in a low-res frame (1.3 px per mm, 0.4 px corner noise) fits under the bound', () {
+    // RANSAC's 0.5 mm inlier bound dropped a whole marker here and missed by 3 mm (ADR-0009)
+    final t = _template('half-20abcd');
+    final squares = t.markerSquaresMm(), ids = t.markerIds();
+    var worst = 0.0;
+    for (var seed = 0; seed < 50; seed++) {
+      final rng = Random(seed);
+      double noise() => sqrt(-2 * log(1 - rng.nextDouble())) * cos(2 * pi * rng.nextDouble()) * 0.4;
+      final markers = [
+        for (final c in [0, 1, 2, 3]) (ids[c]!, [for (final p in squares[c]!) ui.Offset(p.dx * 1.3 + noise(), p.dy * 1.3 + noise())])
+      ];
+      final h = markerHomography(t, markers).$1;
+      worst = max(worst, markerFitMm(t, markers, h));
+      h.dispose();
+    }
+    expect(worst, lessThan(maxMarkerFitMm));
+  });
+
   test('format 1 never runs the marker-fit check; a half sheet with the same bad marker is refused', () {
-    // one marker 10 mm off its place (5 mm is absorbed as perspective): only the marker-fit check sees it
+    // one marker taken from the copy below (a half sheet's height down): only the marker-fit check sees it
+    final full = _template('50-abcd'), half = _template('half-20abcd');
     List<(int, List<ui.Offset>)> markers(Template t) => [
           for (final MapEntry(key: c, value: id) in t.markerIds().entries)
-            (id, [for (final p in t.markerSquaresMm()[c]!) (p + ui.Offset(c == 3 ? 10 : 0, 0)) * 10])
+            (id, [for (final p in t.markerSquaresMm()[c]!) (p + ui.Offset(0, c == 3 ? half.heightMm : 0)) * 10])
         ];
     final gray = cv.Mat.zeros(2000, 2200, cv.MatType.CV_8UC1);
-    final full = _template('50-abcd'), half = _template('half-20abcd');
     expect(full.perPage, 1);
     align(gray, full, markers(full)).dispose(); // read, not refused
     expect(() => align(gray, half, markers(half)), throwsA(isA<MarkerFit>()));

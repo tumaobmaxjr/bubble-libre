@@ -86,3 +86,30 @@ owner decided on the flag.
 The owner turned on 2 per page for everyone and asked for the marker-fit refusals to be fixed alongside. The
 compile-time flag is gone: "Sheets per A4 page" shows in every build. 4 per page stays future, behind its own gate.
 
+### Marker-fit refusals fixed (item 6, 2026-12-06)
+
+**Cause:** the fit, not the bound. Both engines fitted the photo-to-sheet homography with RANSAC at a 4 px
+(0.5 mm) inlier bound. In a small video frame a 12 mm marker spans 14 to 35 px, so its corners carry about
+0.5 mm of noise. RANSAC then kept three markers, threw the fourth out as an outlier, and extrapolated it: the
+refused frames missed by 2.1 to 13.3 mm, always at one marker, while a least-squares fit of the same corners missed
+by at most 1.5 mm. 94 of 1,654 half-sheet frames with four markers were over 2 mm (53 lamp, 22 window, 19 shadow;
+every sheet; 54 of the 542 frames at 720×400 and 40 of the 1,112 at 1280×720). Paper curl, a crooked cut and lens
+distortion stay well inside the bound: a least-squares fit of all frames gives median 0.64 mm, p99 1.46 mm.
+
+**Fix:** both engines fit the homography by least squares over all 16 marker corners (`findHomography`, method 0)
+instead of RANSAC, for every format. The bound stays 2.0 mm. Tests: a low-resolution copy (1.3 px/mm, 0.4 px corner
+noise) fits under 2 mm in Python and Dart (RANSAC: 3.1 and 4.2 mm).
+
+| `bubblelibre eval` | before (RANSAC) | after (least squares) |
+|---|---|---|
+| marker-fit refusals of otherwise readable half frames | 4.58% (bound: 2%) | **0%** (max fit 1.78 mm, p99 1.46) |
+| half sheets (2,180 frames): silent errors, read, flag | 0, 62.11%, 14.55% | **0**, 65.78%, 14.54% |
+| glare group (362 frames) | 0 silent, read 38.67%, flag 15.88% | 0 silent, read 39.78%, flag 15.77% |
+| uncut pages (184 frames) | 184/184 refused, 0 read | 184/184 refused, 0 read |
+| full-page corpus (900 frames) | 0 silent, read 51.78%, flag 5.54% | 0 silent, read 52.33%, flag 5.52% |
+
+The cost: a mix of copies' markers now misses by at least 3.4 mm, not 6. A homography can stretch to two copies'
+corners, so only the shape of each 12 mm square shows the mix, and least squares spreads that over all 16 corners
+(RANSAC put it all on one marker). Every constructed mix, 2 and 4 per page, flat, tilted and at 1.1 to 2.6 px/mm
+with 0.4 px noise, still misses by 3.46 mm or more, against a real-frame maximum of 1.84 mm: the margin over the
+bound is 1.7×, no longer 3×. The tests now hold mixes above 1.5× the bound.

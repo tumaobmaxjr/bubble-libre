@@ -74,7 +74,7 @@ def test_uncut_page_outer_corners_only_refused():
     markers = detect_markers(photo[..., 0])
     assert len(markers) == 4
     H, used = marker_homography(HALF, markers)
-    assert MAX_MARKER_FIT_MM == 2.0 and marker_fit_mm(HALF, used, H) > 3 * MAX_MARKER_FIT_MM  # spec: 3x margin
+    assert MAX_MARKER_FIT_MM == 2.0 and marker_fit_mm(HALF, used, H) > 1.5 * MAX_MARKER_FIT_MM  # ADR-0009: 1.5x margin
     with pytest.raises(MarkerFit, match="retake with all four corner squares in view"):
         scan(photo, HALF)
 
@@ -112,7 +112,24 @@ def test_every_mix_of_copies_fails_marker_fit(t, view):
           f"{len(mixes)} mixes min {min(mixes):.2f} mm")
     assert len(singles) == t.per_page and len(mixes) == t.per_page ** 4 - t.per_page
     assert max(singles) < 0.3
-    assert MAX_MARKER_FIT_MM == 2.0 and min(mixes) > 3 * MAX_MARKER_FIT_MM  # spec: 3x margin
+    assert MAX_MARKER_FIT_MM == 2.0 and min(mixes) > 1.5 * MAX_MARKER_FIT_MM  # ADR-0009: 1.5x margin
+
+
+def test_one_copy_in_a_low_res_frame_fits():
+    """A 720x400 video frame gives about 1.3 px per mm: corner noise there is near 0.5 mm, and a fit that
+    drops a whole marker as an outlier extrapolates it many mm off (the gate's 4.58% marker-fit refusals)."""
+    squares, ids = HALF.marker_squares_mm(), HALF.marker_ids()
+    view = np.diag([1.3, 1.3, 1.0])
+    fits = []
+    for seed in range(50):
+        rng = np.random.default_rng(seed)
+        markers = []
+        for c in range(4):
+            px = np.c_[squares[c], np.ones(4)] @ view.T
+            markers.append((ids[c], px[:, :2] / px[:, 2:] + rng.normal(0, 0.4, (4, 2))))
+        H, used = marker_homography(HALF, markers)
+        fits.append(marker_fit_mm(HALF, used, H))
+    assert max(fits) < MAX_MARKER_FIT_MM
 
 
 def test_one_copy_in_view_reads_like_cut_half():
@@ -158,7 +175,7 @@ def test_repeated_markers_of_a_full_page_keep_the_old_message():
 
 def test_marker_fit_on_corpus_frames():
     """Calibration only: full-page frames never get the check. Real frames spread far wider than synthetic
-    ones (median ~0.9 mm, a few > 6 mm where RANSAC drops a small, noisy marker), so the bound is a share."""
+    ones (least squares: median ~0.6 mm, max 1.84 mm on the half-page kit), so the bound is a share."""
     frames = CORPUS / "frames"
     if not frames.is_dir():
         pytest.skip(f"{frames} is absent (git-ignored); make it with `bubblelibre frames`")
