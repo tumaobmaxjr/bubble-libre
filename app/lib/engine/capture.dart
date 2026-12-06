@@ -1,13 +1,47 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'phone/camera_frames.dart';
 import 'phone/capture_gate.dart';
+
+/// Why a camera screen has no camera, and so what it offers the teacher.
+enum CameraOff { ask, settings, noCamera, failed }
+
+const _appChannel = MethodChannel('bubblelibre/app');
+
+/// "allowed", "ask" (Android will still show its dialog) or "settings"; null when the phone cannot say.
+Future<String?> cameraPermission() async {
+  try {
+    return await _appChannel.invokeMethod<String>('cameraPermission');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Opens this app's page in the phone's Settings. Throws when it cannot.
+Future<void> openAppSettings() => _appChannel.invokeMethod<void>('openSettings');
+
+/// What to tell the teacher about a camera that did not open or broke ([error]); never throws.
+Future<CameraOff> cameraOff(Object error) async {
+  if (error is! CameraException) return CameraOff.failed;
+  switch (error.code) {
+    case 'CameraAccessDenied':
+      return await cameraPermission() == 'ask' ? CameraOff.ask : CameraOff.settings;
+    case 'CameraAccessDeniedWithoutPrompt': // iOS only
+    case 'CameraAccessRestricted':
+      return CameraOff.settings;
+    case 'noCamera':
+      return CameraOff.noCamera;
+    default:
+      return CameraOff.failed;
+  }
+}
 
 /// Where scan photos come from: the camera on a phone, fixed bytes in tests.
 abstract class CaptureSource {
@@ -36,13 +70,17 @@ abstract class CaptureSource {
   /// when the device has no flash or the camera refused.
   Future<bool> setTorch(bool on);
 
+  /// Completes with an error the first time the camera reports a fault after opening (another app took it, ...).
+  /// Never completes while the camera is well.
+  Future<void> get broken;
+
   Future<void> dispose();
 }
 
 /// The back camera at high resolution, auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
   @visibleForTesting
-  CameraCaptureSource(this._controller) {
+  CameraCaptureSource(this._controller) : _watch = watchBroken(_controller) {
     _gated = GatedCapture<CameraImage>(
       analyze: _analyze,
       take: () async {
@@ -59,8 +97,16 @@ class CameraCaptureSource implements CaptureSource {
   }
 
   final CameraController _controller;
+  final BrokenWatch _watch;
   late final GatedCapture<CameraImage> _gated;
   var _taking = false; // the stream is stopped for takePicture
+
+  /// Completes [BrokenWatch.broken] the first time [value] has an error.
+  @visibleForTesting
+  static BrokenWatch watchBroken(ValueListenable<CameraValue> value) => BrokenWatch._(value);
+
+  @override
+  Future<void> get broken => _watch.broken;
 
   /// Off the UI isolate. Static, so the closure sent to the isolate holds only the frame.
   static Future<FrameInfo> _analyze(CameraImage img) => Isolate.run(() => analyzePreview(img));
@@ -122,9 +168,32 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Future<void> dispose() async {
+    _watch.dispose();
     await _gated.close();
     await _controller.dispose();
   }
+}
+
+class BrokenWatch {
+  BrokenWatch._(this._value) {
+    _value.addListener(_check);
+    _check();
+  }
+
+  final ValueListenable<CameraValue> _value;
+  final _done = Completer<void>();
+
+  // the pane may not be listening yet (or ever): an unwatched fault is not an unhandled error
+
+  Future<void> get broken => _done.future..ignore();
+
+  void _check() {
+    if (_value.value.hasError && !_done.isCompleted) {
+      _done.completeError(CameraException('cameraError', _value.value.errorDescription));
+    }
+  }
+
+  void dispose() => _value.removeListener(_check);
 }
 
 /// Feeds preview frames of type [F] to a [CaptureGate] and takes the photo when it fires.
@@ -289,6 +358,16 @@ class FakeCaptureSource implements CaptureSource {
   Future<bool> setTorch(bool on) async {
     torch.add(on);
     return hasTorch;
+  }
+
+  final _broken = Completer<void>();
+
+  @override
+  Future<void> get broken => _broken.future..ignore();
+
+  /// Test: the camera reports a fault.
+  void fail() {
+    if (!_broken.isCompleted) _broken.completeError(CameraException('cameraError', 'x'));
   }
 
   @override

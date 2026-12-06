@@ -10,6 +10,7 @@ import 'package:bubblelibre/engine/phone/camera_frames.dart';
 import 'package:bubblelibre/engine/phone/capture_gate.dart';
 import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
@@ -49,6 +50,12 @@ class FakeController extends Fake implements CameraController {
   CameraValue get value => const CameraValue.uninitialized(
           CameraDescription(name: 'back', lensDirection: CameraLensDirection.back, sensorOrientation: 90))
       .copyWith(isStreamingImages: streaming);
+
+  @override
+  void addListener(VoidCallback listener) {} // CameraCaptureSource watches the value for faults
+
+  @override
+  void removeListener(VoidCallback listener) {}
 
   @override
   Future<void> stopImageStream() async => streaming = false;
