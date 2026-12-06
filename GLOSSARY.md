@@ -46,6 +46,8 @@ sections. `layout_sheet` turns it into a template.
 **Section**
 : One entry of a quiz spec: an answer type and how many questions, such as "20 questions, A–D".
 The layout may split a section into several blocks across columns.
+A full-page quiz that does not fit below the Student ID block is laid out **beside the ID**: columns clear of the
+ID block start at the half page's top, so up to 100 A to D questions fit on A4 (ADR-0009 addendum).
 
 **Name field**
 : The "Name:" line on a sheet (every sheet made by `layout` has one). The engine never reads it as text; the app crops it as a photo.

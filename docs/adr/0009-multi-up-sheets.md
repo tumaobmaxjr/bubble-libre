@@ -137,3 +137,12 @@ mm) and start refusing good photos, for margin that the other checks already giv
 from the 128 uncut frames with one marker per id, scanned with the marker-fit bound switched off) was refused by
 "doesn't line up" (617) or "too unclear" (279), none read. The marker-fit check is the first of two guards against
 a mix, not the only one.
+
+## Addendum, 2026-12-06: full pages use the beside geometry as a fallback
+
+A full-page quiz that does not fit below the Student ID block is laid out again with columns beside it, using the
+half page's column start (ID right edge + 8 mm), first row and note band (spec `2026-12-06-sheet-100`). Quizzes that
+fit today keep their exact template (400 random specs pinned in `engine/tests/data/classic_layouts.json`). The sheet
+stays format 1 (it only stores block positions), the reader is unchanged, and there is no new ADR: no new format and
+no new reading rule. A to D reaches 100 on A4 at every ID width. The owner waived the print-and-scan gate on the
+synthetic evidence; the first real 100-item sheets are watched in tester feedback.
