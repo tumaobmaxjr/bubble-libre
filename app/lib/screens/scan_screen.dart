@@ -456,15 +456,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       card: card,
       flow: _flow,
       db: ref.read(dbProvider),
-      onFix: (c) {
+      onFix: (c) async {
         _cardTimer?.cancel();
         _flow.setAside();
-        Navigator.push(
+        final removed = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
             builder: (_) => StudentSheetScreen(quizId: c.quiz.id, sheetId: c.sheet.row.id),
           ),
         );
+        if (removed == true) _flow.forget(c.sheet.row.id);
       },
     );
   }

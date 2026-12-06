@@ -262,6 +262,13 @@ class ScanFlow extends ChangeNotifier {
     if (identical(_card, card) && !card.waits) _show(null);
   }
 
+  /// A sheet this visit saved was removed on its own screen: it no longer counts as saved or moved.
+  void forget(int sheetId) {
+    _savedIds.remove(sheetId);
+    _moved.remove(sheetId);
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> removeMoved(int sheetId) async {
     await _db.deleteSheet(sheetId);
     _moved.remove(sheetId);

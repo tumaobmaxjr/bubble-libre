@@ -7,7 +7,6 @@ import 'package:bubblelibre/engine/engine.dart';
 import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';

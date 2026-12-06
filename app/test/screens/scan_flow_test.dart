@@ -67,6 +67,21 @@ void main() {
     expect((noPhoto.card as Saved).photo, isNull);
   });
 
+  test('forget drops a removed sheet from the visit: the saved count and the moved list', () async {
+    final flow = inMath();
+    await flow.handle(sheet(scienceQuiz, '333333')); // moved to another quiz
+    final id = (await sheetsOf(scienceQuiz)).single.id;
+    expect(flow.savedThisVisit, 1);
+    expect(flow.movedThisVisit, [id]);
+    var told = 0;
+    flow.addListener(() => told++);
+    flow.forget(id);
+    expect(flow.savedThisVisit, 0);
+    expect(flow.movedThisVisit, isEmpty);
+    expect(flow.savedIds, isEmpty);
+    expect(told, 1);
+  });
+
   test('moved_quiz_saved_and_listed', () async {
     final flow = inMath();
     await flow.handle(sheet(scienceQuiz, '333333'));

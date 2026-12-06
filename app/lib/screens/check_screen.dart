@@ -12,6 +12,7 @@ import '../data/report.dart';
 import '../engine/engine.dart';
 import '../sheet/template.dart';
 import '../theme.dart';
+import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/page.dart';
@@ -137,21 +138,10 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
   }
 
   Future<void> _remove(SheetView s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove this sheet?'),
-        content: const Text('Its answers and photo are deleted. Scan it again to bring it back.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await _db.deleteSheet(s.row.id);
-      setState(() => _done++);
-    }
+    final student = s.student;
+    final others = student == null ? 0 : (await sheetsOfStudent(_db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
+    if (!mounted) return;
+    if (await removeSheet(context, _db, s.row.id, otherTries: others) && mounted) setState(() => _done++);
   }
 
   @override

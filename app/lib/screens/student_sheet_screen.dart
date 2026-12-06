@@ -9,12 +9,14 @@ import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
 import '../data/quiz_data.dart';
+import '../data/tries.dart';
 import '../engine/engine.dart' show Flag;
 import '../sheet/template.dart';
 import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
+import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/status_pill.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
@@ -51,6 +53,17 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     } finally {
       _busy = false;
     }
+  }
+
+  /// Removes the sheet after the confirm; pops with true, so the scanner below can forget it, and the snackbar of the
+  /// root messenger shows on the screen underneath.
+  Future<void> _remove(SheetView s) async {
+    final db = ref.read(dbProvider);
+    final nav = Navigator.of(context);
+    final student = s.student;
+    final others = student == null ? 0 : (await sheetsOfStudent(db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
+    if (!mounted) return;
+    if (await removeSheet(context, db, s.row.id, otherTries: others)) nav.pop(true);
   }
 
   @override
@@ -124,6 +137,18 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
                   if (grade != null) _answers(context, quiz, scored, {for (final f in s.openFlags) f.questionId: f}),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.red, textStyle: sheetText(15, weight: FontWeight.w700)),
+                        icon: BoardIcons.trash(size: 18, color: p.red),
+                        label: const Text('Remove this sheet'),
+                        onPressed: () => _remove(s),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ]),
               ),
