@@ -15,4 +15,13 @@ void main() {
   test('main AndroidManifest.xml turns Android Auto Backup off', () {
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android:allowBackup="false"'));
   });
+
+  // The debug build installs beside the release one; its own name keeps a teacher's real data out of it.
+  test('the release app is named BubbleLibre and the debug app BubbleLibre debug', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android:label="@string/app_name"'));
+    String name(String set) =>
+        RegExp(r'<string name="app_name">(.*)</string>').firstMatch(File('android/app/src/$set/res/values/strings.xml').readAsStringSync())![1]!;
+    expect(name('main'), 'BubbleLibre');
+    expect(name('debug'), 'BubbleLibre debug');
+  });
 }

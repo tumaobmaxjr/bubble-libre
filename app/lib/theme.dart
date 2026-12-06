@@ -64,7 +64,7 @@ class Palette extends ThemeExtension<Palette> {
     note: Color(0xFF2A2716),
     passed: Color(0xFF74D49B),
     passedSoft: Color(0xFF16301F),
-    missed: Color(0xFFF5A55C),
+    missed: Color(0xFFD99A2B),
     missedSoft: Color(0xFF382814),
     excused: Color(0xFF8FB6F5),
     excusedSoft: Color(0xFF1C2940),

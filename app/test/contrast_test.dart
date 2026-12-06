@@ -62,6 +62,16 @@ void main() {
       }
     });
 
+  }
+
+  // Task 8 review: on dark, a peach Missed (#F5A55C) read as the salmon Below in the bar. Missed is amber now.
+  test('dark bar: Missed is the amber, a hue well apart from Below', () {
+    const p = Palette.dark;
+    expect(p.missed, const Color(0xFFD99A2B));
+    expect(HSVColor.fromColor(p.missed).hue - HSVColor.fromColor(p.red).hue, greaterThanOrEqualTo(30));
+  });
+
+  for (final (b, p) in [(Brightness.light, Palette.light), (Brightness.dark, Palette.dark)]) {
     test('${b.name} theme: pill buttons, primary ink and 56 high, secondary a 1 px outline', () {
       final t = bubbleLibreTheme(b);
       final outlined = t.outlinedButtonTheme.style!;

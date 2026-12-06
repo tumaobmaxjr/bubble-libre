@@ -7,6 +7,7 @@ import 'package:bubblelibre/screens/support_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -232,6 +233,16 @@ void main() {
     expect(tester.getSize(card).height, closeTo(248 * 781 / 558, 0.01));
     final panel = tester.widget<Container>(find.ancestor(of: card, matching: find.byType(Container)).first);
     expect((panel.decoration! as BoxDecoration).color, const Color(0xFFFFFFFF));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a 320-wide phone the pushed title wraps whole, never cut', (tester) async {
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000, width: 320, overrides: faked);
+    await tap(tester, find.text('Support BubbleLibre'));
+    final title = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byType(SupportScreen), matching: find.text('Support BubbleLibre')).first);
+    expect(title.didExceedMaxLines, isFalse);
+    expect(title.size.height, greaterThan(40)); // two lines of 30/1.15
     expect(tester.takeException(), isNull);
   });
 

@@ -295,7 +295,7 @@ fill.
 |---|---|---|---|---|---|
 | Passed | `passed`, `passedSoft` | `#1F6E45` / `#E2F0E6` | 6.0 · 5.3 | `#74D49B` / `#16301F` | 10.0 · 7.9 |
 | Below | `red`, `dangerSoft` (both exist) | `#B3261E` / `#FBECEA` | 6.3 · 5.7 | `#FF8A7A` / `#3A2523` | 7.9 · 6.2 |
-| Missed | `missed`, `missedSoft` | `#9C4600` / `#FBEADB` | 6.2 · 5.4 | `#F5A55C` / `#382814` | 8.9 · 7.0 |
+| Missed | `missed`, `missedSoft` | `#9C4600` / `#FBEADB` | 6.2 · 5.4 | `#D99A2B` / `#382814` | 7.4 · 5.8 |
 | Excused | `excused`, `excusedSoft` | `#2C5DA8` / `#E4ECF8` | 6.3 · 5.5 | `#8FB6F5` / `#1C2940` | 8.7 · 7.1 |
 | Exempt | `muted`, `exemptSoft` | `#5A5F65` / `#ECEDEA` | 6.2 · 5.5 | `#A3A7AB` / `#2A2D30` | 7.4 · 5.7 |
 | To check | `needsYou`, `onNeedsYou` (exist) | `#1B1E21` on `#FFE14D` | 12.9 on fill | the same | 12.9 on fill |
@@ -510,7 +510,8 @@ to §7 and drops nothing from it. The app still keeps no INTERNET permission: ev
      - The asset decodes with OpenCV at full size, a half and a third.
      - The 1× renders of both boards decode too.
      - The payload is a QR Ph P2P code: it starts `000201` and holds `com.p2pqrpay`.
-     - Its sha256 is `a6df14804e6ac4c761ff5eb1b8a8d2dab9d5ac232e274b5dd576a443531fdadf`.
+     - Its sha256 is `bb09580b97591bc2af92c089a1de75d3727100e7d3d9550f197424f25445ab04` (Task 13: the orange slivers outside the card's rounded corners painted white, 223
+       pixels; the card and its payload unchanged).
    - **The screen reader** reads the card as
      `MariBank QR Ph code for Max Tumaob Jr. Scan it with GCash, Maya or a bank app.`
 7. **New glyphs** in `BoardIcons`, drawn like the rest (24 grid, stroke 2, round ends):

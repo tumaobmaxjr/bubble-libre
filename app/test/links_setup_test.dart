@@ -33,7 +33,7 @@ void main() {
     final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     expect(bytes, File(qrAsset).readAsBytesSync());
     final sum = await Process.run('sha256sum', [qrAsset]);
-    expect('${sum.stdout}'.split(' ').first, 'a6df14804e6ac4c761ff5eb1b8a8d2dab9d5ac232e274b5dd576a443531fdadf');
+    expect('${sum.stdout}'.split(' ').first, 'bb09580b97591bc2af92c089a1de75d3727100e7d3d9550f197424f25445ab04');
     final image = (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
     expect((image.width, image.height), (558, 781));
   });
