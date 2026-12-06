@@ -96,7 +96,7 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
   throw QuizNotOnPhone('no known template found (marker template id seen: $tid)');
 }
 
-// Every mix of copies misses by > 3.4 mm; real read half-sheet frames reach 1.84 mm (ADR-0009).
+// Every mix of copies misses by > 3.4 mm; real read frames reach 1.84 mm (half) and 1.49 mm (full) (ADR-0009).
 const maxMarkerFitMm = 2.0;
 
 /// Photo px -> template px ([pxPerMm]) from the template's 4 markers, and the markers used.
@@ -153,17 +153,15 @@ double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
   return worst;
 }
 
-/// Warp the photo into template space at [pxPerMm]. On a multi-up sheet, refuse markers that no flat
-/// single copy could show (an uncut page with some markers lost).
+/// Warp the photo into template space at [pxPerMm]. Refuse markers that no flat single copy could show: an uncut
+/// page with some markers lost, or one bad corner, which the least-squares fit would spread over the whole page.
 cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
   final (h, used) = markerHomography(t, markers);
   try {
-    if (t.perPage > 1) {
-      final fit = markerFitMm(t, used, h);
-      if (fit > maxMarkerFitMm) {
-        throw MarkerFit("the corner squares don't fit one sheet (${fit.toStringAsFixed(1)} mm off); "
-            'retake with all four corner squares in view');
-      }
+    final fit = markerFitMm(t, used, h);
+    if (fit > maxMarkerFitMm) {
+      throw MarkerFit("the corner squares don't fit one sheet (${fit.toStringAsFixed(1)} mm off); "
+          'retake with all four corner squares in view');
     }
     final size = (pyRound(t.widthMm * pxPerMm), pyRound(t.heightMm * pxPerMm));
     return cv.warpPerspective(gray, h, size, flags: cv.INTER_LINEAR, borderValue: cv.Scalar.all(255));

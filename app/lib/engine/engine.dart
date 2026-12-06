@@ -30,7 +30,7 @@ class UncutSheet extends ScanFailure {
   UncutSheet(super.message);
 }
 
-/// On a multi-up sheet, the four markers don't fit one flat copy: mixed copies, or a bad marker. Shown as
+/// The four markers don't fit one flat copy: mixed copies of a multi-up page, or a bad marker. Shown as
 /// "Can't read this sheet", not the Cut card: without a repeated marker, "cut first" could be wrong.
 class MarkerFit extends ScanFailure {
   MarkerFit(super.message);

@@ -38,10 +38,10 @@ def _uncut(t: Template) -> UncutSheet:
 
 
 class MarkerFit(ScanError):
-    """On a multi-up sheet, the four markers don't fit one flat copy: mixed copies, or a bad marker."""
+    """The four markers don't fit one flat copy: mixed copies of a multi-up page, or a bad marker."""
 
 
-# Every mix of copies misses by > 3.4 mm; real read half-sheet frames reach 1.84 mm (ADR-0009).
+# Every mix of copies misses by > 3.4 mm; real read frames reach 1.84 mm (half) and 1.49 mm (full) (ADR-0009).
 MAX_MARKER_FIT_MM = 2.0
 
 
@@ -76,7 +76,7 @@ class ScanResult:
     markers_found: int
     aligned: np.ndarray | None = field(default=None, repr=False)
     shifts: dict[str, tuple[float, float]] = field(default_factory=dict, repr=False)
-    marker_fit_mm: float | None = None  # measured on multi-up sheets only
+    marker_fit_mm: float | None = None  # largest marker-corner miss of the fit, mm
 
     def flagged(self) -> set[str]:
         return {f.question_id for f in self.flags}
@@ -184,15 +184,13 @@ def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndar
 
 def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]], *,
           max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> tuple[np.ndarray, int, float | None]:
-    """Warp the photo into template space at PX_PER_MM. On a multi-up sheet, refuse markers that no flat
-    single copy could show (an uncut page with some markers lost); returns the marker fit there."""
+    """Warp the photo into template space at PX_PER_MM. Refuse markers that no flat single copy could show: an
+    uncut page with some markers lost, or one bad corner, which the least-squares fit would spread over the page."""
     H, used = marker_homography(t, markers)
-    fit = None
-    if t.per_page > 1:
-        fit = marker_fit_mm(t, used, H)
-        if fit > max_marker_fit_mm:
-            raise MarkerFit(f"the corner squares don't fit one sheet ({fit:.1f} mm off); "
-                            "retake with all four corner squares in view")
+    fit = marker_fit_mm(t, used, H)
+    if fit > max_marker_fit_mm:
+        raise MarkerFit(f"the corner squares don't fit one sheet ({fit:.1f} mm off); "
+                        "retake with all four corner squares in view")
     size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
     aligned = cv2.warpPerspective(gray, H, size, flags=cv2.INTER_LINEAR, borderValue=255)
     return aligned, len(used), fit

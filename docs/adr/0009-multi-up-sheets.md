@@ -24,9 +24,9 @@ after. Design: `docs/superpowers/specs/2026-11-26-half-page-sheets-design.md`.
   it, starting at the ID block's right edge + 8 mm, first row y 67, last row centre ≤ 122.25 mm.
 - Multi-up is **A4 only** in this phase (owner, 2026-11-26).
 - A photo showing two copies' markers is refused as `UncutSheet` ("Cut the sheet in half first"); one copy alone in
-  view is read. For format-2 templates only, a **marker-fit check** maps all 16 marker corners through the fitted
-  homography and refuses when any lands more than 2.0 mm from its template position, catching four markers taken
-  from different copies.
+  view is read. A **marker-fit check** maps all 16 marker corners through the fitted homography and refuses when any
+  lands more than 2.0 mm from its template position, catching four markers taken from different copies. It was for
+  format-2 templates only; since 2026-12-06 it runs on every format (see "Review" below).
 - Letters inside bubbles are a constant (`LETTERS_IN_BUBBLES`, starting false) decided by an A/B test, synthetic
   then on paper, with the rule fixed in the spec; they apply to multi-up sheets only.
 - The New quiz control ("Sheets per A4 page") stayed behind a compile-time flag until 2 per page passed its paper
@@ -113,3 +113,27 @@ corners, so only the shape of each 12 mm square shows the mix, and least squares
 (RANSAC put it all on one marker). Every constructed mix, 2 and 4 per page, flat, tilted and at 1.1 to 2.6 px/mm
 with 0.4 px noise, still misses by 3.46 mm or more, against a real-frame maximum of 1.84 mm: the margin over the
 bound is 1.7×, no longer 3×. The tests now hold mixes above 1.5× the bound.
+
+### Review (2026-12-06): the marker-fit check runs on every format
+
+Least squares has no outlier rejection, and full pages had no marker-fit check, so one bad marker corner (glare, a
+partly hidden marker) now pulled the whole page. With one corner moved on real full-page frames (159 readable frames
+each), 10 mm read 2 silent errors (s01-myphone-shadow f036, f039); RANSAC had thrown such a corner out. The check
+now runs on every format, in both engines, at the same 2.0 mm. Real full-page frames fit by least squares stay well
+under it (900-frame corpus: median 0.59, p99 1.10, max 1.49 mm; full-page glare frames max 1.57 mm), so no full-page
+photo is newly refused: the full corpus still reads 52.33% with 0 silent errors.
+
+| one marker corner moved, after the change | 2 mm | 5 mm | 10 mm | 20 mm |
+|---|---|---|---|---|
+| full page (159 frames): refused / silent errors | 5 / 0 | 159 / 0 | 159 / 0 | 159 / 0 |
+| half sheet (234 frames): refused / silent errors | 8 / 0 | 234 / 0 | 234 / 0 | 234 / 0 |
+
+A whole marker moved 3 to 8 mm is a shape a homography can take as perspective, so the check does not see it; the
+local outline search and the "doesn't line up" refusal do: 0 silent errors at every step, on both kits. A missing
+marker is always refused (3 of 4 found).
+
+**The 2.0 mm bound stays.** Tightening it to 1.8 mm would sit 0.02 mm over the largest real half-sheet frame (1.78
+mm) and start refusing good photos, for margin that the other checks already give: every real mix (896 mixes built
+from the 128 uncut frames with one marker per id, scanned with the marker-fit bound switched off) was refused by
+"doesn't line up" (617) or "too unclear" (279), none read. The marker-fit check is the first of two guards against
+a mix, not the only one.

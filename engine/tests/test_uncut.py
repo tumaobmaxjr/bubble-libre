@@ -153,15 +153,27 @@ def test_quarter_uncut_message():
         scan(_photo(page, 11), QUARTER)
 
 
-def test_full_page_skips_marker_fit(monkeypatch):
-    def boom(*a):
-        raise AssertionError("marker fit ran on a full-page sheet")
-    monkeypatch.setattr(sys.modules["bubblelibre.scan"], "marker_fit_mm", boom)  # the package exports the function scan
+@pytest.mark.parametrize("off_mm", [5, 10])
+def test_full_page_with_one_bad_marker_corner_is_refused(monkeypatch, off_mm):
+    """The least-squares fit has no outlier rejection: one corner off (glare, a partly hidden marker) pulls the
+    whole page, and on real full-page frames 10 mm read 2 silent errors before the check ran on every format."""
     full = from_dict(layout_sheet({"id": 13, "name": "Full", "sections": [{"type": "options", "options": 4,
                                                                          "count": 20}]}))
     filled = _filled(full, 12)
-    res = scan(_photo(filled.image, 13), full)
-    assert res.responses == filled.labels and res.marker_fit_mm is None
+    photo = _photo(filled.image, 13)
+    res = scan(photo, full)
+    assert res.responses == filled.labels and res.marker_fit_mm < 0.7
+    mod = sys.modules["bubblelibre.scan"]  # the package exports the function scan
+    real = mod.detect_markers
+
+    def one_corner_off(gray):
+        markers = [(m, p.copy()) for m, p in real(gray)]
+        p = markers[0][1]
+        p[2] += (p[2] - p[0]) / np.linalg.norm(p[2] - p[0]) * off_mm * np.linalg.norm(p[1] - p[0]) / 12.0
+        return markers
+    monkeypatch.setattr(mod, "detect_markers", one_corner_off)
+    with pytest.raises(MarkerFit):
+        scan(photo, full)
 
 
 def test_repeated_markers_of_a_full_page_keep_the_old_message():
@@ -174,27 +186,25 @@ def test_repeated_markers_of_a_full_page_keep_the_old_message():
 
 
 def test_marker_fit_on_corpus_frames():
-    """Calibration only: full-page frames never get the check. Real frames spread far wider than synthetic
-    ones (least squares: median ~0.6 mm, max 1.84 mm on the half-page kit), so the bound is a share."""
+    """Full-page frames get the check too (least squares: median ~0.6 mm, max 1.49 mm here, 1.84 mm on the
+    half-page kit). Measured on every frame whose markers name the template, so a refusal can't hide one."""
     frames = CORPUS / "frames"
     if not frames.is_dir():
         pytest.skip(f"{frames} is absent (git-ignored); make it with `bubblelibre frames`")
     t = load(CORPUS / "template.json")
     fits = []
     for p in sorted(frames.glob("*.jpg")):
-        img = cv2.imread(str(p))
+        markers = detect_markers(cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2GRAY))
         try:
-            scan(img, t)
+            assert identify_template(markers, {t.id: t}) is t
+            H, used = marker_homography(t, markers)
         except ScanError:
             continue
-        markers = detect_markers(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
-        assert identify_template(markers, {t.id: t}) is t
-        H, used = marker_homography(t, markers)
         fits.append(marker_fit_mm(t, used, H))
     over = sum(f > MAX_MARKER_FIT_MM for f in fits)
-    print(f"\n{len(fits)} corpus frames read: marker fit median {np.median(fits):.3f}, p95 "
+    print(f"\n{len(fits)} corpus frames aligned: marker fit median {np.median(fits):.3f}, p95 "
           f"{np.percentile(fits, 95):.3f}, max {max(fits):.3f} mm; {over} over {MAX_MARKER_FIT_MM} mm")
-    assert over <= 0.02 * len(fits)
+    assert over == 0
 
 
 def test_eval_reports_marker_fit_and_refusals(tmp_path):

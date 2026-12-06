@@ -288,17 +288,24 @@ void main() {
     expect(worst, lessThan(maxMarkerFitMm));
   });
 
-  test('format 1 never runs the marker-fit check; a half sheet with the same bad marker is refused', () {
-    // one marker taken from the copy below (a half sheet's height down): only the marker-fit check sees it
+  test('every format refuses a marker that does not fit; a flat copy is read', () {
+    // least squares has no outlier rejection: one bad corner pulls the whole page, so the check runs on full pages too
     final full = _template('50-abcd'), half = _template('half-20abcd');
-    List<(int, List<ui.Offset>)> markers(Template t) => [
+    List<(int, List<ui.Offset>)> markers(Template t, ui.Offset Function(int c, int i) off) => [
           for (final MapEntry(key: c, value: id) in t.markerIds().entries)
-            (id, [for (final p in t.markerSquaresMm()[c]!) (p + ui.Offset(0, c == 3 ? half.heightMm : 0)) * 10])
+            (id, [for (final (i, p) in t.markerSquaresMm()[c]!.indexed) (p + off(c, i)) * 10])
         ];
-    final gray = cv.Mat.zeros(2000, 2200, cv.MatType.CV_8UC1);
+    final gray = cv.Mat.zeros(3000, 2200, cv.MatType.CV_8UC1);
     expect(full.perPage, 1);
-    align(gray, full, markers(full)).dispose(); // read, not refused
-    expect(() => align(gray, half, markers(half)), throwsA(isA<MarkerFit>()));
+    for (final t in [full, half]) {
+      align(gray, t, markers(t, (c, i) => ui.Offset.zero)).dispose(); // read, not refused
+      // one marker taken from the copy below (a half sheet's height down)
+      expect(() => align(gray, t, markers(t, (c, i) => ui.Offset(0, c == 3 ? half.heightMm : 0))), throwsA(isA<MarkerFit>()));
+      for (final mm in [5.0, 10.0]) { // one corner off: glare, or a partly hidden marker
+        expect(() => align(gray, t, markers(t, (c, i) => c == 0 && i == 2 ? ui.Offset(mm, mm) / sqrt2 : ui.Offset.zero)),
+            throwsA(isA<MarkerFit>()), reason: '${t.perPage} per page, $mm mm');
+      }
+    }
     gray.dispose();
   });
 }

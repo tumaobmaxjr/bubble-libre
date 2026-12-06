@@ -19,8 +19,8 @@ Metrics:
 - silent errors:     wrong responses that were NOT flagged (target: 0)
 - refusals:          unreadable photos by reason ("uncut": repeated markers, "marker_fit": markers fit no one copy)
 - uncut read:        photos read although their markers repeat an id (must be 0)
-- marker fit:        median / p95 / p99 / max of the marker-corner residual (mm) over multi-up frames that got
-                     as far as alignment. Frames over MAX_MARKER_FIT_MM are refused as `marker_fit`; they
+- marker fit:        median / p95 / p99 / max of the marker-corner residual (mm) over frames that got as far
+                     as alignment. Frames over MAX_MARKER_FIT_MM are refused as `marker_fit`; they
                      are also graded in `marker_fit_shadow` (would they have been silent errors?) and
                      counted in `marker_fit_refused_share` (the gate: at most 2% of otherwise-readable frames).
 """
@@ -53,10 +53,10 @@ class Report:
     silent_errors: list[tuple[str, str, object, object]] = field(default_factory=list)  # photo, qid, got, want
     missed_flags: list[tuple[str, str]] = field(default_factory=list)  # expected a flag, got a confident answer
     refusals: dict[str, int] = field(default_factory=dict)  # reason -> unreadable photos
-    max_marker_fit_mm: float | None = None  # over read multi-up photos
+    max_marker_fit_mm: float | None = None  # over read photos
     unlabelled: list[str] = field(default_factory=list)  # photos with no label file (not counted in `photos`)
     uncut_read: int = 0  # read although the markers repeat an id: must stay 0
-    fits: list[float] = field(default_factory=list)  # marker fit of every multi-up frame that was aligned
+    fits: list[float] = field(default_factory=list)  # marker fit of every frame that was aligned
     marker_fit_otherwise_readable: int = 0  # refused only for marker fit
     shadow: "Report | None" = None  # those frames, graded as if they had been read
     glare: "Report | None" = None  # photos whose label has a "light"
