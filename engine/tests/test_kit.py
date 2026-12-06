@@ -35,6 +35,16 @@ def test_kit_writes_sheet_instructions_and_labels(tmp_path):
     assert json.loads((tmp_path / "s02.json").read_text())["marks"] == "printed"
 
 
+@pytest.mark.parametrize("sheet,digits", [("100-abcd", 6), ("100-abcd-12d", 12)])
+def test_kit_prints_the_100_item_paper_check(tmp_path, sheet, digits):
+    spec = Path(__file__).parent.parent / "sheets" / f"{sheet}.json"
+    assert main(["kit", str(spec), str(tmp_path), "--count", "2", "--seed", "1"]) == 0
+    for name in ("template.json", "sheet.pdf", "s01.json", "s02.json"):
+        assert (tmp_path / name).exists(), name
+    label = json.loads((tmp_path / "s01.json").read_text())
+    assert len(label["responses"]) == 101 and len(label["responses"]["student_id"]) == digits
+
+
 def test_kit_is_reproducible(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     for d in (a, b):

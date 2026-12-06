@@ -27,10 +27,11 @@ SPEC = {"id": 7, "name": "Math Quiz 3", "paper": "a4", "student_id_digits": 6,
             {"type": "ranking", "items": ["Reading", "Math", "Science"]}]}
 
 
-@pytest.mark.parametrize("sheet", ["20-abcd", "50-abcd", "10tf-20abcd"])
+@pytest.mark.parametrize("sheet", ["20-abcd", "50-abcd", "10tf-20abcd", "100-abcd", "100-abcd-12d"])
 def test_ready_made_sheets_lay_out(sheet):
-    t = from_dict(layout_sheet(json.load(open(SHEETS / f"{sheet}.json"))))
-    assert t.question("student_id").shape == (10, 6)
+    spec = json.load(open(SHEETS / f"{sheet}.json"))
+    t = from_dict(layout_sheet(spec))
+    assert t.question("student_id").shape == (10, spec.get("student_id_digits", 6))
     assert t.name_box is not None
 
 
