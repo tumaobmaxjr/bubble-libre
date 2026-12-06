@@ -117,9 +117,12 @@ void main() {
     await _tap(tester, find.text('cut in half'));
     await _tap(tester, find.text('More options'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsNothing);
+    // closed, the problem is not silent: its reason shows under the box
+    expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
     await _tap(tester, find.text('Next: answer key'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsOneWidget);
     expect(find.text('Fix 1 thing.'), findsOneWidget);
+    expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget); // once, under the note
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
 

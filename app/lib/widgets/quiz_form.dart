@@ -1045,6 +1045,7 @@ class _QuizFormState extends State<QuizForm> {
       if (widget.keyMethod != null)
         _gap(_collapsible(p, 'Answer key', _keyOpen ? '' : widget.keySummary, _keyOpen, () => setState(() => _keyOpen = !_keyOpen), [widget.keyMethod!])),
       _gap(_collapsible(p, 'More options', _moreOpen ? '' : '${_v.date == null ? 'No date' : dayLabel(_v.date!)} · ${_v.digits} ID digits · ${_v.perPage} per page', _moreOpen,
+          problem: _moreOpen ? null : _v.noteError, // closed, the note's reason shows under the box: never silent
           () => setState(() => _moreOpen = !_moreOpen), [
         _digits(p),
         Container(
@@ -1091,6 +1092,7 @@ class _QuizFormState extends State<QuizForm> {
         if (_v.simple) _mixRow(p),
         if (multiUpOn) _preview(),
       ])),
+      if (!_moreOpen && _v.noteError != null) _gap(top: 0, FieldProblem(_v.noteError!)),
       if (!multiUpOn) _gap(_preview()),
     ]);
   }
