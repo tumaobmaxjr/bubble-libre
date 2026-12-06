@@ -151,7 +151,7 @@ class QuizFormValues extends ChangeNotifier {
         if (noteError != null) (field: 'Instructions', key: _noteKey),
       ];
 
-  /// Printed on the sheet under "From your teacher"; kept in the quiz spec, left out when blank.
+  /// Printed on the sheet beside the ID block, above the MARK legend; kept in the quiz spec, left out when blank.
   final TextEditingController instructions;
   final Map<String, dynamic> base;
   int passPercent;

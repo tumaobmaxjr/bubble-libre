@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:bubblelibre/sheet/layout.dart';
 import 'package:bubblelibre/sheet/pdf.dart';
@@ -75,7 +75,7 @@ void main() {
   final halfInfo = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: 'Choose the best answer.');
 
   test('format-1 sheet PDF is unchanged', () async {
-    // golden saved from master before Task 7: the same bytes, so an old quiz prints as it always did
+    // saved after the caption came off the note on 2026-12-06: the layout and every bubble are as before; only the panel's ink moved
     final info = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8 Malunggay', 0x3E8E5E)], instructions: 'Choose the best answer.');
     final bytes = await sheet(spec50(), info);
     // the trailer /ID is random per save; every other byte must match
@@ -187,6 +187,39 @@ void main() {
         await sheetPdf(t, info: SheetInfo(instructions: text));
         expect(halfPanelBottomMm, lessThanOrEqualTo(51.0));
       }
+    }
+  });
+
+  // --- the note panel without its caption (ux-batch Task 15) ---
+  /// The first copy's ink at the panel's top left corner: the note's panel, or the MARK caption when there is no note.
+  Rect atPanelTop(Template t) => newInkMm.singleWhere((r) => r.left == panelX(t) && r.top == panelTop(t));
+
+  test('a full-page panel is as tall as its note, and the MARK legend follows 3.5 mm below', () async {
+    final t = Template.fromJson(layoutSheet(spec50()));
+    await sheetPdf(t, info: const SheetInfo(instructions: note));
+    final panel = atPanelTop(t);
+    expect(panel.height, closeTo(2 * 9.75 * 1.4 / (72 / 25.4), .001)); // two lines, 9.63 mm
+    final mark = newInkMm.singleWhere((r) => r.left == panelX(t) && r.top > panel.top && r.width == 9);
+    expect(mark.top - panel.bottom, closeTo(3.5, .001));
+  });
+
+  test('a half-page panel is 2.9 mm a line, and ends at 44.9 or 47.8 mm', () async {
+    final t = Template.fromJson(layoutSheet(halfSpec()));
+    for (final (text, height, bottom) in [
+      ('Use pencil.', 2.9, 44.9),
+      ('W' * halfNoteLimit, 5.8, 47.8),
+    ]) {
+      await sheetPdf(t, info: SheetInfo(instructions: text));
+      expect(atPanelTop(t).height, closeTo(height, .01), reason: text);
+      expect(halfPanelBottomMm, closeTo(bottom, .01), reason: text);
+    }
+  });
+
+  test('a blank note draws no panel, and the legend starts at the panel top', () async {
+    for (final spec in [spec50(), halfSpec()]) {
+      final t = Template.fromJson(layoutSheet(spec));
+      await sheetPdf(t, info: const SheetInfo(instructions: ' \n '));
+      expect(atPanelTop(t).size, const Size(9, 4)); // MARK
     }
   });
 
