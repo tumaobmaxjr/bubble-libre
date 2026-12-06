@@ -612,7 +612,7 @@ section, named below; everything else there stands.
 
 | Board | Shows |
 |---|---|
-| `SortHeaders` / `SortHeadersDark` | Before (today's sort header and sheet). The Students tab sorted by Student; by Quiz 2, lowest then highest first; Student Z to A; scores hidden. Results by Student and by Score. What TalkBack says |
+| `SortHeaders` / `SortHeadersDark` | Before (today's sort header and sheet). Every sortable heading with its arrow, faint unless sorted by it. The Students tab sorted by Student; by Quiz 2, lowest then highest first; Student Z to A; scores hidden. Results by Student and by Score. What TalkBack says |
 | `NotePanel` / `NotePanelDark` | The printed panel before and after, full page and half page (real renders of `test-info.pdf` and `test-half.pdf`, the after made by taking out the caption rows). What does not move |
 | `SimpleProblems` / `SimpleProblemsDark` | Before (New quiz with two problems, New class). After: New quiz with two problems after a tap, the ID rule before a tap, New class with two problems |
 
@@ -628,10 +628,19 @@ The owner: "sorting should just be a click on the column header, with few words"
      Student is the same order. The two headings make one 48-high target (No. alone is 28 wide, too narrow to tap).
    - With scores hidden, the quiz headings and `Score` are plain text, not buttons: a score order would tell passed
      from below.
-2. **The arrow.** The heading the list is sorted by is `ink`, 12/800, with a 14 arrow after its text (stroke 2.6,
-   `BoardIcons.arrowUp`, new, and the existing `arrowDown`). Up is A to Z or lowest first; down is Z to A or
-   highest first. The other headings are `muted`, 12/700, with no arrow. No other words: `Student, by last name`
-   and the chevron go.
+2. **The arrows.** Every heading that sorts shows a 14 arrow after its text, so the teacher sees at a glance that
+   tapping it sorts, as in a file explorer.
+   - The heading the list is sorted by is `ink`, 12/800, with an `ink` arrow (stroke 2.6, `BoardIcons.arrowUp`,
+     new, and the existing `arrowDown`). Up is A to Z or lowest first; down is Z to A or highest first.
+   - Every other sortable heading is `muted`, 12/700, with a faint up-down arrow: `BoardIcons.arrowUpDown`, new,
+     `muted`, stroke 2.2.
+   - A heading that does not sort (scores hidden) has no arrow.
+   - The arrow is part of the heading's button: tapping the heading or its arrow does the same thing. TalkBack does
+     not read it; the copy below already says the order.
+   - No other words: `Student, by last name` and the chevron go.
+
+   *2026-12-06, the owner on the boards:* "how about just an arrow, to sort?" They accept that the first-name and
+   Student ID sorts go (5 below). Read as: an arrow on every sortable heading, not only the sorted one.
 3. **The screen opens sorted by Student, A to Z** (by last name, as today), so the arrow shows on Student from the
    start.
 4. **The rules already decided stay:**
