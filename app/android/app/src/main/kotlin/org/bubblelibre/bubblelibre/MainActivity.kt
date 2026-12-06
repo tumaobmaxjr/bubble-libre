@@ -33,6 +33,21 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/app")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "version") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val info = packageManager.getPackageInfo(packageName, 0)
+                val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                result.success("${info.versionName} ($code)")
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/feedback")
             .setMethodCallHandler { call, result ->
                 val check = call.arguments == "check"

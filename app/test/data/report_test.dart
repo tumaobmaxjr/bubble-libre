@@ -134,7 +134,7 @@ void main() {
     expect((r.taken, r.assigned), (2, 2));
   });
 
-  test('nobody in the class has a sheet yet: Not scanned yet, in neither the average nor the count', () async {
+  test('nobody in the class has a sheet yet: Not scanned, in neither the average nor the count', () async {
     final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
     await sheetFor(db, q1, cls, ana, 20);
     await quizFor(db, 'Next week', cls, DateTime(2026, 12, 1), pass: 50);
@@ -146,7 +146,7 @@ void main() {
     expect(r.passPercents, [70]);
   });
 
-  test('another student\'s sheet is enough: Ben shows Missed, not Not scanned yet', () async {
+  test('another student\'s sheet is enough: Ben shows Missed, not Not scanned', () async {
     final q1 = await quizFor(db, 'Q1', cls, DateTime(2026, 9, 1));
     await sheetFor(db, q1, cls, ana, 20);
     expect((await studentReport(db, ben)).rows.single.result, ReportResult.missed);
@@ -165,7 +165,7 @@ void main() {
     await sheetFor(db, q2, cls, ben, 14);
     var r = await studentReport(db, ana);
     expect(r.resultLabel(r.rows[0]), 'Below pass (75%)');
-    expect(r.resultLabel(r.rows[1]), 'Missed');
+    expect(r.resultLabel(r.rows[1]), 'Not scanned'); // Q2 is not Done
     final b = await studentReport(db, ben);
     expect(b.resultLabel(b.rows[1]), 'Passed (60%)');
     await db.setPassPercent(q2, 75);

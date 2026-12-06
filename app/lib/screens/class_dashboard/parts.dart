@@ -15,7 +15,7 @@ class DonePill extends StatelessWidget {
   const DonePill({super.key});
 
   @override
-  Widget build(BuildContext context) => StatusPill('Done', icon: BoardIcons.circleCheck);
+  Widget build(BuildContext context) => const StatusChip(Status.done);
 }
 
 /// "32/40": scanned of the class. Half a disc, since it is not done.
@@ -57,9 +57,11 @@ class QuizPills extends StatelessWidget {
   }
 }
 
-/// Passed, below pass, to check and not scanned yet, side by side. Zero segments take no room.
+/// Passed, below pass, absent who count as 0, to check and not scanned, side by side. Zero segments take no room.
 class StackedBar extends StatelessWidget {
-  const StackedBar(this.summary, {super.key, required this.height, required this.label});
+  const StackedBar(this.summary, {super.key, required this.newerQuizExists, required this.height, required this.label});
+
+  final bool newerQuizExists;
 
   final ClassQuizSummary summary;
   final double height;
@@ -69,7 +71,8 @@ class StackedBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = summary;
-    final parts = [(s.passed, p.ink), (s.below, p.red), (s.toCheck, p.needsYou), (s.notScanned, p.hairline)];
+    final zeros = s.zeros(newerQuizExists: newerQuizExists);
+    final parts = [(s.passed, p.passed), (s.below, p.red), (zeros, p.missed), (s.toCheck, p.needsYou), (s.notScanned - zeros, p.hairline)];
     return Semantics(
       label: label,
       image: true,
@@ -92,7 +95,7 @@ class StackedBar extends StatelessWidget {
 
 String barLabel(String name, ClassQuizSummary s, {required bool newerQuizExists}) {
   final zeros = s.zeros(newerQuizExists: newerQuizExists), absent = s.absent(newerQuizExists: newerQuizExists);
-  final rest = zeros > 0 ? '$zeros absent, counted as 0' : absent > 0 ? '$absent absent' : '${s.notScanned} not scanned yet';
+  final rest = zeros > 0 ? '$zeros absent, counted as 0' : absent > 0 ? '$absent absent' : '${s.notScanned} not scanned';
   return '$name: ${s.passed} passed, ${s.below} below pass'
       '${s.toCheck > 0 ? ', ${s.toCheck} to check' : ''}, $rest${s.marked > 0 ? ', ${s.marked} excused or exempt' : ''}';
 }
@@ -122,19 +125,14 @@ class BarLegend extends StatelessWidget {
             ),
           ]),
         );
+    final zeros = s.zeros(newerQuizExists: newerQuizExists);
     return Wrap(spacing: 12, runSpacing: 4, children: [
-      item(p.ink, '${s.passed}', ' passed'),
+      item(p.passed, '${s.passed}', ' passed'),
       item(p.red, '${s.below}', ' below', numberColor: p.red),
+      if (zeros > 0) item(p.missed, '$zeros', ' absent: counts as 0'),
       if (s.toCheck > 0) item(p.needsYou, '${s.toCheck}', ' to check'),
-      if (s.notScanned > 0)
-        item(
-            p.hairline,
-            '',
-            s.zeros(newerQuizExists: newerQuizExists) > 0
-                ? '${s.notScanned} absent: counts as 0'
-                : s.done(newerQuizExists: newerQuizExists)
-                    ? '${s.notScanned} absent'
-                    : '${s.notScanned} not scanned'),
+      if (s.notScanned > zeros)
+        item(p.hairline, '', s.done(newerQuizExists: newerQuizExists) ? '${s.notScanned} absent' : '${s.notScanned} not scanned'),
       // no swatch: the bar has no part for them
       if (s.marked > 0) ExcludeSemantics(child: Text('${s.marked} excused or exempt', style: sheetText(12, color: p.muted))),
     ]);
@@ -213,7 +211,7 @@ class DashTabs extends StatelessWidget {
 
 /// A 34 high chip (filter, sort or Show scores), 48 to tap. Selected is ink; otherwise outlined.
 class DashChip extends StatelessWidget {
-  const DashChip(this.label, {super.key, this.icon, this.selected = false, this.onTap, this.say, this.padding = 11});
+  const DashChip(this.label, {super.key, this.icon, this.selected = false, this.onTap, this.say, this.padding = 11, this.height = 34});
 
   final String label;
   final BoardIcon? icon;
@@ -224,12 +222,15 @@ class DashChip extends StatelessWidget {
   final String? say;
   final double padding;
 
+  /// How high the chip is drawn; it is 48 to tap either way.
+  final double height;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final color = selected ? p.paper : p.ink;
     final chip = Container(
-      height: 34,
+      height: height,
       padding: EdgeInsets.symmetric(horizontal: padding),
       decoration: ShapeDecoration(
         color: selected ? p.ink : null,

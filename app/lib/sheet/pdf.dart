@@ -444,7 +444,7 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
 
   final note = _printable(font, info.instructions).replaceAll(RegExp(r'\s+'), ' ').trim(); // line breaks would push the legend onto the bubbles
   if (note.isNotEmpty && half) {
-    // 14 mm hold the caption, two note lines and the legend's mark row. The note shrinks to fit two lines, never below
+    // 14 mm hold two note lines and the legend's mark row. The note shrinks to fit two lines, never below
     // 2.0 mm cap; at the floor, a note that word-wrapping cannot fit in two lines breaks at characters instead.
     const inset = 2.65, pitch = 2.9;
     final room = px(right - x0 - inset);
@@ -452,16 +452,15 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
     if (fit == null) throw StateError('The note is too long for 2 per page: ask halfNoteFits first');
     final (size, lines) = fit;
     halfNoteCapMm = cap(size);
+    final h = lines.length * pitch;
     g.setFillColor(PdfColors.black);
-    g.drawRect(px(x0), py(y + 9.0), px(.53), px(9.0));
+    g.drawRect(px(x0), py(y + h), px(.53), px(h));
     g.fillPath();
-    label('FROM YOUR TEACHER', x0 + inset, y);
-    g.setFillColor(PdfColors.black);
     for (final (i, l) in lines.indexed) {
-      g.drawString(font, size, l, px(x0 + inset), py(y + 3.0 + pitch * i + pitch / 2 + cap(size) / 2));
+      g.drawString(font, size, l, px(x0 + inset), py(y + pitch * i + pitch / 2 + cap(size) / 2));
     }
-    newInkMm.add(Rect.fromLTRB(x0, y, right, y + 9.0));
-    y += 9.2;
+    newInkMm.add(Rect.fromLTRB(x0, y, right, y + h));
+    y += h + .2;
   } else if (note.isNotEmpty) {
     const inset = 2.65, textSize = 9.75, lineH = textSize * 1.4 / PdfPageFormat.mm;
     final room = px(right - x0 - inset);
@@ -489,21 +488,12 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
       }
       lines.add(line);
     }
-    final h = 5.2 + lines.length * lineH;
+    final h = lines.length * lineH;
     g.setFillColor(PdfColors.black);
     g.drawRect(px(x0), py(y + h), px(.53), px(h));
     g.fillPath();
-    strokes(x0 + inset, y + .8, 3.4, grey, 2, (X, Y) {
-      g.drawEllipse(X(12), Y(8), px(3.6 * 3.4 / 24), px(3.6 * 3.4 / 24));
-      g.strokePath();
-      g.moveTo(X(5), Y(20));
-      g.curveTo(X(5), Y(16.2), X(8.1), Y(13.7), X(12), Y(13.7));
-      g.curveTo(X(15.9), Y(13.7), X(19), Y(16.2), X(19), Y(20));
-    });
-    label('FROM YOUR TEACHER', x0 + inset + 3.4 + 1.3, y + .9);
-    g.setFillColor(PdfColors.black);
     for (final (i, l) in lines.indexed) {
-      g.drawString(font, textSize, l, px(x0 + inset), py(y + 5.2 + i * lineH + lineH / 2 + cap(textSize) / 2));
+      g.drawString(font, textSize, l, px(x0 + inset), py(y + i * lineH + lineH / 2 + cap(textSize) / 2));
     }
     newInkMm.add(Rect.fromLTRB(x0, y, right, y + h));
     y += h + 3.5;

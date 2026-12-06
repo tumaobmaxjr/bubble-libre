@@ -112,11 +112,11 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         if (q.toCheck > 0)
           ToCheckPill(q.toCheck, text: '${q.toCheck} to check')
         else if (q.sheets.isEmpty) // a quiz with sheets was printed, whatever the flag says
-          StatusPill(q.quiz.printedAt == null ? 'Not printed' : 'Not started', icon: BoardIcons.dashedCircle, muted: true)
+          q.quiz.printedAt == null ? StatusPill('Not printed', icon: BoardIcons.dashedCircle, muted: true) : const StatusChip(Status.notScanned, text: 'Not started')
         else if (q.quiz.retakeOf != null)
           const SizedBox.shrink() // a retake quiz has no progress of its own: its tries count with the original
         else if (q.quiz.keyJson != null && doneOnHome(q, all))
-          StatusPill('Done', icon: BoardIcons.circleCheck)
+          const StatusChip(Status.done)
         else
           ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0),
         if (!marked) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),

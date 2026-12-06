@@ -23,7 +23,7 @@ import 'scan_helpers.dart';
 
 /// The whole app on a phone tall enough to show all of Settings, opened from the gear.
 Future<void> pumpApp(WidgetTester tester, List<Override> overrides) async {
-  tester.view.physicalSize = const Size(360, 1250);
+  tester.view.physicalSize = const Size(360, 2000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(overrides: overrides, child: const BubbleLibreApp()));
@@ -58,7 +58,7 @@ void main() {
   setUpAll(loadBundledFont);
 
   testWidgets('the Privacy row says what the switch does, as on the board', (tester) async {
-    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1250);
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000);
     expect(find.text('Off: scores show only when you open a student'), findsOneWidget);
   });
 
@@ -135,7 +135,7 @@ void main() {
 
   testWidgets('the rows use the canvas copy', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 2000);
     final handle = tester.ensureSemantics();
     for (final text in [
       'APPEARANCE',
@@ -145,7 +145,8 @@ void main() {
       'Stays on this phone. Works offline.',
       'Exports show names and IDs. Staff only.',
       'BubbleLibre',
-      'Version 1.0',
+      'REPORTS',
+      'Version 1.0.0 (1)',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -169,14 +170,14 @@ void main() {
     expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1250, brightness: Brightness.dark);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 2000, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen_dark.png'));
   });
 
   testWidgets('Beep and Vibrate switch separately and can both be off', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 2000);
     Future<FeedbackMode?> stored() => tester.runAsync(() => ScanFeedback(db).mode());
 
     await tester.tap(find.text('Beep'));
@@ -192,7 +193,7 @@ void main() {
 
   testWidgets('Paper size starts from the region and the choice is stored', (tester) async {
     final db = testDb(tester);
-    await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
+    await pumpScreen(tester, db, const SettingsScreen(), height: 2000);
     expect(find.text('Letter'), findsOneWidget); // the test phone is en_US
     await tester.tap(find.text('Paper size'));
     await settle(tester);
@@ -218,7 +219,7 @@ void main() {
         return ShareResultStatus.success;
       }),
     ]);
-    await tester.tap(find.text('Back up to a file'));
+    await tester.tap(find.text('Back up everything'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.tap(find.text('Save file'));
@@ -253,7 +254,7 @@ void main() {
           return ShareResultStatus.success;
         }),
       ]);
-      await tester.tap(find.text('Back up to a file'));
+      await tester.tap(find.text('Back up everything'));
       await waitFor(tester, find.text('Save file'));
       await tester.pump(const Duration(seconds: 1)); // the sheet slides in
       await tester.tap(find.text('Save file'));
@@ -294,7 +295,7 @@ void main() {
         return ShareResultStatus.success;
       }),
     ]);
-    await tester.tap(find.text('Back up to a file'));
+    await tester.tap(find.text('Back up everything'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     expect(find.textContaining('Keep this file as it is. To restore your data later, use the file exactly as the app made it.'), findsOneWidget);
@@ -302,7 +303,7 @@ void main() {
     await settle(tester);
     expect(shared, isEmpty);
 
-    await tester.tap(find.text('Back up to a file'));
+    await tester.tap(find.text('Back up everything'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.enterText(labelled('School'), 'Rizal High');
@@ -316,7 +317,7 @@ void main() {
     expect(await tester.runAsync(() => db.getPref('backup_school')), 'Rizal High');
     expect(await tester.runAsync(() => db.getPref('backup_teacher')), 'Ms. Cruz');
 
-    await tester.tap(find.text('Back up to a file')); // next time they are filled in
+    await tester.tap(find.text('Back up everything')); // next time they are filled in
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     expect(find.text('Rizal High'), findsOneWidget);
@@ -332,7 +333,7 @@ void main() {
       tempDirProvider.overrideWithValue(() async => tmp),
       shareBackupProvider.overrideWithValue((path) async => throw StateError('no share menu')),
     ]);
-    await tester.tap(find.text('Back up to a file'));
+    await tester.tap(find.text('Back up everything'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.tap(find.text('Save file'));
@@ -364,7 +365,7 @@ void main() {
           }),
         ]);
         final before = DateTime.now();
-        await tester.tap(find.text('Back up to a file'));
+        await tester.tap(find.text('Back up everything'));
         await waitFor(tester, find.text('Save file'));
         await tester.pump(const Duration(seconds: 1)); // the sheet slides in
         await tester.tap(find.text('Save file'));
@@ -400,7 +401,7 @@ void main() {
         return ShareResultStatus.success;
       }),
     ]);
-    await tester.tap(find.text('Back up to a file'));
+    await tester.tap(find.text('Back up everything'));
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.tap(find.text('Save file'));
@@ -417,7 +418,7 @@ void main() {
   group('the Back up row says when the last backup was', () {
     testWidgets('never on a fresh install, not recorded yet once there is data', (tester) async {
       final db = testDb(tester);
-      await pumpScreen(tester, db, const SettingsScreen(), height: 1250);
+      await pumpScreen(tester, db, const SettingsScreen(), height: 2000);
       expect(find.text('Last backup: never'), findsOneWidget);
       await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 5}]);
       await settle(tester);
@@ -434,7 +435,7 @@ void main() {
           }
           await db.setPref('last_backup_at', DateTime.now().subtract(const Duration(days: 12)).toIso8601String());
         });
-        await pumpScreen(tester, db, const SettingsScreen(), height: 1060, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
+        await pumpScreen(tester, db, const SettingsScreen(), height: 2000, width: 390, brightness: dark ? Brightness.dark : Brightness.light);
         expect(find.text('Last backup: 12 days ago · 2 sheets since'), findsOneWidget);
         await expectGuidelines(tester);
         await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_backup${dark ? '_dark' : ''}.png'));
@@ -454,7 +455,7 @@ void main() {
         return done.future;
       }),
     ]);
-    final button = find.text('Back up to a file');
+    final button = find.text('Back up everything');
     await tester.tap(button);
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in

@@ -94,7 +94,7 @@ void main() {
     expect(find.descendant(of: card, matching: find.text('1 to check')), findsNWidgets(2)); // the pill and the legend
     expect(find.descendant(of: card, matching: find.text('1 to check')).first, findsOneWidget);
     expect(find.descendant(of: card, matching: find.textContaining('3 not scanned', findRichText: true)), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned yet'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Quiz 4: 0 passed, 0 below pass, 1 to check, 3 not scanned'), findsOneWidget);
     // Passed, by quiz: the newest 3, numbered by place in the class.
     expect(tester.getTopRight(find.descendant(of: card, matching: find.text('1 to check')).first).dx,
         greaterThan(tester.getTopRight(find.descendant(of: card, matching: pill)).dx + 20)); // apart, not side by side
@@ -136,9 +136,10 @@ void main() {
       expect(find.text('9'), findsNothing); // Ben's Quiz 2 score is hidden
       expect(find.text('10'), findsNothing); // and so is Dan's on Quiz 1
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // Ana, Quiz 2 and Quiz 4
-      expect(find.text('Missed'), findsNWidgets(6)); // Ben Q4; Cy Q3, Q4; Dan Q2, Q3, Q4
-      expect(find.text('Last name'), findsOneWidget);
-      expect(find.text('To check 1'), findsOneWidget);
+      expect(find.text('Missed'), findsNWidgets(2)); // Cy and Dan on Quiz 3, Done
+      expect(find.text('Not\nscanned'), findsNWidgets(4)); // Ben Q4; Cy Q4; Dan Q2, Q4: not Done
+      expect(find.text('Student'), findsOneWidget);
+      expect(find.bySemanticsLabel('Show only sheets to check, 1'), findsOneWidget);
       expect(find.text('Missing 3'), findsOneWidget);
       expect(find.text('scanned'), findsOneWidget); // the legend
       expect(find.text('Missed: no sheet'), findsOneWidget);
@@ -159,15 +160,14 @@ void main() {
       expect(find.byType(ToCheckTile), findsNWidgets(2)); // a sheet still to check has no score
     });
 
-    testWidgets('the To check and Missing chips filter; the search finds by name or ID', (tester) async {
+    testWidgets('the To check and Missing segments filter; the search finds by name or ID', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
-      await tester.tap(find.text('To check 1'));
+      await tester.tap(find.textContaining('To check '));
       await settle(tester);
       expect(find.text('Reyes, Ana'), findsOneWidget);
       expect(find.text('Cruz, Ben'), findsNothing);
-      await tester.tap(find.text('To check 1'));
       await tester.tap(find.text('Missing 3'));
       await settle(tester);
       expect(find.text('Reyes, Ana'), findsNothing);
@@ -600,6 +600,11 @@ void main() {
         await tester.tap(find.text('Show scores'));
         await settle(tester);
         await shot(tester, 'class_students_shown$suffix');
+        await tester.tap(find.text('Quiz 2'));
+        await settle(tester);
+        await tester.tap(find.text('Quiz 2'));
+        await settle(tester);
+        await shot(tester, 'class_students_sorted$suffix'); // Quiz 2, highest first
       });
 
       testWidgets('quizzes$suffix', (tester) async {

@@ -9,6 +9,8 @@ import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/item_analysis_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/widgets/camera_pane.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -385,6 +387,15 @@ void main() {
     await tester.tap(find.byTooltip('Scan sheet'));
     await settle(tester);
     expect(find.text('A0 · B0 · C1 · D1'), findsOneWidget);
+  });
+
+  testWidgets("the key camera's guide is the shape of the quiz's sheet", (tester) async {
+    final db = testDb(tester);
+    final quiz = (await tester.runAsync(() => createQuiz(db, {'name': 'Quiz', 'paper': 'letter', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 2}]})))!;
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([]));
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, closeTo(215.9 / 279.4, 1e-9));
   });
 
   testWidgets('answers still to fix are counted under the title', (tester) async {

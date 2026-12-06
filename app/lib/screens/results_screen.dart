@@ -6,7 +6,8 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
-import '../data/report.dart' show classReports, questionsOf;
+import '../data/class_dashboard.dart' show ColumnSort, classNumbers, defaultSort, sortStudents;
+import '../data/report.dart' show StudentReport, classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
 import '../theme.dart';
@@ -15,13 +16,13 @@ import '../widgets/class_dot.dart';
 import '../widgets/mark_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
-import '../widgets/search_field.dart';
 import 'check_screen.dart';
+import 'class_dashboard/students_tab.dart' show numWidth;
 import 'key_screen.dart';
-import 'student_report_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/student_filter.dart';
 import '../widgets/tries_sheet.dart';
 
 /// Results export one class at a time: opens the only class with sheets, or asks which of [classes].
@@ -48,7 +49,8 @@ Future<void> openResultsToExport(BuildContext context, int quizId, List<ClassPro
   }
 }
 
-enum _View { byName, toCheck, notScanned }
+/// A row of the list, with what it sorts on.
+typedef _Listed = ({String? name, String id, num? score, Widget row});
 
 /// The class's gradebook for one quiz, and Export.
 class ResultsScreen extends ConsumerStatefulWidget {
@@ -62,9 +64,19 @@ class ResultsScreen extends ConsumerStatefulWidget {
 }
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
-  var _view = _View.byName;
+  var _filter = StudentFilter.all;
+  ColumnSort _sort = defaultSort; // lasts this visit only
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
-  var _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Tapped a heading: the sorted one reverses, another starts A to Z or lowest first. [score] is this quiz's id.
+  void _sortBy(int? score) => setState(() => _sort = (scoreOf: score, down: _sort.scoreOf == score && !_sort.down));
 
   Future<void> _save(Quiz quiz, Quiz root, ClassList list, List<SheetView> sheets, List<SheetView> tries) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -94,21 +106,27 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           [for (final s in await db.studentsIn(widget.classListId)) if (wasOnList(root, s, tries)) s], // a later joiner is not Missed
           await db.marksFor(root.id),
           {for (final q in [root, ...await db.retakesOf(root.id)]) q.id: questionsOf(q)}, // to tell a try of another length
-          // Missed students who count as 0, as their summaries say
-          (await classReports(db, widget.classListId)).where((r) => r.rows.any((x) => x.quiz.id == root.id && x.countsAsZero)).length,
+          await classReports(db, widget.classListId), // the Students tab's numbers, and who is Missed
         );
       },
-      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>, int) data) {
-        final (quiz, root, list, tries, allStudents, marks, sizes, zeros) = data;
+      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>, List<StudentReport>) data) {
+        final (quiz, root, list, tries, allStudents, marks, sizes, reports) = data;
+        final numbers = classNumbers(reports);
+        final ofQuiz = {for (final r in reports) r.student.id: r.rows.where((x) => x.quiz.id == root.id).firstOrNull};
+        // Missed students who count as 0, as their summaries say
+        final zeros = ofQuiz.values.where((x) => x?.countsAsZero ?? false).length;
         final p = context.palette;
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final v = resultsOf(tries, allStudents, marks, root.retakeRule);
         final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
         final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
-        final q = foldName(_query.trim());
+        final q = foldName(_search.text.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
-        final checking = [for (final r in v.rows) if (r.check != null) r];
+        final checking = [for (final r in v.rows) if (r.check != null) r]; // the To check filter's rows
+        // a sheet no student owns yet is not a student: it is listed on its own, outside "of N students"
+        final studentRows = v.rows.where((r) => r.shown.student != null).length;
+        final total = studentRows + missing.length + marked.length;
         final toCheck = tries.where((s) => s.toCheck > 0).length; // sheets, as Home and the dashboard count; the rows are students
         return Scaffold(
           appBar: AppBar(actions: [
@@ -174,60 +192,78 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
-                      child: Row(spacing: 8, children: [
-                        Expanded(child: SearchField(hint: 'Name or ID', height: 40, label: 'Find a student by name or ID', onChanged: (v) => setState(() => _query = v))),
-                        Semantics(
-                          toggled: scores,
-                          child: OutlinedButton(
-                            style: ButtonStyle(
-                              minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
-                              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
-                            ),
-                            onPressed: () => setState(() => _reveal = !scores),
-                            child: Text(scores ? 'Hide scores' : 'Show scores'),
-                          ),
-                        ),
-                      ]),
+                      child: SearchScoresRow(
+                        search: _search,
+                        onSearch: (_) => setState(() {}),
+                        scores: scores,
+                        onScores: () => setState(() {
+                          _reveal = !scores;
+                          if (scores && _sort.scoreOf != null) _sort = defaultSort; // being hidden now
+                        }),
+                      ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 1),
-                      child: Wrap(spacing: 8, children: [
-                        _chip('Last name', _View.byName, BoardIcons.sort, say: 'Sorted by last name'),
-                        _chip('To check $toCheck', _View.toCheck, BoardIcons.flag, say: 'Only the sheets to check, $toCheck'),
-                        _chip('Missing ${missing.length}', _View.notScanned, BoardIcons.person, say: 'Not scanned ${missing.length}'),
-                      ]),
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+                      child: StudentFilterTrack(
+                        all: total,
+                        toCheck: checking.length,
+                        missing: missing.length,
+                        selected: _filter,
+                        onChanged: (f) => setState(() => _filter = f),
+                      ),
                     ),
                     Builder(builder: (_) {
-                      final rows = switch (_view) {
-                        _View.byName => [for (final r in v.rows) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root, scores, sizes)],
-                        _View.toCheck => [for (final r in checking) if (found(r.shown.name, r.shown.studentId)) _row(context, quiz, r, root, scores, sizes)],
-                        _View.notScanned => [
-                            for (final s in missing)
-                              if (found(s.name, s.studentId)) _markRow(context, root, s, null),
-                          ],
-                      };
-                      final markedRows = _view == _View.notScanned ? [for (final s in marked) if (found(s.name, s.studentId)) _markRow(context, root, s, marks[s.id])] : const <Widget>[];
-                      if (markedRows.isNotEmpty) {
-                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (rows.isNotEmpty) RuledList(rows: rows),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
-                            child: Text('Excused or exempt · ${marked.length}', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-                          ),
-                          RuledList(rows: markedRows),
-                        ]);
+                      _Listed scanned(ResultRow r) => (
+                            name: r.shown.student?.name,
+                            id: r.shown.studentId,
+                            score: r.check == null && !r.noKey ? r.shown.percent : null,
+                            row: _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]),
+                          );
+                      // Missed only once the class's quiz is Done, when it counts as 0; before that the sheet may still come
+                      _Listed unscanned(Student s, String? mark) {
+                        final missed = mark == null && (ofQuiz[s.id]?.countsAsZero ?? false);
+                        return (
+                          name: s.name,
+                          id: s.studentId,
+                          score: missed ? 0 : null, // a Missed counts as 0 in the average, so it sorts as 0
+                          row: _markRow(context, root, s, mark, numbers[s.id], missed: missed),
+                        );
                       }
-                      return rows.isNotEmpty
-                          ? RuledList(rows: rows)
-                          : EmptyNote(_query.trim().isNotEmpty
-                              ? 'No student matches.'
-                              : _view == _View.toCheck
-                                  ? 'Nothing to check.'
-                                  : _view == _View.notScanned
-                                      ? 'Everyone is scanned.'
-                                      : 'No sheets yet.');
+                      List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, score: x.score))) x.row];
+                      final without = [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)];
+                      final excused = [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])];
+                      List<Widget> listed(bool Function(ResultRow) test) => sorted([
+                            for (final r in switch (_filter) { StudentFilter.all => v.rows, StudentFilter.toCheck => checking, StudentFilter.missing => const <ResultRow>[] })
+                              if (test(r) && found(r.shown.name, r.shown.studentId)) scanned(r)
+                          ]);
+                      final rows = _filter == StudentFilter.all
+                          ? sorted([for (final r in v.rows) if (r.shown.student != null && found(r.shown.name, r.shown.studentId)) scanned(r), ...without, ...excused])
+                          : _filter == StudentFilter.toCheck ? listed((r) => r.shown.student != null) : sorted(without);
+                      final unowned = listed((r) => r.shown.student == null);
+                      Widget heading(String text) => Padding(
+                            padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
+                            child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                          );
+                      // under Missing, the excused and exempt have a section of their own
+                      final markedRows = _filter == StudentFilter.missing ? sorted(excused) : const <Widget>[];
+                      final searched = _search.text.trim().isNotEmpty;
+                      Widget header() => _columns(context, quiz.id, scores);
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (rows.isNotEmpty) ...[header(), RuledList(rows: rows)],
+                        if (markedRows.isNotEmpty) ...[heading('Excused or exempt · ${markedRows.length}'), RuledList(rows: markedRows)],
+                        if (unowned.isNotEmpty) ...[heading('Sheets with no student · ${unowned.length}'), RuledList(rows: unowned)],
+                        if (rows.isEmpty && markedRows.isEmpty && unowned.isEmpty) EmptyNote(emptyFilterNote(_filter, searched: searched, all: 'No sheets yet.')),
+                        if (_filter != StudentFilter.all || searched)
+                          FilterCount(
+                            shown: rows.length + markedRows.length, // what the screen lists, the Excused or exempt section too
+                            total: total,
+                            searched: searched,
+                            onShowAll: () => setState(() {
+                              _filter = StudentFilter.all;
+                              _search.clear();
+                            }),
+                          ),
+                      ]);
                     }),
                   ]),
                 ),
@@ -248,25 +284,6 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _chip(String label, _View view, BoardIcon icon, {required String say}) {
-    final p = context.palette;
-    final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 11)),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      textStyle: WidgetStatePropertyAll(sheetText(13, weight: FontWeight.w700)),
-    );
-    final selected = view == _view;
-    Widget content(Color c) => ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [icon(size: 14, color: c), Text(label)]));
-    return Semantics(
-      selected: selected,
-      label: say,
-      child: selected
-          ? FilledButton(style: style, onPressed: () {}, child: content(p.paper))
-          : OutlinedButton(style: style, onPressed: () => setState(() => _view = view), child: content(p.ink)),
     );
   }
 
@@ -340,7 +357,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         // the Check screen goes through one quiz's sheets: a try on a retake quiz is checked from its row
                         onTap: checking.every((r) => r.check!.row.quizId == viewed.id)
                             ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: widget.classListId)))
-                            : () => setState(() => _view = _View.toCheck),
+                            : () => setState(() => _filter = StudentFilter.toCheck),
                         child: check,
                       ),
                     ),
@@ -351,108 +368,172 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
-  void _openReport(int studentRowId) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: studentRowId)));
-
-  /// A student with no try: the row opens their summary, and a 48 by 48 button marks them. Marks live on the original, [root], whichever
-  /// quiz of the family this is.
-  Widget _markRow(BuildContext context, Quiz root, Student s, String? mark) {
-    final p = context.palette;
-    return Row(children: [
-      Expanded(
-        child: InkWell(
-          onTap: () => _openReport(s.id),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.fromLTRB(gutter, 11, 0, 11),
-            child: Row(spacing: 12, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _title(context, lastFirst(s.name)),
-                  Text(s.studentId, style: sheetText(12, color: p.muted)),
-                ]),
-              ),
-              if (mark != null) MarkPill(mark),
-            ]),
-          ),
-        ),
+  /// The list's column header: No. and Student are one heading, Score another while scores are shown. With big text No. is on a line above Student.
+  Widget _columns(BuildContext context, int quizId, bool scores) {
+    final student = SortHeading(
+      name: 'Student',
+      kind: SortKind.name,
+      sorted: _sort.scoreOf == null,
+      down: _sort.down,
+      onTap: () => _sortBy(null),
+      builder: (style, arrow) {
+        final number = SizedBox(width: numWidth(context), child: Text('No.', textAlign: TextAlign.right, style: style));
+        final name = Row(mainAxisSize: MainAxisSize.min, children: [Text('Student', style: style), ?arrow]);
+        return largeText(context)
+            ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [number, name])
+            : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [number, name]);
+      },
+    );
+    final score = Padding(
+      padding: const EdgeInsets.only(right: 29), // clear of the chevrons
+      child: SortHeading(
+        name: 'Score',
+        kind: SortKind.score,
+        sorted: _sort.scoreOf == quizId,
+        down: _sort.down,
+        onTap: scores ? () => _sortBy(quizId) : null,
+        alignment: Alignment.centerRight,
+        builder: (style, arrow) => Row(mainAxisSize: MainAxisSize.min, children: [Text('Score', style: style), ?arrow]),
       ),
-      IconButton(
-        tooltip: 'Mark ${lastFirst(s.name)} excused or exempt',
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        padding: EdgeInsets.zero,
-        onPressed: () => showMarkSheet(context, ref.read(dbProvider), quiz: root, student: s, mark: mark),
-        icon: BoardIcons.moreVertical(size: 20, color: p.ink),
-      ),
-      const SizedBox(width: 8),
-    ]);
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+      child: Row(children: [Expanded(child: student), score]),
+    );
   }
 
-  Widget _title(BuildContext context, String name) =>
-      Text(name, style: sheetText(17, weight: FontWeight.w700, color: context.palette.ink));
+  /// A row of the list: the class number (– for nobody on the list), who, and [end] for where they stand. On a narrow row [end]
+  /// goes under the name.
+  Widget _studentRow(
+    BuildContext context, {
+    required int? number,
+    required String name,
+    required String id,
+    required String say,
+    required List<Widget> end,
+    required VoidCallback onTap,
+    String? tapHint,
+    Map<CustomSemanticsAction, VoidCallback>? actions,
+  }) {
+    final p = context.palette;
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${number == null ? '' : '$number. '}$name, ID $id. $say',
+      onTap: onTap,
+      onTapHint: tapHint,
+      customSemanticsActions: actions,
+      excludeSemantics: true,
+      child: LayoutBuilder(builder: (context, box) {
+        final narrow = box.maxWidth < 320;
+        Widget status(CrossAxisAlignment side) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: side, children: end);
+        return RuledRow(
+          gap: 8,
+          vertical: 11,
+          leading: SizedBox(
+            width: numWidth(context),
+            child: Text('${number ?? '–'}', key: const ValueKey('no'), textAlign: TextAlign.right, style: sheetText(12, weight: FontWeight.w700, color: p.muted, tabular: true)),
+          ),
+          title: Text(name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+            Text(id, style: sheetText(12, color: p.muted, tabular: true)),
+            if (narrow) status(CrossAxisAlignment.start),
+          ]),
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+              if (!narrow) Flexible(child: status(CrossAxisAlignment.end)),
+              BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+            ]),
+          ),
+          onTap: onTap,
+        );
+      }),
+    );
+  }
 
-  /// One student: the try that counts, Check if a try waits, and "N tries" when there are more. The row opens the summary, or the sheet to check.
-  Widget _row(BuildContext context, Quiz viewed, ResultRow r, Quiz root, bool scores, Map<int, int> sizes) {
+  /// A student with no try: the row opens the mark sheet. Marks live on the original, [root], whichever quiz of the family this is.
+  Widget _markRow(BuildContext context, Quiz root, Student s, String? mark, int? number, {required bool missed}) {
+    final status = mark != null ? markStatus(mark) : missed ? Status.missed : Status.notScanned;
+    return _studentRow(
+      context,
+      number: number,
+      name: lastFirst(s.name),
+      id: s.studentId,
+      say: switch (status) { Status.missed => 'Missed', Status.notScanned => 'Not scanned', _ => markLabel(mark!) },
+      tapHint: 'Mark excused or exempt',
+      end: [StatusChip(status)],
+      onTap: () => showMarkSheet(context, ref.read(dbProvider), quiz: root, student: s, mark: mark),
+    );
+  }
+
+  /// One student: the try that counts, To check if a try waits, and "N tries" when there are more. The row opens that sheet.
+  Widget _row(BuildContext context, Quiz viewed, ResultRow r, Quiz root, bool scores, Map<int, int> sizes, int? number) {
     final passPercent = root.passPercent;
     final p = context.palette;
     final s = r.shown, check = r.check;
     final score = check == null ? s.score : null, percent = check == null ? s.percent : null, student = s.student;
-    final below = scores && percent != null && percent < passPercent;
+    final below = percent != null && percent < passPercent;
     // the counted try is on a retake quiz of another length: its count can't share a list with the rest, so a percent, as in the cell
     final asPercent = s.row.quizId != root.id && sizes[s.row.quizId] != sizes[root.id];
     final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
-    return RuledRow(
-      vertical: 11,
-      title: _title(context, s.name),
-      subtitle: Text(id, style: sheetText(12, color: p.muted, tabular: true)),
-      trailing: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-          // the pills wrap onto a second line at big text, with the chevron kept apart
-          Flexible(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              if (student?.removedAt != null) const StatusPill('Removed', strong: true, muted: true),
-              if (s.row.movedFrom != null) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
-              if (check != null)
-                Semantics(label: '${check.toCheck} to check', excludeSemantics: true, child: ToCheckPill(check.toCheck, text: 'Check'))
-              else if (r.noKey)
-                const StatusPill('No key yet', strong: true, muted: true)
-              else if (score != null && !scores)
-                Semantics(
-                  label: 'Score hidden',
-                  excludeSemantics: true,
-                  child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                    BoardIcons.eyeOff(size: 15, color: p.muted),
-                    Text('••', style: sheetText(15, weight: FontWeight.w800, color: p.muted)),
-                  ]),
-                )
-              else if (score != null)
-                Semantics(
-                  label: '${asPercent ? '${shownPercent(percent!, passPercent)} percent' : '${fmtNum(score)} out of ${fmtNum(s.grade!.maxScore)}'}${below ? ', below pass' : ''}',
-                  excludeSemantics: true,
-                  child: Text(
-                    asPercent ? '${shownPercent(percent!, passPercent)}%' : '${fmtNum(score)}/${fmtNum(s.grade!.maxScore)}',
-                    style: sheetText(17, weight: FontWeight.w800, tabular: true, color: below ? p.red : p.ink),
-                  ),
-                ),
-            ]),
-            if (student != null && r.tries > 1)
-              TriesMark(r.tries, size: 13, onTap: () => showTriesSheet(context, quizId: viewed.id, studentRowId: student.id)),
-            ]),
-          ),
-          BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+    final removed = student?.removedAt != null, moved = s.row.movedFrom != null;
+    final shown = percent == null ? null : shownPercent(percent, passPercent);
+    final word = below ? 'Below' : 'Passed';
+
+    final String say;
+    final Widget result;
+    if (check != null) {
+      say = '${check.toCheck} to check';
+      result = const StatusChip(Status.toCheck);
+    } else if (r.noKey || score == null) {
+      say = 'No key yet';
+      result = const StatusPill('No key yet', strong: true, muted: true);
+    } else if (!scores) {
+      say = 'Scanned';
+      result = Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+        BoardIcons.check(size: 15, color: p.muted, stroke: 2.4),
+        Text('Scanned', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+      ]);
+    } else {
+      final max = fmtNum(s.grade!.maxScore);
+      say = [
+        if (!asPercent) '${fmtNum(score)} of $max',
+        if (shown != null) ...['$shown%', word.toLowerCase()],
+      ].join(', ');
+      final ink = below ? p.red : p.ink;
+      result = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Text.rich(
+          asPercent
+              ? TextSpan(text: '$shown%')
+              : TextSpan(text: fmtNum(score), children: [TextSpan(text: '/$max', style: sheetText(13, weight: FontWeight.w700, color: p.muted))]),
+          style: sheetText(20, weight: FontWeight.w800, tabular: true, color: ink),
+        ),
+        if (shown != null)
+          Text(asPercent ? word : '$shown% · $word', style: sheetText(12, weight: FontWeight.w700, tabular: true, color: below ? p.red : p.passed)),
+      ]);
+    }
+
+    final more = student != null && r.tries > 1;
+    void tries() => showTriesSheet(context, quizId: viewed.id, studentRowId: student!.id);
+    final sheet = check ?? s;
+    return _studentRow(
+      context,
+      number: number,
+      name: s.name,
+      id: id,
+      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
+      actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
+      end: [
+        // the pills wrap onto a second line at big text
+        Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (removed) const StatusPill('Removed', strong: true, muted: true),
+          if (moved) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
+          result,
         ]),
-      ),
-      gap: 12,
-      actions: student != null && r.tries > 1
-          ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): () => showTriesSheet(context, quizId: viewed.id, studentRowId: student.id)}
-          : null,
-      // Something to check, or an unknown student with no report yet: the sheet is where it gets fixed or matched.
-      onTap: student != null && check == null
-          ? () => _openReport(student.id)
-          : () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: (check ?? s).row.quizId, sheetId: (check ?? s).row.id))),
+        if (more) TriesMark(r.tries, size: 13, onTap: tries),
+      ],
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: sheet.row.quizId, sheetId: sheet.row.id))),
     );
   }
 }

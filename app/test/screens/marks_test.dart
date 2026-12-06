@@ -12,6 +12,7 @@ import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:bubblelibre/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,7 +50,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
       await tester.tap(find.text('Missing 1'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
     }
 
@@ -65,7 +66,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: q2, classListId: c), height: 844);
       await tester.tap(find.text('Missing 0'));
       await settle(tester);
-      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsNothing);
+      expect(find.text('Tan, Dan'), findsNothing);
       expect(await tester.runAsync(() => db.marksFor(q2)), isEmpty);
     });
 
@@ -99,7 +100,7 @@ void main() {
 
   test('the bar says how many are excused or exempt to a screen reader', () {
     const s = ClassQuizSummary(total: 3, scanned: 1, toCheck: 0, counted: 1, passed: 1, unscored: 0, marked: 2);
-    expect(barLabel('Quiz', s, newerQuizExists: false), 'Quiz: 1 passed, 0 below pass, 2 not scanned yet, 2 excused or exempt');
+    expect(barLabel('Quiz', s, newerQuizExists: false), 'Quiz: 1 passed, 0 below pass, 2 not scanned, 2 excused or exempt');
   });
 
   group('Students tab', () {
@@ -139,7 +140,7 @@ void main() {
       await settle(tester);
       expect(find.text('Mark excused instead'), findsOneWidget);
       await _tapMark(tester, 'Clear mark');
-      expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Missed')), findsOneWidget);
+      expect(find.descendant(of: _danQuiz2(tester), matching: find.text('Not\nscanned')), findsOneWidget); // Quiz 2 is not Done
     });
 
     testWidgets('the card leaves a marked student out of the count and says how many are excused or exempt', (tester) async {
@@ -186,13 +187,11 @@ void main() {
       return (c, q);
     }
 
-    testWidgets('a 48 by 48 button marks a missing student, who moves to Excused or exempt and leaves the counts', (tester) async {
+    testWidgets('a missing row marks the student, who moves to Excused or exempt and leaves the counts', (tester) async {
       final db = testDb(tester);
       await pumpMissing(tester, db);
       expect(find.text('3/4'), findsOneWidget);
-      final more = find.byTooltip('Mark Tan, Dan excused or exempt');
-      expect(tester.getSize(more), const Size(48, 48));
-      await tester.tap(more);
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Mark excused');
       expect(find.text('Missing 0'), findsOneWidget);
@@ -200,20 +199,13 @@ void main() {
       expect(find.text('Excused or exempt · 1'), findsOneWidget);
       expect(find.text('Excused'), findsOneWidget); // Dan's pill
       expect(find.text('Everyone is scanned.'), findsNothing); // the marked ones still list
-      // a marked row opens the summary; its button clears the mark
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      expect(find.text('1 of 4 students'), findsOneWidget); // the count line counts the Excused or exempt rows it shows
+      // a marked row opens the mark sheet too, where the mark is cleared
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Clear mark');
       expect(find.text('Missing 1'), findsOneWidget);
       expect(find.textContaining('Excused or exempt'), findsNothing);
-    });
-
-    testWidgets('a row still opens the summary', (tester) async {
-      final db = testDb(tester);
-      await pumpMissing(tester, db);
-      await tester.tap(find.text('Tan, Dan'));
-      await settle(tester);
-      expect(find.byType(StudentReportScreen), findsOneWidget);
     });
 
     testWidgets('on a retake quiz, Mark excused marks on the original, and the retake Results read the original\'s marks', (tester) async {
@@ -229,7 +221,7 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: retake, classListId: c), height: 844);
       await tester.tap(find.textContaining('Missing '));
       await settle(tester);
-      await tester.tap(find.byTooltip('Mark Tan, Dan excused or exempt'));
+      await tester.tap(find.text('Tan, Dan'));
       await settle(tester);
       await _tapMark(tester, 'Mark excused');
       await settle(tester);
@@ -237,7 +229,7 @@ void main() {
       expect(await tester.runAsync(() => db.marksFor(retake)), isEmpty);
       expect(find.text('Excused or exempt · 1'), findsOneWidget);
       expect(find.textContaining('Missing '), findsOneWidget);
-      expect(find.byTooltip('Mark Tan, Dan excused or exempt'), findsOneWidget); // now in the Excused or exempt section, still markable
+      expect(find.text('Tan, Dan'), findsOneWidget); // now in the Excused or exempt section, still markable
     });
   });
 
@@ -256,13 +248,13 @@ void main() {
       expect(find.text('Exempt'), findsOneWidget);
       expect(find.text('${before.taken} of ${before.assigned - 1}'), findsOneWidget);
       final missed = before.rows.where((r) => r.result == ReportResult.missed && !r.countsAsZero).length; // a Missed 0 reads "0% · Missed"
-      expect(find.text('Missed'), findsNWidgets(missed - 1)); // only Quiz 2 was marked
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsNWidgets(missed - 1)); // only Quiz 2 was marked
       // clearing from the same row
       await tester.tap(find.text('Quiz 2'));
       await settle(tester);
       await _tapMark(tester, 'Clear mark');
       expect(find.text('Exempt'), findsNothing);
-      expect(find.text('Missed'), findsNWidgets(missed));
+      expect(find.widgetWithText(StatusChip, 'Not scanned'), findsNWidgets(missed));
       expect(find.text('${before.taken} of ${before.assigned}'), findsOneWidget);
     });
 

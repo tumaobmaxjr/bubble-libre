@@ -96,7 +96,7 @@ void main() {
     });
     final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, ResultsScreen(quizId: s.q, classListId: s.cls), height: 844);
-    expect(find.text('To check 2'), findsOneWidget); // Ana has 2 sheets to check: one student, 2 sheets
+    expect(find.bySemanticsLabel('Show only sheets to check, 1'), findsOneWidget); // Ana has 2 sheets to check: one row, counted once
     expect(find.bySemanticsLabel('2 sheets to check'), findsOneWidget);
     expect(find.text('Reyes, Ana'), findsOneWidget); // still one row for her
     handle.dispose();

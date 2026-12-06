@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
+import '../widgets/status_pill.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
 import 'student_report_screen.dart';
@@ -59,10 +60,12 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         final quiz = (await db.getQuiz(widget.quizId))!;
         final sheets = await sheetViews(db, quiz);
         final s = sheets.where((s) => s.row.id == widget.sheetId).firstOrNull;
-        return (quiz, s, await db.sheetPhoto(widget.sheetId), await db.nameCrop(widget.sheetId), s == null ? null : await db.getClassList(s.row.classListId));
+        // a retake quiz's sheet passes or not by its original's pass mark, as on Results
+        final pass = quiz.retakeOf == null ? quiz.passPercent : (await db.getQuiz(quiz.retakeOf!))?.passPercent ?? quiz.passPercent;
+        return (quiz, s, await db.sheetPhoto(widget.sheetId), await db.nameCrop(widget.sheetId), s == null ? null : await db.getClassList(s.row.classListId), pass);
       },
-      builder: (context, (Quiz, SheetView?, Uint8List?, Uint8List?, ClassList?) data) {
-        final (quiz, s, photo, crop, list) = data;
+      builder: (context, (Quiz, SheetView?, Uint8List?, Uint8List?, ClassList?, int) data) {
+        final (quiz, s, photo, crop, list, pass) = data;
         // Deleted or replaced by a re-scan.
         if (s == null) return const TitledPage(title: 'Sheet', body: EmptyNote('This sheet is gone.'));
         final p = context.palette;
@@ -75,12 +78,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         final student = s.student;
         return Scaffold(
           appBar: AppBar(actions: [
-            if (student != null)
-              IconButton(
-                tooltip: '${lastFirst(student.name)}\'s report',
-                icon: BoardIcons.person(),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: student.id))),
-              ),
+            if (student != null) _summaryButton(context, student),
             const SizedBox(width: 12),
           ]),
           body: SafeArea(
@@ -121,7 +119,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                         ),
                       ),
                     ),
-                  if (grade != null) _strip(context, right, wrong, s.toCheck),
+                  if (grade != null) _strip(context, right, wrong, s.toCheck, s.percent == null ? null : s.percent! >= pass ? Status.passed : Status.below),
                   if (student == null) _unmatched(context, s),
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
@@ -146,6 +144,28 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// To every quiz of this student.
+  Widget _summaryButton(BuildContext context, Student student) {
+    final say = 'All quizzes of ${lastFirst(student.name)}';
+    void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentReportScreen(studentRowId: student.id)));
+    return Tooltip(
+      message: say,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: say,
+        onTap: open,
+        excludeSemantics: true,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), textStyle: sheetText(15, weight: FontWeight.w700)),
+          icon: BoardIcons.person(size: 18),
+          label: const Text('Summary'),
+          onPressed: open,
+        ),
+      ),
     );
   }
 
@@ -208,16 +228,17 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     );
   }
 
-  Widget _strip(BuildContext context, int right, int wrong, int toCheck) {
+  /// Right, wrong, and what is left to check; once nothing is, the [result].
+  Widget _strip(BuildContext context, int right, int wrong, int toCheck, Status? result) {
     final p = context.palette;
-    Widget cell(String label, int n, {Color? color, bool first = false}) => Expanded(
+    Widget cell(String label, int n, {Color? color, bool first = false, Widget? value}) => Expanded(
           child: MergeSemantics(
             child: Container(
               padding: EdgeInsets.fromLTRB(first ? 0 : 12, 10, 0, 10),
               decoration: first ? null : BoxDecoration(border: Border(left: BorderSide(color: p.hairline))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(label, style: sheetText(12, color: p.muted)),
-                Text('$n', style: sheetText(24, weight: FontWeight.w800, color: color ?? p.ink)),
+                value ?? Text('$n', style: sheetText(24, weight: FontWeight.w800, color: color ?? p.ink)),
               ]),
             ),
           ),
@@ -225,7 +246,13 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
       decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: p.outline))),
-      child: Row(children: [cell('Right', right, first: true), cell('Wrong', wrong, color: p.red), cell('To check', toCheck)]),
+      child: Row(children: [
+        cell('Right', right, first: true),
+        cell('Wrong', wrong, color: p.red),
+        toCheck == 0 && result != null
+            ? cell('Result', 0, value: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: StatusChip(result)))
+            : cell('To check', toCheck),
+      ]),
     );
   }
 

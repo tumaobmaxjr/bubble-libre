@@ -247,8 +247,8 @@ void main() {
       await tester.runAsync(() => db.addClassList('Grade 7 Narra'));
       final shares = Shares();
       await pumpSettings(tester, db, shares);
-      expect(find.text('Every class, one tab each'), findsOneWidget);
-      expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.text('Back up to a file')).dy));
+      expect(find.text('Scores for school forms. Can\'t be restored.'), findsOneWidget);
+      expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(find.text('Back up everything')).dy));
       await openSheet(tester, row);
       expect(find.text('ALL CLASSES · 2'), findsOneWidget);
       expect(find.textContaining('one tab for each class'), findsOneWidget);
@@ -293,7 +293,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await pumpSettings(tester, db, Shares());
       expect(find.text('No classes yet'), findsOneWidget);
-      expect(find.text('Every class, one tab each'), findsNothing);
+      expect(find.text('Scores for school forms. Can\'t be restored.'), findsNothing);
       final said = tester.getSemantics(find.bySemanticsLabel('Export gradebook, no classes yet'));
       expect(said, isNot(isSemantics(hasTapAction: true)));
       await tester.tap(row);

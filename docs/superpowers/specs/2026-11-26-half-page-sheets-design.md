@@ -256,8 +256,8 @@ fallback and needs no redesign. **(my call: the 2 and 5 point margins)**
   quiz name scaled to fit, class with colour square or a write-on line for several classes, rule at y 22), at the
   same coordinates. The quarter page has room only for the meta line and the quiz name between the top markers
   (x 22 to 83); the class line moves to the name field's right end **(my call)**.
-- **Panel** on the half page (x from max(86, last ID centre + 8) to 188, y 37 to 51): "From your teacher" note on
-  top, shrunk to fit at no less than 2.0 mm cap height, then the MARK legend in one row ("Dark pencil · one per row",
+- **Panel** on the half page (x from max(86, last ID centre + 8) to 188, y 37 to 51): the teacher's note on
+  top (since 2026-12-06 with no caption, just the bar and the note: ux-batch spec, "Owner's phone test"), shrunk to fit at no less than 2.0 mm cap height, then the MARK legend in one row ("Dark pencil · one per row",
   or "Dark pencil" alone with multi-select). If the note cannot fit at 2.0 mm, the New quiz counter shows the lower
   limit for that format (for example "90 / 90") and the text is never cut off in print. The quarter page gets the
   same panel at y 31 to 40, so its note limit is lower again (the builder measures and the counter follows).

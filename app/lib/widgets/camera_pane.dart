@@ -23,6 +23,7 @@ class CameraPane extends StatefulWidget {
     this.top,
     this.card,
     this.trailing,
+    this.guide,
   });
 
   final Future<CaptureSource> source;
@@ -43,6 +44,9 @@ class CameraPane extends StatefulWidget {
 
   /// Right of the shutter, e.g. a Done button.
   final Widget? trailing;
+
+  /// Width over height of the cut sheet being scanned; null when the quiz is not known, for a neutral guide.
+  final double? guide;
 
   @override
   State<CameraPane> createState() => _CameraPaneState();
@@ -82,44 +86,38 @@ class _CameraPaneState extends State<CameraPane> {
                   fit: StackFit.expand,
                   children: [
                     if (source != null) source.preview(),
-                    // Clear of the top row and the hint; the shape of a sheet, whatever room the phone has.
-                    Positioned.fill(
-                      // The board's guide starts 140 down and stops above the card; a phone too short for that keeps a bigger one.
-                      child: LayoutBuilder(
-                        builder: (context, box) => Padding(
-                          padding: EdgeInsets.fromLTRB(44, box.maxHeight >= 600 ? 140 : 72, 44, box.maxHeight >= 600 ? 148 : 100),
-                          child: Center(
-                            child: AspectRatio(
-                              aspectRatio: 210 / 297,
-                              child: DecoratedBox(
-                                key: const Key('sheet-guide'),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.white54, width: 2),
-                                  borderRadius: BorderRadius.circular(6),
+                    // The guide fills the box between the top row and the hint; the pane clips its dim to the camera.
+                    ClipRect(
+                      child: SafeArea(
+                        bottom: false,
+                        child: CustomMultiChildLayout(
+                          delegate: _CameraLayout(),
+                          children: [
+                            // a picture only: capture never looks at it
+                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: _Guide(widget.guide))),
+                            // never shown: the room the tallest hints take, so no hint ever covers the guide
+                            LayoutId(
+                              id: _Slot.hint,
+                              // as big as the biggest child; it shows only the first, an empty box
+                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready)]),
+                            ),
+                            LayoutId(
+                              id: _Slot.row,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
+                                  spacing: 8,
+                                  children: [
+                                    widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
+                                    if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SafeArea(
-                      bottom: false,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
-                              spacing: 8,
-                              children: [
-                                widget.leading ?? (Navigator.canPop(context) ? const BackButton(color: Colors.white) : const SizedBox.shrink()),
-                                if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
-                              ],
-                            ),
-                          ),
                           // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
-                          Expanded(
+                          LayoutId(
+                            id: _Slot.body,
                             child: SingleChildScrollView(
                               reverse: true,
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -153,6 +151,7 @@ class _CameraPaneState extends State<CameraPane> {
                           ),
                         ],
                       ),
+                    ),
                     ),
                   ],
                 ),
@@ -217,6 +216,108 @@ class _CameraPaneState extends State<CameraPane> {
       ),
     );
   }
+}
+
+enum _Slot { guide, hint, row, body }
+
+/// The top row, and under it the body (a card or the hint). The guide's box is 16 from the sides; at least 72 from
+/// the top and 8 under the row, which grows when "1 moved" shows; and at least 64 from the foot and 8 over the tallest
+/// hint, so the pills never cover it on a small phone or with big text.
+class _CameraLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final row = layoutChild(_Slot.row, BoxConstraints.tightFor(width: size.width)).height; // unbounded height, as in a Column
+    final hint = layoutChild(_Slot.hint, BoxConstraints(maxWidth: math.max(0, size.width - 32))).height;
+    final top = math.max(72.0, row + 8), bottom = math.max(64.0, hint + 24 + 8);
+    layoutChild(_Slot.guide, BoxConstraints.tight(Size(math.max(0, size.width - 32), math.max(0, size.height - top - bottom))));
+    positionChild(_Slot.guide, Offset(16, top));
+    layoutChild(_Slot.body, BoxConstraints.tight(Size(size.width, math.max(0, size.height - row))));
+    positionChild(_Slot.body, Offset(0, row));
+  }
+
+  @override
+  bool shouldRelayout(_CameraLayout old) => false;
+}
+
+/// With an [aspect], the outline of a sheet of that shape, its four corner squares, and the camera outside it
+/// dimmed. Without, four corner brackets that promise no shape. Camera colours, so the same in both themes.
+class _Guide extends StatelessWidget {
+  const _Guide(this.aspect);
+  final double? aspect;
+
+  static const _key = Key('sheet-guide');
+
+  /// One child in each corner, [inset] in from both edges.
+  static List<Widget> _corners(double inset, Widget Function(Alignment) child) => [
+        for (final a in const [Alignment.topLeft, Alignment.topRight, Alignment.bottomLeft, Alignment.bottomRight])
+          Align(alignment: a, child: Padding(padding: EdgeInsets.all(inset), child: child(a))),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = aspect;
+    if (ratio == null) {
+      const arm = BorderSide(color: Color(0xD9FFFFFF), width: 3);
+      const round = Radius.circular(10);
+      return Stack(
+        key: _key,
+        fit: StackFit.expand,
+        children: _corners(0, (a) {
+          final top = a.y < 0, left = a.x < 0;
+          return Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              border: Border(
+                top: top ? arm : BorderSide.none,
+                bottom: top ? BorderSide.none : arm,
+                left: left ? arm : BorderSide.none,
+                right: left ? BorderSide.none : arm,
+              ),
+              borderRadius: BorderRadius.only(
+                topLeft: top && left ? round : Radius.zero,
+                topRight: top && !left ? round : Radius.zero,
+                bottomLeft: !top && left ? round : Radius.zero,
+                bottomRight: !top && !left ? round : Radius.zero,
+              ),
+            ),
+          );
+        }),
+      );
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: ratio,
+        child: CustomPaint(
+          key: _key,
+          painter: const _DimOutside(),
+          child: Container(
+            decoration: BoxDecoration(border: Border.all(color: const Color(0xBFFFFFFF), width: 2), borderRadius: BorderRadius.circular(8)),
+            child: Stack(
+              fit: StackFit.expand,
+              // the sheet's corner squares, which the hint asks for
+              children: _corners(8, (_) => Container(width: 16, height: 16, decoration: BoxDecoration(color: const Color(0xD9FFFFFF), borderRadius: BorderRadius.circular(2)))),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dims everything around the guide by 28%; the pane clips it to the camera.
+class _DimOutside extends CustomPainter {
+  const _DimOutside();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sheet = Offset.zero & size;
+    canvas.drawDRRect(RRect.fromRectAndRadius(sheet.inflate(2000), Radius.zero), RRect.fromRectAndRadius(sheet, const Radius.circular(8)),
+        Paint()..color = const Color(0x47000000));
+  }
+
+  @override
+  bool shouldRepaint(_DimOutside old) => false;
 }
 
 /// The auto-capture hint. After a photo it has two looks of its own: lift (dark, with an arrow) and ready

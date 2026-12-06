@@ -14,11 +14,12 @@ import '../theme.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/gradebook_sheet.dart';
 import '../widgets/mark_sheet.dart';
+import '../widgets/student_filter.dart';
 import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
-import '../data/class_dashboard.dart' show classNumbers, markOf;
+import '../data/class_dashboard.dart' show ColumnSort, classNumbers, defaultSort, markOf;
 import 'class_dashboard/load.dart';
 import 'class_dashboard/parts.dart';
 import 'class_dashboard/quizzes_hard_tabs.dart';
@@ -141,7 +142,8 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
   var _tab = 0;
   final _search = TextEditingController(); // the field is rebuilt with its tab: the text and the filter live here
   bool? _scores; // "Show scores" lasts this visit only; null follows the Setting
-  var _toCheckOnly = false, _missingOnly = false;
+  var _filter = StudentFilter.all;
+  ColumnSort _sort = defaultSort; // lasts this visit only
   // The quiz columns of the pinned header follow those of the rows.
   final _rows = ScrollController(), _headRow = ScrollController();
 
@@ -274,8 +276,12 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
         ),
       ]);
 
+  /// Tapped a heading: the sorted one reverses, another starts A to Z or lowest first.
+  void _sortBy(int? scoreOf) => setState(() => _sort = (scoreOf: scoreOf, down: _sort.scoreOf == scoreOf && !_sort.down));
+
   List<Widget> _students(BuildContext context, DashboardData data, bool scores) {
-    final shown = filterStudents(data.reports, _search.text, toCheck: _toCheckOnly, missing: _missingOnly);
+    final shown = filterStudents(data.reports, _search.text, filter: _filter, sort: _sort);
+    final searched = _search.text.trim().isNotEmpty;
     return [
       SliverToBoxAdapter(
         child: StudentControls(
@@ -283,16 +289,20 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
           scores: scores,
           search: _search,
           onSearch: (_) => setState(() {}),
-          onScores: () => setState(() => _scores = !scores),
-          toCheckOnly: _toCheckOnly,
-          missingOnly: _missingOnly,
-          onToCheck: () => setState(() => _toCheckOnly = !_toCheckOnly),
-          onMissing: () => setState(() => _missingOnly = !_missingOnly),
+          onScores: () => setState(() {
+            _scores = !scores;
+            if (scores && _sort.scoreOf != null) _sort = defaultSort; // being hidden now
+          }),
+          filter: _filter,
+          onFilter: (f) => setState(() => _filter = f),
         ),
       ),
       SliverPersistentHeader(
         pinned: true,
-        delegate: PinnedBar(extent: StudentColumns.extent(context, data.quizzes), child: StudentColumns(data.quizzes, controller: _headRow)),
+        delegate: PinnedBar(
+          extent: StudentColumns.extent(context, data.quizzes, scores: scores),
+          child: StudentColumns(data.quizzes, controller: _headRow, sort: _sort, onSort: _sortBy, scores: scores),
+        ),
       ),
       SliverList.list(children: [
         ...studentRows(context,
@@ -300,11 +310,24 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
             numbers: classNumbers(data.reports),
             scores: scores,
             controller: _rows,
+            filter: _filter,
+            searched: searched,
             onOpen: (r) => _push(StudentReportScreen(studentRowId: r.student.id)),
             onMark: (r, x) => showMarkSheet(context, ref.read(dbProvider), quiz: x.quiz, student: r.student, mark: markOf(x.result)),
             onTries: (r, x) => showTriesSheet(context, quizId: x.quiz.id, studentRowId: r.student.id)),
+        if (_filter != StudentFilter.all || searched)
+          FilterCount(
+            shown: shown.length,
+            total: data.reports.length,
+            searched: searched,
+            onShowAll: () => setState(() {
+              _filter = StudentFilter.all;
+              _search.clear();
+            }),
+          ),
         StudentLegend(
           scores: scores,
+          rows: [for (final r in shown) ...r.rows],
           tries: shown.fold(0, (n, r) => r.rows.fold(n, (m, x) => x.tries > m ? x.tries : m)),
           percents: scores && shown.any((r) => r.rows.any((x) => x.asPercent)),
           zeros: scores && shown.any((r) => r.rows.any((x) => x.countsAsZero)),

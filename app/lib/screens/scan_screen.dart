@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
+import '../data/tries.dart';
 import '../engine/capture.dart';
 import '../engine/engine.dart';
 import '../widgets/quiz_form.dart' show multiUpIdsOf;
@@ -16,7 +17,9 @@ import '../theme.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
+import '../widgets/ruled.dart';
 import '../widgets/scan_cards.dart';
+import 'class_list_screen.dart';
 import 'class_lists_screen.dart';
 import 'moved_sheets_screen.dart';
 import 'results_screen.dart';
@@ -73,6 +76,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   late int? _classListId = widget.classListId;
   late final ScanFlow _flow;
   Future<CaptureSource>? _source;
+  double? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
@@ -84,6 +88,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     super.initState();
     ScanScreen.open++;
     _flow = ScanFlow(ref.read(dbProvider), quizId: widget.quizId, classId: widget.classListId)..addListener(_onFlow);
+    if (widget.quizId case final id?) {
+      allTemplates(ref.read(dbProvider)).then((all) {
+        final t = all[id];
+        if (mounted && t != null) setState(() => _guide = t.widthMm / t.heightMm);
+      });
+    }
     ref.read(scanFeedbackProvider).mode().then((m) {
       if (mounted) setState(() => _mode = m);
     });
@@ -172,6 +182,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       backgroundColor: cameraBlack,
       body: CameraPane(
         source: _source!,
+        guide: _guide,
         onShutter: _shutter,
         busy: _busy || _flow.waiting,
         banner: _banner,
@@ -410,31 +421,33 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
+  /// The classes to pick from: the last-scanned one first (on this quiz, else on any), then A to Z, then those with nobody on them.
+  /// Scanned counts students over the quiz and its retake quizzes, as the quiz's own "1 / 2" does.
+  Future<List<(ClassList, int, int)>> _classes(AppDb db) async {
+    final sheets = await triesOfQuiz(db, (await db.getQuiz(widget.quizId!))!);
+    final last = latestSheet(sheets)?.classListId ?? await db.lastScannedClass();
+    final lists = [
+      for (final c in await db.allClassLists())
+        (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id))),
+    ];
+    int rank((ClassList, int, int) l) => l.$2 == 0 ? 2 : (l.$1.id == last ? 0 : 1);
+    return lists
+      ..sort((a, b) {
+        final byRank = rank(a) - rank(b);
+        return byRank != 0 ? byRank : a.$1.name.toLowerCase().compareTo(b.$1.name.toLowerCase());
+      });
+  }
+
   Widget _pickClass() => Live(
-        load: (db) async {
-          final sheets = await db.sheetsFor(widget.quizId!);
-          return [
-            for (final c in await db.allClassLists())
-              (c, (await db.studentsIn(c.id)).length, sheets.where((s) => s.classListId == c.id).length),
-          ];
-        },
+        load: _classes,
         builder: (context, List<(ClassList, int, int)> lists) => TitledPage(
           title: 'Scan',
           subtitle: 'Pick a class',
           body: lists.isEmpty
               ? const EmptyNote('Make a class list first, so each sheet is matched to a student.')
-              // A few classes share the page as big slabs; many scroll.
-              : LayoutBuilder(
-                  builder: (context, box) {
-                    const gap = 8.0, margin = 18.0;
-                    final height = ((box.maxHeight - margin - gap * lists.length) / lists.length).clamp(96.0, 300.0);
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(margin, 8, margin, margin),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [
-                        for (final (c, students, scanned) in lists) _classSlab(context, c, students, scanned, height),
-                      ]),
-                    );
-                  },
+              : ListView(
+                  padding: const EdgeInsets.only(top: 8, bottom: 18),
+                  children: [RuledList(rows: [for (final (c, students, scanned) in lists) _classRow(context, c, students, scanned)])],
                 ),
           bottom: lists.isEmpty
               ? FilledButton(
@@ -445,28 +458,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
       );
 
-  Widget _classSlab(BuildContext context, ClassList c, int students, int scanned, double height) {
+  /// A class with nobody on it has nothing to scan: it is muted and opens the class, to add them.
+  Widget _classRow(BuildContext context, ClassList c, int students, int scanned) {
     final p = context.palette;
-    return MergeSemantics(
-      child: Material(
-        key: ValueKey('class-${c.id}'),
-        color: p.soft,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() => _classListId = _flow.classId = c.id),
-          child: Container(
-            constraints: BoxConstraints(minHeight: height),
-            padding: const EdgeInsets.all(gutter),
-            alignment: Alignment.bottomLeft,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(c.name, style: sheetText(32, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1, letterSpacing: -0.3)),
-              const SizedBox(height: 4),
-              Text('${plural(students, 'student')}, ${scanned == 0 ? 'none scanned yet' : '${plural(scanned, 'sheet')} scanned'}',
-                  style: sheetText(15, color: p.muted)),
-            ]),
-          ),
-        ),
+    final empty = students == 0;
+    return ConstrainedBox(
+      key: ValueKey('class-${c.id}'),
+      constraints: const BoxConstraints(minHeight: 72),
+      child: RuledRow(
+        gap: 12,
+        subtitleGap: 2,
+        leading: ClassDot(c, size: 12),
+        title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: empty ? p.muted : p.ink)),
+        subtitle: Text(
+            empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}',
+            style: sheetText(13, color: p.muted)),
+        trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
+        tapHint: empty ? 'Open the class' : null,
+        onTap: empty
+            ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassListScreen(classListId: c.id)))
+            : () => setState(() => _classListId = _flow.classId = c.id),
       ),
     );
   }

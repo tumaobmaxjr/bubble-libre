@@ -33,7 +33,8 @@ class TitledPage extends StatelessWidget {
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
+        // A pushed title sits in the body and wraps whole; a tab's sits in the fixed app bar and is one fixed word.
+        pushed ? Text(title, style: pageTitle(context.palette.ink)) : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
         if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
         ?subtitleWidget,
       ],

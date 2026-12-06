@@ -36,8 +36,6 @@ Future<void> _open(WidgetTester tester, AppDb db, {int classCount = 0, String? c
 
 Finder swatchTicks() => find.byWidgetPredicate((w) => w is BoardIcon && w.strokeWidth == 2.6);
 
-FilledButton _create(WidgetTester tester) => tester.widget<FilledButton>(find.ancestor(of: find.text('Create class'), matching: find.byType(FilledButton)));
-
 void main() {
   setUpAll(loadBundledFont);
 
@@ -84,7 +82,7 @@ void main() {
   testWidgets('create a class with a custom colour', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
-    expect(_create(tester).onPressed, isNull); // no name yet
+    expect(saveBlocked(tester), isTrue); // no name yet
     await tester.enterText(_name(), '  Grade 8 Sampaguita ');
     await tester.enterText(_hex(), '#12ab9f');
     await settle(tester);
@@ -117,8 +115,8 @@ void main() {
     await tester.enterText(_name(), 'Grade 8');
     await tester.enterText(_hex(), '#12');
     await settle(tester);
-    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget);
-    expect(_create(tester).onPressed, isNull);
+    expect(find.text('Type a colour like #1F8F8F.'), findsOneWidget); // by the colour only; the footer keeps its place
+    expect(saveBlocked(tester), isTrue);
     await tester.tap(find.text('Create class'), warnIfMissed: false);
     await settle(tester);
     expect(await tester.runAsync(db.allClassLists), isEmpty);

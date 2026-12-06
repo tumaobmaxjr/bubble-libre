@@ -6,17 +6,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
+import '../app_version.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
+import '../open_link.dart';
 import '../theme.dart';
 import '../widgets/backup_sheet.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/gradebook_sheet.dart';
+import '../widgets/link_row.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import '../widgets/paper_switch.dart';
 import '../widgets/app_bottom_bar.dart';
+import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -212,6 +216,22 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             RuledList(rows: [
+              RuledRow(
+                gap: 14,
+                leading: IconTile(BoardIcons.export),
+                title: title('Back up everything'),
+                subtitleGap: 2,
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  small('To restore on a new phone. Includes sheet photos.'),
+                  small(lastBackupLine(backup, DateTime.now())),
+                ]),
+                trailing: chevron(),
+                onTap: () => backUpToFile(context, ref),
+              ),
+              RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore from a file'), trailing: chevron(), onTap: () => _restore(context, ref)),
+            ]),
+            const Eyebrow('Reports', padding: _eyebrow),
+            RuledList(rows: [
               // off until there is a class: muted, no chevron, nothing to tap
               RuledRow(
                 gap: 14,
@@ -219,20 +239,10 @@ class SettingsScreen extends ConsumerWidget {
                 title: Text('Export gradebook',
                     semanticsLabel: hasClasses ? null : 'Export gradebook, no classes yet', style: sheetText(17, color: hasClasses ? p.ink : p.muted)),
                 subtitleGap: 2,
-                subtitle: hasClasses ? small('Every class, one tab each') : ExcludeSemantics(child: small('No classes yet')),
+                subtitle: hasClasses ? small('Scores for school forms. Can\'t be restored.') : ExcludeSemantics(child: small('No classes yet')),
                 trailing: hasClasses ? chevron() : null,
                 onTap: hasClasses ? () => exportGradebook(context, ref) : null,
               ),
-              RuledRow(
-                gap: 14,
-                leading: IconTile(BoardIcons.export),
-                title: title('Back up to a file'),
-                subtitleGap: 2,
-                subtitle: small(lastBackupLine(backup, DateTime.now())),
-                trailing: chevron(),
-                onTap: () => backUpToFile(context, ref),
-              ),
-              RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore from a file'), trailing: chevron(), onTap: () => _restore(context, ref)),
             ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -245,14 +255,53 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
+            const Eyebrow('Help and support', padding: _eyebrow),
+            RuledList(rows: [
+              LinkRow(
+                icon: BoardIcons.heart,
+                title: 'Support BubbleLibre',
+                said: 'Support BubbleLibre, opens a screen',
+                subtitle: small('Buy me a coffee'),
+                trailing: chevron(),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
+              ),
+              LinkRow(
+                icon: BoardIcons.flag,
+                title: 'Report a problem',
+                said: 'Report a problem, opens the website\'s form in your browser. $privacyWarning',
+                subtitle: const PrivacyWarning(),
+                onTap: () => openLink(context, reportUrl(versionQuery(ref.read(appVersionProvider).value ?? pubspecVersion)), noBrowser),
+              ),
+              const MessageDeveloperRow(),
+            ]),
+            const Eyebrow('About', padding: _eyebrow),
             Padding(
-              padding: const EdgeInsets.fromLTRB(gutter, 26, gutter, 18),
-              child: Row(spacing: 12, children: [
-                const BrandMark(size: 40),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
-                  Text('Version 1.0', style: sheetText(12, color: p.muted)),
-                ]),
+              padding: const EdgeInsets.fromLTRB(gutter, 2, gutter, 14),
+              child: Row(spacing: 14, children: [
+                const BrandMark(size: 36),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
+                    // its own consumer: the version arriving must not rebuild the whole screen
+                    Consumer(builder: (context, ref, _) => small('Version ${ref.watch(appVersionProvider).value ?? pubspecVersion}')),
+                  ]),
+                ),
+              ]),
+            ),
+            RuledList(rows: [
+              for (final (icon, name, line, url) in [
+                (BoardIcons.book, 'How to use', 'Make, print, scan and check a quiz', guideUrl),
+                (BoardIcons.info, 'About BubbleLibre', 'What it does and who makes it', aboutUrl),
+                (BoardIcons.shield, 'Privacy', 'What the app keeps, and where', privacyUrl),
+                (BoardIcons.globe, 'Website', 'bubblelibre.vercel.app', websiteUrl),
+              ])
+                LinkRow(icon: icon, title: name, said: '$name, opens in your browser', subtitle: small(line), onTap: () => openLink(context, url, noBrowser)),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 18),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+                BoardIcons.lock(size: 16, color: p.muted),
+                Expanded(child: small('These open in your browser. The app itself never goes online.')),
               ]),
             ),
           ]);

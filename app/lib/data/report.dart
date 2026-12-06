@@ -13,7 +13,7 @@ enum ReportResult {
   toCheck('To check'),
   noKey('No key yet'),
   notMatched('Sheet not matched'),
-  notScanned('Not scanned yet'),
+  notScanned('Not scanned'),
 
   /// Marked by the teacher, with no sheet: nothing is left to do, and the quiz is not held against the student.
   excused('Excused'),
@@ -63,6 +63,10 @@ class ReportRow {
 
   /// Missed on a quiz that is Done for the class: [right] and [percent] are 0.
   bool get countsAsZero => result == ReportResult.missed && percent != null;
+
+  /// No sheet from a student the class took the quiz with, and not Done yet: the sheet may still come, so no screen says
+  /// Missed. It still counts in "Quizzes taken N of M".
+  bool get awaited => result == ReportResult.missed && percent == null;
 }
 
 class StudentReport {
@@ -108,7 +112,9 @@ class StudentReport {
       ? '${r.result.label} (${r.quiz.passPercent}%)'
       : r.notOnList && r.result == ReportResult.notScanned
           ? 'Not on the list yet'
-          : r.result.label;
+          : r.awaited
+              ? ReportResult.notScanned.label
+              : r.result.label;
 
   bool get hasOpenRows => rows.any((r) => const {ReportResult.toCheck, ReportResult.noKey, ReportResult.notMatched}.contains(r.result));
 }

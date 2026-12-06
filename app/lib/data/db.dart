@@ -698,6 +698,14 @@ class AppDb extends _$AppDb {
   Future<Uint8List?> nameCrop(int sheetId) async =>
       (await (selectOnly(sheets)..addColumns([sheets.nameCrop])..where(sheets.id.equals(sheetId))).getSingleOrNull())?.read(sheets.nameCrop);
 
+  /// The class of the newest sheet on any quiz; null before the first scan.
+  Future<int?> lastScannedClass() async => (await (selectOnly(sheets)
+            ..addColumns([sheets.classListId])
+            ..orderBy([OrderingTerm.desc(sheets.createdAt), OrderingTerm.desc(sheets.id)])
+            ..limit(1))
+          .getSingleOrNull())
+      ?.read(sheets.classListId);
+
   /// The class's sheets on every quiz, oldest first, without their name crops: reports read them all on every reload.
   Future<List<SheetRow>> sheetsOfClass(int classListId) => _sheetRows(sheets.classListId.equals(classListId));
 

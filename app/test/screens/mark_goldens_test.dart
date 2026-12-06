@@ -10,6 +10,7 @@ import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/mark_sheet.dart';
+import 'package:bubblelibre/widgets/student_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,7 +69,7 @@ void main() {
             decoration: BoxDecoration(border: Border.all(color: context.palette.outline), borderRadius: BorderRadius.circular(16)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(spacing: 8, children: [Text(name, style: sheetText(15, weight: FontWeight.w800)), pill]),
-              Padding(padding: const EdgeInsets.only(top: 10, bottom: 7), child: StackedBar(s, height: 12, label: barLabel(name, s, newerQuizExists: newer))),
+              Padding(padding: const EdgeInsets.only(top: 10, bottom: 7), child: StackedBar(s, newerQuizExists: newer, height: 12, label: barLabel(name, s, newerQuizExists: newer))),
               BarLegend(s, newerQuizExists: newer),
             ]),
           );
@@ -77,8 +78,8 @@ void main() {
       await pumpScreen(tester, db, Scaffold(
         body: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SizedBox(height: 40),
-          StudentColumns(data.quizzes, controller: ScrollController()),
-          Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 3}, scores: true, controller: controller, onOpen: (_) {}, onMark: (_, _) {}))),
+          StudentColumns(data.quizzes, controller: ScrollController(), sort: defaultSort, onSort: (_) {}, scores: true),
+          Builder(builder: (context) => Column(children: studentRows(context, shown: shown, numbers: {for (final (i, r) in shown.indexed) r.student.id: i + 3}, scores: true, controller: controller, filter: StudentFilter.all, searched: false, onOpen: (_) {}, onMark: (_, _) {}))),
           const SizedBox(height: 22),
           Builder(builder: (context) => card(context, 'Math Quiz 2', scanning, const ProgressPill(36, 38))),
           Builder(builder: (context) => card(context, 'Math Quiz 2', done, const DonePill(), newer: true)),

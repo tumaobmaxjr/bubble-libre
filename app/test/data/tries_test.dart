@@ -303,7 +303,7 @@ void main() {
       expect(s.scannedText(newerQuizExists: false), '2 of 2 scanned');
     });
 
-    test('Exempt reads the same, and a mark before any scan shows the mark, not Not scanned yet', () async {
+    test('Exempt reads the same, and a mark before any scan shows the mark, not Not scanned', () async {
       await _mark(db, q1, cy, 'exempt');
       expect((await studentReport(db, cy)).rows.single.result, ReportResult.exempt);
       expect((await studentReport(db, ana)).rows.single.result, ReportResult.notScanned);

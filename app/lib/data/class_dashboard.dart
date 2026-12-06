@@ -17,6 +17,40 @@ List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
     return n != 0 ? n : a.student.id.compareTo(b.student.id);
   });
 
+/// How a list is sorted: by name ([scoreOf] null), or by the score on the quiz with that id. [down] is Z to A or highest first.
+typedef ColumnSort = ({int? scoreOf, bool down});
+
+/// Sorted by Student, A to Z: how every list opens.
+const ColumnSort defaultSort = (scoreOf: null, down: false);
+
+/// [items] by [sort], ties in No. order (by last name, as given). A row with no name ([name] null) or no score comes last, both ways.
+List<T> sortStudents<T>(Iterable<T> items, ColumnSort sort, ({String? name, num? score}) Function(T) of) {
+  int byName(String? a, String? b) {
+    if (a == null || b == null) return a == b ? 0 : (a == null ? 1 : -1);
+    final c = lastNameKey(a).compareTo(lastNameKey(b));
+    return c != 0 ? c : foldName(a).compareTo(foldName(b));
+  }
+
+  final byScore = sort.scoreOf != null;
+  final list = [for (final (i, item) in items.indexed) (i: i, item: item, keys: of(item))];
+  list.sort((a, b) {
+    final x = a.keys.score, y = b.keys.score;
+    var c = 0;
+    if (!byScore) {
+      c = byName(a.keys.name, b.keys.name);
+      if (c != 0 && a.keys.name != null && b.keys.name != null && sort.down) c = -c;
+    } else if (x == null || y == null) {
+      c = x == y ? 0 : (x == null ? 1 : -1); // no score last, both ways
+    } else {
+      c = x.compareTo(y);
+      if (sort.down) c = -c;
+    }
+    if (c == 0) c = byName(a.keys.name, b.keys.name);
+    return c != 0 ? c : a.i - b.i; // List.sort is not stable
+  });
+  return [for (final e in list) e.item];
+}
+
 /// The No. column: each student's 1-based place in the class by last name, whatever a search shows.
 Map<int, int> classNumbers(Iterable<StudentReport> reports) => {for (final (i, r) in byLastName(reports).indexed) r.student.id: i + 1};
 

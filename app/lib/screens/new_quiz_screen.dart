@@ -38,6 +38,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
   late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
   var _busy = false; // a second tap must not make a second quiz
+  var _revealed = false; // a save was tapped with something wrong
 
   @override
   void dispose() {
@@ -135,12 +136,23 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
-        final start = switch (_keyMethod) {
-          _KeyMethod.typeIn => KeyStart.typeIn,
-          _KeyMethod.scan => KeyStart.scan,
-          _KeyMethod.later => null,
-        };
-        if (start != null) nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: start)));
+        if (_keyMethod == _KeyMethod.scan) nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: KeyStart.scan)));
+      });
+
+  /// Type it in now: the key comes first and prints from its own screen (#14).
+  Future<void> _createThenKey(QuizFormValues v) => _guarded(() async {
+        final db = ref.read(dbProvider);
+        final messenger = ScaffoldMessenger.of(context);
+        final id = await _create(v);
+        if (!mounted) return;
+        final nav = Navigator.of(context);
+        nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
+        // not awaited: this form is gone by the time the teacher comes back from the key
+        nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: KeyStart.typeIn, thenPrint: true))).then((_) async {
+          final quiz = await db.getQuiz(id);
+          if (quiz == null || quiz.keyJson != null) return;
+          messenger.showSnackBar(SnackBar(content: Text('${quiz.name} is saved without a key. Set the key, then print, from the quiz.')));
+        });
       });
 
   @override
@@ -172,17 +184,18 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           listenable: v,
           builder: (context, _) {
             final ids = idProblem(v, choices)?.text;
-            final problem = ids ?? v.error;
-            final ready = problem == null && v.trimmedName.isNotEmpty && !v.passError && v.noteOk;
             return FormPage(
               closeLabel: 'Close and discard',
               centered: true,
               title: 'New quiz',
-              summary: problem != null ? FormError(problem) : Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
+              summary: Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
               secondary: 'Save draft',
-              onSecondary: ready ? () => _saveDraft(v) : null,
-              primary: 'Create and print',
-              onPrimary: ready ? () => _createAndPrint(v) : null,
+              onSecondary: v.noteChecking ? null : () => _saveDraft(v), // busy: the note is not checked yet
+              primary: _keyMethod == _KeyMethod.typeIn ? 'Next: answer key' : 'Create and print',
+              onPrimary: v.noteChecking ? null : () => _keyMethod == _KeyMethod.typeIn ? _createThenKey(v) : _createAndPrint(v),
+              problems: v.problems(count: v.error, classes: ids != null),
+              revealed: _revealed,
+              onReveal: () => setState(() => _revealed = true),
               children: [
                 if (_retakeOf case final r?) _RetakeNote(r.original, [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]),
                 QuizForm(
@@ -191,6 +204,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                   heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,
+                  revealed: _revealed,
                   classes: choices,
                   keyMethod: _keyMethodRows(),
                   keySummary: switch (_keyMethod) {
@@ -209,14 +223,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     );
   }
 
-  /// The PDF is one sheet to photocopy, so the footer says that rather than a sheet per student.
+  /// The footer names the one class, or counts them.
   String _summary(QuizFormValues v, List<(ClassList, int, int)> lists) {
-    final chosen = lists.where((l) => v.classIds.contains(l.$1.id)); // not classIds: one may be deleted from under the form
-    final students = chosen.fold(0, (n, l) => n + l.$2);
+    final chosen = [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]; // not classIds: one may be deleted from under the form
     return [
       plural(totalQuestions(v.sections), 'question'),
-      if (chosen.isEmpty) 'no class yet' else ...[plural(chosen.length, 'class', 'classes'), plural(students, 'student')],
-      v.perPage == 1 ? 'prints 1 sheet on ${paperName(v.base)}' : 'prints ${v.perPage} per ${paperName(v.base)} page',
+      switch (chosen) { [] => 'no class yet', [final one] => one, _ => '${chosen.length} classes' },
+      '${v.perPage} per ${paperName(v.base)} page',
     ].join(' · ');
   }
 
@@ -243,9 +256,9 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       groupValue: _keyMethod,
       onChanged: (m) => setState(() => _keyMethod = m!),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        row(_KeyMethod.typeIn, 'Type it in now', 'Tap the correct letter for each question'),
-        row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet yourself and photograph it'),
-        row(_KeyMethod.later, 'Set it later', 'Print now, add the key before scanning'),
+        row(_KeyMethod.typeIn, 'Type it in now', 'Tap each right answer'),
+        row(_KeyMethod.scan, 'Scan a key sheet', 'Fill in one sheet, then scan it'),
+        row(_KeyMethod.later, 'Set it later', 'Add it before you scan'),
       ]),
     );
   }

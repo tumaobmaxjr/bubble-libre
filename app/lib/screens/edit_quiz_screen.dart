@@ -37,6 +37,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   late Set<int> _startClasses;
   String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
   var _busy = false;
+  var _revealed = false; // Save was tapped with something wrong
 
   @override
   void dispose() {
@@ -277,7 +278,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   final sheets = d.sheets.where((s) => s.classListId == c.id).length;
                   return ClassChoice(
                     list: c,
-                    detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned yet',
+                    detail: sheets > 0 ? '${plural(sheets, 'sheet')} scanned' : 'Not scanned',
                     longestId: longest,
                     onQuiz: sheets > 0 || _startClasses.contains(c.id),
                     locked: sheets > 0,
@@ -288,23 +289,23 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             // a save that makes a new copy locks nothing: its unprinted sheet must hold every ticked class's IDs
             final keepsPrint = locked && !changed;
             final ids = idProblem(v, classes, locked: keepsPrint);
-            final problem = (ids?.blocks ?? false ? ids!.text : null) ?? (changed ? v.error : null);
-            final ready = v.trimmedName.isNotEmpty && problem == null && !v.passError && v.noteOk;
             final p = context.palette;
             return FormPage(
               closeLabel: 'Close without saving',
               centered: true,
               title: 'Edit quiz',
-              summary: problem != null
-                  ? FormError(problem)
-                  : n == 0
-                      ? null
-                      : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
-                          style: sheetText(13, weight: FontWeight.w500, color: p.muted)),
+              summary: n == 0
+                  ? null
+                  : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
+                      style: sheetText(13, weight: FontWeight.w500, color: p.muted)),
               secondary: 'Cancel',
               onSecondary: () => Navigator.pop(context),
               primary: 'Save changes',
-              onPrimary: ready ? () => _save(v) : null,
+              onPrimary: v.noteChecking ? null : () => _save(v), // busy: the note is not checked yet
+              problems: v.problems(count: changed ? v.error : null, classes: ids?.blocks ?? false),
+              revealed: _revealed,
+              onReveal: () => setState(() => _revealed = true),
+              secondarySaves: false,
               children: [
                 if (n > 0)
                   NoteBox(
@@ -321,6 +322,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   editing: true,
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
+                  revealed: _revealed,
                   digitsLocked: locked,
                   keepsPrint: keepsPrint,
                   perPageLocked: locked,

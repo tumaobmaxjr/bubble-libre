@@ -72,7 +72,7 @@ void main() {
     expect(find.text('Edit quiz'), findsOneWidget);
     expect(tester.widget<TextField>(_name()).controller!.text, 'Math Quiz 3');
     expect(find.text('60%'), findsWidgets);
-    expect(find.text('12 of 20 right to pass'), findsOneWidget);
+    expect(find.text('12 of 20 to pass'), findsOneWidget);
     expect(find.text('Wed, Nov 4, 2026'), findsNothing); // More options is closed
     await _tap(tester, 'More options');
     expect(find.text('Wed, Nov 4, 2026'), findsOneWidget);
@@ -169,8 +169,8 @@ void main() {
     await _tapCountCustom(tester);
     await tester.enterText(_custom(), '101');
     await settle(tester);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
-    expect(find.text('A to D fits up to 88 questions on A4.'), findsNWidgets(2));
+    expect(saveBlocked(tester), isTrue);
+    expect(find.text('A to D fits up to 88 questions on A4.'), findsOneWidget);
   });
 
   group('a printed quiz', () {
@@ -303,7 +303,7 @@ void main() {
     });
   });
 
-  testWidgets('a class without sheets can be unticked and says Not scanned yet', (tester) async {
+  testWidgets('a class without sheets can be unticked and says Not scanned', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
     final cls = await tester.runAsync(() async {
@@ -313,7 +313,7 @@ void main() {
     });
     await _pump(tester, db, id);
     await _tap(tester, 'Classes');
-    expect(find.text('Not scanned yet'), findsOneWidget);
+    expect(find.text('Not scanned'), findsOneWidget);
     final box = find.descendant(of: find.byKey(ValueKey('class-$cls')), matching: find.byType(Checkbox));
     expect(tester.widget<Checkbox>(box).onChanged, isNotNull);
     await _tap(tester, 'A');
@@ -327,8 +327,8 @@ void main() {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
     await _pump(tester, db, id);
-    expect(find.text('Number of questions'), findsNothing);
-    expect(find.text('Choices per question'), findsNothing);
+    expect(find.text('Questions'), findsNothing);
+    expect(find.text('Choices'), findsNothing);
     expect(find.text('Edit sections'), findsOneWidget);
     expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
     await _tap(tester, 'Save changes');
@@ -466,10 +466,10 @@ void main() {
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
       await _pump(tester, db, id);
       await _customPass(tester, text);
-      expect(find.text('Type any number from 1 to 100.'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+      expect(find.text('Type a number from 1 to 100.'), findsOneWidget);
+      expect(saveBlocked(tester), isTrue);
       await _tap(tester, '60%'); // a chip clears it
-      expect(find.text('Type any number from 1 to 100.'), findsNothing);
+      expect(find.text('Type a number from 1 to 100.'), findsNothing);
       await _tap(tester, 'Save changes');
       expect((await _get(tester, db, id)).passPercent, 60);
     });
@@ -549,7 +549,7 @@ void main() {
           return c;
         }))!;
 
-    bool saveOn(WidgetTester tester) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed != null;
+    bool saveOn(WidgetTester tester) => !saveBlocked(tester);
 
     Future<void> tickRizal(WidgetTester tester) async {
       await _tap(tester, 'Classes');
@@ -570,7 +570,7 @@ void main() {
       expect(studentIdDigits(await _get(tester, db, id)), 12);
     });
 
-    testWidgets('with sheets out they cannot be raised: the line says so and Save is off until unticked', (tester) async {
+    testWidgets('with sheets out they cannot be raised: the line says so and Save is blocked until unticked', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
       await longClass(tester, db);
@@ -579,12 +579,15 @@ void main() {
       expect(saveOn(tester), isTrue);
       await tickRizal(tester);
       const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
-      expect(find.widgetWithText(FormError, line), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, line), findsOneWidget); // the footer keeps its summary
       expect(find.textContaining('Use 12 digits'), findsNothing);
       expect(find.textContaining('ID digits set to'), findsNothing);
       await _tap(tester, 'More options');
       expect(find.text('6'), findsOneWidget);
       expect(saveOn(tester), isFalse);
+      await _tap(tester, 'Save changes'); // on, but it only reveals
+      expect(find.text('Fix 1 thing.'), findsOneWidget);
+      expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
       await _tap(tester, 'Grade 8 Rizal');
       expect(find.text(line), findsNothing);
       expect(saveOn(tester), isTrue);
@@ -602,7 +605,7 @@ void main() {
         if (scanned) await _sheet(tester, db, id, c);
         await _pump(tester, db, id);
         const line = "IDs in Grade 8 Rizal have 12 digits. The printed sheets hold 6, so this class can't use this quiz. Make a new quiz for it.";
-        expect(find.widgetWithText(FormError, line), findsOneWidget); // under Classes, not in the footer
+        expect(find.widgetWithText(FieldProblem, line), findsOneWidget); // under Classes, not in the footer
         expect(saveOn(tester), isTrue);
 
         // a class ticked now still blocks, and the line is about it
@@ -611,7 +614,7 @@ void main() {
         await _tap(tester, 'Classes');
         await _tap(tester, 'Add another class');
         await _tap(tester, 'Grade 8 Narra');
-        expect(find.widgetWithText(FormError, line.replaceFirst('Rizal', 'Narra')), findsNWidgets(2));
+        expect(find.widgetWithText(FieldProblem, line.replaceFirst('Rizal', 'Narra')), findsOneWidget);
         expect(saveOn(tester), isFalse);
         await _tap(tester, 'Grade 8 Narra');
         expect(saveOn(tester), isTrue);
@@ -630,7 +633,7 @@ void main() {
       expect(saveOn(tester), isTrue); // the printed layout is kept: a warning only
       await tester.tap(find.text('50').first); // the count's pill; the pass mark has one too
       await settle(tester);
-      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsOneWidget);
       expect(saveOn(tester), isFalse);
       await _tap(tester, 'Use 12 digits');
       expect(saveOn(tester), isTrue);
@@ -647,7 +650,7 @@ void main() {
       final c = await longClass(tester, db);
       await tester.runAsync(() => db.setQuizClasses(id, [c]));
       await _pump(tester, db, id);
-      expect(find.widgetWithText(FormError, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsNWidgets(2));
+      expect(find.widgetWithText(FieldProblem, 'IDs in Grade 8 Rizal have 12 digits. This sheet holds 6.'), findsOneWidget);
       expect(saveOn(tester), isFalse);
       await _tap(tester, 'Use 12 digits');
       expect(saveOn(tester), isTrue);
@@ -733,11 +736,11 @@ void main() {
       await _pump(tester, db, id);
       await _tap(tester, 'More options');
       await _tap(tester, 'cut in half');
-      expect(find.textContaining('note is too long for 2 per page'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNull);
+      expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
+      expect(saveBlocked(tester), isTrue);
       await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Show your work.');
       await settle(tester);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes')).onPressed, isNotNull);
+      expect(saveBlocked(tester), isFalse);
     });
   });
 
@@ -748,6 +751,6 @@ void main() {
     await _pump(tester, db, id);
     await _tap(tester, 'More options');
     expect(find.byType(SheetPreview), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions for students')).dy));
+    expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions')).dy));
   });
 }

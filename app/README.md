@@ -38,6 +38,16 @@ for the printer, camera, file picker and share menu; it is part of the normal ru
 needs CMake on `PATH` (`$HOME/Android/Sdk/cmake/3.22.1/bin`). Widget tests also check
 `textContrastGuideline` and `androidTapTargetGuideline`.
 
+`integration_test/teacher_flow_test.dart` walks a teacher's first day on a phone (`test/teacher_flow.dart`,
+also run by `flutter test`), on an in-memory database. Run it alone, and always with `--no-uninstall`:
+
+```sh
+flutter test integration_test/teacher_flow_test.dart -d <id from `flutter devices`> --no-uninstall
+```
+
+It installs the debug build, which is its own app (`.debug` application ID). Without the flag, and with no
+debug APK in `build/` yet, flutter uninstalls the release app and its data when the test ends.
+
 Goldens live in `test/goldens/` and `test/screens/goldens/`. After a deliberate visual change,
 regenerate them with `flutter test --update-goldens`, then look at every changed PNG against
 the approved look before committing.

@@ -85,7 +85,7 @@ class _QuizRow extends StatelessWidget {
         ]),
         Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 6),
-          child: StackedBar(s, height: 8, label: barLabel(e.quiz.name, s, newerQuizExists: e.newerExists)),
+          child: StackedBar(s, newerQuizExists: e.newerExists, height: 8, label: barLabel(e.quiz.name, s, newerQuizExists: e.newerExists)),
         ),
         Wrap(spacing: 14, runSpacing: 2, children: [
           if (s.counted == 0)

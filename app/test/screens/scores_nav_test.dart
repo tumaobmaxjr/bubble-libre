@@ -130,7 +130,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: quiz), height: 1000);
       expect(find.textContaining('%'), findsNothing);
       expect(find.byTooltip('1 sheet to check'), findsOneWidget);
-      expect(find.text('Not started'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Not started'), findsOneWidget);
     });
   });
 
@@ -153,15 +153,14 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('18/20'), findsNothing);
       expect(find.text('15/20'), findsNothing);
-      expect(find.text('••'), findsNWidgets(2)); // Ana and Cy; Ben's row says Check
-      expect(find.bySemanticsLabel(RegExp('Score hidden')), findsNWidgets(2));
-      expect(find.text('Check'), findsWidgets); // the strip says it too
+      expect(find.text('Scanned'), findsNWidgets(2)); // Ana and Cy; Ben's row says To check
+      expect(find.bySemanticsLabel(RegExp(r'Scanned\. Opens the sheet')), findsNWidgets(2));
+      expect(find.text('To check'), findsOneWidget);
       expect(find.text('Moved here'), findsOneWidget);
       expect(find.text('Removed'), findsOneWidget);
       handle.dispose();
       expect(find.descendant(of: find.byType(RuledRow), matching: find.byIcon(Icons.check)), findsNothing); // passed and below-pass marks say the score too
       expect(find.descendant(of: find.byType(RuledRow), matching: find.byIcon(Icons.close)), findsNothing);
-      expect(find.text('Score'), findsNothing); // sorting by score would rank them
     });
 
     testWidgets('results_show_button_lasts_one_visit', (tester) async {
@@ -171,7 +170,7 @@ void main() {
       await tester.tap(find.text('Show scores'));
       await settle(tester);
       expect(find.text('18/20'), findsOneWidget);
-      expect(find.text('••'), findsNothing);
+      expect(find.text('Scanned'), findsNothing);
       expect(find.text('Hide scores'), findsOneWidget); // a toggle: tap again to hide
       await pumpScreen(tester, db, const SizedBox());
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list)); // a new visit

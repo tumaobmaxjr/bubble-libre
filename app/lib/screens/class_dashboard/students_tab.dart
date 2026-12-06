@@ -7,9 +7,9 @@ import '../../data/report.dart';
 import '../../theme.dart';
 import '../../widgets/board_icons.dart';
 import '../../widgets/charts.dart' show shownPercent;
-import '../../widgets/page.dart' show EmptyNote, InfoNote, missedZeroNote;
-import '../../widgets/search_field.dart';
+import '../../widgets/page.dart' show EmptyNote, InfoNote, largeText, missedZeroNote;
 import '../../widgets/status_pill.dart';
+import '../../widgets/student_filter.dart';
 import 'parts.dart';
 
 /// The No. column: 28 wide, wider with big text so "No." stays whole.
@@ -35,7 +35,7 @@ class PinnedBar extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(PinnedBar old) => true;
 }
 
-/// The Students tab's controls: search, Show scores, and the sort and filter chips.
+/// The Students tab's controls: search, Show scores, and the filter.
 class StudentControls extends StatelessWidget {
   const StudentControls({
     super.key,
@@ -44,44 +44,27 @@ class StudentControls extends StatelessWidget {
     required this.search,
     required this.onSearch,
     required this.onScores,
-    required this.toCheckOnly,
-    required this.missingOnly,
-    required this.onToCheck,
-    required this.onMissing,
+    required this.filter,
+    required this.onFilter,
   });
 
   final List<StudentReport> reports;
-  final bool scores, toCheckOnly, missingOnly;
+  final bool scores;
   final TextEditingController search;
   final ValueChanged<String> onSearch;
-  final VoidCallback onScores, onToCheck, onMissing;
+  final VoidCallback onScores;
+  final StudentFilter filter;
+  final ValueChanged<StudentFilter> onFilter;
 
   @override
-  Widget build(BuildContext context) {
-    final toCheck = reports.where(needsCheck).length, missing = reports.where(isMissing).length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      // The fields are 48 to tap but drawn 40 and 34: the padding takes the difference off.
-      Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
-        child: Row(spacing: 8, children: [
-          Expanded(child: SearchField(hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, controller: search, onChanged: onSearch)),
-          DashChip(scores ? 'Hide scores' : 'Show scores', selected: scores, padding: 10, onTap: onScores),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          SearchScoresRow(search: search, onSearch: onSearch, scores: scores, onScores: onScores),
+          StudentFilterTrack(
+              all: reports.length, toCheck: reports.where(needsCheck).length, missing: reports.where(isMissing).length, selected: filter, onChanged: onFilter),
         ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 0),
-        child: Semantics(
-          container: true,
-          label: 'Sort and filter students',
-          child: Wrap(spacing: 8, children: [
-            DashChip('Last name', icon: BoardIcons.sort, selected: true, say: 'Sorted by last name'),
-            DashChip('To check $toCheck', icon: BoardIcons.flag, selected: toCheckOnly, onTap: onToCheck),
-            DashChip('Missing $missing', icon: BoardIcons.person, selected: missingOnly, onTap: onMissing),
-          ]),
-        ),
-      ),
-    ]);
-  }
+      );
 }
 
 /// The table's header: No., Student, then a short name for each quiz. [controller] is the body's, followed so both scroll together.
@@ -92,34 +75,56 @@ class StudentColumns extends StatelessWidget {
     return [for (final (i, q) in quizzes.indexed) shorts.where((s) => s == shorts[i]).length > 1 ? q.quiz.name.trim() : shorts[i]];
   }
 
-  /// The pinned height: 6 above the header, which is 30 high, or two lines when a name is too long for one.
-  static double extent(BuildContext context, List<QuizEntry> quizzes) {
+  /// The pinned height: the sort heading's 48, or the quiz names when they are taller, and the line under them.
+  static double extent(BuildContext context, List<QuizEntry> quizzes, {bool scores = true}) {
     final scale = MediaQuery.textScalerOf(context).scale(12);
-    final perLine = (_cellWidth - 4) / (scale * .6); // about how many characters of 12/700 fit
+    final perLine = (_cellWidth - 4 - (scores ? 17 : 0)) / (scale * .6); // about how many characters of 12/700 fit, beside the arrow
     final lines = labels(quizzes).any((l) => l.length > perLine) ? 2 : 1;
-    return 6 + (scale * 1.3 * lines + 6).clamp(30, double.infinity);
+    // with big text "No." has a line of its own, and the Student heading under it
+    final student = largeText(context) ? scale * 1.3 + (scale * 2.6).clamp(48, double.infinity) : 48.0;
+    return (scale * 1.3 * lines + 6).clamp(student, double.infinity) + 1;
   }
 
-  const StudentColumns(this.quizzes, {super.key, required this.controller});
+  const StudentColumns(this.quizzes, {super.key, required this.controller, required this.sort, required this.onSort, required this.scores});
 
   final List<QuizEntry> quizzes;
   final ScrollController controller;
+  final ColumnSort sort;
+
+  /// Tapped a heading: null for Student, else the quiz's id.
+  final ValueChanged<int?> onSort;
+
+  /// With scores hidden the quiz headings are plain text: a score order would tell passed from below.
+  final bool scores;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final style = sheetText(12, weight: FontWeight.w700, color: p.muted);
     final labels = StudentColumns.labels(quizzes);
+    final byName = sort.scoreOf == null;
+    // No. and Student are one button: a student's number is their place by last name, so the two sorts are the same
+    final student = SortHeading(
+      name: 'Student',
+      kind: SortKind.name,
+      sorted: byName,
+      down: sort.down,
+      onTap: () => onSort(null),
+      builder: (style, arrow) {
+        final number = SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style)));
+        final name = Row(mainAxisSize: MainAxisSize.min, children: [Text('Student', style: style), ?arrow]);
+        return largeText(context)
+            ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [number, name])
+            : Row(mainAxisSize: MainAxisSize.min, children: [number, Padding(padding: const EdgeInsets.only(left: 4), child: name)]);
+      },
+    );
     return Container(
-      color: p.paper,
-      padding: const EdgeInsets.only(top: 6),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 30),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.ink))),
-        child: Row(children: [
-          SizedBox(width: numWidth(context), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('No.', textAlign: TextAlign.right, style: style))),
-          SizedBox(width: _nameWidth, child: Padding(padding: const EdgeInsets.only(left: 4), child: Text('Student', style: style))),
-          Expanded(
+      decoration: BoxDecoration(color: p.paper, border: Border(bottom: BorderSide(color: p.ink))),
+      child: Row(children: [
+        SizedBox(width: numWidth(context) + _nameWidth, child: student),
+        Expanded(
+          child: _EdgeFade(
+            controller: controller,
+            columns: quizzes.length,
             child: SingleChildScrollView(
               controller: controller,
               scrollDirection: Axis.horizontal,
@@ -129,14 +134,22 @@ class StudentColumns extends StatelessWidget {
                   SizedBox(
                     width: _cellWidth,
                     // Long press says which quiz it is in full; a screen reader gets the full name too.
-                    child: Semantics(
-                      label: q.quiz.name,
-                      excludeSemantics: true,
-                      child: Tooltip(
-                        message: q.quiz.name,
-                        child: Padding(
+                    child: Tooltip(
+                      message: q.quiz.name,
+                      excludeFromSemantics: true, // the heading's label already says the full name: read once
+                      child: SortHeading(
+                        name: q.quiz.name,
+                        kind: SortKind.quiz,
+                        sorted: sort.scoreOf == q.quiz.id,
+                        down: sort.down,
+                        onTap: scores ? () => onSort(q.quiz.id) : null,
+                        alignment: Alignment.center,
+                        builder: (style, arrow) => Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Center(child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Flexible(child: Text(labels[i], maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: style)),
+                            ?arrow,
+                          ]),
                         ),
                       ),
                     ),
@@ -145,8 +158,41 @@ class StudentColumns extends StatelessWidget {
               ]),
             ),
           ),
-        ]),
-      ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Fades the table's right edge while quiz columns lie off it, as [controller] scrolls.
+class _EdgeFade extends StatelessWidget {
+  const _EdgeFade({required this.controller, required this.columns, required this.child});
+
+  final ScrollController controller;
+  final int columns;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final paper = context.palette.paper;
+    return LayoutBuilder(
+      builder: (context, box) => Stack(children: [
+        child,
+        Positioned(
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: 36,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => columns * _cellWidth - (controller.hasClients ? controller.offset : 0) > box.maxWidth + .5
+                  ? DecoratedBox(key: const ValueKey('edge-fade'), decoration: BoxDecoration(gradient: LinearGradient(colors: [paper.withValues(alpha: 0), paper])))
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -182,30 +228,20 @@ class StudentCell extends StatelessWidget {
                   style: sheetText(16, weight: FontWeight.w800, tabular: true, color: v.below ? p.red : p.ink)),
             ),
           Cell.tile => const ToCheckTile(),
+          // no sheet, and the quiz is not Done for the class yet
+          Cell.missed when row.awaited => _word('Not\nscanned', p.muted),
           // a Missed 0, with scores shown
           Cell.missed when scores && row.countsAsZero => FittedBox(
             fit: BoxFit.scaleDown,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('0', style: sheetText(16, weight: FontWeight.w800, tabular: true, color: p.red).copyWith(height: 1.1)),
-              Text('Missed', style: sheetText(11, weight: FontWeight.w700, color: p.muted)),
+              Text('0', style: sheetText(16, weight: FontWeight.w800, tabular: true, color: p.missed).copyWith(height: 1.1)),
+              Text('Missed', style: sheetText(11, weight: FontWeight.w700, color: p.missed)),
             ]),
           ),
-          Cell.missed => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text('Missed', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
-          ),
+          Cell.missed => _word('Missed', p.missed),
           Cell.dash => Text('–', style: sheetText(16, color: p.muted)),
-          Cell.excused || Cell.exempt => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(7)),
-                child: Text(v.cell == Cell.excused ? 'Excused' : 'Exempt', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
-              ),
-            ),
-          ),
+          Cell.excused => _word('Excused', p.excused),
+          Cell.exempt => _word('Exempt', p.muted),
         },
         if (row.tries > 1) TriesMark(row.tries, compact: true),
         ]),
@@ -214,6 +250,12 @@ class StudentCell extends StatelessWidget {
     return onMark == null && onTries == null ? cell : InkWell(onTap: onMark ?? onTries, child: cell);
   }
 
+  /// A status in its colour, shrunk to the 60-wide column.
+  static Widget _word(String word, Color color) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(word, textAlign: TextAlign.center, semanticsLabel: word.replaceAll('\n', ' '), style: sheetText(12, weight: FontWeight.w800, color: color).copyWith(height: 1.2))),
+      );
+
   /// In words, for a screen reader.
   String say() {
     final v = cellOf(row.result, scores: scores);
@@ -221,8 +263,8 @@ class StudentCell extends StatelessWidget {
       Cell.check => 'scanned',
       Cell.score => '${row.asPercent ? '${shownPercent(row.percent!, row.quiz.passPercent)} percent' : '${fmtNum(row.right!)} of ${fmtNum(row.total!)}'}${v.below ? ', below pass' : ''}',
       Cell.tile => 'to check',
-      Cell.missed => scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
-      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned yet',
+      Cell.missed => row.awaited ? 'not scanned' : scores && row.countsAsZero ? 'Missed, counts as 0' : 'missed',
+      Cell.dash => row.result == ReportResult.noKey ? 'no key yet' : row.notOnList ? 'not on the list yet' : 'not scanned',
       Cell.excused => 'excused',
       Cell.exempt => 'exempt',
     };
@@ -284,7 +326,10 @@ class StudentTableRow extends StatelessWidget {
 
 /// What the cells mean, at the end of the list.
 class StudentLegend extends StatelessWidget {
-  const StudentLegend({super.key, required this.scores, this.tries = 0, this.percents = false, this.zeros = false});
+  const StudentLegend({super.key, required this.scores, required this.rows, this.tries = 0, this.percents = false, this.zeros = false});
+
+  /// The cells shown: the legend names only the statuses among them.
+  final Iterable<ReportRow> rows;
 
   final bool scores;
 
@@ -299,27 +344,24 @@ class StudentLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final style = sheetText(12, color: p.muted);
+    Widget named(String words, Color color) => Text(words, style: sheetText(12, weight: FontWeight.w800, color: color));
+    bool any(bool Function(ReportRow) test) => rows.any(test);
+    bool anyCell(bool Function(CellView) test) => any((x) => test(cellOf(x.result, scores: scores)));
     final legend = Padding(
       padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 0),
       child: ExcludeSemantics(
         child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (scores)
-            Text.rich(TextSpan(children: [TextSpan(text: 'Red', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ': below pass')]), style: style)
-          else
+          if (anyCell((v) => v.below))
+            Text.rich(TextSpan(children: [TextSpan(text: 'Red', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ': below pass')]), style: style),
+          if (anyCell((v) => v.cell == Cell.check))
             Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [BoardIcons.check(size: 14, color: p.muted), Text('scanned', style: style)]),
-          Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-            Container(
-              width: 18,
-              height: 16,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: p.needsYou, borderRadius: BorderRadius.circular(4)),
-              child: BoardIcons.flag(size: 11, color: p.onNeedsYou),
-            ),
-            Text('to check', style: style),
-          ]),
-          Text('Missed: no sheet', style: style),
+          if (anyCell((v) => v.cell == Cell.tile)) const StatusChip(Status.toCheck),
+          if (any((x) => x.awaited)) named('Not scanned: no sheet yet', p.muted),
+          if (any((x) => x.countsAsZero)) named('Missed: no sheet', p.missed),
+          if (any((x) => x.result == ReportResult.excused)) named('Excused', p.excused),
+          if (any((x) => x.result == ReportResult.exempt)) named('Exempt', p.muted),
           if (zeros)
-            Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.red)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
+            Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.missed)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
           if (tries > 1)
             Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [
               BoardIcons.copy(size: 12, color: p.muted, stroke: 2.4),
@@ -343,11 +385,13 @@ List<Widget> studentRows(
   required Map<int, int> numbers,
   required bool scores,
   required ScrollController controller,
+  required StudentFilter filter,
+  required bool searched,
   required ValueChanged<StudentReport> onOpen,
   required void Function(StudentReport, ReportRow) onMark,
   void Function(StudentReport, ReportRow)? onTries,
 }) {
-  if (shown.isEmpty) return const [EmptyNote('No student matches.')];
+  if (shown.isEmpty) return [EmptyNote(emptyFilterNote(filter, searched: searched, all: 'No student matches.'))];
   // shortcut: every row and cell is built; upgrade to lazy rows with one shared sideways scroll when classes pass about 100.
   final p = context.palette;
   final height = studentRowHeight(context);
@@ -358,28 +402,32 @@ List<Widget> studentRows(
         for (final r in shown) StudentTableRow(r, number: numbers[r.student.id]!, cells: cells[r]!, onTap: () => onOpen(r)),
       ]),
       Expanded(
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            child: Column(children: [
-              for (final r in shown)
-                ExcludeSemantics(
-                  child: InkWell(
-                    onTap: () => onOpen(r),
-                    child: Container(
-                      width: (cells[r]!.length * _cellWidth + _tailWidth).clamp(box.maxWidth, double.infinity),
-                      height: height,
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
-                      child: Row(children: [
-                        ...cells[r]!,
-                        const Spacer(),
-                        const SizedBox(width: _tailWidth), // as the board: no chevron, the whole row opens the summary
-                      ]),
+        child: _EdgeFade(
+          controller: controller,
+          columns: cells.values.first.length,
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              child: Column(children: [
+                for (final r in shown)
+                  ExcludeSemantics(
+                    child: InkWell(
+                      onTap: () => onOpen(r),
+                      child: Container(
+                        width: (cells[r]!.length * _cellWidth + _tailWidth).clamp(box.maxWidth, double.infinity),
+                        height: height,
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
+                        child: Row(children: [
+                          ...cells[r]!,
+                          const Spacer(),
+                          const SizedBox(width: _tailWidth), // as the board: no chevron, the whole row opens the summary
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-            ]),
+              ]),
+            ),
           ),
         ),
       ),
@@ -387,8 +435,24 @@ List<Widget> studentRows(
   ];
 }
 
-/// Search by name or ID, then the chips' filters.
-List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required bool toCheck, required bool missing}) => [
-      for (final r in byLastName(reports))
-        if (matchesStudent(r.student, query) && (!toCheck || needsCheck(r)) && (!missing || isMissing(r))) r
-    ];
+/// A report's score on a quiz as the Students tab shows it: the percent, 0 for a Missed that counts, else none.
+num? scoreOn(StudentReport r, int quizId) {
+  for (final x in r.rows) {
+    if (x.quiz.id != quizId) continue;
+    if (x.result == ReportResult.passed || x.result == ReportResult.below) return x.percent;
+    return x.countsAsZero ? 0 : null;
+  }
+  return null;
+}
+
+/// Search by name or ID, then the filter, in the sort's order.
+List<StudentReport> filterStudents(List<StudentReport> reports, String query, {required StudentFilter filter, required ColumnSort sort}) => sortStudents(
+      [
+        for (final r in byLastName(reports))
+          if (matchesStudent(r.student, query) &&
+              switch (filter) { StudentFilter.all => true, StudentFilter.toCheck => needsCheck(r), StudentFilter.missing => isMissing(r) })
+            r
+      ],
+      sort,
+      (r) => (name: r.student.name, score: sort.scoreOf == null ? null : scoreOn(r, sort.scoreOf!)),
+    );

@@ -22,6 +22,7 @@ import '../widgets/save_changes_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show cantReadText;
 import 'item_analysis_screen.dart';
+import 'quiz_screen.dart' show printQuiz;
 import '../widgets/board_icons.dart';
 
 const _recordOnly = {'matrix', 'ordinal_scale'}; // recorded, not scored (spec)
@@ -62,10 +63,13 @@ enum KeyStart { choose, typeIn, scan }
 /// The answer key, scanned from a filled sheet or typed in. Nothing is saved until every
 /// scored question has an answer the teacher has seen.
 class KeyScreen extends ConsumerStatefulWidget {
-  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose});
+  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose, this.thenPrint = false});
 
   final int quizId;
   final KeyStart start;
+
+  /// From New quiz: nothing is printed yet, and saving the key prints the sheets.
+  final bool thenPrint;
 
   @override
   ConsumerState<KeyScreen> createState() => _KeyScreenState();
@@ -93,9 +97,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   void _typeIn(Template t) => setState(() => _beginTyping(t));
 
-  Future<void> _scan(Template t) async {
+  /// [explain]: the camera opened by itself, from New quiz, so it says what to scan.
+  Future<void> _scan(Template t, {bool explain = false}) async {
     final outcome = await Navigator.push<ScanOutcome>(
-        context, MaterialPageRoute(builder: (_) => _KeyCaptureScreen(template: t)));
+        context, MaterialPageRoute(builder: (_) => _KeyCaptureScreen(template: t, explain: explain)));
     if (outcome == null) return;
     final (:key, :toFix) = keyFromScan(outcome, t);
     final questions = key['questions'] as Map<String, dynamic>;
@@ -126,7 +131,19 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     return 'Q${_number(q)} ${_empty(was) ? '—' : _show(was)} → ${_show(_answers![q.id])}';
   }
 
+  var _saving = false; // a double tap must not save, print or go back twice
+
   Future<void> _save(Quiz quiz, Template t, int sheets) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _saveKey(quiz, t, sheets);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _saveKey(Quiz quiz, Template t, int sheets) async {
     // A key that changes what scanned sheets scored says so first, as Edit quiz does. With no sheets there is nothing to re-score.
     final change = sheets > 0 ? _changes(quiz, t) : null;
     if (change != null &&
@@ -156,7 +173,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 q.id: {'scoring': 'record_only'},
           },
         }));
-    if (mounted) Navigator.maybePop(context);
+    if (!mounted) return;
+    if (!widget.thenPrint) {
+      Navigator.maybePop(context);
+      return;
+    }
+    // the key is saved first: a cancelled or failed print keeps it, and the quiz prints later
+    await printQuiz(ref, ScaffoldMessenger.of(context), quiz);
+    if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context); // unless the teacher went back meanwhile
   }
 
   var _printing = false; // a double tap must not open the print menu twice
@@ -208,7 +232,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         if (_answers == null && !_started) {
           _started = true;
           if (widget.start == KeyStart.typeIn) _beginTyping(t);
-          if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(t));
+          if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(t, explain: true));
         }
         final answers = _answers;
         if (answers == null) {
@@ -249,6 +273,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               const Eyebrow('Answer key', padding: EdgeInsets.zero),
               Text(quiz.name,
                   style: pageTitle(p.ink)),
+              if (widget.thenPrint) Text('Set the key, then print the sheets.', style: sheetText(14, color: p.muted)),
               if (_toFix.isNotEmpty) Text('${_toFix.length} to fix', style: sheetText(13, color: p.muted)),
             ]),
           ),
@@ -309,18 +334,26 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
                 child: Row(spacing: 10, children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-                      onPressed: () => _scan(t),
-                      child: const Text('Scan key sheet'),
+                  // from New quiz nothing is printed yet, so there is no key sheet to scan
+                  if (!widget.thenPrint)
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
+                        onPressed: () => _scan(t),
+                        child: const Text('Scan key sheet'),
+                      ),
                     ),
-                  ),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
-                      child: const Text('Save key'),
-                    ),
+                    child: widget.thenPrint
+                        ? FilledButton.icon(
+                            onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
+                            icon: BoardIcons.printer(size: 20),
+                            label: const Text('Save and print', textAlign: TextAlign.center),
+                          )
+                        : FilledButton(
+                            onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
+                            child: const Text('Save key'),
+                          ),
                   ),
                 ]),
               ),
@@ -513,8 +546,9 @@ class _LetterPill extends StatelessWidget {
 
 /// Takes one photo of the filled answer sheet and returns what the engine read.
 class _KeyCaptureScreen extends ConsumerStatefulWidget {
-  const _KeyCaptureScreen({required this.template});
+  const _KeyCaptureScreen({required this.template, this.explain = false});
   final Template template;
+  final bool explain;
 
   @override
   ConsumerState<_KeyCaptureScreen> createState() => _KeyCaptureScreenState();
@@ -524,6 +558,9 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   late final Future<CaptureSource> _source = ref.read(captureProvider)();
   var _busy = false;
   String? _banner;
+
+  /// The card that says what to scan: until the first photo, and never over a camera that did not open.
+  late var _explain = widget.explain;
 
   @override
   void dispose() {
@@ -538,7 +575,9 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     _source.then((s) {
       s.multiUpIds = multiUpIdsOf([widget.template]);
     }, onError: (_) {});
-    _source.then((s) => autoScan(s, active: () => mounted, busy: () => _busy, scan: _shoot), onError: (_) {});
+    _source.then((s) => autoScan(s, active: () => mounted, busy: () => _busy, scan: _shoot), onError: (_) {
+      if (mounted) setState(() => _explain = false);
+    });
   }
 
   /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.
@@ -546,6 +585,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     setState(() {
       _busy = true;
       _banner = null;
+      _explain = false;
     });
     try {
       final outcome = await ref.read(engineProvider).scan(await photo, {widget.template.id: widget.template});
@@ -568,11 +608,46 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Scaffold(body: CameraPane(source: _source, onShutter: _shutter, busy: _busy, banner: _banner));
+  Widget build(BuildContext context) => Scaffold(
+      body: CameraPane(
+          source: _source,
+          guide: widget.template.widthMm / widget.template.heightMm,
+          onShutter: _shutter,
+          busy: _busy,
+          banner: _banner,
+          card: _explain ? const _ScanKeyCard() : null));
 
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _shoot(_source.then((s) => s.takeNow()))) (await _source).rearm();
+  }
+}
+
+/// On the key camera, in camera colours: the same in both themes.
+class _ScanKeyCard extends StatelessWidget {
+  const _ScanKeyCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.light;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: p.paper, borderRadius: BorderRadius.circular(16)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: p.soft, shape: BoxShape.circle),
+          child: BoardIcons.key(size: 22, color: p.ink),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Scan the key sheet', style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
+            Text('Fill in one printed sheet as the key, then scan it.', style: sheetText(14, color: p.muted).copyWith(height: 1.4)),
+          ]),
+        ),
+      ]),
+    );
   }
 }

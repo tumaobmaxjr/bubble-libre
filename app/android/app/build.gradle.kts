@@ -30,6 +30,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Its own app: integration_test installs a debug build and must never touch the teacher's app and data.
+            applicationIdSuffix = ".debug"
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
