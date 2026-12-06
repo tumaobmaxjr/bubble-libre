@@ -18,12 +18,12 @@ void main() {
     final scannedToday = q(1, date: today, sheets: [sheet(1)]);
     final scannedLater = q(2, date: DateTime(2026, 11, 10), sheets: [sheet(2)]);
     final pastUnscanned = q(3, date: DateTime(2026, 10, 28));
-    final s = homeSections([scannedToday, pastUnscanned, scannedLater]);
+    final s = homeSections([scannedToday, pastUnscanned, scannedLater], ListOrder.date, false);
     expect(s.comingUp.map((x) => x.quiz.id), [3]);
-    expect(s.done.map((x) => x.quiz.id), [2, 1]);
+    expect(s.done.map((x) => x.quiz.id), [1, 2]); // Date, soonest first: Marked was newest first before the order was chosen
   });
 
-  test('homeSections: Coming up is soonest first, undated last; Marked is newest first, undated last', () {
+  test('homeSections by Date, up: both sections soonest first, undated last', () {
     final s = homeSections([
       q(1),
       q(2, date: DateTime(2026, 11, 10, 9)),
@@ -32,9 +32,9 @@ void main() {
       q(5, sheets: [sheet(5)]),
       q(6, date: DateTime(2026, 10, 1), sheets: [sheet(6)]),
       q(7, date: DateTime(2026, 11, 1), sheets: [sheet(7)]),
-    ]);
+    ], ListOrder.date, false);
     expect(s.comingUp.map((x) => x.quiz.id), [3, 4, 2, 1]);
-    expect(s.done.map((x) => x.quiz.id), [7, 6, 5]);
+    expect(s.done.map((x) => x.quiz.id), [6, 7, 5]); // soonest first in both, undated last
   });
 
   test('same-day quizzes keep the order they were made in, whatever their random ids', () {
@@ -44,9 +44,51 @@ void main() {
         q(id, date: day, created: t0.add(Duration(minutes: n)), sheets: scanned ? [sheet(id)] : const []);
     List<int> order(Iterable<QuizSummary> l) => [for (final s in l) s.quiz.id];
     final all = [made(1, 40000), made(2, 300), made(3, 21000), made(4, 9000)];
-    expect(order(homeSections(all).comingUp), [40000, 300, 21000, 9000]); // oldest first
+    expect(order(homeSections(all, ListOrder.date, false).comingUp), [40000, 300, 21000, 9000]); // oldest made first
     final scanned = [made(1, 40000, scanned: true), made(2, 300, scanned: true), made(3, 21000, scanned: true), made(4, 9000, scanned: true)];
-    expect(order(homeSections(scanned).done), [9000, 21000, 300, 40000]); // newest first
+    expect(order(homeSections(scanned, ListOrder.date, false).done), [40000, 300, 21000, 9000]); // Date up: oldest made first too
+  });
+
+  group('homeSections order', () {
+    DateTime t(int day) => DateTime(2026, 11, day, 9);
+    QuizSummary c(int id, String name, {DateTime? changed, DateTime? created, DateTime? date, bool scanned = false}) => QuizSummary(
+        Quiz(id: id, name: name, templateJson: '{}', createdAt: created, quizDate: date, changedAt: changed, passPercent: 70),
+        0, const [], scanned ? [sheet(id)] : const [], classes: const []);
+    List<int> ids(Iterable<QuizSummary> l) => [for (final s in l) s.quiz.id];
+
+    test('Changed, down: newest change first, never-changed last, ties newest made first', () {
+      final all = [
+        c(1, 'A', changed: t(2), created: t(1)),
+        c(2, 'B', changed: t(5), created: t(1)),
+        c(3, 'C', created: t(3)), // never changed
+        c(4, 'D', changed: t(2), created: t(2)), // same second as 1, made later
+        c(5, 'E', created: t(1)),
+      ];
+      expect(ids(homeSections(all, ListOrder.changed, true).comingUp), [2, 4, 1, 3, 5]);
+      expect(ids(homeSections(all, ListOrder.changed, false).comingUp), [5, 3, 1, 4, 2]); // up: the exact reverse
+    });
+
+    test('Name, up: A to Z by foldName, so Ángel sorts with A; down is Z to A', () {
+      final all = [c(1, 'zoe'), c(2, 'Ángel'), c(3, 'Ben'), c(4, 'ana')];
+      expect(ids(homeSections(all, ListOrder.name, false).comingUp), [4, 2, 3, 1]);
+      expect(ids(homeSections(all, ListOrder.name, true).comingUp), [1, 3, 2, 4]);
+    });
+
+    test('Date: soonest first up, latest first down, undated last both ways', () {
+      final all = [c(1, 'A', date: t(9)), c(2, 'B'), c(3, 'C', date: t(2)), c(4, 'D', date: t(5))];
+      expect(ids(homeSections(all, ListOrder.date, false).comingUp), [3, 4, 1, 2]);
+      expect(ids(homeSections(all, ListOrder.date, true).comingUp), [1, 4, 3, 2]);
+    });
+
+    test('the split is unchanged: a quiz with a sheet is Marked, whatever the order', () {
+      final all = [c(1, 'A', changed: t(1)), c(2, 'B', changed: t(9), scanned: true), c(3, 'C', changed: t(5), scanned: true)];
+      for (final order in ListOrder.values) {
+        final s = homeSections(all, order, true);
+        expect(s.comingUp.map((x) => x.quiz.id), [1]);
+        expect(s.done.map((x) => x.quiz.id).toSet(), {2, 3});
+      }
+      expect(ids(homeSections(all).done), [2, 3]); // the default is Changed, newest first
+    });
   });
 
   test('day falls back to createdAt, date only', () {

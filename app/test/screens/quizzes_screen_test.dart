@@ -3,10 +3,11 @@ import 'dart:io';
 import 'package:bubblelibre/app_state.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
-import 'package:flutter/material.dart' show Icons, Brightness, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
+import 'package:flutter/material.dart' show InkWell, Icons, Brightness, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart' show createQuiz;
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
@@ -388,7 +389,7 @@ void main() {
     expect(find.text('Nothing scanned'), findsOneWidget);
   });
 
-  testWidgets('Marked says Done, never a score, and newest first', (tester) async {
+  testWidgets('Marked says Done, never a score, and Date, latest first, puts the newest on top', (tester) async {
     final db = testDb(tester);
     final (low, _) = await scanned(tester, db, 'Low', DateTime(2026, 10, 24), 'Grade 8 Malunggay', rights: [8, 8, 7], classSize: 3);
     final (high, _) = await scanned(tester, db, 'High', DateTime(2026, 10, 30), 'P', rights: [8, 8, 7], classSize: 3);
@@ -398,6 +399,10 @@ void main() {
     });
     await pumpScreen(tester, db, QuizzesScreen(today: today));
 
+    await tester.tap(find.text('Date')); // soonest first,
+    await settle(tester);
+    await tester.tap(find.text('Date')); // then latest first
+    await settle(tester);
     expect(find.text('Done'), findsNWidgets(2));
     expect(find.textContaining('%'), findsNothing);
     expect(tester.getTopLeft(find.text('High')).dy, lessThan(tester.getTopLeft(find.text('Low')).dy)); // newest first
@@ -601,5 +606,95 @@ void main() {
     // Keyless is not Done; its row, like the unprinted one, says No key in the meta line, with no red pill
     expect(find.text('No key'), findsNWidgets(3)); // Keyless, Waiting, Unprinted
     expect(find.descendant(of: find.byType(StatusPill), matching: find.text('No key')), findsNothing);
+  });
+
+  group('order: Changed, newest first, by default', () {
+    /// Three quizzes with no sheet (Coming up), made Zed, Amy, Mid; changed Amy, Mid, Zed; dated 9th, none, 2nd.
+    Future<void> three(WidgetTester tester, AppDb db) async {
+      for (final (name, at, day) in [('Zed quiz', 100, 9), ('Amy quiz', 300, 0), ('Mid quiz', 200, 2)]) {
+        final id = await seedQuiz(tester, db, name, [{...abcd, 'count': 5}]);
+        await tester.runAsync(() async {
+          if (day > 0) await db.setQuizDate(id, DateTime(2026, 12, day));
+          await db.customStatement('UPDATE quizzes SET changed_at = $at WHERE id = $id');
+        });
+      }
+    }
+
+    List<String> rows(WidgetTester tester) => ['Amy quiz', 'Mid quiz', 'Zed quiz']
+        .where((n) => find.text(n).evaluate().isNotEmpty)
+        .toList()
+      ..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
+
+    testWidgets('opens Changed, newest first, with Changed, Name and Date in the strip', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 12, 1)));
+      expect(rows(tester), ['Amy quiz', 'Mid quiz', 'Zed quiz']);
+      expect(find.bySemanticsLabel('Changed, sorted newest first'), findsOneWidget);
+      expect(find.bySemanticsLabel('Name'), findsOneWidget);
+      expect(find.bySemanticsLabel('Date'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('Name is A to Z then Z to A; Date is soonest first, then latest first', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 12, 1)));
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(rows(tester), ['Amy quiz', 'Mid quiz', 'Zed quiz']);
+      expect(find.bySemanticsLabel('Name, sorted A to Z'), findsOneWidget);
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(rows(tester), ['Zed quiz', 'Mid quiz', 'Amy quiz']);
+      await tester.tap(find.text('Date'));
+      await settle(tester);
+      // Amy has no date, so her day is when she was made (Sep 30): before the 2nd and the 9th of December
+      expect(rows(tester), ['Amy quiz', 'Mid quiz', 'Zed quiz']);
+      expect(find.bySemanticsLabel('Date, sorted soonest first'), findsOneWidget);
+      await tester.tap(find.text('Date'));
+      await settle(tester);
+      expect(rows(tester), ['Zed quiz', 'Mid quiz', 'Amy quiz']);
+      expect(find.bySemanticsLabel('Date, sorted latest first'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('the order holds inside both sections, and search keeps it', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      await tester.runAsync(() async {
+        final cls = await db.addClassList('Some class');
+        for (final name in ['Old marked', 'Older marked']) {
+          // one of them is the Scanning card; the other is Marked
+          final id = await createQuiz(db, {'name': name, 'paper': 'a4', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 5}]});
+          await db.addSheet(quizId: id, classListId: cls, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+          await db.customStatement('UPDATE quizzes SET changed_at = 50 WHERE id = $id');
+        }
+      });
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 12, 1)));
+      expect(find.text('Marked'), findsOneWidget);
+      expect(rows(tester), ['Amy quiz', 'Mid quiz', 'Zed quiz']);
+      await tester.tap(find.byTooltip('Search quizzes'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'quiz');
+      await settle(tester);
+      expect(rows(tester), ['Amy quiz', 'Mid quiz', 'Zed quiz']);
+    });
+
+    testWidgets('the headings are at least 48 x 48 and meet the guidelines', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 12, 1)));
+      for (final h in ['Changed', 'Name', 'Date']) {
+        final size = tester.getSize(find.ancestor(of: find.text(h), matching: find.byType(InkWell)).first);
+        expect(size.width, greaterThanOrEqualTo(48), reason: h);
+        expect(size.height, greaterThanOrEqualTo(48), reason: h);
+      }
+      await expectGuidelines(tester);
+      handle.dispose();
+    });
   });
 }

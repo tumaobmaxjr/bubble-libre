@@ -373,20 +373,43 @@ String homeLine(QuizSummary q) {
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
 }
 
-/// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
-({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
-  // ties broken by the order the quizzes were made (ids are random): List.sort is not stable, and the list must not reshuffle
-  int undatedLast(QuizSummary a, QuizSummary b) => (a.day == null ? 1 : 0) - (b.day == null ? 1 : 0);
-  int soonestFirst(QuizSummary a, QuizSummary b) {
-    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : a.day!.compareTo(b.day!);
-    return byDay != 0 ? byDay : compareMade(a.quiz, b.quiz);
+/// What a list is sorted by: when it last changed (the default, newest first), its name, or a quiz's date. With `down`:
+/// Changed newest first, Name Z to A, Date latest first. Undated quizzes are last under Date, both ways.
+enum ListOrder { changed, name, date }
+
+/// [lists] in [order] (Date means nothing to a class and is the same as Changed): ties go by id, which is made-order.
+List<ClassList> sortedClasses(Iterable<ClassList> lists, ListOrder order, bool down) {
+  int ascending(ClassList a, ClassList b) {
+    final c = order == ListOrder.name
+        ? foldName(a.name).compareTo(foldName(b.name))
+        : (a.changedAt ?? DateTime(0)).compareTo(b.changedAt ?? DateTime(0));
+    return c != 0 ? c : a.id.compareTo(b.id);
   }
-  int newestFirst(QuizSummary a, QuizSummary b) {
-    final byDay = a.day == null || b.day == null ? undatedLast(a, b) : b.day!.compareTo(a.day!);
-    return byDay != 0 ? byDay : compareMade(b.quiz, a.quiz);
+
+  return lists.toList()..sort(down ? (a, b) => ascending(b, a) : ascending);
+}
+
+/// Coming up and Marked keep their split (a quiz with a sheet is Marked); [order] sorts inside each. Ties go by the
+/// order the quizzes were made (ids are random, and List.sort is not stable, so the list must not reshuffle).
+({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all, [ListOrder order = ListOrder.changed, bool down = true]) {
+  int byMade(QuizSummary a, QuizSummary b) => compareMade(a.quiz, b.quiz);
+  // ascending: oldest change first, never-changed (null) counting as the oldest
+  int compare(QuizSummary a, QuizSummary b) {
+    final c = switch (order) {
+      ListOrder.changed => (a.quiz.changedAt ?? DateTime(0)).compareTo(b.quiz.changedAt ?? DateTime(0)),
+      ListOrder.name => foldName(a.quiz.name).compareTo(foldName(b.quiz.name)),
+      ListOrder.date => a.day == null || b.day == null ? 0 : a.day!.compareTo(b.day!),
+    };
+    return c != 0 ? c : byMade(a, b);
   }
+
+  int sorted(QuizSummary a, QuizSummary b) {
+    if (order == ListOrder.date && (a.day == null) != (b.day == null)) return a.day == null ? 1 : -1; // undated last both ways
+    return down ? compare(b, a) : compare(a, b);
+  }
+
   return (
-    comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(soonestFirst),
-    done: [for (final q in all) if (q.sheets.isNotEmpty) q]..sort(newestFirst),
+    comingUp: [for (final q in all) if (q.sheets.isEmpty) q]..sort(sorted),
+    done: [for (final q in all) if (q.sheets.isNotEmpty) q]..sort(sorted),
   );
 }

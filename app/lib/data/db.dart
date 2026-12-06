@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' show Random;
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:drift/native.dart';
 
 import '../sheet/template.dart' show markerBlock;
@@ -32,6 +33,7 @@ class Quizzes extends Table {
   IntColumn get passPercent => integer().withDefault(const Constant(70))();
   IntColumn get retakeOf => integer().nullable()(); // the original quiz, when this one is a retake quiz
   TextColumn get retakeRule => text().nullable()(); // 'highest' | 'latest': which try counts; kept on the original quiz
+  DateTimeColumn get changedAt => dateTime().nullable()(); // kept by triggers, see [AppDb.triggers]; null = never since v9
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -41,6 +43,7 @@ class ClassLists extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
   TextColumn get color => text().nullable()(); // #RRGGBB; null shows a stable pick, see classColor
+  DateTimeColumn get changedAt => dateTime().nullable()(); // kept by triggers, see [AppDb.triggers]; null = no student or sheet yet
 }
 
 @DataClassName('Student')
@@ -178,10 +181,50 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
+
+  /// Keep `changed_at` on classes and quizzes (what "Changed" sorts by). In SQL, not in the write methods: about 20
+  /// of them write these tables, and the next one added cannot forget. `now` is drift's own storage for a DateTime.
+  /// An AFTER UPDATE on the table itself runs only when `changed_at` was not itself written, so the stamp cannot loop
+  /// (SQLite's `recursive_triggers` is off as well). A scan counts as a change to its class and its quiz.
+  static const _now = "CAST(strftime('%s','now') AS INTEGER)";
+  @visibleForTesting
+  static const triggers = [
+    'CREATE TRIGGER IF NOT EXISTS class_added AFTER INSERT ON class_lists BEGIN '
+        'UPDATE class_lists SET changed_at = $_now WHERE id = NEW.id; END',
+    'CREATE TRIGGER IF NOT EXISTS class_changed AFTER UPDATE ON class_lists WHEN NEW.changed_at IS OLD.changed_at BEGIN '
+        'UPDATE class_lists SET changed_at = $_now WHERE id = NEW.id; END',
+    'CREATE TRIGGER IF NOT EXISTS student_added AFTER INSERT ON students BEGIN '
+        'UPDATE class_lists SET changed_at = $_now WHERE id = NEW.class_list_id; END',
+    'CREATE TRIGGER IF NOT EXISTS student_changed AFTER UPDATE ON students BEGIN '
+        'UPDATE class_lists SET changed_at = $_now WHERE id IN (NEW.class_list_id, OLD.class_list_id); END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_added AFTER INSERT ON quizzes BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.id; END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_changed AFTER UPDATE ON quizzes WHEN NEW.changed_at IS OLD.changed_at BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.id; END',
+    'CREATE TRIGGER IF NOT EXISTS sheet_added AFTER INSERT ON sheets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.quiz_id; '
+        'UPDATE class_lists SET changed_at = $_now WHERE id = NEW.class_list_id; END',
+    'CREATE TRIGGER IF NOT EXISTS sheet_changed AFTER UPDATE ON sheets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id IN (NEW.quiz_id, OLD.quiz_id); '
+        'UPDATE class_lists SET changed_at = $_now WHERE id IN (NEW.class_list_id, OLD.class_list_id); END',
+    'CREATE TRIGGER IF NOT EXISTS sheet_removed AFTER DELETE ON sheets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = OLD.quiz_id; '
+        'UPDATE class_lists SET changed_at = $_now WHERE id = OLD.class_list_id; END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_class_added AFTER INSERT ON quiz_classes BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.quiz_id; END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_class_removed AFTER DELETE ON quiz_classes BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = OLD.quiz_id; END',
+  ];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+          for (final t in triggers) {
+            await customStatement(t);
+          }
+        },
         // Drift runs this outside a transaction: a kill or full disk midway would leave "duplicate column"
         // on every later launch. The version goes inside too: drift's own stamp comes after the commit.
         onUpgrade: (m, from, to) => transaction(() async {
@@ -216,6 +259,23 @@ class AppDb extends _$AppDb {
                 await m.addColumn(students, students.addedAt);
                 await m.addColumn(students, students.leftAt);
                 await m.addColumn(students, students.backAt);
+              }
+              if (from < 9) {
+                await m.addColumn(quizzes, quizzes.changedAt);
+                await m.addColumn(classLists, classLists.changedAt);
+                // Backfill with NULL-skipping aggregates. A UPDATE that leaves NULL as NULL would run its own
+                // class_changed / quiz_changed trigger (NEW IS OLD) and stamp "now", so the triggers come after.
+                await customStatement('UPDATE quizzes SET changed_at = (SELECT MAX(t) FROM '
+                    '(SELECT quizzes.created_at AS t UNION ALL SELECT created_at FROM sheets WHERE sheets.quiz_id = quizzes.id))');
+                await customStatement('UPDATE class_lists SET changed_at = (SELECT MAX(t) FROM ('
+                    'SELECT added_at AS t FROM students WHERE class_list_id = class_lists.id '
+                    'UNION ALL SELECT removed_at FROM students WHERE class_list_id = class_lists.id '
+                    'UNION ALL SELECT left_at FROM students WHERE class_list_id = class_lists.id '
+                    'UNION ALL SELECT back_at FROM students WHERE class_list_id = class_lists.id '
+                    'UNION ALL SELECT created_at FROM sheets WHERE class_list_id = class_lists.id))');
+                for (final t in triggers) {
+                  await customStatement(t);
+                }
               }
               await customStatement('PRAGMA user_version = $to');
             }),
@@ -257,6 +317,10 @@ class AppDb extends _$AppDb {
       }
       if (version >= 7) await customSelect('SELECT retake_of, retake_rule FROM backup.quizzes LIMIT 0').get();
       if (version >= 8) await customSelect('SELECT added_at, left_at, back_at FROM backup.students LIMIT 0').get();
+      if (version >= 9) {
+        await customSelect('SELECT changed_at FROM backup.quizzes LIMIT 0').get();
+        await customSelect('SELECT changed_at FROM backup.class_lists LIMIT 0').get();
+      }
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,

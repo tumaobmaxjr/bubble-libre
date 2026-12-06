@@ -536,6 +536,98 @@ void main() {
     expect(find.text('Adding 150 students…'), findsNothing);
     expect(find.text('Imported 150 students'), findsOneWidget);
   });
+
+  group('order: Changed, newest first, by default', () {
+    /// Zed made first, then Amy, then Mid; changed the other way round: Amy last, Zed first.
+    Future<void> three(WidgetTester tester, AppDb db) async => tester.runAsync(() async {
+          for (final (name, at) in [('Zed class', 100), ('Amy class', 300), ('Mid class', 200)]) {
+            final id = await db.addClassList(name);
+            await db.customStatement('UPDATE class_lists SET changed_at = $at WHERE id = $id');
+          }
+        });
+
+    List<String> rows(WidgetTester tester) {
+      final names = [for (final n in ['Amy class', 'Mid class', 'Zed class']) if (find.text(n).evaluate().isNotEmpty) n];
+      return names..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
+    }
+
+    testWidgets('opens Changed, newest first: Changed is ink with an arrow down, Name is faint', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const ClassListsScreen());
+      expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']);
+      expect(find.bySemanticsLabel('Sort'), findsOneWidget);
+      expect(find.bySemanticsLabel('Changed, sorted newest first'), findsOneWidget);
+      expect(find.bySemanticsLabel('Name'), findsOneWidget);
+      expect(find.text('Date'), findsNothing); // Date is Home's
+      final changed = tester.widget<Text>(find.text('Changed'));
+      expect(changed.style!.fontWeight, FontWeight.w800);
+      handle.dispose();
+    });
+
+    testWidgets('Name sorts A to Z, a 2nd tap Z to A, and a 3rd back; Changed starts newest first again', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const ClassListsScreen());
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']);
+      expect(find.bySemanticsLabel('Name, sorted A to Z'), findsOneWidget);
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(rows(tester), ['Zed class', 'Mid class', 'Amy class']);
+      expect(find.bySemanticsLabel('Name, sorted Z to A'), findsOneWidget);
+      await tester.tap(find.text('Changed'));
+      await settle(tester);
+      expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']); // newest first on its first tap
+      await tester.tap(find.text('Changed'));
+      await settle(tester);
+      expect(rows(tester), ['Zed class', 'Mid class', 'Amy class']);
+      expect(find.bySemanticsLabel('Changed, sorted oldest first'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a class that changes moves to the top; search keeps the order', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      await pumpScreen(tester, db, const ClassListsScreen());
+      await tester.enterText(find.byType(TextField), 'class');
+      await settle(tester);
+      expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']);
+      final zed = (await tester.runAsync(() => db.allClassLists()))!.firstWhere((c) => c.name == 'Zed class');
+      await tester.runAsync(() => db.addStudent(classListId: zed.id, studentId: '1', name: 'Ana'));
+      await settle(tester);
+      expect(rows(tester).first, 'Zed class');
+    });
+
+    testWidgets('no class, no strip; a search that matches nothing keeps it', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const ClassListsScreen());
+      expect(find.text('Sort'), findsNothing);
+      await tester.runAsync(() => db.addClassList('Amy class'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await settle(tester);
+      expect(find.text('No class matches.'), findsOneWidget);
+      expect(find.text('Sort'), findsOneWidget);
+    });
+
+    testWidgets('the headings are at least 48 x 48 and meet the guidelines, light and dark', (tester) async {
+      final db = testDb(tester);
+      await three(tester, db);
+      final handle = tester.ensureSemantics();
+      await pumpScreen(tester, db, const ClassListsScreen());
+      for (final h in ['Changed', 'Name']) {
+        final size = tester.getSize(find.ancestor(of: find.text(h), matching: find.byType(InkWell)).first);
+        expect(size.width, greaterThanOrEqualTo(48), reason: h);
+        expect(size.height, greaterThanOrEqualTo(48), reason: h);
+      }
+      await expectGuidelines(tester);
+      handle.dispose();
+    });
+  });
 }
 
 /// A database whose batch add waits for the test.

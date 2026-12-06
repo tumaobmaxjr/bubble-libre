@@ -51,6 +51,15 @@ Future<List<int>> _quizIds(File file) async {
 void setWritable(Directory dir, {required bool writable}) =>
     Process.runSync('chmod', [writable ? 'u+w' : 'u-w', dir.path]);
 
+/// Takes [db] back to what version 8 wrote: no triggers, no changed_at.
+Future<void> backToV8(AppDb db) async {
+  for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'").get()) {
+    await db.customStatement('DROP TRIGGER ${r.read<String>('name')}');
+  }
+  await db.customStatement('ALTER TABLE quizzes DROP COLUMN changed_at');
+  await db.customStatement('ALTER TABLE class_lists DROP COLUMN changed_at');
+}
+
 class _CloseFails extends AppDb {
   _CloseFails(super.file) : super.open();
 
@@ -137,6 +146,7 @@ void main() {
         final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
         final quiz = await createQuiz(db, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
         await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await backToV8(db);
         for (final s in [
           'DROP TABLE student_marks',
           'ALTER TABLE quizzes DROP COLUMN retake_of',
@@ -156,7 +166,7 @@ void main() {
 
       Future<void> expectKept(ProviderContainer phone) async {
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 8);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
         expect((await db.allQuizzes()).single.name, 'Old');
         final students = await db.allStudents(includeRemoved: true);
         expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);
@@ -188,6 +198,49 @@ void main() {
         expect(await phone.read(dbProvider).backupContents(extracted), (quizzes: 1, sheets: 1));
         await phone.read(restoreDbProvider)(extracted);
         await expectKept(phone);
+      });
+    });
+
+    group('schema 9: changed_at and its triggers', () {
+      /// A v8 file: a class with a student added, a quiz with a sheet, and no triggers or changed_at.
+      Future<File> v8File(String path) async {
+        final db = AppDb.open(File(path));
+        final cls = await db.addClassList('Old class');
+        final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+        final quiz = await createQuiz(db, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+        await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await db.customStatement('UPDATE sheets SET created_at = 1700000000');
+        await db.customStatement('UPDATE quizzes SET created_at = 1700000000');
+        await backToV8(db);
+        await db.customStatement('PRAGMA user_version = 8');
+        await db.close();
+        return File(path);
+      }
+
+      test('a v8 backup restores, gets the triggers and a backfilled changed_at', () async {
+        final phone = phoneWith();
+        final v8 = await v8File('${tmp.path}/v8.sqlite');
+        expect(await phone.read(dbProvider).backupContents(v8.path), (quizzes: 1, sheets: 1));
+        await phone.read(restoreDbProvider)(v8.path);
+        final db = phone.read(dbProvider);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+        expect((await db.customSelect("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'").getSingle()).read<int>('n'), AppDb.triggers.length);
+        expect((await db.customSelect('SELECT changed_at FROM quizzes').getSingle()).read<int>('changed_at'), 1700000000);
+        expect((await db.customSelect('SELECT changed_at FROM class_lists').getSingle()).read<int>('changed_at'), 1700000000);
+        await db.renameClassList(1, 'Renamed'); // and the triggers work on it
+        expect((await db.customSelect('SELECT changed_at FROM class_lists').getSingle()).read<int>('changed_at'), greaterThan(1700000000));
+      });
+
+      test('backupContents reads a v9 file, and refuses one whose quizzes lack changed_at', () async {
+        final phone = phoneWith();
+        final good = await quizFile('${tmp.path}/v9.sqlite', 'A v9');
+        expect(await phone.read(dbProvider).backupContents(good.path), (quizzes: 1, sheets: 0));
+        final bad = await quizFile('${tmp.path}/v9-bad.sqlite', 'Torn');
+        final db = AppDb.open(bad);
+        await backToV8(db);
+        await db.customStatement('ALTER TABLE class_lists ADD COLUMN changed_at INTEGER'); // only the quizzes lack it
+        await db.close();
+        expect(await phone.read(dbProvider).backupContents(bad.path), isNull);
       });
     });
 

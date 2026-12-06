@@ -115,6 +115,17 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -127,6 +138,7 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
     passPercent,
     retakeOf,
     retakeRule,
+    changedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -207,6 +219,12 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
         retakeRule.isAcceptableOrUnknown(data['retake_rule']!, _retakeRuleMeta),
       );
     }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -256,6 +274,10 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quiz> {
         DriftSqlType.string,
         data['${effectivePrefix}retake_rule'],
       ),
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      ),
     );
   }
 
@@ -276,6 +298,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
   final int passPercent;
   final int? retakeOf;
   final String? retakeRule;
+  final DateTime? changedAt;
   const Quiz({
     required this.id,
     required this.name,
@@ -287,6 +310,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     required this.passPercent,
     this.retakeOf,
     this.retakeRule,
+    this.changedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -312,6 +336,9 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     }
     if (!nullToAbsent || retakeRule != null) {
       map['retake_rule'] = Variable<String>(retakeRule);
+    }
+    if (!nullToAbsent || changedAt != null) {
+      map['changed_at'] = Variable<DateTime>(changedAt);
     }
     return map;
   }
@@ -340,6 +367,9 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       retakeRule: retakeRule == null && nullToAbsent
           ? const Value.absent()
           : Value(retakeRule),
+      changedAt: changedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(changedAt),
     );
   }
 
@@ -359,6 +389,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       passPercent: serializer.fromJson<int>(json['passPercent']),
       retakeOf: serializer.fromJson<int?>(json['retakeOf']),
       retakeRule: serializer.fromJson<String?>(json['retakeRule']),
+      changedAt: serializer.fromJson<DateTime?>(json['changedAt']),
     );
   }
   @override
@@ -375,6 +406,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       'passPercent': serializer.toJson<int>(passPercent),
       'retakeOf': serializer.toJson<int?>(retakeOf),
       'retakeRule': serializer.toJson<String?>(retakeRule),
+      'changedAt': serializer.toJson<DateTime?>(changedAt),
     };
   }
 
@@ -389,6 +421,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     int? passPercent,
     Value<int?> retakeOf = const Value.absent(),
     Value<String?> retakeRule = const Value.absent(),
+    Value<DateTime?> changedAt = const Value.absent(),
   }) => Quiz(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -400,6 +433,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     passPercent: passPercent ?? this.passPercent,
     retakeOf: retakeOf.present ? retakeOf.value : this.retakeOf,
     retakeRule: retakeRule.present ? retakeRule.value : this.retakeRule,
+    changedAt: changedAt.present ? changedAt.value : this.changedAt,
   );
   Quiz copyWithCompanion(QuizzesCompanion data) {
     return Quiz(
@@ -419,6 +453,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
       retakeRule: data.retakeRule.present
           ? data.retakeRule.value
           : this.retakeRule,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
     );
   }
 
@@ -434,7 +469,8 @@ class Quiz extends DataClass implements Insertable<Quiz> {
           ..write('createdAt: $createdAt, ')
           ..write('passPercent: $passPercent, ')
           ..write('retakeOf: $retakeOf, ')
-          ..write('retakeRule: $retakeRule')
+          ..write('retakeRule: $retakeRule, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
@@ -451,6 +487,7 @@ class Quiz extends DataClass implements Insertable<Quiz> {
     passPercent,
     retakeOf,
     retakeRule,
+    changedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -465,7 +502,8 @@ class Quiz extends DataClass implements Insertable<Quiz> {
           other.createdAt == this.createdAt &&
           other.passPercent == this.passPercent &&
           other.retakeOf == this.retakeOf &&
-          other.retakeRule == this.retakeRule);
+          other.retakeRule == this.retakeRule &&
+          other.changedAt == this.changedAt);
 }
 
 class QuizzesCompanion extends UpdateCompanion<Quiz> {
@@ -479,6 +517,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
   final Value<int> passPercent;
   final Value<int?> retakeOf;
   final Value<String?> retakeRule;
+  final Value<DateTime?> changedAt;
   const QuizzesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -490,6 +529,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     this.passPercent = const Value.absent(),
     this.retakeOf = const Value.absent(),
     this.retakeRule = const Value.absent(),
+    this.changedAt = const Value.absent(),
   });
   QuizzesCompanion.insert({
     this.id = const Value.absent(),
@@ -502,6 +542,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     this.passPercent = const Value.absent(),
     this.retakeOf = const Value.absent(),
     this.retakeRule = const Value.absent(),
+    this.changedAt = const Value.absent(),
   }) : name = Value(name),
        templateJson = Value(templateJson);
   static Insertable<Quiz> custom({
@@ -515,6 +556,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     Expression<int>? passPercent,
     Expression<int>? retakeOf,
     Expression<String>? retakeRule,
+    Expression<DateTime>? changedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -527,6 +569,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
       if (passPercent != null) 'pass_percent': passPercent,
       if (retakeOf != null) 'retake_of': retakeOf,
       if (retakeRule != null) 'retake_rule': retakeRule,
+      if (changedAt != null) 'changed_at': changedAt,
     });
   }
 
@@ -541,6 +584,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     Value<int>? passPercent,
     Value<int?>? retakeOf,
     Value<String?>? retakeRule,
+    Value<DateTime?>? changedAt,
   }) {
     return QuizzesCompanion(
       id: id ?? this.id,
@@ -553,6 +597,7 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
       passPercent: passPercent ?? this.passPercent,
       retakeOf: retakeOf ?? this.retakeOf,
       retakeRule: retakeRule ?? this.retakeRule,
+      changedAt: changedAt ?? this.changedAt,
     );
   }
 
@@ -589,6 +634,9 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
     if (retakeRule.present) {
       map['retake_rule'] = Variable<String>(retakeRule.value);
     }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
     return map;
   }
 
@@ -604,7 +652,8 @@ class QuizzesCompanion extends UpdateCompanion<Quiz> {
           ..write('createdAt: $createdAt, ')
           ..write('passPercent: $passPercent, ')
           ..write('retakeOf: $retakeOf, ')
-          ..write('retakeRule: $retakeRule')
+          ..write('retakeRule: $retakeRule, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
@@ -647,8 +696,19 @@ class $ClassListsTable extends ClassLists
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, color];
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, color, changedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -678,6 +738,12 @@ class $ClassListsTable extends ClassLists
         color.isAcceptableOrUnknown(data['color']!, _colorMeta),
       );
     }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -699,6 +765,10 @@ class $ClassListsTable extends ClassLists
         DriftSqlType.string,
         data['${effectivePrefix}color'],
       ),
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      ),
     );
   }
 
@@ -712,7 +782,13 @@ class ClassList extends DataClass implements Insertable<ClassList> {
   final int id;
   final String name;
   final String? color;
-  const ClassList({required this.id, required this.name, this.color});
+  final DateTime? changedAt;
+  const ClassList({
+    required this.id,
+    required this.name,
+    this.color,
+    this.changedAt,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -720,6 +796,9 @@ class ClassList extends DataClass implements Insertable<ClassList> {
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || color != null) {
       map['color'] = Variable<String>(color);
+    }
+    if (!nullToAbsent || changedAt != null) {
+      map['changed_at'] = Variable<DateTime>(changedAt);
     }
     return map;
   }
@@ -731,6 +810,9 @@ class ClassList extends DataClass implements Insertable<ClassList> {
       color: color == null && nullToAbsent
           ? const Value.absent()
           : Value(color),
+      changedAt: changedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(changedAt),
     );
   }
 
@@ -743,6 +825,7 @@ class ClassList extends DataClass implements Insertable<ClassList> {
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       color: serializer.fromJson<String?>(json['color']),
+      changedAt: serializer.fromJson<DateTime?>(json['changedAt']),
     );
   }
   @override
@@ -752,6 +835,7 @@ class ClassList extends DataClass implements Insertable<ClassList> {
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
       'color': serializer.toJson<String?>(color),
+      'changedAt': serializer.toJson<DateTime?>(changedAt),
     };
   }
 
@@ -759,16 +843,19 @@ class ClassList extends DataClass implements Insertable<ClassList> {
     int? id,
     String? name,
     Value<String?> color = const Value.absent(),
+    Value<DateTime?> changedAt = const Value.absent(),
   }) => ClassList(
     id: id ?? this.id,
     name: name ?? this.name,
     color: color.present ? color.value : this.color,
+    changedAt: changedAt.present ? changedAt.value : this.changedAt,
   );
   ClassList copyWithCompanion(ClassListsCompanion data) {
     return ClassList(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       color: data.color.present ? data.color.value : this.color,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
     );
   }
 
@@ -777,45 +864,52 @@ class ClassList extends DataClass implements Insertable<ClassList> {
     return (StringBuffer('ClassList(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('color: $color')
+          ..write('color: $color, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, color);
+  int get hashCode => Object.hash(id, name, color, changedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ClassList &&
           other.id == this.id &&
           other.name == this.name &&
-          other.color == this.color);
+          other.color == this.color &&
+          other.changedAt == this.changedAt);
 }
 
 class ClassListsCompanion extends UpdateCompanion<ClassList> {
   final Value<int> id;
   final Value<String> name;
   final Value<String?> color;
+  final Value<DateTime?> changedAt;
   const ClassListsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.color = const Value.absent(),
+    this.changedAt = const Value.absent(),
   });
   ClassListsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.color = const Value.absent(),
+    this.changedAt = const Value.absent(),
   }) : name = Value(name);
   static Insertable<ClassList> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<String>? color,
+    Expression<DateTime>? changedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (color != null) 'color': color,
+      if (changedAt != null) 'changed_at': changedAt,
     });
   }
 
@@ -823,11 +917,13 @@ class ClassListsCompanion extends UpdateCompanion<ClassList> {
     Value<int>? id,
     Value<String>? name,
     Value<String?>? color,
+    Value<DateTime?>? changedAt,
   }) {
     return ClassListsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       color: color ?? this.color,
+      changedAt: changedAt ?? this.changedAt,
     );
   }
 
@@ -843,6 +939,9 @@ class ClassListsCompanion extends UpdateCompanion<ClassList> {
     if (color.present) {
       map['color'] = Variable<String>(color.value);
     }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
     return map;
   }
 
@@ -851,7 +950,8 @@ class ClassListsCompanion extends UpdateCompanion<ClassList> {
     return (StringBuffer('ClassListsCompanion(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('color: $color')
+          ..write('color: $color, ')
+          ..write('changedAt: $changedAt')
           ..write(')'))
         .toString();
   }
@@ -2969,6 +3069,7 @@ typedef $$QuizzesTableCreateCompanionBuilder = QuizzesCompanion Function({
   Value<int> passPercent,
   Value<int?> retakeOf,
   Value<String?> retakeRule,
+  Value<DateTime?> changedAt,
 });
 typedef $$QuizzesTableUpdateCompanionBuilder = QuizzesCompanion Function({
   Value<int> id,
@@ -2981,6 +3082,7 @@ typedef $$QuizzesTableUpdateCompanionBuilder = QuizzesCompanion Function({
   Value<int> passPercent,
   Value<int?> retakeOf,
   Value<String?> retakeRule,
+  Value<DateTime?> changedAt,
 });
 
 final class $$QuizzesTableReferences
@@ -3098,6 +3200,11 @@ class $$QuizzesTableFilterComposer extends Composer<_$AppDb, $QuizzesTable> {
 
   ColumnFilters<String> get retakeRule => $composableBuilder(
     column: $table.retakeRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3234,6 +3341,11 @@ class $$QuizzesTableOrderingComposer extends Composer<_$AppDb, $QuizzesTable> {
     column: $table.retakeRule,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$QuizzesTableAnnotationComposer
@@ -3280,6 +3392,9 @@ class $$QuizzesTableAnnotationComposer
     column: $table.retakeRule,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
 
   Expression<T> sheetsRefs<T extends Object>(
     Expression<T> Function($$SheetsTableAnnotationComposer a) f,
@@ -3399,6 +3514,7 @@ class $$QuizzesTableTableManager
                 Value<int> passPercent = const Value.absent(),
                 Value<int?> retakeOf = const Value.absent(),
                 Value<String?> retakeRule = const Value.absent(),
+                Value<DateTime?> changedAt = const Value.absent(),
               }) => QuizzesCompanion(
                 id: id,
                 name: name,
@@ -3410,6 +3526,7 @@ class $$QuizzesTableTableManager
                 passPercent: passPercent,
                 retakeOf: retakeOf,
                 retakeRule: retakeRule,
+                changedAt: changedAt,
               ),
           createCompanionCallback:
               ({
@@ -3423,6 +3540,7 @@ class $$QuizzesTableTableManager
                 Value<int> passPercent = const Value.absent(),
                 Value<int?> retakeOf = const Value.absent(),
                 Value<String?> retakeRule = const Value.absent(),
+                Value<DateTime?> changedAt = const Value.absent(),
               }) => QuizzesCompanion.insert(
                 id: id,
                 name: name,
@@ -3434,6 +3552,7 @@ class $$QuizzesTableTableManager
                 passPercent: passPercent,
                 retakeOf: retakeOf,
                 retakeRule: retakeRule,
+                changedAt: changedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3549,11 +3668,13 @@ typedef $$ClassListsTableCreateCompanionBuilder = ClassListsCompanion Function({
   Value<int> id,
   required String name,
   Value<String?> color,
+  Value<DateTime?> changedAt,
 });
 typedef $$ClassListsTableUpdateCompanionBuilder = ClassListsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<String?> color,
+  Value<DateTime?> changedAt,
 });
 
 final class $$ClassListsTableReferences
@@ -3638,6 +3759,11 @@ class $$ClassListsTableFilterComposer
 
   ColumnFilters<String> get color => $composableBuilder(
     column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3740,6 +3866,11 @@ class $$ClassListsTableOrderingComposer
     column: $table.color,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ClassListsTableAnnotationComposer
@@ -3759,6 +3890,9 @@ class $$ClassListsTableAnnotationComposer
 
   GeneratedColumn<String> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
 
   Expression<T> studentsRefs<T extends Object>(
     Expression<T> Function($$StudentsTableAnnotationComposer a) f,
@@ -3866,16 +4000,30 @@ class $$ClassListsTableTableManager
               $$ClassListsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$ClassListsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            Value<String> name = const Value.absent(),
-            Value<String?> color = const Value.absent(),
-          }) => ClassListsCompanion(id: id, name: name, color: color),
-          createCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            required String name,
-            Value<String?> color = const Value.absent(),
-          }) => ClassListsCompanion.insert(id: id, name: name, color: color),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> color = const Value.absent(),
+                Value<DateTime?> changedAt = const Value.absent(),
+              }) => ClassListsCompanion(
+                id: id,
+                name: name,
+                color: color,
+                changedAt: changedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<String?> color = const Value.absent(),
+                Value<DateTime?> changedAt = const Value.absent(),
+              }) => ClassListsCompanion.insert(
+                id: id,
+                name: name,
+                color: color,
+                changedAt: changedAt,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
