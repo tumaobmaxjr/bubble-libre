@@ -1,0 +1,29 @@
+{
+ "before 88 A-D 6d": {
+  "silent_errors": 0,
+  "flag_rate": 0.1269,
+  "read_rate": 0.7667,
+  "photos": 120,
+  "marker_fit_max": 0.68,
+  "marker_fit_median": 0.34,
+  "s": 486
+ },
+ "after 100 A-D 6d": {
+  "silent_errors": 0,
+  "flag_rate": 0.1356,
+  "read_rate": 0.75,
+  "photos": 120,
+  "marker_fit_max": 0.62,
+  "marker_fit_median": 0.33,
+  "s": 318
+ },
+ "after 100 A-D 12d": {
+  "silent_errors": 0,
+  "flag_rate": 0.1382,
+  "read_rate": 0.775,
+  "photos": 120,
+  "marker_fit_max": 0.76,
+  "marker_fit_median": 0.33,
+  "s": 421
+ }
+}

@@ -1,0 +1,66 @@
+--- /home/max/orca/workspaces/bubble-libre/sheet-100/engine/bubblelibre/layout.py
++++ layout_new.py
+@@ -10,7 +10,7 @@
+ import string
+ from pathlib import Path
+ 
+-from .template import MAX_TEMPLATE_ID, TemplateError, from_dict
++from bubblelibre.template import MAX_TEMPLATE_ID, TemplateError, from_dict
+ 
+ PAPERS = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
+ BUBBLE_D, PITCH_X, PITCH_Y = 4.5, 6.5, 6.0
+@@ -40,7 +40,7 @@
+ # Width in mm of each printable ASCII character at the two text sizes layout measures, taken once
+ # from cv2 5.0 getTextSize at 300 dpi (render.py's font, size and thickness). A fixed table keeps
+ # layout independent of the installed OpenCV and lets the app (Dart) lay out identical sheets.
+-TEXT_WIDTHS: dict[str, dict[str, float]] = json.loads((Path(__file__).parent / "text_widths.json").read_text())
++TEXT_WIDTHS: dict[str, dict[str, float]] = json.loads((Path("/home/max/orca/workspaces/bubble-libre/sheet-100/engine/bubblelibre/text_widths.json")).read_text())
+ 
+ 
+ def _text_mm(text: str, size_mm: float) -> float:
+@@ -99,6 +99,16 @@
+ 
+ 
+ def layout_sheet(spec: dict) -> dict:
++    """Classic first, so every sheet that fits today keeps its exact bytes; beside the ID only if it does not."""
++    try:
++        return _layout(spec, beside=False)
++    except LayoutError:
++        if spec.get("per_page", 1) != 1:
++            raise
++        return _layout(spec, beside=True)
++
++
++def _layout(spec: dict, beside: bool) -> dict:
+     """Quiz spec -> template dict (format 1, or 2 for per_page 2). Raises LayoutError if it does not fit."""
+     tid = spec.get("id")
+     if not (isinstance(tid, int) and 0 <= tid <= MAX_TEMPLATE_ID):
+@@ -124,10 +134,14 @@
+         (width, height), y_top = HALF_PAGE, HALF_Y_TOP
+         left = ID_X + (digits - 1) * PITCH_X + BUBBLE_D / 2 + COLUMN_GAP
+ 
++    beside_x = ID_X + (digits - 1) * PITCH_X + BUBBLE_D / 2 + COLUMN_GAP
++    def top(x):  # a column clear of the ID block starts beside it, as on the half page
++        return HALF_Y_TOP if beside and x >= beside_x else y_top
++
+     blocks: list[dict] = [{"type": "code", "id": "student_id", "label": "Student ID", "digits": digits,
+                            "x_mm": ID_X, "y_mm": ID_Y, "required": True}]
+     right, bottom = width - RIGHT_MARGIN, height - BOTTOM_MARGIN - BUBBLE_D / 2  # lowest bubble centre
+-    col_x, col_w, y = left, 0.0, y_top
++    col_x, col_w, y = left, 0.0, top(left)
+     number = 1
+ 
+     for i, sec in enumerate(spec.get("sections", [])):
+@@ -157,9 +171,10 @@
+             elif fit < len(rows):
+                 fit = 0  # numerical, matrix and ranking never split
+             if fit == 0 or col_x + w > right:
+-                if y == y_top:  # an empty column and it still does not fit
++                if y == top(col_x):  # an empty column and it still does not fit
+                     raise LayoutError(f"{where} does not fit on one page")
+-                col_x, col_w, y = col_x + col_w + COLUMN_GAP, 0.0, y_top
++                col_x = col_x + col_w + COLUMN_GAP
++                col_w, y = 0.0, top(col_x)
+                 continue
+             b = {**block, "x_mm": round(col_x + label_w, 2), "y_mm": round(y0, 2)}
+             if splits:
