@@ -326,3 +326,10 @@ The saved animation has no words. The `Saved` card keeps its copy.
 5. **Found while reading, outside this batch:** on a phone with no flash, a tap on the torch does nothing.
    `_toggleTorch` drops `false` without a word. Now that the stuck hint says "Turn on the light", should that tap
    say "This phone has no light"? It would be one line.
+
+## Owner's answers, 2026-12-06
+1. **Scanning counts as a change.** A scan for a class moves it to the top of "Changed, newest first".
+2. **The order is not remembered.** Classes and Home always open sorted Changed, newest first; a chosen order lasts only while the screen is open.
+3. **5 s is right** for the "Can't get a sharp photo" hint.
+4. **A torch tap on a phone with no flash says so:** a snack bar "This phone has no flashlight." Never silent.
+5. **Date on Home** stays, as designed (not asked otherwise).
