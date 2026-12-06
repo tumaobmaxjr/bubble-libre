@@ -164,7 +164,8 @@ def main() -> None:
         if spec.get("per_page", 1) > 1:  # kit specs; the app's half-page fixtures come from HALF_SPECS
             continue
         write(FIXTURES / f"sheet_{f.stem}.json", sheet_fixture(layout_sheet(spec), spec))
-        scan_fixtures(layout_sheet(spec), f.stem, spec["id"])
+        if not f.stem.startswith("100-"):  # the paper-check sheets need no stub scans (the stub test pins 12)
+            scan_fixtures(layout_sheet(spec), f.stem, spec["id"])
     write(FIXTURES / "sheet_spec-example.json", sheet_fixture(layout_sheet(SPEC), SPEC))
     sample = json.loads((ENGINE / "templates" / "sample-quiz.json").read_text())
     write(FIXTURES / "sheet_sample-quiz.json", sheet_fixture(sample))
