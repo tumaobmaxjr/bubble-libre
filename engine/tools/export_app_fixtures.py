@@ -229,6 +229,14 @@ def main() -> None:
             layouts.append({"spec": spec, "error": str(e)})
     write(FIXTURES / "random_per_page_layouts.json", layouts)
 
+    # Printed text widths, exact: Python's sum() of floats is compensated (3.12+), so the app must add them the
+    # same way or a column can move by 0.01 mm after rounding.
+    rng, texts = random.Random(2029), ["Fair", "Select all that apply", "Café", "Mathematics"]
+    chars = sorted(layout.TEXT_WIDTHS["3.0"]) + ["日"]
+    texts += ["".join(rng.choice(chars) for _ in range(rng.randint(1, 40))) for _ in range(300)]
+    write(FIXTURES / "text_mm.json", [{"text": s, "size": size, "mm": layout._text_mm(s, size)}
+                                      for s in texts for size in (2.8, 3.0)])
+
     # DICT_5X5_1000: the 5x5 inner bits of each marker, row by row, "1" = white.
     d = aruco_dictionary()
     bits = []

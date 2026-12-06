@@ -47,6 +47,13 @@ void main() {
     }
   });
 
+  test('printed text widths add up exactly as the engine adds them', () {
+    final cases = jsonDecode(File('test/fixtures/text_mm.json').readAsStringSync()) as List;
+    for (final c in cases.cast<Map<String, dynamic>>()) {
+      expect(textMm(c['text'] as String, (c['size'] as num).toDouble()), c['mm'], reason: '${c['text']} at ${c['size']}');
+    }
+  });
+
   test('lettersInBubbles is the engine value', () {
     final fx = sheetFixtures()['sheet_half-20abcd.json']!;
     expect((fx['spec'] as Map).containsKey('letters'), isFalse);

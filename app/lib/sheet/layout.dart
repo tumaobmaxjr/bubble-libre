@@ -48,11 +48,15 @@ class _SpecError implements Exception {
 double textMm(String text, double sizeMm) {
   final widths = textWidths['$sizeMm']!;
   final widest = widths.values.reduce(math.max);
-  var sum = 0.0;
+  // Python's sum() of floats (3.12+): Neumaier-compensated, so a column lands on the engine's 0.01 mm
+  var sum = 0.0, c = 0.0;
   for (final r in text.runes) {
-    sum += widths[String.fromCharCode(r)] ?? widest;
+    final x = widths[String.fromCharCode(r)] ?? widest;
+    final t = sum + x;
+    c += sum.abs() >= x.abs() ? (sum - t) + x : (x - t) + sum;
+    sum = t;
   }
-  return sum;
+  return c != 0 && c.isFinite ? sum + c : sum;
 }
 
 /// Python's `round(x, 2)`: correctly rounded, exact ties to even.
