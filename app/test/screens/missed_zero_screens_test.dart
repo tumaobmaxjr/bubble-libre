@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../data/report_test.dart' show joinsTomorrow;
 import 'harness.dart';
+import 'results_screen_test.dart' show rowNames;
 
 const zeroNote = 'Missed counts as 0. Mark Excused if there was a good reason.';
 const laterNote = 'Not scanned becomes Missed, and counts as 0, once the quiz is Done.';
@@ -191,6 +192,20 @@ void main() {
       await settle(tester);
       expect(find.widgetWithText(StatusChip, 'Missed'), findsOneWidget); // Mia: Done, so she counts as 0
       handle.dispose();
+    });
+
+    testWidgets('sorted by Score, a Missed sorts as 0; the excused stay last, both ways', (tester) async {
+      final db = testDb(tester);
+      final s = await seed(tester, db);
+      await tester.runAsync(() => db.setPref('show_scores_in_lists', 'true'));
+      await pumpScreen(tester, db, ResultsScreen(quizId: s.q2, classListId: s.cls), height: 1400, width: 390);
+      const names = ['Garcia, Mia', 'Lim, Dan', 'Reyes, Ana'];
+      await tester.tap(find.text('Score'));
+      await settle(tester);
+      expect(rowNames(tester, names), ['Garcia, Mia', 'Reyes, Ana', 'Lim, Dan']); // Mia 0, Ana 90, Dan excused
+      await tester.tap(find.text('Score'));
+      await settle(tester);
+      expect(rowNames(tester, names), ['Reyes, Ana', 'Garcia, Mia', 'Lim, Dan']);
     });
 
     testWidgets('not Done: Missed is left out and there is no line', (tester) async {

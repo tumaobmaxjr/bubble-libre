@@ -220,12 +220,15 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             row: _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]),
                           );
                       // Missed only once the class's quiz is Done, when it counts as 0; before that the sheet may still come
-                      _Listed unscanned(Student s, String? mark) => (
-                            name: s.name,
-                            id: s.studentId,
-                            score: null,
-                            row: _markRow(context, root, s, mark, numbers[s.id], missed: ofQuiz[s.id]?.countsAsZero ?? false),
-                          );
+                      _Listed unscanned(Student s, String? mark) {
+                        final missed = mark == null && (ofQuiz[s.id]?.countsAsZero ?? false);
+                        return (
+                          name: s.name,
+                          id: s.studentId,
+                          score: missed ? 0 : null, // a Missed counts as 0 in the average, so it sorts as 0
+                          row: _markRow(context, root, s, mark, numbers[s.id], missed: missed),
+                        );
+                      }
                       List<Widget> sorted(Iterable<_Listed> list) => [for (final x in sortStudents(list, _sort, (x) => (name: x.name, score: x.score))) x.row];
                       final without = [for (final s in missing) if (found(s.name, s.studentId)) unscanned(s, null)];
                       final excused = [for (final s in marked) if (found(s.name, s.studentId)) unscanned(s, marks[s.id])];

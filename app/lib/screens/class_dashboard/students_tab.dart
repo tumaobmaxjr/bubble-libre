@@ -136,6 +136,7 @@ class StudentColumns extends StatelessWidget {
                     // Long press says which quiz it is in full; a screen reader gets the full name too.
                     child: Tooltip(
                       message: q.quiz.name,
+                      excludeFromSemantics: true, // the heading's label already says the full name: read once
                       child: SortHeading(
                         name: q.quiz.name,
                         kind: SortKind.quiz,

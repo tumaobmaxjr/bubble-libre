@@ -268,6 +268,8 @@ void main() {
       expect(_hint(tester, 'Student'), 'sort Z to A');
       expect(find.bySemanticsLabel('Quiz 2'), findsOneWidget);
       expect(_hint(tester, 'Quiz 2'), 'sort by score, lowest first');
+      // the long-press tooltip is not read on top of the label: TalkBack would say the name twice
+      expect(tester.getSemantics(_heading('Quiz 2')).getSemanticsData().tooltip, isEmpty);
       await _tap(tester, find.text('Quiz 2'));
       expect(find.bySemanticsLabel('Quiz 2, sorted lowest score first'), findsOneWidget);
       expect(_hint(tester, 'Quiz 2'), 'sort highest first');
