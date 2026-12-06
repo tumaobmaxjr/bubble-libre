@@ -94,7 +94,13 @@ class CameraCaptureSource implements CaptureSource {
         }
       },
     );
+    // the pane says the camera didn't start: no sheet may be read and saved behind that message. A retry opens a new source.
+    _watch.broken.then<void>((_) {}, onError: (Object _) => _gated.stop());
   }
+
+  /// False once the camera reported a fault: auto-capture has stopped for good.
+  @visibleForTesting
+  bool get capturing => !_gated._stopped;
 
   final CameraController _controller;
   final BrokenWatch _watch;
@@ -212,7 +218,7 @@ class GatedCapture<F> {
   final _hints = StreamController<String?>.broadcast();
   DateTime? _lastFrame;
   String? _hint;
-  var _analyzing = false, _taking = false;
+  var _analyzing = false, _taking = false, _stopped = false;
   Completer<Uint8List>? _waiting;
   Future<void> _lastTake = Future.value();
 
@@ -220,13 +226,13 @@ class GatedCapture<F> {
 
   void onFrame(F frame) {
     final now = _now();
-    if (_analyzing || _taking) return;
+    if (_analyzing || _taking || _stopped) return;
     if (_lastFrame != null && now.difference(_lastFrame!) < CaptureGate.frameInterval) return;
     _lastFrame = now;
     _analyzing = true;
     analyze(frame).then((info) {
       _analyzing = false;
-      if (_taking) return; // a manual shot started meanwhile; this frame is stale
+      if (_taking || _stopped) return; // a manual shot started meanwhile, or the camera broke; this frame is stale
       // no capture() waiting (a scan runs, a dialog is open): the gate must not use up the sheet
       if (_gate.feed(info, fire: _waiting != null)) {
         final waiting = _waiting!;
@@ -251,6 +257,9 @@ class GatedCapture<F> {
   }
 
   void rearm() => _gate.reset(armed: true);
+
+  /// The camera broke: no frame is analyzed or taken from now on.
+  void stop() => _stopped = true;
 
   Future<void> close() => _hints.close();
 
@@ -334,7 +343,7 @@ class FakeCaptureSource implements CaptureSource {
   @override
   Future<Uint8List> capture({bool retake = false}) {
     retakes.add(retake);
-    return _auto.isEmpty ? Completer<Uint8List>().future : Future.value(_auto.removeAt(0));
+    return _auto.isEmpty || _broken.isCompleted ? Completer<Uint8List>().future : Future.value(_auto.removeAt(0)); // a broken camera takes nothing
   }
 
   @override

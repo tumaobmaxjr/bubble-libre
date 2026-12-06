@@ -44,12 +44,13 @@ class FakeController extends Fake implements CameraController {
   FakeController(this.dir);
   final Directory dir;
   var streaming = true, failStart = false, starts = 0;
+  String? error; // the value's errorDescription
   Completer<void>? holdPicture; // takePicture waits for it
 
   @override
   CameraValue get value => const CameraValue.uninitialized(
           CameraDescription(name: 'back', lensDirection: CameraLensDirection.back, sensorOrientation: 90))
-      .copyWith(isStreamingImages: streaming);
+      .copyWith(isStreamingImages: streaming, errorDescription: error);
 
   @override
   void addListener(VoidCallback listener) {} // CameraCaptureSource watches the value for faults
@@ -121,6 +122,15 @@ void main() {
     expect(camera.starts, 2);
   });
 
+  test('a camera that reports a fault stops auto-capture for good: no sheet is read behind the message', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final source = CameraCaptureSource(FakeController(dir)..error = 'camera in use');
+    await expectLater(source.broken, throwsA(isA<CameraException>()));
+    await flush();
+    expect(source.capturing, isFalse);
+  });
+
   test('capture() does not restart the image stream while a photo is being taken', () async {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -184,6 +194,25 @@ void main() {
       await flush();
       await frame(steady());
       expect(analyzed, hasLength(2));
+    });
+
+    test('after stop() no photo is taken, not even from a frame already being analyzed', () async {
+      final photo = g.capture();
+      var done = false;
+      unawaited(photo.then((_) => done = true));
+      await frame(steady());
+      await frame(steady());
+      hold = Completer();
+      await frame(steady()); // the third steady frame is being analyzed when the camera breaks
+      g.stop();
+      hold!.complete(steady());
+      hold = null;
+      for (var i = 0; i < 5; i++) {
+        await frame(steady());
+      }
+      expect(photos, 0);
+      expect(done, isFalse);
+      expect(analyzed, hasLength(3));
     });
 
     test('capture() waits for 3 steady frames, then the same sheet is not taken again', () async {
