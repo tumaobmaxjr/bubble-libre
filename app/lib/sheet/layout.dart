@@ -16,7 +16,7 @@ const markerSize = 12.0, markerMargin = 8.0;
 /// The most Student ID digits a sheet has room for.
 const maxIdDigits = 12;
 const idX = 30.0, idY = 56.0;
-const _yTop = idY + 9 * pitchY + 14; // 124: top of the question area
+const yTop = idY + 9 * pitchY + 14; // 124: top of the question area
 const _left = 20.0, rightMargin = 20.0, bottomMargin = 24.0;
 const columnGap = 8.0;
 // Half page (2 per A4): the cut sheet, and its question area beside the ID block (titles at y 55,
@@ -162,7 +162,19 @@ List<String> _strs(Object? v) {
 Object? _get(Map m, String key, Object? fallback) => m.containsKey(key) ? m[key] : fallback;
 
 /// Quiz spec -> template dict (format 1, or 2 for per_page 2). Throws [LayoutError] if it does not fit.
+///
+/// A full page is laid out as before first, so every sheet that fitted keeps its exact template; only a quiz that
+/// does not fit is laid out again with columns beside the ID block (spec 2026-12-06-sheet-100).
 Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
+  try {
+    return _layout(spec, beside: false);
+  } on LayoutError {
+    if (_get(spec, 'per_page', 1) != 1) rethrow;
+    return _layout(spec, beside: true);
+  }
+}
+
+Map<String, dynamic> _layout(Map<String, dynamic> spec, {required bool beside}) {
   final tid = spec['id'];
   if (!(tid is int && tid >= 0 && tid <= maxTemplateId)) {
     throw LayoutError('id must be a whole number 0..$maxTemplateId, not ${pyRepr(tid)}');
@@ -182,22 +194,26 @@ Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
   if (perPage == 4) throw LayoutError('4 per page is not available yet');
   // format 1 cannot store it; a kit's A and B would print the same
   if (perPage == 1 && spec.containsKey('letters')) throw LayoutError('letters are only on 2 or 4 per page');
-  final double width, height, yTop, left;
+  final besideX = idX + (digits - 1) * pitchX + bubbleD / 2 + columnGap;
+  final double width, height, colTop, left;
   if (perPage == 1) {
-    ((width, height), yTop, left) = (papers[paper]!, _yTop, _left);
+    ((width, height), colTop, left) = (papers[paper]!, yTop, _left);
   } else if (paper != 'a4') {
     throw LayoutError('$perPage per page is only on A4 paper');
   } else {
     // columns start beside the ID block, a column gap right of its bubbles
-    ((width, height), yTop) = (halfPage, halfYTop);
-    left = idX + (digits - 1) * pitchX + bubbleD / 2 + columnGap;
+    ((width, height), colTop) = (halfPage, halfYTop);
+    left = besideX;
   }
+
+  // a column clear of the ID block starts beside it, as on the half page
+  double top(double x) => beside && x >= besideX ? halfYTop : colTop;
 
   final blocks = <Map<String, dynamic>>[
     {'type': 'code', 'id': 'student_id', 'label': 'Student ID', 'digits': digits, 'x_mm': idX, 'y_mm': idY, 'required': true}
   ];
   final right = width - rightMargin, bottom = height - bottomMargin - bubbleD / 2; // lowest bubble centre
-  var (colX, colW, y) = (left, 0.0, yTop);
+  var (colX, colW, y) = (left, 0.0, top(left));
   var number = 1;
 
   final sections = _get(spec, 'sections', const []) as List;
@@ -236,8 +252,9 @@ Map<String, dynamic> layoutSheet(Map<String, dynamic> spec) {
         fit = 0; // numerical, matrix and ranking never split
       }
       if (fit == 0 || colX + w > right) {
-        if (y == yTop) throw LayoutError('$where does not fit on one page'); // an empty column
-        (colX, colW, y) = (colX + colW + columnGap, 0.0, yTop);
+        if (y == top(colX)) throw LayoutError('$where does not fit on one page'); // an empty column
+        (colX, colW) = (colX + colW + columnGap, 0.0);
+        y = top(colX);
         continue;
       }
       final b = <String, dynamic>{...block, 'x_mm': _round2(colX + labelW), 'y_mm': _round2(y0)};

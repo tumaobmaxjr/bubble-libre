@@ -41,22 +41,26 @@ void main() {
     for (final section in sections) {
       test('$paper, ${section['type']} ${section['options'] ?? ''}: a full 12-digit sheet fits and collides with nothing', () {
         final count = limit(paper, 12, section);
-        expect(count, limit(paper, 6, section), reason: 'the ID block only grows sideways');
+        expect(count, lessThanOrEqualTo(limit(paper, 6, section)), reason: 'a wider ID block never makes room');
         final t = Template.fromJson(layoutSheet(spec(paper, 12, {...section, 'count': count}))); // its own checks: off page, markers, name field, overlaps
         final id = t.questions.firstWhere((q) => q.id == 'student_id');
         expect(id.colLabels, hasLength(12));
 
         final idCentres = id.centers.expand((row) => row);
-        final answerCentres = t.questions.where((q) => q != id).expand((q) => q.centers.expand((row) => row));
+        final answerCentres = t.questions.where((q) => q != id).expand((q) => q.centers.expand((row) => row)).toList();
         final r = t.bubbleDiameterMm / 2;
         final idRight = idCentres.map((p) => p.dx + r).reduce((a, b) => a > b ? a : b);
         final idTop = idCentres.map((p) => p.dy - r).reduce((a, b) => a < b ? a : b);
         final idBottom = idCentres.map((p) => p.dy + r).reduce((a, b) => a > b ? a : b);
-        final answersTop = answerCentres.map((p) => p.dy - r).reduce((a, b) => a < b ? a : b);
 
         expect(idRight, lessThan(t.widthMm - rightMargin), reason: 'inside the page margin');
         expect(idTop, greaterThan(t.nameBox!.y + t.nameBox!.h), reason: 'below the name field and the title above it');
-        expect(idBottom, lessThan(answersTop), reason: 'above the answers');
+        // below the ID block, or (beside layout) at least a column gap right of it
+        for (final p in answerCentres) {
+          final below = p.dy - r > idBottom;
+          final clear = p.dx - r >= idRight + columnGap;
+          expect(below || clear, isTrue, reason: 'bubble at ${p.dx}, ${p.dy} touches the ID block');
+        }
       });
     }
   }
