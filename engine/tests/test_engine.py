@@ -267,3 +267,60 @@ def test_misaligned_page_asks_for_a_retake():
     assert misaligned({f"q{i}": far if i < 5 else near for i in range(50)})       # 10%
     assert not misaligned({f"q{i}": far if i < 4 else near for i in range(50)})   # 8%
     assert not misaligned({f"q{i}": (0.0, -15.0) for i in range(50)})              # 1.9 mm everywhere: fine
+
+
+def test_fully_marked_row_keeps_its_place(t):
+    """The shift search matches printed outlines. A row with every bubble shaded has dark insides, which the old
+    kernel counted against the outline once blur closed the gap between mark and outline, so any edge nearby won
+    and the row snapped ~3 mm onto paper: all four marks read as a confident [] (sheet-100 review, 2026-12-06)."""
+    import cv2
+    from bubblelibre.scan import PX_PER_MM, darkness_map, local_shifts
+    size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
+    for seed in range(4):
+        img = cv2.resize(marked(t, {("q31", 0, c): "pencil" for c in range(5)}, seed=seed), size, interpolation=cv2.INTER_AREA)
+        dark = darkness_map(cv2.GaussianBlur(img, (0, 0), 0.5 * PX_PER_MM), t.bubble_d_mm)  # a soft phone photo
+        dx, dy = local_shifts(dark, t)["q31"]
+        assert max(abs(dx), abs(dy)) <= 2, seed
+
+
+def stroke(img, t, a_mm, b_mm, gray=40, width_mm=0.8):
+    import cv2
+    ppm = DPI / 25.4
+    cv2.line(img, tuple(int(v * ppm) for v in a_mm), tuple(int(v * ppm) for v in b_mm), gray,
+             max(1, int(width_mm * ppm)), cv2.LINE_AA)
+    return img
+
+
+@pytest.mark.parametrize("qid, row, col", [("q31", 0, 0), ("q1", 0, 1)])
+def test_pen_line_through_a_blank_bubble_is_not_a_mark(t, qid, row, col):
+    """A line covers a band of the bubble: its mean darkness can pass for a mark, but a quarter of the inside
+    is still paper. Not a solid mark: flag it, never read it (sheet-100 review, 2026-12-06)."""
+    q = t.question(qid)
+    img = marked(t, {(qid, row, 2): "pencil"} if q.read_rule == "multi" else {})
+    x, y = q.centers[row, col]
+    res = scan(shoot(stroke(img, t, (x - 3.2, y), (x + 3.2, y)), seed=11, shadow=False), t)  # ends in the gaps
+    assert qid in res.flagged(), res.responses[qid]
+
+
+def test_far_shift_that_changes_the_read_is_flagged(t, monkeypatch):
+    """A local shift of 2 mm or more is a guess the search made (it can snap onto paper); when the question reads
+    differently without it, flag it instead of trusting either read."""
+    import sys
+    scan_mod = sys.modules["bubblelibre.scan"]
+    real = scan_mod.local_shifts
+    monkeypatch.setattr(scan_mod, "local_shifts", lambda dark, tt: {**real(dark, tt), "q31": (24.0, 24.0)})
+    res = scan(shoot(marked(t, {("q31", 0, c): "pencil" for c in range(5)}), seed=12, shadow=False), t)
+    assert "q31" in res.flagged(), res.responses["q31"]
+
+
+def test_faint_trace_in_a_multi_select_row_is_flagged(t):
+    """A one-per-row question flags a ghost (a trace under `low`, ADR-0005); multi-select ignored it, so a mark under
+    glare (hard synth, classic multi-select sheet, photo 64: B at 0.11 between ghost 0.10 and low 0.20) read as
+    [A, C, D] instead of [A, B, C, D]."""
+    from bubblelibre.scan import Thresholds, read_question
+    th = Thresholds(empty=0.02, filled=0.52, ghost=0.10, low=0.20, high=0.35)
+    q = t.question("q31")
+    value, flags = read_question(q, np.array([[0.43, 0.11, 0.39, 0.38, 0.02]]), th)
+    assert [(f.reason, f.cells, f.suggestion) for f in flags] == [("ambiguous", [(0, 1)], ["A", "C", "D"])]
+    assert value is None
+    assert read_question(q, np.array([[0.43, 0.05, 0.39, 0.38, 0.02]]), th) == (["A", "C", "D"], [])

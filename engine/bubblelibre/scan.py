@@ -211,15 +211,17 @@ def darkness_map(aligned: np.ndarray, bubble_d_mm: float) -> np.ndarray:
 
 
 def _ring_kernel(r_px: float) -> np.ndarray:
-    """Zero-mean kernel that responds to a printed bubble outline of radius r_px."""
+    """Zero-mean kernel that responds to a printed bubble outline of radius r_px: the ring against the paper just
+    outside it. The inside weighs nothing: it is the student's, and a shaded row once outscored by any edge
+    nearby snapped ~3 mm onto paper and read as a confident blank (ADR-0005, 2026-12-06)."""
     R = int(np.ceil(r_px + 0.8 * PX_PER_MM))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
     rr = np.sqrt(xx**2 + yy**2)
     ring = np.abs(rr - r_px) <= 0.3 * PX_PER_MM
-    disk = rr <= R
+    outside = (rr > r_px + 0.3 * PX_PER_MM) & (rr <= R)
     k = np.zeros_like(rr, dtype=np.float32)
     k[ring] = 1.0
-    k[disk & ~ring] = -ring.sum() / (disk & ~ring).sum()
+    k[outside] = -ring.sum() / outside.sum()
     return k
 
 
@@ -400,6 +402,19 @@ def compensate_contrast(scores: dict[str, np.ndarray], contrast: dict[str, float
     return {qid: s * float(np.clip(1.0 / max(contrast[qid], 1e-6), 1.0, MAX_BOOST)) for qid, s in scores.items()}
 
 
+def quarter(px: np.ndarray) -> float:
+    """The darkness a quarter of a bubble's inside stays under (fill_scores stat)."""
+    return float(np.percentile(px, 25))
+
+
+def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], th: Thresholds) -> dict[str, np.ndarray]:
+    """A bubble that scores as a mark while a quarter of its inside is still paper is a line or a tick through it,
+    not a shaded mark: score it unsure, so it is flagged, never read. Real marks keep that quarter above `low`
+    (corpora, 2026-12-06: lowest 0.08 of the low-high gap); a pen line through a blank drops far under it."""
+    unsure = (th.low + th.high) / 2
+    return {qid: np.where((s >= th.high) & (quarters[qid] < th.low), unsure, s) for qid, s in scores.items()}
+
+
 # ---------------------------------------------------------------------------
 # 6. per-sheet thresholds
 # ---------------------------------------------------------------------------
@@ -488,7 +503,8 @@ def read_question(q, scores: np.ndarray, th: Thresholds) -> tuple[Any, list[Flag
     if q.read_rule == "multi":
         row = scores[0]
         chosen = [q.col_labels[c] for c, v in enumerate(row) if v >= th.high]
-        unsure = [c for c, v in enumerate(row) if th.low <= v < th.high]
+        # a ghost too, as in a one-per-row question: a mark under glare can sink to a trace (ADR-0005, 2026-12-06)
+        unsure = [c for c, v in enumerate(row) if th.ghost <= v < th.high]
         if unsure:
             flags.append(Flag(q.id, "ambiguous", [(0, c) for c in unsure], chosen))
             return None, flags
@@ -572,12 +588,20 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
     scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
+    scores = solid_marks(scores, compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast), th)
+    # a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
+    far = {qid for qid, (dx, dy) in shifts.items() if max(abs(dx), abs(dy)) >= FAR_SHIFT_MM * PX_PER_MM}
+    if far:
+        plain = solid_marks(compensate_contrast(fill_scores(dark, t, {}), contrast),
+                            compensate_contrast(fill_scores(dark, t, {}, stat=quarter), contrast), th)
     washed = marker_ink(dark, t) < WASHED_INK
 
     responses, flags = {}, []
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
+        if not fl and q.id in far and read_question(q, plain[q.id], th)[0] != value:
+            fl = [Flag(q.id, "ambiguous", [], value)]
         if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         if washed and not fl and blank(value):  # a faint mark may have washed out with the ink: not a sure blank
