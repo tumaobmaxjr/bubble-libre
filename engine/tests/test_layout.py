@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -100,9 +101,13 @@ def test_layout_error_is_a_template_error():
     assert issubclass(LayoutError, TemplateError)
 
 
-@pytest.mark.parametrize("seed", [1, 2])
-def test_laid_out_sheet_scans_back(seed):
-    t = from_dict(layout_sheet(SPEC))
+AD = {"type": "options", "options": 4}
+SPEC_100 = {"id": 9, "student_id_digits": 6, "sections": [{**AD, "count": 100}]}
+
+
+@pytest.mark.parametrize("seed,spec", [(1, SPEC), (2, SPEC), (1, SPEC_100), (2, {**SPEC_100, "student_id_digits": 12})])
+def test_laid_out_sheet_scans_back(seed, spec):
+    t = from_dict(layout_sheet(spec))
     rng = np.random.default_rng(seed)
     filled = fill(t, rng, dpi=DPI)
     res = scan(photograph(filled.image, rng, size=PHOTO), t)
@@ -148,3 +153,54 @@ def test_text_widths_do_not_depend_on_opencv(monkeypatch):
     assert layout._text_mm("Ab", 3.0) == widths["A"] + widths["b"]
     # a character missing from the table counts as the widest one: columns only grow
     assert layout._text_mm("é", 3.0) == max(widths.values())
+
+
+@pytest.mark.parametrize("digits", [4, 6, 8, 10, 12])
+def test_100_a_to_d_fit_on_a4_beside_the_id(digits):
+    t = from_dict(layout_sheet({"id": 9, "student_id_digits": digits, "sections": [{**AD, "count": 100}]}))
+    assert len(t.questions) == 101  # 100 answers + student_id
+    beside = [q for q in t.questions if q.id != "student_id" and q.centers[..., 1].min() < 124]
+    assert beside  # some columns start beside the ID block
+    id_right = 30 + (digits - 1) * 6.5 + 2.25
+    for q in beside:  # column starts a gap right of the ID bubbles; its first bubble is a label width (>= 9) further
+        assert q.centers[..., 0].min() >= id_right + 8 + 9 - 1e-9
+
+
+def _cap(spec_base, sec):
+    lo, hi = 0, 300
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        try:
+            layout_sheet({**spec_base, "sections": [{**sec, "count": mid}]})
+            lo = mid
+        except LayoutError:
+            hi = mid - 1
+    return lo
+
+
+CAPS = {  # spec "Capacity": (paper, digits) -> T/F, A to C, A to D, A to E
+    ("a4", 4): (180, 146, 112, 90), ("a4", 6): (180, 146, 112, 78), ("a4", 8): (168, 134, 112, 78),
+    ("a4", 10): (168, 134, 100, 78), ("a4", 12): (156, 134, 100, 66),
+    ("letter", 4): (168, 136, 104, 116), ("letter", 6): (168, 136, 104, 104), ("letter", 8): (156, 124, 104, 104),
+    ("letter", 10): (156, 124, 92, 104), ("letter", 12): (144, 124, 92, 92),
+}
+
+
+@pytest.mark.parametrize("paper,digits", CAPS)
+def test_capacity_pins(paper, digits):
+    secs = [{"type": "true_false"}, {"type": "options", "options": 3}, AD, {"type": "options", "options": 5}]
+    base = {"id": 9, "paper": paper, "student_id_digits": digits}
+    assert tuple(_cap(base, s) for s in secs) == CAPS[paper, digits]
+
+
+def test_a_quiz_that_fits_classic_keeps_its_exact_template():
+    # 88 A to D (today's limit) has nothing beside the ID: every answer row is below y 124
+    t = from_dict(layout_sheet({"id": 9, "sections": [{**AD, "count": 88}]}))
+    assert all(q.centers[..., 1].min() > 124 for q in t.questions if q.id != "student_id")
+
+
+def test_classic_layouts_unchanged():
+    # 400 random specs that fit before the beside pass, frozen as sha256 of their sorted JSON
+    for case in json.load(open(Path(__file__).parent / "data" / "classic_layouts.json")):
+        got = hashlib.sha256(json.dumps(layout_sheet(case["spec"]), sort_keys=True).encode()).hexdigest()
+        assert got == case["sha256"], case["spec"]

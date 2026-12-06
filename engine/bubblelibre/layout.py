@@ -1,7 +1,8 @@
 """Automatic layout: turn a quiz spec (a list of sections) into a template dict.
 
 A section is one answer type plus how many questions; see the plan / README for the spec format.
-Questions are numbered 1, 2, 3… in section order and flow into columns, left to right.
+Questions are numbered 1, 2, 3… in section order and flow into columns, left to right. A full page that
+cannot hold a quiz below the ID block is laid out again with columns beside it (spec 2026-12-06-sheet-100).
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ PAPERS = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
 BUBBLE_D, PITCH_X, PITCH_Y = 4.5, 6.5, 6.0
 MARKER_SIZE, MARKER_MARGIN = 12.0, 8.0
 ID_X, ID_Y = 30.0, 56.0
-# shortcut: nothing is placed beside the ID block, which wastes some page space; upgrade if
-# long quizzes stop fitting.
+# Classic full pages place nothing beside the ID block; a quiz that does not fit is laid out again
+# beside it (spec 2026-12-06-sheet-100).
 Y_TOP = ID_Y + 9 * PITCH_Y + 14             # 124: top of the question area
 LEFT, RIGHT_MARGIN, BOTTOM_MARGIN = 20.0, 20.0, 24.0
 COLUMN_GAP = 8.0
@@ -99,7 +100,19 @@ def _section_block(sec: dict, first: int) -> tuple[dict, list[str], list[str], f
 
 
 def layout_sheet(spec: dict) -> dict:
-    """Quiz spec -> template dict (format 1, or 2 for per_page 2). Raises LayoutError if it does not fit."""
+    """Quiz spec -> template dict (format 1, or 2 for per_page 2). Raises LayoutError if it does not fit.
+
+    A full page is laid out as before first, so every sheet that fitted keeps its exact template; only a quiz that
+    does not fit is laid out again with columns beside the ID block (spec 2026-12-06-sheet-100)."""
+    try:
+        return _layout(spec, beside=False)
+    except LayoutError:
+        if spec.get("per_page", 1) != 1:
+            raise
+        return _layout(spec, beside=True)
+
+
+def _layout(spec: dict, beside: bool) -> dict:
     tid = spec.get("id")
     if not (isinstance(tid, int) and 0 <= tid <= MAX_TEMPLATE_ID):
         raise LayoutError(f"id must be a whole number 0..{MAX_TEMPLATE_ID}, not {tid!r}")
@@ -116,18 +129,23 @@ def layout_sheet(spec: dict) -> dict:
         raise LayoutError("4 per page is not available yet")
     if per_page == 1 and "letters" in spec:  # format 1 cannot store it; a kit's A and B would print the same
         raise LayoutError("letters are only on 2 or 4 per page")
+    beside_x = ID_X + (digits - 1) * PITCH_X + BUBBLE_D / 2 + COLUMN_GAP
+
+    def top(x: float) -> float:  # a column clear of the ID block starts beside it, as on the half page
+        return HALF_Y_TOP if beside and x >= beside_x else y_top
+
     if per_page == 1:
         (width, height), y_top, left = PAPERS[paper], Y_TOP, LEFT
     elif paper != "a4":
         raise LayoutError(f"{per_page} per page is only on A4 paper")
     else:  # columns start beside the ID block, a column gap right of its bubbles
         (width, height), y_top = HALF_PAGE, HALF_Y_TOP
-        left = ID_X + (digits - 1) * PITCH_X + BUBBLE_D / 2 + COLUMN_GAP
+        left = beside_x
 
     blocks: list[dict] = [{"type": "code", "id": "student_id", "label": "Student ID", "digits": digits,
                            "x_mm": ID_X, "y_mm": ID_Y, "required": True}]
     right, bottom = width - RIGHT_MARGIN, height - BOTTOM_MARGIN - BUBBLE_D / 2  # lowest bubble centre
-    col_x, col_w, y = left, 0.0, y_top
+    col_x, col_w, y = left, 0.0, top(left)
     number = 1
 
     for i, sec in enumerate(spec.get("sections", [])):
@@ -157,9 +175,10 @@ def layout_sheet(spec: dict) -> dict:
             elif fit < len(rows):
                 fit = 0  # numerical, matrix and ranking never split
             if fit == 0 or col_x + w > right:
-                if y == y_top:  # an empty column and it still does not fit
+                if y == top(col_x):  # an empty column and it still does not fit
                     raise LayoutError(f"{where} does not fit on one page")
-                col_x, col_w, y = col_x + col_w + COLUMN_GAP, 0.0, y_top
+                col_x, col_w = col_x + col_w + COLUMN_GAP, 0.0
+                y = top(col_x)
                 continue
             b = {**block, "x_mm": round(col_x + label_w, 2), "y_mm": round(y0, 2)}
             if splits:
