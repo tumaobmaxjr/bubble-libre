@@ -316,7 +316,7 @@ void main() {
 
   // the layout can't make a 4-per-page quiz yet, so the pane gets the cut sheet's shape directly
   testWidgets('the guide is the shape of the cut sheet: 4 per page', (tester) async {
-    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, guide: 105 / 148.5)), width: 390);
+    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, onRetry: () {}, guide: 105 / 148.5)), width: 390);
     expect(guideSize(tester).width, closeTo(328 * 105 / 148.5, 0.5));
     expect(guideSize(tester).height, closeTo(328, 0.5));
   });

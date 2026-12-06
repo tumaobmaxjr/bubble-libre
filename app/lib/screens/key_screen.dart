@@ -555,8 +555,8 @@ class _KeyCaptureScreen extends ConsumerStatefulWidget {
 }
 
 class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
-  late final Future<CaptureSource> _source = ref.read(captureProvider)();
-  var _busy = false;
+  late Future<CaptureSource> _source;
+  var _busy = false, _opened = false;
   String? _banner;
 
   /// The card that says what to scan: until the first photo, and never over a camera that did not open.
@@ -571,12 +571,20 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   @override
   void initState() {
     super.initState();
+    _open();
+  }
+
+  /// Opens the camera, for the first time or again: the old one is closed and its scanning loop stops.
+  void _open() {
+    if (_opened) _source.then((s) => s.dispose(), onError: (_) {});
+    _opened = true;
+    final f = _source = ref.read(captureProvider)();
     // auto-capture once: a read key closes this screen, a refused photo re-arms the camera
-    _source.then((s) {
+    f.then((s) {
       s.multiUpIds = multiUpIdsOf([widget.template]);
     }, onError: (_) {});
-    _source.then((s) => autoScan(s, active: () => mounted, busy: () => _busy, scan: _shoot), onError: (_) {
-      if (mounted) setState(() => _explain = false);
+    f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy, scan: _shoot), onError: (_) {
+      if (mounted && identical(f, _source)) setState(() => _explain = false);
     });
   }
 
@@ -613,6 +621,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
           source: _source,
           guide: widget.template.widthMm / widget.template.heightMm,
           onShutter: _shutter,
+          onRetry: () => setState(_open),
           busy: _busy,
           banner: _banner,
           card: _explain ? const _ScanKeyCard() : null));

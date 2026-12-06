@@ -150,7 +150,7 @@ void main() {
       captureProvider.overrideWithValue(() async => throw StateError('internal detail')),
     ]);
     await settle(tester);
-    expect(find.textContaining("The camera didn't open"), findsOneWidget);
+    expect(find.text("The camera didn't start. If another app is using it, close that app, then tap Try again."), findsOneWidget);
     expect(find.textContaining('internal detail'), findsNothing);
   });
 }

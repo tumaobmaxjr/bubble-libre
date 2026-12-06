@@ -128,6 +128,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     ref.read(scanFeedbackProvider).signal(signal);
   }
 
+  /// Opens the camera, for the first time or again: the old one is closed and its scanning loop stops.
+  void _open() {
+    _source?.then((s) => s.dispose(), onError: (_) {});
+    final f = _source = ref.read(captureProvider)();
+    f.then((s) => _autoScan(s, active: () => mounted && identical(f, _source)), onError: (_) {});
+    f.then(_tellGate, onError: (_) {});
+  }
+
   /// The gate says "cut first" only for the quizzes printed 2 or 4 per page.
   Future<void> _tellGate(CaptureSource source) async {
     final all = await allTemplates(ref.read(dbProvider));
@@ -135,11 +143,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   }
 
   /// Reads the sheets the camera captures by itself, one after another.
-  void _autoScan(CaptureSource source) =>
+  void _autoScan(CaptureSource source, {required bool Function() active}) =>
       // while a card waits or the check screen is on top, a captured sheet waits and is read when the teacher comes back
       autoScan(
         source,
-        active: () => mounted,
+        active: active,
         busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
         scan: (photo) => _scan(photo, auto: true),
       );
@@ -176,7 +184,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget build(BuildContext context) {
     final classId = _classListId;
     if (widget.quizId != null && classId == null) return _pickClass();
-    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {})..then(_tellGate, onError: (_) {});
+    if (_source == null) _open();
     final quizId = widget.quizId;
     return Scaffold(
       backgroundColor: cameraBlack,
@@ -184,6 +192,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source: _source!,
         guide: _guide,
         onShutter: _shutter,
+        onRetry: () => setState(_open),
         busy: _busy || _flow.waiting,
         banner: _banner,
         leading: IconButton(
