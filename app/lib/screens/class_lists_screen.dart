@@ -28,7 +28,7 @@ class ClassListsScreen extends ConsumerStatefulWidget {
 
 class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
   var _query = '';
-  var _order = ListOrder.changed, _down = true; // newest changed first, every time the screen opens
+  var _order = ListOrder.date, _down = true; // newest first, every time the screen opens
 
   void _form(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
@@ -80,7 +80,6 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
               ),
               if (lists.isNotEmpty) ...[
                 listSortStrip(
-                    orders: const [ListOrder.changed, ListOrder.name],
                     order: _order,
                     down: _down,
                     onChange: (o, d) => setState(() {

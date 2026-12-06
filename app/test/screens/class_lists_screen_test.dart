@@ -537,7 +537,7 @@ void main() {
     expect(find.text('Imported 150 students'), findsOneWidget);
   });
 
-  group('order: Changed, newest first, by default', () {
+  group('order: Date, newest first, by default', () {
     /// Zed made first, then Amy, then Mid; changed the other way round: Amy last, Zed first.
     Future<void> three(WidgetTester tester, AppDb db) async => tester.runAsync(() async {
           for (final (name, at) in [('Zed class', 100), ('Amy class', 300), ('Mid class', 200)]) {
@@ -551,22 +551,21 @@ void main() {
       return names..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
     }
 
-    testWidgets('opens Changed, newest first: Changed is ink with an arrow down, Name is faint', (tester) async {
+    testWidgets('opens Date, newest first: Date is ink with an arrow down, Name is faint', (tester) async {
       final db = testDb(tester);
       await three(tester, db);
       final handle = tester.ensureSemantics();
       await pumpScreen(tester, db, const ClassListsScreen());
       expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']);
-      expect(find.bySemanticsLabel('Sort'), findsOneWidget);
-      expect(find.bySemanticsLabel('Changed, sorted newest first'), findsOneWidget);
+      expect(find.text('Sort'), findsNothing); // the headings and arrows are enough
+      expect(find.bySemanticsLabel('Date, sorted newest first'), findsOneWidget);
       expect(find.bySemanticsLabel('Name'), findsOneWidget);
-      expect(find.text('Date'), findsNothing); // Date is Home's
-      final changed = tester.widget<Text>(find.text('Changed'));
+      final changed = tester.widget<Text>(find.text('Date'));
       expect(changed.style!.fontWeight, FontWeight.w800);
       handle.dispose();
     });
 
-    testWidgets('Name sorts A to Z, a 2nd tap Z to A, and a 3rd back; Changed starts newest first again', (tester) async {
+    testWidgets('Name sorts A to Z, a 2nd tap Z to A, and a 3rd back; Date starts newest first again', (tester) async {
       final db = testDb(tester);
       await three(tester, db);
       final handle = tester.ensureSemantics();
@@ -579,13 +578,13 @@ void main() {
       await settle(tester);
       expect(rows(tester), ['Zed class', 'Mid class', 'Amy class']);
       expect(find.bySemanticsLabel('Name, sorted Z to A'), findsOneWidget);
-      await tester.tap(find.text('Changed'));
+      await tester.tap(find.text('Date'));
       await settle(tester);
       expect(rows(tester), ['Amy class', 'Mid class', 'Zed class']); // newest first on its first tap
-      await tester.tap(find.text('Changed'));
+      await tester.tap(find.text('Date'));
       await settle(tester);
       expect(rows(tester), ['Zed class', 'Mid class', 'Amy class']);
-      expect(find.bySemanticsLabel('Changed, sorted oldest first'), findsOneWidget);
+      expect(find.bySemanticsLabel('Date, sorted oldest first'), findsOneWidget);
       handle.dispose();
     });
 
@@ -605,13 +604,13 @@ void main() {
     testWidgets('no class, no strip; a search that matches nothing keeps it', (tester) async {
       final db = testDb(tester);
       await pumpScreen(tester, db, const ClassListsScreen());
-      expect(find.text('Sort'), findsNothing);
+      expect(find.text('Name'), findsNothing);
       await tester.runAsync(() => db.addClassList('Amy class'));
       await settle(tester);
       await tester.enterText(find.byType(TextField), 'zzz');
       await settle(tester);
       expect(find.text('No class matches.'), findsOneWidget);
-      expect(find.text('Sort'), findsOneWidget);
+      expect(find.text('Name'), findsOneWidget);
     });
 
     testWidgets('the headings are at least 48 x 48 and meet the guidelines, light and dark', (tester) async {
@@ -619,7 +618,7 @@ void main() {
       await three(tester, db);
       final handle = tester.ensureSemantics();
       await pumpScreen(tester, db, const ClassListsScreen());
-      for (final h in ['Changed', 'Name']) {
+      for (final h in ['Date', 'Name']) {
         final size = tester.getSize(find.ancestor(of: find.text(h), matching: find.byType(InkWell)).first);
         expect(size.width, greaterThanOrEqualTo(48), reason: h);
         expect(size.height, greaterThanOrEqualTo(48), reason: h);

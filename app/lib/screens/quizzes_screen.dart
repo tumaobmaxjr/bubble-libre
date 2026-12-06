@@ -11,7 +11,6 @@ import '../theme.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/backup_sheet.dart';
 import '../widgets/search_field.dart';
-import '../widgets/student_filter.dart' show listSortStrip;
 import '../widgets/class_dot.dart';
 import '../widgets/icon_count.dart';
 import '../widgets/page.dart';
@@ -38,7 +37,6 @@ class QuizzesScreen extends StatefulWidget {
 class _QuizzesScreenState extends State<QuizzesScreen> {
   bool _searching = false;
   var _query = '';
-  var _order = ListOrder.changed, _down = true; // newest changed first, every time the screen opens
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +47,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         final now = widget.today ?? DateTime.now();
         final card = _query.isEmpty ? inProgress(quizzes) : null;
         final q = _query.trim().toLowerCase();
-        final sections = homeSections([for (final x in quizzes) if (x != card?.quiz && x.quiz.name.toLowerCase().contains(q)) x], _order, _down);
+        final sections = homeSections([for (final x in quizzes) if (x != card?.quiz && x.quiz.name.toLowerCase().contains(q)) x]);
         final t = DateTime(now.year, now.month, now.day);
         return TitledPage(
           title: 'Quizzes',
@@ -85,15 +83,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                     if (!first.sheet && q.isEmpty) _FirstSteps(student: first.student, quiz: quizzes.isNotEmpty),
                     if (card != null) _InProgressCard(card.quiz, card.cls),
                     if (!_searching && showBackupCard(backup, now)) _BackupCard(backup, now),
-                    if (quizzes.isNotEmpty)
-                      listSortStrip(
-                          orders: ListOrder.values,
-                          order: _order,
-                          down: _down,
-                          onChange: (o, d) => setState(() {
-                      _order = o;
-                      _down = d;
-                    })),
                     if (sections.comingUp.isNotEmpty) ..._section(context, 'Coming up', sections.comingUp, t, quizzes, marked: false),
                     if (sections.done.isNotEmpty) ..._section(context, 'Marked', sections.done, t, quizzes, marked: true),
                     if (q.isNotEmpty && sections.comingUp.isEmpty && sections.done.isEmpty) const EmptyNote('No quiz matches.'),

@@ -18,7 +18,7 @@ Boards, in `2026-12-06-scan-lists/`, each with a dark twin (`…Dark.dc.html`), 
 |---|---|---|
 | `ScanShutter` | 390 × 3790 | Today; auto-capture working; stuck in dim light; after the tap |
 | `SavedAnimation` | 390 × 6780 | Today; 5 frames of the motion; reduced motion; a problem card |
-| `ListOrder` | 390 × 5740 | Classes and Home, before and after; Name A to Z; Changed reversed |
+| `ListOrder` | 390 × 3520 | Classes before and after (Date, Name A to Z); Home as before (as built, see below) |
 | `RemoveSheet` | 390 × 3830 | Today; the button; the confirm (one try, more tries); after |
 
 The camera is drawn in camera colours, so it is the same in both themes, as in `ScanGuide` and `CameraDenied`.
@@ -313,7 +313,7 @@ The saved animation has no words. The `Saved` card keeps its copy.
 - **Goldens (light and dark where the screen has a theme):**
   - `scan_stuck` and `scan_stuck_big_text`;
   - `saved_flight_0`, `saved_flight_200`, `saved_flight_450` and `saved_static`;
-  - `classes_sorted_changed`, `classes_sorted_name_dark`, `home_sorted_changed` and `home_sorted_changed_dark`;
+  - `classes_sorted_date` and `classes_sorted_name`, each with its `_dark` twin (as built; Home has none);
   - `sheet_remove_button` and `sheet_remove_confirm_tries`.
 
 ## 6. Questions for the owner
@@ -335,3 +335,16 @@ The saved animation has no words. The `Saved` card keeps its copy.
 3. **5 s is right** for the "Can't get a sharp photo" hint.
 4. **A torch tap on a phone with no flash says so:** a snack bar "This phone has no flashlight." Never silent.
 5. **Date on Home** stays, as designed (not asked otherwise).
+
+## Owner, 2026-12-06 (as built)
+The owner looked at the built list order and asked for three changes. They replace §2.3 where they differ.
+1. **No "Sort" label.** The strip is only its headings and arrows, on every screen. It is no longer a `Semantics`
+   group labelled "Sort".
+2. **Classes: "Changed" is now "Date".**
+   - Two headings: **Date** and **Name**. Date is still the default, newest first, with the same `changed_at` meaning
+     (edits, student changes and scans). Its first tap is newest first (arrow down); a 2nd tap gives oldest first.
+   - TalkBack: "Date, sorted newest first" / "Date, sorted oldest first"; Name is unchanged ("Name, sorted A to Z").
+   - `ListOrder` is `date` and `name`. `SortKind.changed` is gone, and `SortKind.date` now says newest / oldest first.
+3. **Quizzes (Home) goes back to the previous design.** No sort strip and no order: Scanning, Coming up (soonest first)
+   and Marked (newest first), undated last, as before. `homeSections` is as it was, and the Home goldens and
+   `home_test` are restored. Schema 9 and `changed_at` stay, because Classes uses them.

@@ -83,7 +83,7 @@ void main() {
     testWidgets('Quizzes: the row has no progress pill and says retake of; a golden of that row', (tester) async {
       final db = testDb(tester);
       await _seed(tester, db);
-      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 20)), height: 460, width: 390); // the sort strip takes 48 more
+      await pumpScreen(tester, db, QuizzesScreen(today: DateTime(2026, 11, 20)), height: 400, width: 390);
       expect(find.text('Quiz Q retake'), findsOneWidget);
       expect(find.text('1 sheet · retake of Quiz Q'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Scanning, ')), findsNothing);

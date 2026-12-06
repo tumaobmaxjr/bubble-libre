@@ -128,6 +128,11 @@ Regenerate drift code with `dart run build_runner build --delete-conflicting-out
 
 ## Task 3: Classes and Home order (`ListOrder`, §2.3)
 
+> **Owner, 2026-12-06 (as built):** no "Sort" label; Classes' "Changed" heading is "Date" (headings Date and Name,
+> default newest first, TalkBack "Date, sorted newest first"); Home went back to its previous design, with no strip,
+> no order and its old goldens and `home_test`. Schema 9 and `changed_at` stay. Where the steps below say Home,
+> `homeSections` with an order, `SortKind.changed` or `SortStrip`, read the spec's "Owner, 2026-12-06 (as built)".
+
 **Files:**
 - `app/lib/data/db.dart`, then regenerate `db.g.dart`
 - `app/lib/data/quiz_data.dart`: `homeSections` takes the order
