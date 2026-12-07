@@ -212,7 +212,9 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   (radius under 2.55 mm, inside the outline's blur), hugging rings read blank 71 → 59 (on the printed outline itself,
   radius ≥ 2.05 mm: pencil over the printed black adds no darkness, and no darkness bar can see it); shaded marks 85
   read, none flagged. Corpora: full page read 52.33% both, flag 5.99% → 6.10%, 0 silent; half kit read 65.78% both,
-  flag 14.67% → 14.95% (glare 16.44% → 16.80%), 0 silent. Still open, for the owner: a wide-pen X still reads as a
+  flag 14.67% → 14.95% (glare 16.44% → 16.80%), 0 silent; synthetic hard evals (seed [3, k], 120 photos), 0 silent, read
+  unchanged, flag 100 A-D 6d 12.46% → 12.57%, 100 A-D 12d 13.76% → 13.84%, 90 A-E 4d 14.03% → 14.25%, 60 multi-select
+  6d 5.48% → 5.72%. Still open, for the owner: a wide-pen X still reads as a
   mark (a stricter bar costs 4-11% of hand-shaded questions, above); an X over a shaded bubble reads as that mark;
   a ring drawn on the outline itself, or hugging it from outside, reads blank. Tests:
   `test_circled_or_unshaded_mark_is_never_a_sure_blank` (now also light hugging and outside rings, wide-pen X and
