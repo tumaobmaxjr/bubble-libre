@@ -618,7 +618,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   Widget build(BuildContext context) => Scaffold(
       body: CameraPane(
           source: _source,
-          guide: widget.template.widthMm / widget.template.heightMm,
+          guide: widget.template,
           onShutter: _shutter,
           onRetry: () => setState(_open),
           busy: _busy,

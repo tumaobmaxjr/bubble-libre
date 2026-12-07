@@ -13,6 +13,7 @@ import '../engine/capture.dart';
 import '../engine/engine.dart';
 import '../widgets/quiz_form.dart' show multiUpIdsOf;
 import '../feedback.dart';
+import '../sheet/template.dart';
 import '../theme.dart';
 import '../widgets/camera_pane.dart';
 import '../widgets/class_dot.dart';
@@ -77,7 +78,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   late int? _classListId = widget.classListId;
   late final ScanFlow _flow;
   Future<CaptureSource>? _source;
-  double? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
+  Template? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
@@ -95,7 +96,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (widget.quizId case final id?) {
       allTemplates(ref.read(dbProvider)).then((all) {
         final t = all[id];
-        if (mounted && t != null) setState(() => _guide = t.widthMm / t.heightMm);
+        if (mounted && t != null) setState(() => _guide = t);
       });
     }
     ref.read(scanFeedbackProvider).mode().then((m) {

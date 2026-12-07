@@ -395,7 +395,8 @@ void main() {
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([]));
     await tester.tap(find.text('Scan the answer sheet'));
     await settle(tester);
-    expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, closeTo(215.9 / 279.4, 1e-9));
+    final guide = tester.widget<CameraPane>(find.byType(CameraPane)).guide!;
+    expect(guide.widthMm / guide.heightMm, closeTo(215.9 / 279.4, 1e-9));
   });
 
   testWidgets('answers still to fix are counted under the title', (tester) async {

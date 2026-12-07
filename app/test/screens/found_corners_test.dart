@@ -1,0 +1,143 @@
+// The camera pane's corner squares: hollow until read, filled on the marker when read (camera-live spec, C).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bubblelibre/engine/capture.dart';
+import 'package:bubblelibre/engine/phone/capture_gate.dart';
+import 'package:bubblelibre/sheet/template.dart';
+import 'package:bubblelibre/widgets/camera_pane.dart';
+import 'package:bubblelibre/widgets/found_corners.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final _template = Template.fromJson(
+    (jsonDecode(File('test/fixtures/sheet_50-abcd.json').readAsStringSync()) as Map)['template'] as Map<String, dynamic>);
+
+/// A reading of the markers at [corners], [dx] frame pixels to the right.
+FrameInfo _read(List<int> corners, {double dx = 0}) => FrameInfo([
+      for (final c in corners)
+        (
+          c * markerBlock + 1,
+          [for (final (x, y) in const [(0, 0), (20, 0), (20, 20), (0, 20)]) Offset(60.0 + c * 40 + x + dx, 200.0 + y)]
+        )
+    ], 300, const Size(360, 640));
+
+void main() {
+  late StreamController<FrameInfo> seen;
+  setUp(() => seen = StreamController.broadcast());
+
+  Future<void> pump(WidgetTester tester, {bool reduced = false, Template? guide, Widget? home}) async {
+    tester.view.physicalSize = const Size(390, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: reduced), child: child!),
+      home: home ??
+          Scaffold(
+              body: CameraPane(
+                  source: Future.value(FakeCaptureSource(Uint8List(0), seen: seen.stream)),
+                  guide: guide,
+                  onShutter: () {},
+                  onRetry: () {})),
+    ));
+    await tester.pump();
+  }
+
+  Future<void> read(WidgetTester tester, FrameInfo info) async {
+    seen.add(info);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Map<int, List<Offset>> filled(WidgetTester tester) =>
+      tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((c) => c.painter).whereType<FoundPainter>().firstOrNull?.quads ??
+      const {};
+
+  List<int> hollow() => [for (var c = 0; c < 4; c++) if (find.byKey(Key('target-$c')).evaluate().isNotEmpty) c];
+
+  testWidgets('the targets sit where the sheet\'s corner squares are: 12 mm, 8 mm in', (tester) async {
+    await pump(tester, guide: _template);
+    final sheet = tester.getRect(find.byKey(const Key('sheet-guide')));
+    final mm = sheet.width / 210;
+    expect(hollow(), [0, 1, 2, 3]);
+    final tl = tester.getRect(find.byKey(const Key('target-0'))), br = tester.getRect(find.byKey(const Key('target-2')));
+    expect(tl.width, closeTo(12 * mm, 0.01));
+    expect(tl.left - sheet.left, closeTo(8 * mm, 0.01));
+    expect(tl.top - sheet.top, closeTo(8 * mm, 0.01));
+    expect(sheet.right - br.right, closeTo(8 * mm, 0.01));
+    expect(sheet.bottom - br.bottom, closeTo(8 * mm, 0.01));
+  });
+
+  testWidgets('two corners read: two filled, the other two stay hollow', (tester) async {
+    await pump(tester, guide: _template);
+    await read(tester, _read([0, 2]));
+    expect(filled(tester).keys, unorderedEquals([0, 2]));
+    expect(hollow(), [1, 3]);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('scan anywhere has no targets, and read corners are still filled', (tester) async {
+    await pump(tester);
+    await read(tester, _read([0, 1, 2]));
+    expect(filled(tester).keys, unorderedEquals([0, 1, 2]));
+    expect(hollow(), isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('two of the same corner (two sheets): nothing is filled', (tester) async {
+    await pump(tester, guide: _template);
+    await read(tester, _read([0, 1]));
+    await read(tester, _read([0, 0, 1]));
+    expect(filled(tester), isEmpty);
+    expect(hollow(), [0, 1, 2, 3]);
+  });
+
+  testWidgets('one missed read does not blink; a corner gone for over a second is hollow again', (tester) async {
+    await pump(tester, guide: _template);
+    await read(tester, _read([0, 1]));
+    await tester.pump(const Duration(milliseconds: 533));
+    await read(tester, _read([1]));
+    await tester.pump(const Duration(milliseconds: 533));
+    expect(filled(tester).keys, unorderedEquals([0, 1])); // 1066 ms after corner 0's reading
+    await read(tester, _read([1]));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(filled(tester).keys, [1]);
+    expect(hollow(), [0, 2, 3]);
+    await tester.pump(const Duration(seconds: 2));
+    expect(filled(tester), isEmpty);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets(reduced ? 'with reduced motion a square jumps' : 'a square glides to its new reading in 0.4 s', (tester) async {
+      await pump(tester, reduced: reduced);
+      await read(tester, _read([0]));
+      final from = filled(tester)[0]!.first.dx;
+      await read(tester, _read([0], dx: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final early = filled(tester)[0]!.first.dx;
+      await tester.pump(const Duration(milliseconds: 320));
+      final to = filled(tester)[0]!.first.dx;
+      expect(to, greaterThan(from + 50));
+      expect(early, reduced ? to : allOf(greaterThan(from), lessThan(to)));
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
+
+  testWidgets('the camera screen holds portrait, and gives rotation back when it closes', (tester) async {
+    final calls = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') calls.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await pump(tester);
+    expect(calls, [
+      ['DeviceOrientation.portraitUp']
+    ]);
+    await pump(tester, home: const SizedBox());
+    await tester.pumpAndSettle();
+    expect(calls.last, isEmpty);
+  });
+}

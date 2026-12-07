@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/capture.dart';
 import '../engine/phone/capture_gate.dart';
+import '../sheet/template.dart';
 import '../theme.dart';
 import 'board_icons.dart';
+import 'found_corners.dart';
 
 /// What sits on the camera picture: the top row's buttons and pill.
 const cameraScrim = Color(0xB80D0F10);
@@ -50,8 +54,8 @@ class CameraPane extends StatefulWidget {
   /// Right of the shutter, e.g. a Done button.
   final Widget? trailing;
 
-  /// Width over height of the cut sheet being scanned; null when the quiz is not known, for a neutral guide.
-  final double? guide;
+  /// The cut sheet being scanned; null when the quiz is not known, for a neutral guide.
+  final Template? guide;
 
   /// Drawn over the guide and under the top row and the card, so a card always paints over it. Given the guide's rect
   /// in the layer's own coordinates and the layer's global top-left, for rects that are global.
@@ -62,6 +66,10 @@ class CameraPane extends StatefulWidget {
 }
 
 class _CameraPaneState extends State<CameraPane> {
+  /// Camera panes on screen: while there is one, the app stays upright.
+  static var _upright = 0;
+  final _readings = CornerReadings();
+  StreamSubscription<void>? _seen;
   var _torch = false, _switching = false;
   CaptureSource? _source;
   CameraOff? _off; // why there is no camera; null while it works or is opening
@@ -73,6 +81,7 @@ class _CameraPaneState extends State<CameraPane> {
   void initState() {
     super.initState();
     _life; // starts listening
+    if (_upright++ == 0) SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     _watch(widget.source);
   }
 
@@ -83,11 +92,16 @@ class _CameraPaneState extends State<CameraPane> {
     _off = null;
     _settingsFailed = false;
     _torch = false;
+    _seen?.cancel();
+    _readings.clear();
     _watch(widget.source);
   }
 
   /// A failed open and a fault after opening both land here: [source] then [CaptureSource.broken].
   void _watch(Future<CaptureSource> source) {
+    source.then((s) {
+      if (mounted && identical(source, widget.source)) _seen = s.seen.listen(_readings.add);
+    }, onError: (Object _) {}); // reported below
     source.then((s) => s.broken).then<void>((_) {}, onError: (Object e) async {
       final off = await cameraOff(e);
       if (mounted && identical(source, widget.source)) setState(() => _off = off);
@@ -113,6 +127,9 @@ class _CameraPaneState extends State<CameraPane> {
   @override
   void dispose() {
     _life.dispose();
+    _seen?.cancel();
+    _readings.dispose();
+    if (--_upright == 0) SystemChrome.setPreferredOrientations([]);
     if (_torch) _source?.setTorch(false).ignore(); // the light must not outlive the screen
     super.dispose();
   }
@@ -161,6 +178,7 @@ class _CameraPaneState extends State<CameraPane> {
         builder: (context, snap) {
           final source = _source = snap.data;
           final off = _off;
+          final inset = MediaQuery.paddingOf(context); // read above the SafeArea, which removes it
           final topRow = Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
                                 child: Row(
@@ -203,10 +221,12 @@ class _CameraPaneState extends State<CameraPane> {
                         bottom: false,
                         child: CustomMultiChildLayout(
                           key: _layoutKey,
-                          delegate: _CameraLayout(),
+                          delegate: _CameraLayout(inset),
                           children: [
                             // a picture only: capture never looks at it
-                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide)))),
+                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide, _readings)))),
+                            // in the preview's own box (behind the system bars too), under the row and any card
+                            if (source != null) LayoutId(id: _Slot.found, child: FoundCorners(_readings, source)),
                             // never shown: the room the tallest hints take, so no hint ever covers the guide
                             LayoutId(
                               id: _Slot.hint,
@@ -391,12 +411,17 @@ class _CameraOffState extends StatelessWidget {
   }
 }
 
-enum _Slot { guide, hint, flight, row, body }
+enum _Slot { guide, found, hint, flight, row, body }
 
 /// The top row, and under it the body (a card or the hint). The guide's box is 16 from the sides; at least 72 from
 /// the top and 8 under the row, which grows when "1 moved" shows; and at least 64 from the foot and 8 over the tallest
 /// hint, so the pills never cover it on a small phone or with big text.
 class _CameraLayout extends MultiChildLayoutDelegate {
+  _CameraLayout(this.inset);
+
+  /// What the SafeArea around this layout took off the camera's box.
+  final EdgeInsets inset;
+
   @override
   void performLayout(Size size) {
     final row = layoutChild(_Slot.row, BoxConstraints.tightFor(width: size.width)).height; // unbounded height, as in a Column
@@ -404,6 +429,10 @@ class _CameraLayout extends MultiChildLayoutDelegate {
     final top = math.max(72.0, row + 8), bottom = math.max(64.0, hint + 24 + 8);
     layoutChild(_Slot.guide, BoxConstraints.tight(Size(math.max(0, size.width - 32), math.max(0, size.height - top - bottom))));
     positionChild(_Slot.guide, Offset(16, top));
+    if (hasChild(_Slot.found)) {
+      layoutChild(_Slot.found, BoxConstraints.tight(Size(size.width + inset.horizontal, size.height + inset.top)));
+      positionChild(_Slot.found, Offset(-inset.left, -inset.top));
+    }
     if (hasChild(_Slot.flight)) {
       layoutChild(_Slot.flight, BoxConstraints.tight(size));
       positionChild(_Slot.flight, Offset.zero);
@@ -413,33 +442,34 @@ class _CameraLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_CameraLayout old) => false;
+  bool shouldRelayout(_CameraLayout old) => old.inset != inset;
 }
 
-/// With an [aspect], the outline of a sheet of that shape, its four corner squares, and the camera outside it
-/// dimmed. Without, four corner brackets that promise no shape. Camera colours, so the same in both themes.
+/// With a [sheet], the outline of its shape, a hollow target where each corner square not yet [read] belongs, and the
+/// camera outside it dimmed. Without, four corner brackets that promise no shape. Camera colours, so the same in both themes.
 class _Guide extends StatelessWidget {
-  const _Guide(this.aspect);
-  final double? aspect;
+  const _Guide(this.sheet, this.read);
+  final Template? sheet;
+  final CornerReadings read;
 
   static const outline = Key('sheet-guide');
 
-  /// One child in each corner, [inset] in from both edges.
-  static List<Widget> _corners(double inset, Widget Function(Alignment) child) => [
+  /// One child in each corner.
+  static List<Widget> _corners(Widget Function(Alignment) child) => [
         for (final a in const [Alignment.topLeft, Alignment.topRight, Alignment.bottomLeft, Alignment.bottomRight])
-          Align(alignment: a, child: Padding(padding: EdgeInsets.all(inset), child: child(a))),
+          Align(alignment: a, child: child(a)),
       ];
 
   @override
   Widget build(BuildContext context) {
-    final ratio = aspect;
-    if (ratio == null) {
+    final t = sheet;
+    if (t == null) {
       const arm = BorderSide(color: Color(0xD9FFFFFF), width: 3);
       const round = Radius.circular(10);
       return Stack(
         key: outline,
         fit: StackFit.expand,
-        children: _corners(0, (a) {
+        children: _corners((a) {
           final top = a.y < 0, left = a.x < 0;
           return Container(
             width: 36,
@@ -464,16 +494,35 @@ class _Guide extends StatelessWidget {
     }
     return Center(
       child: AspectRatio(
-        aspectRatio: ratio,
+        aspectRatio: t.widthMm / t.heightMm,
         child: CustomPaint(
           key: outline,
           painter: const _DimOutside(),
-          child: Container(
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
             decoration: BoxDecoration(border: Border.all(color: const Color(0xBFFFFFFF), width: 2), borderRadius: BorderRadius.circular(8)),
-            child: Stack(
-              fit: StackFit.expand,
-              // the sheet's corner squares, which the hint asks for
-              children: _corners(8, (_) => Container(width: 16, height: 16, decoration: BoxDecoration(color: const Color(0xD9FFFFFF), borderRadius: BorderRadius.circular(2)))),
+            // the sheet's corner squares, which the hint asks for, where and as big as the paper has them
+            child: LayoutBuilder(
+              builder: (context, box) => ValueListenableBuilder(
+                valueListenable: read,
+                builder: (context, found, _) {
+                  final mm = box.maxWidth / t.widthMm;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final MapEntry(key: corner, value: square) in t.markerSquaresMm().entries)
+                        if (!found.containsKey(corner))
+                          Positioned.fromRect(
+                            key: Key('target-$corner'),
+                            rect: Rect.fromPoints(square[0] * mm, square[2] * mm),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(border: Border.all(color: const Color(0xE6FFFFFF), width: 2.5), borderRadius: BorderRadius.circular(2)),
+                            ),
+                          ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

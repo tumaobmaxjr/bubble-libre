@@ -18,6 +18,7 @@ import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
+import 'package:bubblelibre/sheet/template.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,7 +317,7 @@ void main() {
 
   // the layout can't make a 4-per-page quiz yet, so the pane gets the cut sheet's shape directly
   testWidgets('the guide is the shape of the cut sheet: 4 per page', (tester) async {
-    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, onRetry: () {}, guide: 105 / 148.5)), width: 390);
+    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, onRetry: () {}, guide: Template.fromJson(const {'format': 2, 'id': 1, 'name': 'q', 'page': {'width_mm': 105, 'height_mm': 148.5}, 'print': {'paper': 'a4', 'per_page': 4}, 'questions': []}))), width: 390);
     expect(guideSize(tester).width, closeTo(328 * 105 / 148.5, 0.5));
     expect(guideSize(tester).height, closeTo(328, 0.5));
   });
