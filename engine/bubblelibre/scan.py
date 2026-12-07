@@ -453,8 +453,8 @@ def top(px: np.ndarray) -> float:
     return float(np.percentile(px, 90))
 
 
-STROKE = 0.5  # a quarter of the inside under this share of the ink's own darkness: lines with paper between
-TICK = 0.3    # the lightest sector of the inside (`CROSS`) under this share of the darkest: ink on one side only
+STROKE = 0.55  # a quarter of the inside under this share of the ink's own darkness: lines with paper between
+TICK = 0.35   # the lightest sector of the inside (`CROSS`) under this share of the darkest: ink on one side only
 
 
 def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], tops: dict[str, np.ndarray],

@@ -421,3 +421,16 @@ def test_cross_tick_and_outside_circle_say_so(t, kind, reason):
     assert got["q1"] == (reason, [(0, 1)], None)
     assert got["q31"] == (reason, [(0, 1)], ["D"])
     assert "q2" not in got and res.responses["q2"] == "A"
+
+
+@pytest.mark.parametrize("quarter, lightest, unsure", [(0.53, 0.5, True), (0.5, 0.33, True), (0.57, 0.5, False)])
+def test_stroke_bar_is_the_stricter_one(quarter, lightest, unsure):
+    """The owner's call, 2026-12-07: an X or tick is caught at p25 under 0.55 of the ink (p90) or a sector of the
+    inside under 0.35 of the darkest, trading 4.07% of hand-shaded half-kit questions flagged for fewer wide-pen X
+    marks read as shading (ADR-0005). It only ever turns a mark unsure, never a blank."""
+    from bubblelibre.scan import Thresholds, solid_marks
+    th = Thresholds(empty=0.05, filled=0.8, ghost=0.1, low=0.2, high=0.5)
+    sectors = np.linspace(lightest, 1.0, 12).reshape(1, 1, 12)
+    out = solid_marks({"q": np.array([[0.7]])}, {"q": np.array([[quarter]])}, {"q": np.array([[1.0]])},
+                      {"q": sectors}, th)["q"][0, 0]
+    assert out == ((th.low + th.high) / 2 if unsure else 0.7)
