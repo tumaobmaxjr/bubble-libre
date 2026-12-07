@@ -187,6 +187,37 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   the bar (the 6 synthetic misses, 1 silent row); a circle drawn around the outside of the outline is not looked
   for. A cross or a tick that covers the middle reads as a mark or flags as unsure, as before: whether a cross
   means "this one" or "not this one" is the teacher's call.
+- **2026-12-07: review of the circled flag; X and check marks (owner's decisions).** The owner decided: (1) the
+  circled copy stays "B looks circled, not shaded. Which did Ana mean?"; (2) an X or a check inside a bubble is always
+  flagged for the teacher to decide, never read as a mark on its own (an X can mean "not this one"). The review
+  re-ran both corpora (full page read 52.33%, flag 5.99%, half kit 65.78%, 14.67%, 0 silent: as claimed) and measured
+  on synthetic `--realism hard` photos of the sample quiz (single-choice rows, real pencil marks elsewhere; 20 photos
+  per kind, 8 marks each): a wide-pen X read as a sure mark in 86 of 136 read rows and a tick in 28 of 104; a loop
+  drawn round the outside of the outline (radius 2.35-3.2 mm) read as a sure blank in 112 of 112; a light ring hugging
+  the outline (radius 1.95-2.2 mm, grey 70-125) in 71 of 112. Fixes: (a) `solid_marks` also counts as a line a cell
+  whose quarter is under `STROKE` (0.5) of its own ink (90th percentile) or whose inside (`CROSS`, 0.25-0.6 of the
+  radius) has a sector under `TICK` (0.3) of its darkest one (`sector_scores`, 12 sectors); a question whose only
+  unsure cells are such lines is flagged `stroke` ("B has an X or a check, not shading. Which did Ana mean?"), its
+  suggestion leaving the lines out, or `circled` when the cell's ring is darker than its middle (a donut). (b) A loop
+  round the outside: the 4th lightest of 12 sectors of the band 1.13-1.42 radii (clear of the outline's blur and of the
+  next bubble 6 mm on; a row label or a neighbour's mark darkens only a few sectors) set against the sheet's empties
+  like the ring, bar 0.25 of the gap (`CIRCLED_OUT`); flagged `circled`. (c) `CIRCLED` 0.25 → 0.2. The bars, from
+  per-bubble features of every read frame of both corpora: real marks' p25/p90 reach down to 0.52 (full page) and
+  0.37 (half kit; hand-shaded s01 and s07: 0.1% under 0.44), so a bar that catches most crosses costs hand-shaded
+  sheets dearly: p25/p90 < 0.5 or sector < 0.3 adds a flag to 0% of full-page and 1.55% of hand-shaded half-kit
+  questions; < 0.55 or < 0.35 to 0.06% and 4.07%; < 0.6 or < 0.4 to 0.92% and 10.94%. Empty bubbles' outside score
+  reaches 0.226 (full) and 0.383 (half) of the gap, 99.99th percentile 0.19 and 0.22: at 0.25 no question gains a flag.
+  The ring at 0.2 adds 27 (0.11%) and 41 (0.12%). After, same photos: crosses read as a sure mark 86 → 46 (all wide
+  pen, 0.4-0.9 mm: at photo resolution as streaky as hand shading), ticks 28 → 0, outside loops read blank 112 → 11
+  (radius under 2.55 mm, inside the outline's blur), hugging rings read blank 71 → 59 (on the printed outline itself,
+  radius ≥ 2.05 mm: pencil over the printed black adds no darkness, and no darkness bar can see it); shaded marks 85
+  read, none flagged. Corpora: full page read 52.33% both, flag 5.99% → 6.10%, 0 silent; half kit read 65.78% both,
+  flag 14.67% → 14.95% (glare 16.44% → 16.80%), 0 silent. Still open, for the owner: a wide-pen X still reads as a
+  mark (a stricter bar costs 4-11% of hand-shaded questions, above); an X over a shaded bubble reads as that mark;
+  a ring drawn on the outline itself, or hugging it from outside, reads blank. Tests:
+  `test_circled_or_unshaded_mark_is_never_a_sure_blank` (now also light hugging and outside rings, wide-pen X and
+  tick, and X and tick must be flagged), `test_cross_tick_and_outside_circle_say_so`; phone parity photo
+  `synth-2200-strokes` now also carries an X, a tick and an outside loop.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

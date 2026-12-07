@@ -353,14 +353,14 @@ def donut(img, c, hole_mm, gray=70, r_mm=2.0):
     cv2.circle(img, (_px(c[0]), _px(c[1])), _px(hole_mm / 2), 255, -1, cv2.LINE_AA, 4)
 
 
-def tick(img, c, gray=50):
-    stroke(img, None, (c[0] - 1.4, c[1]), (c[0] - 0.4, c[1] + 1.2), gray, 0.6)
-    stroke(img, None, (c[0] - 0.4, c[1] + 1.2), (c[0] + 1.6, c[1] - 1.5), gray, 0.6)
+def tick(img, c, gray=50, w=0.6):
+    stroke(img, None, (c[0] - 1.4, c[1]), (c[0] - 0.4, c[1] + 1.2), gray, w)
+    stroke(img, None, (c[0] - 0.4, c[1] + 1.2), (c[0] + 1.6, c[1] - 1.5), gray, w)
 
 
-def cross(img, c, gray=50, s=1.5):
-    stroke(img, None, (c[0] - s, c[1] - s), (c[0] + s, c[1] + s), gray, 0.6)
-    stroke(img, None, (c[0] - s, c[1] + s), (c[0] + s, c[1] - s), gray, 0.6)
+def cross(img, c, gray=50, s=1.5, w=0.6):
+    stroke(img, None, (c[0] - s, c[1] - s), (c[0] + s, c[1] + s), gray, w)
+    stroke(img, None, (c[0] - s, c[1] + s), (c[0] + s, c[1] - s), gray, w)
 
 
 NOT_SHADED = {
@@ -374,7 +374,13 @@ NOT_SHADED = {
     "donut 2.5 mm": lambda img, c: donut(img, c, 2.5, r_mm=2.1),
     "cross": cross,
     "tick": tick,
+    "light ring hugging the outline": lambda img, c: ring(img, c, 2.0, 0.3, gray=110),
+    "circle round the outside": lambda img, c: ring(img, c, 2.9, 0.35),
+    "light circle round the outside": lambda img, c: ring(img, c, 2.7, 0.35, gray=110),
+    "wide-pen cross": lambda img, c: cross(img, c, gray=40, s=1.3, w=0.8),
+    "wide-pen tick": lambda img, c: tick(img, c, gray=40, w=0.8),
 }
+NEVER_READ = {"cross", "tick", "wide-pen cross", "wide-pen tick"}  # the owner's call, 2026-12-07: the teacher decides
 CIRCLED_IN = [("q1", 0, 1, "B"), ("q31", 0, 1, ["B", "D"]), ("student_id", 7, 5, "123457")]
 
 
@@ -383,14 +389,14 @@ CIRCLED_IN = [("q1", 0, 1, "B"), ("q31", 0, 1, ["B", "D"]), ("student_id", 7, 5,
 def test_circled_or_unshaded_mark_is_never_a_sure_blank(t, kind, seed):
     """Fill scores sample the inner 60% of the radius: a bubble circled inside its outline, or shaded around a white
     middle, left that disk paper and read as a sure blank (ADR-0005, review of c9f40c1). It is flagged, or read
-    as the mark it is; never a blank."""
+    as the mark it is; never a blank. An X or a tick is always flagged: it may mean "not this one"."""
     marks = {("student_id", d, c): "pencil" for c, d in enumerate([1, 2, 3, 4, 5])} | {("q31", 0, 3): "pencil"}
     img = marked(t, marks, seed=seed)
     for qid, r, c, _ in CIRCLED_IN:
         NOT_SHADED[kind](img, t.question(qid).centers[r, c])
     res = scan(shoot(img, seed=seed, shadow=False), t)
     for qid, _, _, want in CIRCLED_IN:
-        assert qid in res.flagged() or res.responses[qid] == want, (qid, res.responses[qid])
+        assert qid in res.flagged() or (kind not in NEVER_READ and res.responses[qid] == want), (qid, res.responses[qid])
 
 
 def test_circled_bubble_says_so(t):
@@ -400,3 +406,18 @@ def test_circled_bubble_says_so(t):
     res = scan(shoot(img, seed=3, shadow=False), t)
     assert [(f.reason, f.cells) for f in res.flags if f.question_id == "q1"] == [("circled", [(0, 1)])]
     assert "q2" not in res.flagged() and res.responses["q2"] == "A"
+
+
+@pytest.mark.parametrize("kind, reason", [("wide-pen cross", "stroke"), ("wide-pen tick", "stroke"),
+                                          ("circle round the outside", "circled")])
+def test_cross_tick_and_outside_circle_say_so(t, kind, reason):
+    """An X or a tick gets its own reason, and a loop round the outside of the outline is circled too, so the check
+    screen can say what it saw (ADR-0005, 2026-12-07). The suggestion leaves the X out: never read on its own."""
+    img = marked(t, {("q2", 0, 0): "pencil", ("q31", 0, 3): "pencil"})
+    NOT_SHADED[kind](img, t.question("q1").centers[0, 1])
+    NOT_SHADED[kind](img, t.question("q31").centers[0, 1])
+    res = scan(shoot(img, seed=3, shadow=False), t)
+    got = {f.question_id: (f.reason, f.cells, f.suggestion) for f in res.flags}
+    assert got["q1"] == (reason, [(0, 1)], None)
+    assert got["q31"] == (reason, [(0, 1)], ["D"])
+    assert "q2" not in got and res.responses["q2"] == "A"

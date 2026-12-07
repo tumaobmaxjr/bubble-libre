@@ -77,14 +77,14 @@
   },
   {
    "question": "q1",
-   "reason": "ambiguous",
+   "reason": "stroke",
    "cells": [
     [
      0,
      1
     ]
    ],
-   "suggestion": "B"
+   "suggestion": null
   },
   {
    "question": "q3",
@@ -99,18 +99,51 @@
   },
   {
    "question": "q4",
-   "reason": "ambiguous",
+   "reason": "circled",
    "cells": [
     [
      0,
      2
     ]
    ],
-   "suggestion": "C"
+   "suggestion": null
+  },
+  {
+   "question": "q5",
+   "reason": "stroke",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q6",
+   "reason": "stroke",
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q7",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": null
   },
   {
    "question": "q31",
-   "reason": "ambiguous",
+   "reason": "stroke",
    "cells": [
     [
      0,
@@ -138,10 +171,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.05,
-  "filled": 0.54,
-  "ghost": 0.124,
-  "low": 0.222,
-  "high": 0.369
+  "filled": 0.534,
+  "ghost": 0.123,
+  "low": 0.219,
+  "high": 0.365
  },
  "template": "sample-quiz",
  "label": {
@@ -163,7 +196,10 @@
     "B",
     "D"
    ],
-   "student_id": "123457"
+   "student_id": "123457",
+   "q5": null,
+   "q6": null,
+   "q7": "D"
   },
   "expect_flags": [
    "q1",
@@ -171,6 +207,9 @@
    "q31",
    "q33",
    "q4",
+   "q5",
+   "q6",
+   "q7",
    "student_id"
   ]
  }

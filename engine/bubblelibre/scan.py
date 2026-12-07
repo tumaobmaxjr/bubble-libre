@@ -48,7 +48,7 @@ MAX_MARKER_FIT_MM = 2.0
 @dataclass
 class Flag:
     question_id: str
-    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded | circled
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded | circled | stroke
     cells: list[tuple[int, int]]  # (row, col) bubbles involved
     suggestion: Any = None  # the engine's best guess, for the teacher to confirm
 
@@ -277,6 +277,40 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
     return out
 
 
+SECTORS = 12          # sector_scores splits a band round each bubble into this many
+OUTSIDE = (1.13, 1.42)  # band just outside the printed outline, in radii: clear of it and of the next bubble (6 mm on)
+OPEN = 3              # a loop round the outside darkens all but at most this many sectors of that band
+CROSS = (0.25, 0.6)   # band inside the bubble, in radii, whose sectors tell lines from shading (`solid_marks`)
+
+
+def sector_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
+                  band: tuple[float, float]) -> dict[str, np.ndarray]:
+    """Mean darkness of each of SECTORS sectors of a band round each bubble (radii `band`), sorted: lightest first.
+    Shading or a drawn loop darkens every sector; a tick, an X, a label or a neighbour's mark only some
+    (ADR-0005, 2026-12-07)."""
+    rb = t.bubble_d_mm / 2 * PX_PER_MM
+    R = int(np.ceil(band[1] * rb))
+    yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
+    rr = np.sqrt(xx**2 + yy**2)
+    mask = (rr > band[0] * rb) & (rr <= band[1] * rb)
+    sector = ((np.arctan2(yy, xx) + np.pi) / (2 * np.pi) * SECTORS).astype(int)[mask] % SECTORS
+    n = np.bincount(sector, minlength=SECTORS)
+    h, w = dark.shape
+    out = {}
+    for q in t.questions:
+        dx, dy = shifts.get(q.id, (0.0, 0.0))
+        scores = np.zeros((*q.shape, SECTORS))
+        for r in range(q.shape[0]):
+            for c in range(q.shape[1]):
+                x, y = q.centers[r, c] * PX_PER_MM
+                cx, cy = int(round(x + dx)), int(round(y + dy))
+                if R <= cx < w - R and R <= cy < h - R:
+                    px = dark[cy - R : cy + R + 1, cx - R : cx + R + 1][mask]
+                    scores[r, c] = np.sort(np.bincount(sector, px, SECTORS) / n)
+        out[q.id] = scores
+    return out
+
+
 MAX_FLAGGED_FRACTION = 0.4  # above this share of photo-problem flags, ask for a retake (normal sheets: <= 0.22)
 MIN_RETAKE_FLAGS = 5        # never blame the photo for fewer unclear marks than this (small quizzes)
 PHOTO_REASONS = ("ambiguous", "low_contrast")  # flags a better photo could fix; double marks etc. are on the paper
@@ -414,26 +448,48 @@ def quarter(px: np.ndarray) -> float:
     return float(np.percentile(px, 25))
 
 
-def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], th: Thresholds) -> dict[str, np.ndarray]:
+def top(px: np.ndarray) -> float:
+    """The darkness a tenth of a bubble's inside reaches: the ink's own (fill_scores stat)."""
+    return float(np.percentile(px, 90))
+
+
+STROKE = 0.5  # a quarter of the inside under this share of the ink's own darkness: lines with paper between
+TICK = 0.3    # the lightest sector of the inside (`CROSS`) under this share of the darkest: ink on one side only
+
+
+def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], tops: dict[str, np.ndarray],
+                sectors: dict[str, np.ndarray], th: Thresholds) -> dict[str, np.ndarray]:
     """A bubble that scores as a mark while a quarter of its inside is still paper is a line or a tick through it,
     not a shaded mark: score it unsure, so it is flagged, never read. Real marks keep that quarter above `low`
-    (corpora, 2026-12-06: lowest 0.08 of the low-high gap); a pen line through a blank drops far under it."""
+    (corpora, 2026-12-06: lowest 0.08 of the low-high gap); a pen line through a blank drops far under it. A wide
+    pen's X or tick can darken that quarter too, but leaves it far lighter than its own ink (`tops`), or a sector of
+    the inside nearly paper (`sectors`, CROSS): the same (ADR-0005, 2026-12-07)."""
     unsure = (th.low + th.high) / 2
-    return {qid: np.where((s >= th.high) & (quarters[qid] < th.low), unsure, s) for qid, s in scores.items()}
-
-
-CIRCLED = 0.25  # a ring this share of the sheet's empty-to-mark gap darker than an empty bubble's: a circle, not paper
-
-
-def circled(scores: dict[str, np.ndarray], rings: dict[str, np.ndarray], th: Thresholds) -> dict[str, list]:
-    """Cells left blank in the middle (under `low`) whose band towards the outline is dark: circled, or shaded
-    around a white middle. The middle alone reads a sure blank, so they are flagged (ADR-0005, 2026-12-07). The
-    printed outline's bleed into the band is the same on every empty bubble, so the sheet's empties set the base."""
-    empty = np.concatenate([r[s < th.low] for s, r in zip(scores.values(), rings.values())])
-    base = float(np.median(empty)) if empty.size else 0.0
-    bar = base + CIRCLED * (th.filled - th.empty)
-    return {qid: [tuple(map(int, rc)) for rc in np.argwhere((s < th.low) & (rings[qid] >= bar))]
+    return {qid: np.where((s >= th.high) & ((quarters[qid] < th.low) | (quarters[qid] < STROKE * tops[qid])
+                                            | (sectors[qid][..., 0] < TICK * sectors[qid][..., -1])), unsure, s)
             for qid, s in scores.items()}
+
+
+CIRCLED = 0.2  # a ring this share of the sheet's empty-to-mark gap darker than an empty bubble's: a circle, not paper
+CIRCLED_OUT = 0.25  # the same for the band outside the outline (`sector_scores`, OUTSIDE, OPEN)
+
+
+def circled(scores: dict[str, np.ndarray], rings: dict[str, np.ndarray], th: Thresholds,
+            outsides: dict[str, np.ndarray] | None = None) -> dict[str, list]:
+    """Cells left blank in the middle (under `low`) whose band towards the outline is dark: circled, or shaded
+    around a white middle; or with a loop drawn round the outside of the outline. The middle alone reads a sure
+    blank, so they are flagged (ADR-0005, 2026-12-07). The printed outline's bleed into the band is the same on
+    every empty bubble, so the sheet's empties set the base."""
+    gap = th.filled - th.empty
+
+    def dark(bands, share):
+        empty = np.concatenate([b[s < th.low] for s, b in zip(scores.values(), bands.values())])
+        bar = (float(np.median(empty)) if empty.size else 0.0) + share * gap
+        return {qid: (s < th.low) & (bands[qid] >= bar) for qid, s in scores.items()}
+
+    inside = dark(rings, CIRCLED)
+    out = dark(outsides, CIRCLED_OUT) if outsides is not None else inside
+    return {qid: [tuple(map(int, rc)) for rc in np.argwhere(inside[qid] | out[qid])] for qid in scores}
 
 
 # ---------------------------------------------------------------------------
@@ -607,21 +663,34 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     contrast = outline_contrast(dark, t, shifts)
     bright = brightest_channel(image)
     blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
-    scores = compensate_contrast(fill_scores(dark, t, shifts), contrast)
-    th = sheet_thresholds(np.concatenate([s.ravel() for s in scores.values()]))
-    scores = solid_marks(scores, compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast), th)
+    raw = compensate_contrast(fill_scores(dark, t, shifts), contrast)
+    th = sheet_thresholds(np.concatenate([s.ravel() for s in raw.values()]))
+    scores = solid_marks(raw, compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast),
+                         compensate_contrast(fill_scores(dark, t, shifts, stat=top), contrast),
+                         sector_scores(dark, t, shifts, CROSS), th)
     # a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
     far = {qid for qid, (dx, dy) in shifts.items() if max(abs(dx), abs(dy)) >= FAR_SHIFT_MM * PX_PER_MM}
     if far:
         plain = solid_marks(compensate_contrast(fill_scores(dark, t, {}), contrast),
-                            compensate_contrast(fill_scores(dark, t, {}, stat=quarter), contrast), th)
+                            compensate_contrast(fill_scores(dark, t, {}, stat=quarter), contrast),
+                            compensate_contrast(fill_scores(dark, t, {}, stat=top), contrast),
+                            sector_scores(dark, t, {}, CROSS), th)
     washed = marker_ink(dark, t) < WASHED_INK
-    circles = circled(scores, compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast), th)
+    rings = compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast)
+    circles = circled(scores, rings, th,
+                      compensate_contrast({qid: v[..., OPEN] for qid, v in
+                                           sector_scores(dark, t, shifts, OUTSIDE).items()}, contrast))
 
     responses, flags = {}, []
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
+        lines = [tuple(map(int, rc)) for rc in np.argwhere(scores[q.id] != raw[q.id])]
+        if lines and all(set(f.cells) <= set(lines) for f in fl):  # only the lines are unsure: say what they are
+            # ink round a lighter middle is a circle or a donut; an X, a tick or a line darkens the middle most
+            reason = "circled" if all(rings[q.id][rc] >= raw[q.id][rc] for rc in lines) else "stroke"
+            fl = [Flag(q.id, reason, lines, read_question(q, np.where(scores[q.id] != raw[q.id], 0.0,
+                                                                      scores[q.id]), th)[0])]
         if not fl and circles[q.id]:  # the middle reads blank, the ring doesn't: not a sure blank
             fl = [Flag(q.id, "circled", circles[q.id], value)]
         if not fl and q.id in far:
