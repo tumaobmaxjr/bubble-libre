@@ -52,7 +52,8 @@ class PhoneEngine implements Engine {
       final blown = clipped(alignedBright, plateau(bright), t, shifts);
       final raw = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in raw.values) for (final row in s) ...row]);
-      final scores = solidMarks(raw, compensateContrast(quarterScores(dark, t, shifts), contrast), th);
+      final scores = solidMarks(raw, compensateContrast(quarterScores(dark, t, shifts), contrast),
+          compensateContrast(topScores(dark, t, shifts), contrast), sectorScores(dark, t, shifts, crossBand), th);
       // a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
       final far = {
         for (final MapEntry(key: qid, value: (dx, dy)) in shifts.entries)
@@ -61,15 +62,32 @@ class PhoneEngine implements Engine {
       final plain = far.isEmpty
           ? null
           : solidMarks(compensateContrast(fillScores(dark, t, {}), contrast),
-              compensateContrast(quarterScores(dark, t, {}), contrast), th);
+              compensateContrast(quarterScores(dark, t, {}), contrast), compensateContrast(topScores(dark, t, {}), contrast),
+              sectorScores(dark, t, {}, crossBand), th);
       final washed = markerInk(dark, t) < washedInk;
-      final circles = circled(scores, compensateContrast(fillScores(dark, t, shifts, ring: true), contrast), th);
+      final rings = compensateContrast(fillScores(dark, t, shifts, ring: true), contrast);
+      final circles = circled(scores, rings, th,
+          compensateContrast({
+            for (final MapEntry(key: qid, value: v) in sectorScores(dark, t, shifts, outsideBand).entries)
+              qid: [for (final row in v) [for (final sec in row) sec[openSectors]]]
+          }, contrast));
 
       final responses = <String, Object?>{};
       final flags = <Flag>[];
       for (final q in t.questions) {
         var (value, fl) = readQuestion(q, scores[q.id]!, th);
         responses[q.id] = value;
+        final s = scores[q.id]!, r0 = raw[q.id]!;
+        final lines = [
+          for (var r = 0; r < s.length; r++) for (var c = 0; c < s[r].length; c++) if (s[r][c] != r0[r][c]) (r, c)
+        ];
+        // only the lines are unsure: say what they are, and leave them out of the suggestion
+        if (lines.isNotEmpty && fl.every((f) => f.cells.every(lines.contains))) {
+          final without = [for (var r = 0; r < s.length; r++) [for (var c = 0; c < s[r].length; c++) s[r][c] != r0[r][c] ? 0.0 : s[r][c]]];
+          // ink round a lighter middle is a circle or a donut; an X, a tick or a line darkens the middle most
+          final reason = lines.every((rc) => rings[q.id]![rc.$1][rc.$2] >= r0[rc.$1][rc.$2]) ? 'circled' : 'stroke';
+          fl = [Flag(questionId: q.id, reason: reason, cells: lines, suggestion: readQuestion(q, without, th).$1)];
+        }
         // the middle reads blank, the ring doesn't: not a sure blank
         if (fl.isEmpty && circles[q.id]!.isNotEmpty) {
           fl = [Flag(questionId: q.id, reason: 'circled', cells: circles[q.id]!, suggestion: value)];

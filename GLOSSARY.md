@@ -113,7 +113,9 @@ _Avoid:_ answer (ambiguous with the answer key).
 `erased`, `invalid_rank`, `low_contrast` (glare or overexposure washed out that
 area), `faded` (left blank on a sheet whose printed black came out light, from a photocopy, dim light or
 overexposure, so a light mark may be lost; never forces a retake), `circled` (the middle of a bubble is paper but the band
-inside its outline is dark: circled, or shaded around a white middle). The teacher confirms or corrects it. See ADR-0005.
+inside its outline, or a loop round the outside of it, is dark: circled, or shaded around a white middle), `stroke` (an X,
+a check or a line through a bubble, not shading: never read as a mark on its own, as an X may mean "not this one"). The
+teacher confirms or corrects it. See ADR-0005.
 _Avoid:_ warning, error.
 
 **Outline contrast**

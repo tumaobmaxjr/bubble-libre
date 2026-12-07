@@ -190,5 +190,8 @@ void main() {
     // a bubble circled or shaded around a white middle, not filled in (ADR-0005, 2026-12-07)
     expect(flagSentence(Flag(questionId: q.id, reason: 'circled', cells: [(7, 5)], suggestion: '12345'), q, 'Ana'),
         '7 looks circled, not shaded. Which did Ana mean?');
+    // an X or a tick is never read on its own: it may mean "not this one" (the owner's call, 2026-12-07)
+    expect(flagSentence(Flag(questionId: q.id, reason: 'stroke', cells: [(7, 5)], suggestion: null), q, 'Ana'),
+        '7 has an X or a check, not shading. Which did Ana mean?');
   });
 }

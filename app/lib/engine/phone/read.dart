@@ -25,7 +25,10 @@ const double whiteMargin = 0.9;
 const double blackInk = 40;
 const double midTone = 180; // outlines' median ring grey above this: an exposure gain, not a white sheet
 const double washedInk = 0.65; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
-const double circledShare = 0.25; // scan.py CIRCLED: a ring this share of the empty-to-mark gap darker is a circle
+const double circledShare = 0.2; // scan.py CIRCLED: a ring this share of the empty-to-mark gap darker is a circle
+const double circledOutShare = 0.25; // scan.py CIRCLED_OUT: the same for the band outside the outline
+const double strokeShare = 0.55; // scan.py STROKE: a quarter of the inside under this share of the ink: lines
+const double tickShare = 0.35; // scan.py TICK: the inside's lightest sector under this share of its darkest
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
@@ -51,38 +54,51 @@ bool misaligned(Map<String, (double, double)> shifts) {
   return far >= maxFarFraction * math.max(shifts.length, 1);
 }
 
-/// A bubble that scores as a mark while a quarter of its inside is still paper is a line or a tick through it, not
-/// a shaded mark: score it unsure, so it is flagged, never read (scan.py `solid_marks`, ADR-0005).
-Map<String, List<List<double>>> solidMarks(
-    Map<String, List<List<double>>> scores, Map<String, List<List<double>>> quarters, Thresholds th) {
+/// A bubble that scores as a mark while a quarter of its inside is still paper, or far lighter than its own ink
+/// ([tops]), or with a sector of its inside nearly paper ([sectors]), is a line, an X or a tick through it, not a
+/// shaded mark: score it unsure, so it is flagged, never read (scan.py `solid_marks`, ADR-0005).
+Map<String, List<List<double>>> solidMarks(Map<String, List<List<double>>> scores,
+    Map<String, List<List<double>>> quarters, Map<String, List<List<double>>> tops,
+    Map<String, List<List<List<double>>>> sectors, Thresholds th) {
   final unsure = (th.low + th.high) / 2;
+  bool line(String qid, int r, int c) {
+    final q = quarters[qid]![r][c], sec = sectors[qid]![r][c];
+    return q < th.low || q < strokeShare * tops[qid]![r][c] || sec.first < tickShare * sec.last;
+  }
+
   return {
     for (final MapEntry(key: qid, value: s) in scores.entries)
       qid: [
         for (var r = 0; r < s.length; r++)
-          [for (var c = 0; c < s[r].length; c++) s[r][c] >= th.high && quarters[qid]![r][c] < th.low ? unsure : s[r][c]]
+          [for (var c = 0; c < s[r].length; c++) s[r][c] >= th.high && line(qid, r, c) ? unsure : s[r][c]]
       ]
   };
 }
 
 /// Cells left blank in the middle (under `low`) whose band towards the outline is dark: circled, or shaded around a
-/// white middle (scan.py `circled`, ADR-0005). The sheet's empty bubbles set the base, as the outline bleeds into
-/// every band alike.
+/// white middle; or with a loop drawn round the outside of the outline ([outsides]) (scan.py `circled`, ADR-0005).
+/// The sheet's empty bubbles set the base, as the outline bleeds into every band alike.
 Map<String, List<(int, int)>> circled(
-    Map<String, List<List<double>>> scores, Map<String, List<List<double>>> rings, Thresholds th) {
-  final empty = <double>[
-    for (final MapEntry(key: qid, value: s) in scores.entries)
-      for (var r = 0; r < s.length; r++)
-        for (var c = 0; c < s[r].length; c++)
-          if (s[r][c] < th.low) rings[qid]![r][c]
-  ]..sort();
-  final bar = (empty.isEmpty ? 0.0 : _median(empty)) + circledShare * (th.filled - th.empty);
+    Map<String, List<List<double>>> scores, Map<String, List<List<double>>> rings, Thresholds th,
+    [Map<String, List<List<double>>>? outsides]) {
+  double bar(Map<String, List<List<double>>> bands, double share) {
+    final empty = <double>[
+      for (final MapEntry(key: qid, value: s) in scores.entries)
+        for (var r = 0; r < s.length; r++)
+          for (var c = 0; c < s[r].length; c++)
+            if (s[r][c] < th.low) bands[qid]![r][c]
+    ]..sort();
+    return (empty.isEmpty ? 0.0 : _median(empty)) + share * (th.filled - th.empty);
+  }
+
+  final inside = bar(rings, circledShare), out = outsides == null ? null : bar(outsides, circledOutShare);
   return {
     for (final MapEntry(key: qid, value: s) in scores.entries)
       qid: [
         for (var r = 0; r < s.length; r++)
           for (var c = 0; c < s[r].length; c++)
-            if (s[r][c] < th.low && rings[qid]![r][c] >= bar) (r, c)
+            if (s[r][c] < th.low && (rings[qid]![r][c] >= inside || (out != null && outsides![qid]![r][c] >= out)))
+              (r, c)
       ]
   };
 }

@@ -65,7 +65,7 @@ class Flag {
 
   final String questionId;
 
-  /// ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded | circled (GLOSSARY.md)
+  /// ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded | circled | stroke (GLOSSARY.md)
   final String reason;
 
   /// (row, col) bubbles involved.

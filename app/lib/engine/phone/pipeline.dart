@@ -260,6 +260,56 @@ double _meanAt(Float32List img, int w, int cx, int cy, List<(int, int)> offsets)
 Map<String, List<List<double>>> quarterScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts) =>
     fillScores(dark, t, shifts, stat: (v) => _percentile(v, 25));
 
+/// The darkness a tenth of each bubble's inside reaches, the ink's own: scan.py `fill_scores(..., stat=top)`.
+Map<String, List<List<double>>> topScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts) =>
+    fillScores(dark, t, shifts, stat: (v) => _percentile(v, 90));
+
+const int sectors = 12; // sectorScores splits a band round each bubble into this many (scan.py SECTORS)
+const outsideBand = (1.13, 1.42); // just outside the printed outline, in radii (scan.py OUTSIDE)
+const int openSectors = 3; // a loop round the outside darkens all but at most this many sectors (scan.py OPEN)
+const crossBand = (0.25, 0.6); // inside the bubble: its sectors tell lines from shading (scan.py CROSS)
+
+/// Mean darkness of each of [sectors] sectors of a band round each bubble (radii [band]), sorted lightest first:
+/// scan.py `sector_scores`. Shading or a drawn loop darkens every sector; a tick, an X or a label only some.
+Map<String, List<List<List<double>>>> sectorScores(
+    cv.Mat dark, Template t, Map<String, (double, double)> shifts, (double, double) band) {
+  final rb = t.bubbleDiameterMm / 2 * pxPerMm;
+  final big = (band.$2 * rb).ceil();
+  final offsets = <(int, int, int)>[];
+  for (var y = -big; y <= big; y++) {
+    for (var x = -big; x <= big; x++) {
+      final rr = math.sqrt(x * x + y * y);
+      if (rr > band.$1 * rb && rr <= band.$2 * rb) {
+        offsets.add((x, y, ((math.atan2(y, x) + math.pi) / (2 * math.pi) * sectors).toInt() % sectors));
+      }
+    }
+  }
+  final n = List.filled(sectors, 0);
+  for (final (_, _, k) in offsets) {
+    n[k]++;
+  }
+  final w = dark.cols, h = dark.rows, px = _floats(dark);
+  return {
+    for (final q in t.questions)
+      q.id: [
+        for (final row in q.centers)
+          [
+            for (final p in row)
+              () {
+                final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);
+                final cx = pyRound(p.dx * pxPerMm + dx), cy = pyRound(p.dy * pxPerMm + dy);
+                if (!(big <= cx && cx < w - big && big <= cy && cy < h - big)) return List.filled(sectors, 0.0);
+                final sum = List.filled(sectors, 0.0);
+                for (final (x, y, k) in offsets) {
+                  sum[k] += px[(cy + y) * w + cx + x];
+                }
+                return [for (var k = 0; k < sectors; k++) sum[k] / n[k]]..sort();
+              }()
+          ]
+      ]
+  };
+}
+
 const double core = 0.6; // fill scores sample this share of the radius: the printed outline stays out
 const double ringEdge = 0.9; // ring scores sample core..ringEdge of the radius (scan.py RING)
 
