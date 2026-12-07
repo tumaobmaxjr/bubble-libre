@@ -43,6 +43,7 @@ class BoardIcons {
   static final search = BoardIcon._([_circle(11, 11, 6.5), 'M16 16l4.5 4.5']);
   static final pencil = BoardIcon._(['M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z']);
   static final trash = BoardIcon._(['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13']);
+  static final tree = BoardIcon._(['M12 3l6 8h-3l4 6H5l4-6H6z', 'M12 17v4']);
   static final plus = BoardIcon._(['M12 5v14M5 12h14']);
   static final check = BoardIcon._(['M5 12.5l4.5 4.5L19 7.5']);
   static final arrowDown = BoardIcon._(['M12 5v14M6 13l6 6 6-6']);

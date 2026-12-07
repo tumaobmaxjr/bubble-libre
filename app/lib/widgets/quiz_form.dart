@@ -1157,13 +1157,14 @@ class _QuizFormState extends State<QuizForm> {
       final why = locked ? 'Locked: sheets are out there' : _v.perPageWhyNot(n);
       final on = _v.perPage == n;
       final color = on ? p.paper : p.ink;
+      final cue = on ? p.paper : p.passed;
       return Expanded(
         child: Semantics(
           inMutuallyExclusiveGroup: true,
           checked: on,
           button: true,
           enabled: why == null,
-          label: '$n per page, $small${why == null ? '' : '. $why'}',
+          label: '$n per page, $small${n == 2 ? ', saves paper and trees' : ''}${why == null ? '' : '. $why'}',
           excludeSemantics: true,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -1172,11 +1173,17 @@ class _QuizFormState extends State<QuizForm> {
               opacity: why == null || on ? 1 : .4,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), // clear of the pill's round ends
                 alignment: Alignment.center,
                 decoration: on ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
                 child: Column(mainAxisSize: MainAxisSize.min, spacing: 1, children: [
                   Text(big, style: sheetText(16, weight: FontWeight.w800, color: color)),
                   Text(small, textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: color)),
+                  if (n == 2)
+                    Wrap(crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, spacing: 4, children: [
+                      BoardIcons.tree(size: MediaQuery.textScalerOf(context).scale(14), color: cue),
+                      Text('saves paper and trees', textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: cue)),
+                    ]),
                 ]),
               ),
             ),
@@ -1192,7 +1199,7 @@ class _QuizFormState extends State<QuizForm> {
         Container(
           padding: const EdgeInsets.all(4),
           decoration: ShapeDecoration(color: p.soft, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-          child: Row(spacing: 4, children: [seg(1, '1', 'full page'), seg(2, '2', 'cut in half')]),
+          child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [seg(1, '1', 'full page'), seg(2, '2', 'cut in half')])),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 6),

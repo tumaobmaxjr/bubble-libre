@@ -694,6 +694,7 @@ void main() {
     });
 
     testWidgets('per page is locked once printed or scanned', (tester) async {
+      final handle = tester.ensureSemantics();
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
       final cls = (await tester.runAsync(() => db.addClassList('Kamagong')))!;
@@ -701,6 +702,8 @@ void main() {
       await _pump(tester, db, id);
       await _tap(tester, 'More options');
       expect(find.text('Locked: sheets are out there'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half, saves paper and trees\. Locked')), findsOneWidget);
+      handle.dispose();
       await tester.tap(find.text('cut in half'));
       await settle(tester);
       await _tap(tester, 'Save changes');
