@@ -600,8 +600,10 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
-        if not fl and q.id in far and read_question(q, plain[q.id], th)[0] != value:
-            fl = [Flag(q.id, "ambiguous", [], value)]
+        if not fl and q.id in far:
+            in_place, in_place_fl = read_question(q, plain[q.id], th)
+            if in_place_fl or in_place != value:  # an unsure row in place reads None, like a snapped blank
+                fl = [Flag(q.id, "ambiguous", [], value)]
         if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         if washed and not fl and blank(value):  # a faint mark may have washed out with the ink: not a sure blank

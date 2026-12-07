@@ -153,6 +153,14 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   parity photo `synth-2200-strokes`. Untested: two crossing lines (an X) or a thick tick may cover more than
   three quarters of a bubble and pass as a mark; a single-choice row then still has its one-per-row check, a
   multi-select row has not.
+  *Review, 2026-12-07.* The far-shift check compared values only, and an unsure row reads None like a blank: a
+  row snapped onto paper read a clean None while in place it held a 0.33 mark (low 0.23, high 0.40), and stayed a
+  sure blank. A far-shifted question is now also flagged when its in-place read is flagged
+  (`test_far_shift_onto_paper_is_flagged_when_the_row_in_place_is_unsure`); full page flag 5.93% → 5.95%, half kit
+  14.57% both, 0 silent, read rates unchanged. The new kernel moves 0.06% of real single-choice shifts by more
+  than 0.5 mm and no ID shift, and fits neighbours as well as the old one. Still open, older than sheet-100: fill
+  scores sample the inner 60% of the radius, so a bubble circled inside its outline, or shaded around a white
+  middle wider than ~1.4 mm, reads as a sure blank (synthetic: ring 110 of 165 rows silent, base 132).
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

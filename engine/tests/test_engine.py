@@ -313,6 +313,18 @@ def test_far_shift_that_changes_the_read_is_flagged(t, monkeypatch):
     assert "q31" in res.flagged(), res.responses["q31"]
 
 
+def test_far_shift_onto_paper_is_flagged_when_the_row_in_place_is_unsure(t, monkeypatch):
+    """Snapped onto paper, a row reads a clean blank; read in place, its unsure mark reads None with a flag. Both
+    values are None, so comparing values alone kept the snapped blank as sure (review of 7fd023d, 2026-12-07)."""
+    import sys
+    scan_mod = sys.modules["bubblelibre.scan"]
+    real = scan_mod.local_shifts
+    monkeypatch.setattr(scan_mod, "local_shifts", lambda dark, tt: {**real(dark, tt), "q1": (24.0, 24.0)})
+    base = {(f"q{i}", 0, i % 4): "pencil" for i in range(2, 21)}
+    res = scan(shoot(marked(t, {**base, ("q1", 0, 1): "erased"}, seed=1), seed=1, shadow=False), t)
+    assert "q1" in res.flagged(), res.responses["q1"]
+
+
 def test_faint_trace_in_a_multi_select_row_is_flagged(t):
     """A one-per-row question flags a ghost (a trace under `low`, ADR-0005); multi-select ignored it, so a mark under
     glare (hard synth, classic multi-select sheet, photo 64: B at 0.11 between ghost 0.10 and low 0.20) read as

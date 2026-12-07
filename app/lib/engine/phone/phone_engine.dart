@@ -69,8 +69,11 @@ class PhoneEngine implements Engine {
       for (final q in t.questions) {
         var (value, fl) = readQuestion(q, scores[q.id]!, th);
         responses[q.id] = value;
-        if (fl.isEmpty && far.contains(q.id) && jsonEncode(readQuestion(q, plain![q.id]!, th).$1) != jsonEncode(value)) {
-          fl = [Flag(questionId: q.id, reason: 'ambiguous', cells: [], suggestion: value)];
+        if (fl.isEmpty && far.contains(q.id)) {
+          final (inPlace, inPlaceFl) = readQuestion(q, plain![q.id]!, th);
+          if (inPlaceFl.isNotEmpty || jsonEncode(inPlace) != jsonEncode(value)) {  // an unsure row in place reads null too
+            fl = [Flag(questionId: q.id, reason: 'ambiguous', cells: [], suggestion: value)];
+          }
         }
         if ((contrast[q.id]! < lowContrast || blown[q.id]!) && fl.isEmpty) {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
