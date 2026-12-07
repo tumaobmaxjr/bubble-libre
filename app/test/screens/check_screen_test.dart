@@ -187,5 +187,8 @@ void main() {
         '4 is lightly marked. Which did Ana mean?');
     expect(flagSentence(Flag(questionId: q.id, reason: 'erased', cells: [(7, 0), (3, 0)], suggestion: '7'), q, 'Ana'),
         '3 looks erased. Which did Ana mean?');
+    // a bubble circled or shaded around a white middle, not filled in (ADR-0005, 2026-12-07)
+    expect(flagSentence(Flag(questionId: q.id, reason: 'circled', cells: [(7, 5)], suggestion: '12345'), q, 'Ana'),
+        '7 looks circled, not shaded. Which did Ana mean?');
   });
 }

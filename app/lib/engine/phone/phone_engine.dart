@@ -63,12 +63,17 @@ class PhoneEngine implements Engine {
           : solidMarks(compensateContrast(fillScores(dark, t, {}), contrast),
               compensateContrast(quarterScores(dark, t, {}), contrast), th);
       final washed = markerInk(dark, t) < washedInk;
+      final circles = circled(scores, compensateContrast(fillScores(dark, t, shifts, ring: true), contrast), th);
 
       final responses = <String, Object?>{};
       final flags = <Flag>[];
       for (final q in t.questions) {
         var (value, fl) = readQuestion(q, scores[q.id]!, th);
         responses[q.id] = value;
+        // the middle reads blank, the ring doesn't: not a sure blank
+        if (fl.isEmpty && circles[q.id]!.isNotEmpty) {
+          fl = [Flag(questionId: q.id, reason: 'circled', cells: circles[q.id]!, suggestion: value)];
+        }
         if (fl.isEmpty && far.contains(q.id)) {
           final (inPlace, inPlaceFl) = readQuestion(q, plain![q.id]!, th);
           if (inPlaceFl.isNotEmpty || jsonEncode(inPlace) != jsonEncode(value)) {  // an unsure row in place reads null too

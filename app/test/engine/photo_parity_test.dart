@@ -211,6 +211,18 @@ void main() {
     expect(problems, isEmpty);
   }
 
+  test('a bubble circled, not shaded, is flagged circled on the same cells as the reference (ADR-0005)', () {
+    final ref = refOf('synth-2200-strokes');
+    final got = engine.scanSync(File('$_dir/synth-2200-strokes.jpg').readAsBytesSync(), _templates(['sample-quiz']));
+    String circled(Iterable<(String, Object)> flags) => [for (final (q, c) in flags) '$q $c'].join(', ');
+    final want = circled([
+      for (final f in ref['flags'] as List)
+        if (f['reason'] == 'circled') (f['question'] as String, [for (final c in f['cells'] as List) '(${c[0]}, ${c[1]})'])
+    ]);
+    expect(want, contains('q3 [(0, 1)]'));
+    expect(circled([for (final f in got.flags) if (f.reason == 'circled') (f.questionId, f.cells)]), want);
+  });
+
   test('half sheets read like the reference engine', () {
     readsLikeReference(['synth-2100-half', 'synth-2101-half', 'synth-2102-half']);
   });

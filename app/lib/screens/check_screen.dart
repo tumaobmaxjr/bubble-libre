@@ -50,6 +50,7 @@ String flagWhat(Flag f, Question q) {
     'erased' when erased.isNotEmpty => '${_join(erased)} ${erased.length == 1 ? 'looks' : 'look'} erased.',
     'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
     'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
+    'circled' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'looks' : 'look'} circled, not shaded.',
     'blank' => 'Nothing is marked.',
     'faded' => fadedText,
     'invalid_rank' => 'The ranking does not add up.',

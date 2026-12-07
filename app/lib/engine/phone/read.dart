@@ -25,6 +25,7 @@ const double whiteMargin = 0.9;
 const double blackInk = 40;
 const double midTone = 180; // outlines' median ring grey above this: an exposure gain, not a white sheet
 const double washedInk = 0.65; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
+const double circledShare = 0.25; // scan.py CIRCLED: a ring this share of the empty-to-mark gap darker is a circle
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
@@ -60,6 +61,28 @@ Map<String, List<List<double>>> solidMarks(
       qid: [
         for (var r = 0; r < s.length; r++)
           [for (var c = 0; c < s[r].length; c++) s[r][c] >= th.high && quarters[qid]![r][c] < th.low ? unsure : s[r][c]]
+      ]
+  };
+}
+
+/// Cells left blank in the middle (under `low`) whose band towards the outline is dark: circled, or shaded around a
+/// white middle (scan.py `circled`, ADR-0005). The sheet's empty bubbles set the base, as the outline bleeds into
+/// every band alike.
+Map<String, List<(int, int)>> circled(
+    Map<String, List<List<double>>> scores, Map<String, List<List<double>>> rings, Thresholds th) {
+  final empty = <double>[
+    for (final MapEntry(key: qid, value: s) in scores.entries)
+      for (var r = 0; r < s.length; r++)
+        for (var c = 0; c < s[r].length; c++)
+          if (s[r][c] < th.low) rings[qid]![r][c]
+  ]..sort();
+  final bar = (empty.isEmpty ? 0.0 : _median(empty)) + circledShare * (th.filled - th.empty);
+  return {
+    for (final MapEntry(key: qid, value: s) in scores.entries)
+      qid: [
+        for (var r = 0; r < s.length; r++)
+          for (var c = 0; c < s[r].length; c++)
+            if (s[r][c] < th.low && rings[qid]![r][c] >= bar) (r, c)
       ]
   };
 }
