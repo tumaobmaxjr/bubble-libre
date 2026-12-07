@@ -220,6 +220,21 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   `test_circled_or_unshaded_mark_is_never_a_sure_blank` (now also light hugging and outside rings, wide-pen X and
   tick, and X and tick must be flagged), `test_cross_tick_and_outside_circle_say_so`; phone parity photo
   `synth-2200-strokes` now also carries an X, a tick and an outside loop.
+- **2026-12-07: the stricter X and tick bar (owner's decision).** The owner chose fewer wide-pen X marks read as
+  shading over fewer flags on hand-shaded sheets: `STROKE` 0.5 → 0.55 and `TICK` 0.3 → 0.35 (scan.py, read.dart
+  `strokeShare`, `tickShare`). It only turns a sure mark unsure, so it adds flags and cannot add a silent error or a
+  blank. Before → after, same photos and seeds as the review above: wide-pen X read as a sure mark 46 → 34 of 136 read
+  rows (flagged `stroke` 57 → 68, `circled` 0 → 1); ticks read as a mark 0 → 0 of 112; outside loops read blank 11 → 11
+  of 112; hugging rings read blank 59 → 59 of 112 (no darkness bar can see these, above); shaded marks 85 read both,
+  none flagged. Corpora: full page (900 frames) read 52.33% both, flag 6.10% → 6.12%, 0 silent; half kit (2,180
+  frames) read 65.78% both, flag 14.95% → 15.25% (glare 16.80% → 16.87%), 0 silent; its hand-shaded sheets s01 and
+  s07 (363 frames, 3,612 questions) read 47.38% both, flag 21.84% → 24.31%, 0 silent (the review's per-bubble
+  estimate: +2.52 points, 1.55% → 4.07% of questions not already flagged). Synthetic hard evals (seed [3, k], 120
+  photos), 0 silent, read unchanged, flag 100 A-D 6d 12.57% both, 100 A-D 12d 13.84% → 13.85%, 90 A-E 4d 14.25%
+  both, 60 multi-select 6d 5.72% both. Test: `test_stroke_bar_is_the_stricter_one`, and the same cases in the app's
+  `solid_marks_test.dart`. Known limits, still open: a wide-pen X dense enough to look like shading (34 of 136 rows
+  above) still reads as a mark; an X over an already shaded bubble reads as that mark; a ring drawn exactly on the
+  printed outline, or hugging it from outside, reads blank.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past
