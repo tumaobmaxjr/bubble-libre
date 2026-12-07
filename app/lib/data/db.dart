@@ -17,7 +17,7 @@ const maxTemplateId = 62499; // 250 * 250 - 1, see ADR-0001
 int compareMade(Quiz a, Quiz b) {
   final byTime = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
   if (byTime != 0) return byTime;
-  final byName = a.name.compareTo(b.name);
+  final byName = compareNames(a.name, b.name);
   return byName != 0 ? byName : a.id.compareTo(b.id);
 }
 
@@ -505,10 +505,7 @@ class AppDb extends _$AppDb {
   /// The quizzes the class is taking.
   Future<List<Quiz>> quizzesOfClass(int classListId) async {
     final ids = await (select(quizClasses)..where((c) => c.classListId.equals(classListId))).map((c) => c.quizId).get();
-    return (select(quizzes)
-          ..where((q) => q.id.isIn(ids))
-          ..orderBy([(q) => OrderingTerm.asc(q.createdAt), (q) => OrderingTerm.asc(q.name), (q) => OrderingTerm.asc(q.id)])) // ids are random: made-order is createdAt
-        .get();
+    return (await (select(quizzes)..where((q) => q.id.isIn(ids))).get())..sort(compareMade);
   }
 
   /// A class that still has sheets on the quiz stays, whatever [classListIds] says: classesOf always covers them.
@@ -532,10 +529,7 @@ class AppDb extends _$AppDb {
   }
 
   /// The quizzes made as retakes of [quizId].
-  Future<List<Quiz>> retakesOf(int quizId) => (select(quizzes)
-        ..where((q) => q.retakeOf.equals(quizId))
-        ..orderBy([(q) => OrderingTerm.asc(q.createdAt), (q) => OrderingTerm.asc(q.name), (q) => OrderingTerm.asc(q.id)]))
-      .get();
+  Future<List<Quiz>> retakesOf(int quizId) async => (await (select(quizzes)..where((q) => q.retakeOf.equals(quizId))).get())..sort(compareMade);
 
   /// The marks on the quiz: student row id to 'excused' or 'exempt'.
   Future<Map<int, String>> marksFor(int quizId) async =>
@@ -630,10 +624,13 @@ class AppDb extends _$AppDb {
   }
 
   /// Newest first. Ids are random, so the order is when they were made, not their number.
-  Future<List<Quiz>> allQuizzes() =>
-      (select(quizzes)..orderBy([(q) => OrderingTerm.desc(q.createdAt), (q) => OrderingTerm.desc(q.name), (q) => OrderingTerm.desc(q.id)])).get();
+  Future<List<Quiz>> allQuizzes() async => (await select(quizzes).get())..sort((a, b) => compareMade(b, a));
 
-  Future<List<ClassList>> allClassLists() => (select(classLists)..orderBy([(c) => OrderingTerm.asc(c.name)])).get();
+  Future<List<ClassList>> allClassLists() async => (await select(classLists).get())
+    ..sort((a, b) {
+      final c = compareNames(a.name, b.name);
+      return c != 0 ? c : a.id.compareTo(b.id); // List.sort is not stable
+    });
 
   Future<ClassList> getClassList(int id) => (select(classLists)..where((c) => c.id.equals(id))).getSingle();
 

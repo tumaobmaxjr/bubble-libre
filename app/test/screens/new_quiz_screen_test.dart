@@ -360,6 +360,17 @@ void main() {
     });
   }
 
+  testWidgets('the class picker lists Grade 7 above Grade 10', (tester) async {
+    final db = testDb(tester);
+    await tester.runAsync(() async {
+      await db.addClassList('Grade 10');
+      await db.addClassList('Grade 7');
+    });
+    await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+    await _tap(tester, 'Classes');
+    expect(tester.getTopLeft(find.text('Grade 7')).dy, lessThan(tester.getTopLeft(find.text('Grade 10')).dy));
+  });
+
   testWidgets('three classes show first, See all shows the rest', (tester) async {
     final db = testDb(tester);
     await tester.runAsync(() async {

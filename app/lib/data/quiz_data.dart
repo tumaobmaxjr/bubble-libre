@@ -308,7 +308,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       final there = [for (final s in onList[classId] ?? const <Student>[]) if (wasOnList(q, s, mine)) s];
       return there.length - markedStudents(marks, there, mine);
     }
-    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort();
+    final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort(compareNames);
     ({String name, int scanned, int total})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
