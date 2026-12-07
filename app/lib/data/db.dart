@@ -148,6 +148,28 @@ final _combiningMarks = RegExp('[\u0300-\u036f]'); // a file may spell ñ as n +
 String foldName(String name) =>
     name.toLowerCase().replaceAll(_combiningMarks, '').replaceAllMapped(_accented, (m) => _plain[m[0]]!);
 
+final _runs = RegExp(r'\d+|\D+');
+final _digits = RegExp(r'^\d');
+final _leadingZeros = RegExp(r'^0+');
+
+/// [foldName] order with numbers read by value, so "Grade 7" comes before "Grade 10".
+int compareNames(String a, String b) {
+  final x = foldName(a), y = foldName(b);
+  final i = _runs.allMatches(x).iterator, j = _runs.allMatches(y).iterator;
+  while (true) {
+    final more = i.moveNext(), other = j.moveNext();
+    if (!more || !other) return more ? 1 : (other ? -1 : x.compareTo(y)); // "07" and "7": the spelling decides
+    var p = i.current[0]!, q = j.current[0]!;
+    if (_digits.hasMatch(p) && _digits.hasMatch(q)) {
+      p = p.replaceFirst(_leadingZeros, '');
+      q = q.replaceFirst(_leadingZeros, '');
+      if (p.length != q.length) return p.length - q.length; // no int.parse: a long ID would overflow
+    }
+    final c = p.compareTo(q);
+    if (c != 0) return c;
+  }
+}
+
 const _particles = {'de', 'del', 'dela', 'la', 'delos', 'los', 'san', 'sta', 'sta.', 'santa', 'santo'};
 
 /// How a student is shown: "Reyes, Ana". A name with a comma stays as stored; else the last word moves first,
@@ -710,7 +732,7 @@ class AppDb extends _$AppDb {
   Future<List<Student>> studentsIn(int classListId, {bool includeRemoved = false}) async =>
       (await (select(students)..where((s) => s.classListId.equals(classListId) & (includeRemoved ? const Constant(true) : s.removedAt.isNull()))).get())
         ..sort((a, b) {
-          final c = foldName(a.name).compareTo(foldName(b.name));
+          final c = compareNames(a.name, b.name);
           return c != 0 ? c : a.id.compareTo(b.id); // List.sort is not stable
         });
 

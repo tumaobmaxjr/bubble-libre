@@ -165,7 +165,7 @@ List<Student> _byLastName(List<Student> students) => students
   ..sort((a, b) {
     final c = lastNameKey(a.name).compareTo(lastNameKey(b.name));
     if (c != 0) return c;
-    final n = foldName(a.name).compareTo(foldName(b.name));
+    final n = compareNames(a.name, b.name);
     return n != 0 ? n : a.id.compareTo(b.id);
   });
 

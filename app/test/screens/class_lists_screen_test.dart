@@ -588,6 +588,18 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('Name A to Z lists Grade 7 before Grade 10', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        await db.addClassList('Grade 10 class');
+        await db.addClassList('Grade 7 class');
+      });
+      await pumpScreen(tester, db, const ClassListsScreen());
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(tester.getTopLeft(find.text('Grade 7 class')).dy, lessThan(tester.getTopLeft(find.text('Grade 10 class')).dy));
+    });
+
     testWidgets('a class that changes moves to the top; search keeps the order', (tester) async {
       final db = testDb(tester);
       await three(tester, db);
