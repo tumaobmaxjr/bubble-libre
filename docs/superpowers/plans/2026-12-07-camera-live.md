@@ -60,6 +60,7 @@ Overrides the `ultraHigh` and 3840x2160 lines above.
 - [x] `atBestPreset(open)` in `capture.dart`: `max`, then `veryHigh`; no retry on a refused permission.
 - [x] `frameToView` for a 4:3 preview: upright, preview and frame share their height.
 - [x] `size_eval.py --four-three`; parity fixture at 4096x3072.
-- [ ] Size eval at widths 3072, 3000 (all 3,000 photos) and 6120 (200 photos); 0 silent errors.
+- [x] Size eval, 0 silent errors at every size. Read % / flag %: 720p 87.1/11.7, 1080p 87.5/12.3, 4096x3072 84.2/15.5,
+      4000x3000 83.2/15.6, 8160x6120 (200 photos) 79.5/16.2. Large photos read worse than today's.
 - [x] Dart time and memory per photo on the computer, up to 8160x6120.
 
