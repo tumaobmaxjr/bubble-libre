@@ -171,3 +171,15 @@ No new dependency, no new permission, offline, English only. The app copy does n
    before the sharper camera can ship (0 silent errors rule). Can you take them?
 6. **Cover crop:** to stop the stretch, a thin strip at the picture's left and right edges is not shown (the photo still
    has it). OK?
+
+## Owner's answers (2026-12-07)
+
+1. **Portrait:** the scan screens always stay upright.
+2. **Speed:** the squares follow the sheet twice a second (about 0.5 s behind while moving).
+3. **Test photos:** computer tests only. No new real photos from the owner's phone (validation step 3 is dropped). The
+   owner will judge by eye that the camera looks its best. The resolution is not shown in the app.
+4. **Preview:** fill the screen (cover), cutting a thin strip off the sides on screen only; the photo is not cut.
+5. **Tap-to-focus:** none (the recommendation stands). **Read sign:** filled square with a white tick, green as an extra.
+
+Validation then is steps 1, 2 and 5, plus step 4 with the existing gate fixtures, and step 6 done by the coordinator on
+the Realme over adb (sizes logged, a profile run, a scan timed).
