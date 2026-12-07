@@ -2,7 +2,7 @@
 /// Plain Dart, no Flutter: each rule is tested on its own.
 library;
 
-import 'db.dart' show foldName, lastNameKey;
+import 'db.dart' show compareNames, lastNameKey;
 import 'quiz_data.dart' show QuizSummary, SheetView, isOwnScan;
 import 'report.dart';
 import 'stats.dart';
@@ -13,7 +13,7 @@ List<StudentReport> byLastName(Iterable<StudentReport> reports) => [...reports]
   ..sort((a, b) {
     final c = lastNameKey(a.student.name).compareTo(lastNameKey(b.student.name));
     if (c != 0) return c;
-    final n = foldName(a.student.name).compareTo(foldName(b.student.name));
+    final n = compareNames(a.student.name, b.student.name);
     return n != 0 ? n : a.student.id.compareTo(b.student.id);
   });
 
@@ -28,7 +28,7 @@ List<T> sortStudents<T>(Iterable<T> items, ColumnSort sort, ({String? name, num?
   int byName(String? a, String? b) {
     if (a == null || b == null) return a == b ? 0 : (a == null ? 1 : -1);
     final c = lastNameKey(a).compareTo(lastNameKey(b));
-    return c != 0 ? c : foldName(a).compareTo(foldName(b));
+    return c != 0 ? c : compareNames(a, b);
   }
 
   final byScore = sort.scoreOf != null;

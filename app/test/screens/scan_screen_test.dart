@@ -453,6 +453,18 @@ void main() {
     expect(tops, [...tops]..sort());
   });
 
+  testWidgets('the picker lists Grade 7 before Grade 10', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() async {
+      for (final name in ['Grade 10 Luna', 'Grade 7 Mabini']) {
+        await db.addStudent(classListId: await db.addClassList(name), studentId: '1', name: 'Dan Lim');
+      }
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz), overrides: scanOverrides([]));
+    expect(tester.getTopLeft(find.text('Grade 7 Mabini')).dy, lessThan(tester.getTopLeft(find.text('Grade 10 Luna')).dy));
+  });
+
   testWidgets('the picker puts this quiz\'s last class first, and counts its retake quiz\'s tries like the quiz does', (tester) async {
     final db = testDb(tester);
     final (quiz, rizal) = await seedClassQuiz(tester, db);

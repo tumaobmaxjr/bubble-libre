@@ -147,7 +147,7 @@ class SheetView {
 }
 
 int _nameOrder(SheetView a, SheetView b) {
-  final c = foldName(a.name).compareTo(foldName(b.name));
+  final c = compareNames(a.name, b.name);
   return c != 0 ? c : a.row.id.compareTo(b.row.id); // List.sort is not stable
 }
 
@@ -381,7 +381,7 @@ enum ListOrder { date, name }
 List<ClassList> sortedClasses(Iterable<ClassList> lists, ListOrder order, bool down) {
   int ascending(ClassList a, ClassList b) {
     final c = order == ListOrder.name
-        ? foldName(a.name).compareTo(foldName(b.name))
+        ? compareNames(a.name, b.name)
         : (a.changedAt ?? DateTime(0)).compareTo(b.changedAt ?? DateTime(0));
     return c != 0 ? c : a.id.compareTo(b.id);
   }

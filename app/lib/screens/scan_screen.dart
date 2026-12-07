@@ -483,7 +483,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     return lists
       ..sort((a, b) {
         final byRank = rank(a) - rank(b);
-        return byRank != 0 ? byRank : a.$1.name.toLowerCase().compareTo(b.$1.name.toLowerCase());
+        return byRank != 0 ? byRank : compareNames(a.$1.name, b.$1.name);
       });
   }
 
