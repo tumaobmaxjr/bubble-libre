@@ -13,3 +13,9 @@ def test_photo_has_the_camera_size():
 def test_small_run_has_no_silent_error():
     report = size_eval.run(width=1080, n=2, jobs=1)
     assert report["photos"] == 8 and report["silent_errors"] == 0
+
+
+def test_a_four_three_photo():
+    t = size_eval.templates()["20q"]
+    _, photo = size_eval.photo_of(t, 1, 0, 720, 4 / 3)
+    assert photo.shape == (960, 720, 3)

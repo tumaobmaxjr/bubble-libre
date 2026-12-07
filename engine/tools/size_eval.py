@@ -1,7 +1,8 @@
 """Synthetic --realism hard eval at the sizes a phone camera gives (camera-live spec, engine validation step 2).
 
-A portrait 16:9 photo `--photo-width` pixels wide with the sheet width/1.08 of it (less when tilted): 2160 is a 4K
-photo, 1080 is 1080p, 720 is the old camera. The 3,000 photos of ADR-0005 (half sheet seeds 1 and 2, format 1 50q
+A portrait 16:9 (or --four-three) photo `--photo-width` pixels wide with the sheet width/1.08 of it (less when tilted): 2160 is a 4K
+photo, 1080 is 1080p, 720 is the old camera; 3000 and 6120 with
+--four-three are 12 and 50 MP. The 3,000 photos of ADR-0005 (half sheet seeds 1 and 2, format 1 50q
 seed 1 and 20q seed 2), read in memory: nothing is written.
 
     PYTHONPATH=engine python engine/tools/size_eval.py --photo-width 2160
@@ -34,19 +35,19 @@ def templates() -> dict:
     return {k: from_dict(layout_sheet(json.loads((SHEETS / f"{v}.json").read_text()))) for k, v in names.items()}
 
 
-def photo_of(t, seed: int, k: int, width: int):
+def photo_of(t, seed: int, k: int, width: int, aspect: float = 16 / 9):
     rng = np.random.default_rng([seed, k])
     filled = fill(t, rng, dpi=DPI, hard=True)
     h, w = filled.image.shape
     dist = dataclasses.replace(sample_distortion(rng), sheet_px=round(width / 1.08 * h / w))
-    return filled, photograph(filled.image, rng, size=(width, round(width * 16 / 9)), realism="hard",
+    return filled, photograph(filled.image, rng, size=(width, round(width * aspect)), realism="hard",
                               distortion=dist, dpi=DPI)
 
 
 def _one(job) -> Report:
-    name, seed, k, width = job
+    name, seed, k, width, aspect = job
     t = templates()[name]
-    filled, photo = photo_of(t, seed, k, width)
+    filled, photo = photo_of(t, seed, k, width, aspect)
     report, tag = Report(photos=1), f"{name}-{seed}-{k}"
     try:
         evaluate_one(report, tag, scan(photo, t), {"responses": filled.labels, "expect_flags": filled.expect_flags})
@@ -55,8 +56,8 @@ def _one(job) -> Report:
     return report
 
 
-def run(width: int, n: int = 750, jobs: int = 4) -> dict:
-    work = [(name, seed, k, width) for name, seed in SETS for k in range(n)]
+def run(width: int, n: int = 750, jobs: int = 4, aspect: float = 16 / 9) -> dict:
+    work = [(name, seed, k, width, aspect) for name, seed in SETS for k in range(n)]
     if jobs == 1:
         reports = list(map(_one, work))
     else:
@@ -81,8 +82,9 @@ def main() -> None:
     ap.add_argument("--photo-width", type=int, required=True)
     ap.add_argument("--n", type=int, default=750, help="photos per set (4 sets)")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--four-three", action="store_true", help="a 4:3 photo (the full sensor) instead of 16:9")
     a = ap.parse_args()
-    print(json.dumps(run(a.photo_width, a.n, a.jobs), indent=1, default=str))
+    print(json.dumps(run(a.photo_width, a.n, a.jobs, 4 / 3 if a.four_three else 16 / 9), indent=1, default=str))
 
 
 if __name__ == "__main__":
