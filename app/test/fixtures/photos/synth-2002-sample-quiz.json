@@ -84,11 +84,11 @@
  "flags": [],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.054,
-  "filled": 0.636,
-  "ghost": 0.141,
-  "low": 0.258,
-  "high": 0.432
+  "empty": 0.052,
+  "filled": 0.634,
+  "ghost": 0.14,
+  "low": 0.256,
+  "high": 0.43
  },
  "template": "sample-quiz",
  "label": {

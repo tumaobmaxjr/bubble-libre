@@ -40,7 +40,7 @@
   "q36": "A",
   "q37": "B",
   "q38": "A",
-  "q39": "D",
+  "q39": null,
   "q40": "D",
   "q41": "C",
   "q42": "B",
@@ -85,15 +85,30 @@
     ]
    ],
    "suggestion": "D"
+  },
+  {
+   "question": "q39",
+   "reason": "erased",
+   "cells": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "suggestion": "D"
   }
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.062,
-  "filled": 0.417,
-  "ghost": 0.115,
-  "low": 0.186,
-  "high": 0.292
+  "empty": 0.063,
+  "filled": 0.412,
+  "ghost": 0.116,
+  "low": 0.185,
+  "high": 0.29
  },
  "template": "50-abcd",
  "label": {

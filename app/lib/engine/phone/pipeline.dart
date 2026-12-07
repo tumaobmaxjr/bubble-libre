@@ -210,38 +210,74 @@ cv.Mat _ringKernel(double r) {
       n, n, cv.MatType.CV_32FC1, [for (var i = 0; i < n * n; i++) ring[i] ? 1.0 : (outside[i] ? rest : 0.0)]);
 }
 
-/// For each question, the small (dx, dy) in px that best matches the printed outlines.
-Map<String, (double, double)> localShifts(cv.Mat dark, Template t) {
+Float32List _ringResponse(cv.Mat dark, Template t) {
   final kernel = _ringKernel(t.bubbleDiameterMm / 2 * pxPerMm);
   final respM = cv.filter2D(dark, cv.MatType.CV_32F, kernel);
   final response = _floats(respM);
-  final s = pyRound(searchMm * pxPerMm), n = 2 * s + 1;
-  final w = dark.cols, h = dark.rows;
-  final shifts = <String, (double, double)>{};
-  for (final q in t.questions) {
-    final acc = Float32List(n * n);
-    for (final p in q.centers.expand((row) => row)) {
-      final cx = pyRound(p.dx * pxPerMm), cy = pyRound(p.dy * pxPerMm);
-      if (s <= cx && cx < w - s && s <= cy && cy < h - s) {
-        for (var y = 0; y < n; y++) {
-          for (var x = 0; x < n; x++) {
-            acc[y * n + x] += response[(cy - s + y) * w + cx - s + x];
-          }
+  kernel.dispose();
+  respM.dispose();
+  return response;
+}
+
+/// The (dx, dy) within ±[s] px that puts the printed outlines best on these bubble centres (px).
+(double, double) _bestShift(Float32List response, int w, int h, Iterable<(double, double)> points, int s) {
+  final n = 2 * s + 1;
+  final acc = Float32List(n * n);
+  for (final (px, py) in points) {
+    final cx = pyRound(px), cy = pyRound(py);
+    if (s <= cx && cx < w - s && s <= cy && cy < h - s) {
+      for (var y = 0; y < n; y++) {
+        for (var x = 0; x < n; x++) {
+          acc[y * n + x] += response[(cy - s + y) * w + cx - s + x];
         }
       }
     }
-    var best = 0;
-    for (var i = 1; i < acc.length; i++) {
-      if (acc[i] > acc[best]) best = i;
-    }
-    // only trust a shift that is clearly better than staying put
-    // numpy 2: Python floats are cast to float32 here (NEP 50)
-    final staying = f32(f32(f32(1.15) * acc[s * n + s]) + f32(1e-3));
-    shifts[q.id] = acc[best] > staying ? ((best % n - s).toDouble(), (best ~/ n - s).toDouble()) : (0.0, 0.0);
   }
-  kernel.dispose();
-  respM.dispose();
-  return shifts;
+  var best = 0;
+  for (var i = 1; i < acc.length; i++) {
+    if (acc[i] > acc[best]) best = i;
+  }
+  // only trust a shift that is clearly better than staying put
+  // numpy 2: Python floats are cast to float32 here (NEP 50)
+  final staying = f32(f32(f32(1.15) * acc[s * n + s]) + f32(1e-3));
+  return acc[best] > staying ? ((best % n - s).toDouble(), (best ~/ n - s).toDouble()) : (0.0, 0.0);
+}
+
+/// For each question, the small (dx, dy) in px that best matches the printed outlines.
+Map<String, (double, double)> localShifts(cv.Mat dark, Template t) {
+  final response = _ringResponse(dark, t);
+  final s = pyRound(searchMm * pxPerMm);
+  return {
+    for (final q in t.questions)
+      q.id: _bestShift(response, dark.cols, dark.rows,
+          [for (final row in q.centers) for (final p in row) (p.dx * pxPerMm, p.dy * pxPerMm)], s)
+  };
+}
+
+const double gridReachMm = 1.0; // under half the bubble pitch, so a line of a grid cannot take the next digit's outlines
+
+/// A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
+/// columns, again around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08).
+Template fitGrids(cv.Mat dark, Template t, Map<String, (double, double)> shifts) {
+  final response = _ringResponse(dark, t);
+  final s = pyRound(gridReachMm * pxPerMm);
+  Question fit(Question q) {
+    if (q.readRule != 'digit_columns' || q.centers.length < 2 || q.centers.first.length < 2) return q;
+    final (dx, dy) = shifts[q.id]!;
+    (double, double) best(Iterable<Offset> line) =>
+        _bestShift(response, dark.cols, dark.rows, [for (final p in line) (p.dx * pxPerMm + dx, p.dy * pxPerMm + dy)], s);
+    final rows = [for (final row in q.centers) best(row)];
+    final cols = [for (var c = 0; c < q.centers.first.length; c++) best([for (final row in q.centers) row[c]])];
+    return Question(q.id, q.label, q.answerType, q.readRule, q.rowLabels, q.colLabels, [
+      for (var r = 0; r < q.centers.length; r++)
+        [
+          for (var c = 0; c < q.centers[r].length; c++)
+            q.centers[r][c] + Offset(rows[r].$1 + cols[c].$1, rows[r].$2 + cols[c].$2) / pxPerMm
+        ]
+    ], q.required);
+  }
+
+  return t.withQuestions([for (final q in t.questions) fit(q)]);
 }
 
 /// Pixel offsets (x, y) within [-big, big]² where [inside] holds, row-major like a numpy mask.

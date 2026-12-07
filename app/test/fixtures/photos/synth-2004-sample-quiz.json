@@ -82,6 +82,10 @@
     [
      9,
      3
+    ],
+    [
+     6,
+     4
     ]
    ],
    "suggestion": "679966"
@@ -175,11 +179,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.05,
-  "filled": 0.623,
-  "ghost": 0.136,
-  "low": 0.25,
-  "high": 0.422
+  "empty": 0.048,
+  "filled": 0.618,
+  "ghost": 0.134,
+  "low": 0.248,
+  "high": 0.419
  },
  "template": "sample-quiz",
  "label": {

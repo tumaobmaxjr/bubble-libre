@@ -83,6 +83,16 @@ class Template {
   /// Option letters / digits printed inside the bubbles.
   bool letters = false;
 
+  /// This template with other [questions], e.g. bubble centres fitted to a photo.
+  Template withQuestions(List<Question> questions) =>
+      Template._(id, name, widthMm, heightMm, bubbleDiameterMm, markerSizeMm, markerMarginMm)
+        ..questions.addAll(questions)
+        ..texts.addAll(texts)
+        ..boxes.addAll(boxes)
+        ..nameBox = nameBox
+        ..perPage = perPage
+        ..letters = letters;
+
   Question question(String qid) => questions.firstWhere((q) => q.id == qid,
       orElse: () => throw ArgumentError.value(qid, 'qid', 'no such question'));
 

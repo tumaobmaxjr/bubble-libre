@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 
 import cv2
@@ -225,26 +225,50 @@ def _ring_kernel(r_px: float) -> np.ndarray:
     return k
 
 
+def _ring_response(dark: np.ndarray, t: Template) -> np.ndarray:
+    return cv2.filter2D(dark, cv2.CV_32F, _ring_kernel(t.bubble_d_mm / 2 * PX_PER_MM))
+
+
+def _best_shift(response: np.ndarray, points_px: np.ndarray, s: int) -> tuple[float, float]:
+    """The (dx, dy) within +-s px that puts the printed outlines best on these bubble centres."""
+    h, w = response.shape
+    acc = np.zeros((2 * s + 1, 2 * s + 1), np.float32)
+    for (x, y) in points_px:
+        cx, cy = int(round(x)), int(round(y))
+        if s <= cx < w - s and s <= cy < h - s:
+            acc += response[cy - s : cy + s + 1, cx - s : cx + s + 1]
+    iy, ix = np.unravel_index(np.argmax(acc), acc.shape)
+    # only trust a shift that is clearly better than staying put
+    if acc[iy, ix] > 1.15 * acc[s, s] + 1e-3:
+        return (float(ix - s), float(iy - s))
+    return (0.0, 0.0)
+
+
 def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]]:
     """For each question, the small (dx, dy) in px that best matches the printed outlines."""
-    r_px = t.bubble_d_mm / 2 * PX_PER_MM
-    response = cv2.filter2D(dark, cv2.CV_32F, _ring_kernel(r_px))
+    response = _ring_response(dark, t)
     s = int(round(SEARCH_MM * PX_PER_MM))
-    h, w = response.shape
-    shifts = {}
-    for q in t.questions:
-        acc = np.zeros((2 * s + 1, 2 * s + 1), np.float32)
-        for (x, y) in q.centers.reshape(-1, 2) * PX_PER_MM:
-            cx, cy = int(round(x)), int(round(y))
-            if s <= cx < w - s and s <= cy < h - s:
-                acc += response[cy - s : cy + s + 1, cx - s : cx + s + 1]
-        iy, ix = np.unravel_index(np.argmax(acc), acc.shape)
-        # only trust a shift that is clearly better than staying put
-        if acc[iy, ix] > 1.15 * acc[s, s] + 1e-3:
-            shifts[q.id] = (float(ix - s), float(iy - s))
-        else:
-            shifts[q.id] = (0.0, 0.0)
-    return shifts
+    return {q.id: _best_shift(response, q.centers.reshape(-1, 2) * PX_PER_MM, s) for q in t.questions}
+
+
+GRID_REACH_MM = 1.0  # under half the bubble pitch, so a line of a grid cannot take the next digit's outlines
+
+
+def fit_grids(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> Template:
+    """A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
+    columns, again around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08)."""
+    response = _ring_response(dark, t)
+    s = int(round(GRID_REACH_MM * PX_PER_MM))
+
+    def fit(q):
+        if q.read_rule != "digit_columns" or min(q.shape) < 2:
+            return q
+        at = q.centers * PX_PER_MM + shifts[q.id]
+        rows = np.array([_best_shift(response, line, s) for line in at])
+        cols = np.array([_best_shift(response, line, s) for line in at.swapaxes(0, 1)])
+        return replace(q, centers=q.centers + (rows[:, None] + cols[None, :]) / PX_PER_MM)
+
+    return replace(t, questions=[fit(q) for q in t.questions])
 
 
 CORE = 0.6   # fill scores sample this share of the radius: the printed outline stays out
@@ -660,6 +684,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     if misaligned(shifts):
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
+    flat, t = t, fit_grids(dark, t, shifts)  # `flat`: the template as printed
     contrast = outline_contrast(dark, t, shifts)
     bright = brightest_channel(image)
     blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
@@ -669,12 +694,13 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
                          compensate_contrast(fill_scores(dark, t, shifts, stat=top), contrast),
                          sector_scores(dark, t, shifts, CROSS), th)
     # a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
-    far = {qid for qid, (dx, dy) in shifts.items() if max(abs(dx), abs(dy)) >= FAR_SHIFT_MM * PX_PER_MM}
+    far = {q.id for q, q0 in zip(t.questions, flat.questions)
+           if np.abs((q.centers - q0.centers) * PX_PER_MM + shifts[q.id]).max() >= FAR_SHIFT_MM * PX_PER_MM}
     if far:
-        plain = solid_marks(compensate_contrast(fill_scores(dark, t, {}), contrast),
-                            compensate_contrast(fill_scores(dark, t, {}, stat=quarter), contrast),
-                            compensate_contrast(fill_scores(dark, t, {}, stat=top), contrast),
-                            sector_scores(dark, t, {}, CROSS), th)
+        plain = solid_marks(compensate_contrast(fill_scores(dark, flat, {}), contrast),
+                            compensate_contrast(fill_scores(dark, flat, {}, stat=quarter), contrast),
+                            compensate_contrast(fill_scores(dark, flat, {}, stat=top), contrast),
+                            sector_scores(dark, flat, {}, CROSS), th)
     washed = marker_ink(dark, t) < WASHED_INK
     rings = compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast)
     circles = circled(scores, rings, th,

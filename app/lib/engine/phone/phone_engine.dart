@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
@@ -39,7 +40,7 @@ class PhoneEngine implements Engine {
     try {
       final markers = detectMarkers(gray);
       if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
-      final t = identifyTemplate(markers, templates);
+      var t = identifyTemplate(markers, templates);
       aligned = align(gray, t, markers);
       dark = darknessMap(aligned, t.bubbleDiameterMm);
       final shifts = localShifts(dark, t);
@@ -47,6 +48,8 @@ class PhoneEngine implements Engine {
         throw ScanFailure("the sheet doesn't line up (bent page or a blurry photo): "
             'flatten the sheet, hold the phone still and retake it');
       }
+      final flat = t; // the template as printed
+      t = fitGrids(dark, t, shifts);
       final contrast = outlineContrast(dark, t, shifts);
       alignedBright = align(bright, t, markers);
       final blown = clipped(alignedBright, plateau(bright), t, shifts);
@@ -56,14 +59,20 @@ class PhoneEngine implements Engine {
           compensateContrast(topScores(dark, t, shifts), contrast), sectorScores(dark, t, shifts, crossBand), th);
       // a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
       final far = {
-        for (final MapEntry(key: qid, value: (dx, dy)) in shifts.entries)
-          if (math.max(dx.abs(), dy.abs()) >= farShiftMm * pxPerMm) qid
+        for (final q in t.questions)
+          if ([
+            for (var r = 0; r < q.centers.length; r++)
+              for (var c = 0; c < q.centers[r].length; c++)
+                (q.centers[r][c] - flat.question(q.id).centers[r][c]) * pxPerMm +
+                    Offset(shifts[q.id]!.$1, shifts[q.id]!.$2)
+          ].any((o) => math.max(o.dx.abs(), o.dy.abs()) >= farShiftMm * pxPerMm))
+            q.id
       };
       final plain = far.isEmpty
           ? null
-          : solidMarks(compensateContrast(fillScores(dark, t, {}), contrast),
-              compensateContrast(quarterScores(dark, t, {}), contrast), compensateContrast(topScores(dark, t, {}), contrast),
-              sectorScores(dark, t, {}, crossBand), th);
+          : solidMarks(compensateContrast(fillScores(dark, flat, {}), contrast),
+              compensateContrast(quarterScores(dark, flat, {}), contrast), compensateContrast(topScores(dark, flat, {}), contrast),
+              sectorScores(dark, flat, {}, crossBand), th);
       final washed = markerInk(dark, t) < washedInk;
       final rings = compensateContrast(fillScores(dark, t, shifts, ring: true), contrast);
       final circles = circled(scores, rings, th,
@@ -120,7 +129,7 @@ class PhoneEngine implements Engine {
             ? null
             : _png(aligned, pyRound(b.x * pxPerMm), pyRound(b.y * pxPerMm), pyRound(b.w * pxPerMm),
                 pyRound(b.h * pxPerMm)),
-        flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, t.question(f.questionId), f.cells)},
+        flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, flat.question(f.questionId), f.cells)},
         photoWebp: _photo(aligned),
       );
     } finally {
