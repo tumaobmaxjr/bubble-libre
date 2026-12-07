@@ -55,57 +55,6 @@
  },
  "flags": [
   {
-   "question": "student_id",
-   "reason": "circled",
-   "cells": [
-    [
-     0,
-     0
-    ],
-    [
-     1,
-     0
-    ],
-    [
-     2,
-     0
-    ],
-    [
-     3,
-     0
-    ],
-    [
-     4,
-     0
-    ],
-    [
-     4,
-     5
-    ],
-    [
-     5,
-     0
-    ],
-    [
-     6,
-     0
-    ],
-    [
-     6,
-     5
-    ],
-    [
-     7,
-     0
-    ],
-    [
-     8,
-     0
-    ]
-   ],
-   "suggestion": "950557"
-  },
-  {
    "question": "q5",
    "reason": "erased",
    "cells": [
@@ -175,11 +124,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.042,
-  "filled": 0.615,
-  "ghost": 0.128,
-  "low": 0.242,
-  "high": 0.414
+  "empty": 0.034,
+  "filled": 0.603,
+  "ghost": 0.12,
+  "low": 0.233,
+  "high": 0.404
  },
  "template": "50-abcd",
  "label": {

@@ -273,17 +273,17 @@ def strokes(sheets: dict) -> None:
         "expect_flags": ["q1", "q3", "q31", "q33", "q4", "q5", "q6", "q7", "student_id"]}})
 
 
-def four_k(sheets: dict) -> None:
-    """The size the camera now takes (ResolutionPreset.ultraHigh): a 3840x2160 portrait photo."""
+def full_sensor(sheets: dict) -> None:
+    """The size the camera now takes (ResolutionPreset.max on the Realme RMX3393): a 4096x3072 portrait photo."""
     seed, name = SYNTH_SEED + 300, "50-abcd"
     rng = np.random.default_rng(seed)
     filled = fill(from_dict(sheets[name]), rng, dpi=SYNTH_DPI, ink="pencil", hard=True)
-    photo = photograph(filled.image, rng, size=(2160, 3840), rotate180=False, realism="hard", dpi=SYNTH_DPI,
+    photo = photograph(filled.image, rng, size=(3072, 4096), rotate180=False, realism="hard", dpi=SYNTH_DPI,
                        distortion=Distortion(curl_mm=2.0, lens_k=0.01, sheet_px=2800))
     jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), BIG_QUALITY)
     ref = reference(jpeg, sheets[name])
     assert "error" not in ref, ref
-    write(f"synth-{seed}-{name}-3840x2160", jpeg, {**ref, "template": name, "label": {
+    write(f"synth-{seed}-{name}-4096x3072", jpeg, {**ref, "template": name, "label": {
         "responses": filled.labels, "expect_flags": sorted(filled.expect_flags), "ink": "pencil"}})
 
 
@@ -302,7 +302,7 @@ def main() -> None:
     half_pages()
     glare(sheets)
     strokes(sheets)
-    four_k(sheets)
+    full_sensor(sheets)
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:
