@@ -27,8 +27,8 @@ const double midTone = 180; // outlines' median ring grey above this: an exposur
 const double washedInk = 0.65; // printed black lighter than this (photocopy, overexposure): a blank can't be trusted
 const double circledShare = 0.2; // scan.py CIRCLED: a ring this share of the empty-to-mark gap darker is a circle
 const double circledOutShare = 0.25; // scan.py CIRCLED_OUT: the same for the band outside the outline
-const double strokeShare = 0.5; // scan.py STROKE: a quarter of the inside under this share of the ink: lines
-const double tickShare = 0.3; // scan.py TICK: the inside's lightest sector under this share of its darkest
+const double strokeShare = 0.55; // scan.py STROKE: a quarter of the inside under this share of the ink: lines
+const double tickShare = 0.35; // scan.py TICK: the inside's lightest sector under this share of its darkest
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
