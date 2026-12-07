@@ -183,6 +183,17 @@ void main() {
       expect(analyzed, hasLength(2));
     });
 
+    test('seen gives each analysed frame, and no dropped or stale one', () async {
+      final seen = <FrameInfo>[];
+      g.seen.listen(seen.add);
+      final first = steady();
+      await frame(first);
+      await frame(steady(), afterMs: 100); // too soon: dropped
+      g.stop();
+      await frame(steady());
+      expect(seen, [first]);
+    });
+
     test('drops frames while one is being analyzed', () async {
       hold = Completer();
       await frame(steady());

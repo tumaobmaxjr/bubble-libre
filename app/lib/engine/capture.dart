@@ -66,6 +66,15 @@ abstract class CaptureSource {
   /// What the teacher should do for the gate to fire ([CaptureGate.hint]), or null.
   Stream<String?> get hints;
 
+  /// What the gate saw on each preview frame it analysed (2 a second), in that frame's own pixels.
+  Stream<FrameInfo> get seen;
+
+  /// Quarter turns clockwise from a [seen] frame to the upright (portrait) screen.
+  int get frameTurns;
+
+  /// The [preview] picture's size, portrait.
+  Size get previewSize;
+
   /// The torch (the camera's flash light) on or off. True when it took effect; false (never throws)
   /// when the device has no flash or the camera refused.
   Future<bool> setTorch(bool on);
@@ -77,7 +86,7 @@ abstract class CaptureSource {
   Future<void> dispose();
 }
 
-/// The back camera at high resolution, auto-capturing from its preview stream.
+/// The back camera at 4K (CameraX holds the preview and the frame stream lower), auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
   @visibleForTesting
   CameraCaptureSource(this._controller) : _watch = watchBroken(_controller) {
@@ -122,7 +131,7 @@ class CameraCaptureSource implements CaptureSource {
     final cameras = await availableCameras();
     if (cameras.isEmpty) throw CameraException('noCamera', 'This phone has no camera.');
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
-    final controller = CameraController(back, ResolutionPreset.high,
+    final controller = CameraController(back, ResolutionPreset.ultraHigh,
         enableAudio: false,
         imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
     await controller.initialize();
@@ -138,8 +147,20 @@ class CameraCaptureSource implements CaptureSource {
     } catch (_) {}
   }
 
+  /// Cover: the picture fills the box at its own shape, and the overhang is cut off on screen only.
   @override
-  Widget preview() => CameraPreview(_controller);
+  Widget preview() => ClipRect(
+      child: FittedBox(fit: BoxFit.cover, child: SizedBox.fromSize(size: previewSize, child: CameraPreview(_controller))));
+
+  @override
+  Size get previewSize => _controller.value.previewSize!.flipped; // the plugin reports it landscape
+
+  // iOS delivers upright buffers; Android's are as the sensor sits
+  @override
+  int get frameTurns => Platform.isIOS ? 0 : _controller.description.sensorOrientation ~/ 90;
+
+  @override
+  Stream<FrameInfo> get seen => _gated.seen;
 
   @override
   Future<Uint8List> capture({bool retake = false}) {
@@ -223,6 +244,8 @@ class GatedCapture<F> {
   Future<void> _lastTake = Future.value();
 
   Stream<String?> get hints => _hints.stream;
+  final _seen = StreamController<FrameInfo>.broadcast();
+  Stream<FrameInfo> get seen => _seen.stream;
 
   void onFrame(F frame) {
     final now = _now();
@@ -233,6 +256,7 @@ class GatedCapture<F> {
     analyze(frame).then((info) {
       _analyzing = false;
       if (_taking || _stopped) return; // a manual shot started meanwhile, or the camera broke; this frame is stale
+      if (!_seen.isClosed) _seen.add(info);
       // no capture() waiting (a scan runs, a dialog is open): the gate must not use up the sheet
       if (_gate.feed(info, fire: _waiting != null)) {
         final waiting = _waiting!;
@@ -261,7 +285,7 @@ class GatedCapture<F> {
   /// The camera broke: no frame is analyzed or taken from now on.
   void stop() => _stopped = true;
 
-  Future<void> close() => _hints.close();
+  Future<void> close() => Future.wait([_hints.close(), _seen.close()]);
 
   void _showHint() {
     if (_gate.hint != _hint && !_hints.isClosed) _hints.add(_hint = _gate.hint);
@@ -322,7 +346,7 @@ Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
 /// The shutter returns [bytes]; [capture] returns the [auto] photos in turn, then waits forever.
 class FakeCaptureSource implements CaptureSource {
   FakeCaptureSource(this.bytes,
-      {List<Uint8List> auto = const [], this.hints = const Stream.empty(), this.hasTorch = true})
+      {List<Uint8List> auto = const [], this.hints = const Stream.empty(), this.seen = const Stream.empty(), this.hasTorch = true})
       : _auto = List.of(auto);
 
   final Uint8List bytes;
@@ -336,6 +360,15 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   final Stream<String?> hints;
+
+  @override
+  final Stream<FrameInfo> seen;
+
+  @override
+  final int frameTurns = 0;
+
+  @override
+  final Size previewSize = const Size(360, 640);
 
   @override
   Widget preview() => const SizedBox.expand();
