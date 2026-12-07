@@ -211,16 +211,25 @@ void main() {
     expect(problems, isEmpty);
   }
 
-  test('a bubble circled, not shaded, is flagged circled on the same cells as the reference (ADR-0005)', () {
+  test('a bubble circled, crossed or ticked, not shaded, is flagged so on the same cells as the reference (ADR-0005)',
+      () {
     final ref = refOf('synth-2200-strokes');
     final got = engine.scanSync(File('$_dir/synth-2200-strokes.jpg').readAsBytesSync(), _templates(['sample-quiz']));
-    String circled(Iterable<(String, Object)> flags) => [for (final (q, c) in flags) '$q $c'].join(', ');
-    final want = circled([
+    String shown(Iterable<(String, String, Object, Object?)> flags) =>
+        [for (final (q, r, c, s) in flags) '$q $r $c ${jsonEncode(s)}'].join(', ');
+    final want = shown([
       for (final f in ref['flags'] as List)
-        if (f['reason'] == 'circled') (f['question'] as String, [for (final c in f['cells'] as List) '(${c[0]}, ${c[1]})'])
+        if (f['reason'] == 'circled' || f['reason'] == 'stroke')
+          (f['question'] as String, f['reason'] as String, [for (final c in f['cells'] as List) '(${c[0]}, ${c[1]})'],
+              f['suggestion'])
     ]);
-    expect(want, contains('q3 [(0, 1)]'));
-    expect(circled([for (final f in got.flags) if (f.reason == 'circled') (f.questionId, f.cells)]), want);
+    expect(want, allOf(contains('q3 circled [(0, 1)]'), contains('q5 stroke [(0, 1)]'), contains('q7 circled [(0, 3)]')));
+    expect(
+        shown([
+          for (final f in got.flags)
+            if (f.reason == 'circled' || f.reason == 'stroke') (f.questionId, f.reason, f.cells, f.suggestion)
+        ]),
+        want);
   });
 
   test('half sheets read like the reference engine', () {

@@ -51,6 +51,7 @@ String flagWhat(Flag f, Question q) {
     'multiple' when marks.length > 1 => '${_join(marks)} are ${marks.length == 2 ? 'both' : 'all'} filled.',
     'ambiguous' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'is' : 'are'} lightly marked.',
     'circled' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'looks' : 'look'} circled, not shaded.',
+    'stroke' when marks.isNotEmpty => '${_join(marks)} ${marks.length == 1 ? 'has' : 'have'} an X or a check, not shading.',
     'blank' => 'Nothing is marked.',
     'faded' => fadedText,
     'invalid_rank' => 'The ranking does not add up.',
