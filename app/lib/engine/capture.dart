@@ -10,6 +10,16 @@ import 'package:flutter/widgets.dart';
 import 'phone/camera_frames.dart';
 import 'phone/capture_gate.dart';
 
+/// [open] at the highest resolution the phone has (the owner's choice, 2026-12-07), at 1080p if that does not open.
+Future<T> atBestPreset<T>(Future<T> Function(ResolutionPreset) open) async {
+  try {
+    return await open(ResolutionPreset.max);
+  } on CameraException catch (e) {
+    if (e.code.startsWith('CameraAccess')) rethrow; // permission: a retry would ask again
+    return open(ResolutionPreset.veryHigh);
+  }
+}
+
 /// Why a camera screen has no camera, and so what it offers the teacher.
 enum CameraOff { ask, settings, noCamera, failed }
 
@@ -86,7 +96,7 @@ abstract class CaptureSource {
   Future<void> dispose();
 }
 
-/// The back camera at 4K (CameraX holds the preview and the frame stream lower), auto-capturing from its preview stream.
+/// The back camera at its highest resolution (CameraX holds the preview and the frame stream lower), auto-capturing from its preview stream.
 class CameraCaptureSource implements CaptureSource {
   @visibleForTesting
   CameraCaptureSource(this._controller) : _watch = watchBroken(_controller) {
@@ -131,10 +141,18 @@ class CameraCaptureSource implements CaptureSource {
     final cameras = await availableCameras();
     if (cameras.isEmpty) throw CameraException('noCamera', 'This phone has no camera.');
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
-    final controller = CameraController(back, ResolutionPreset.ultraHigh,
-        enableAudio: false,
-        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
-    await controller.initialize();
+    final controller = await atBestPreset((preset) async {
+      final c = CameraController(back, preset,
+          enableAudio: false,
+          imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
+      try {
+        await c.initialize();
+      } catch (_) {
+        await c.dispose();
+        rethrow;
+      }
+      return c;
+    });
     final source = CameraCaptureSource(controller);
     await controller.startImageStream(source._gated.onFrame);
     return source;

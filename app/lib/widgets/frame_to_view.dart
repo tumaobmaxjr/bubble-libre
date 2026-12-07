@@ -11,8 +11,8 @@ Offset frameToView(Offset p, Size frame, int turns, Size previewAspect, Size vie
     3 => (Offset(p.dy, frame.width - p.dx), frame.flipped),
     _ => (p, frame),
   };
-  final aspect = previewAspect.aspectRatio;
-  final crop = f.aspectRatio > aspect ? Size(f.height * aspect, f.height) : Size(f.width, f.width / aspect);
+  // upright, both keep the sensor's long side, so they share their height and differ in width
+  final crop = Size(f.height * previewAspect.aspectRatio, f.height);
   final k = math.max(view.width / crop.width, view.height / crop.height);
   return (q - Offset((f.width - crop.width) / 2, (f.height - crop.height) / 2)) * k +
       Offset((view.width - crop.width * k) / 2, (view.height - crop.height * k) / 2);

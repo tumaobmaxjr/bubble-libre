@@ -117,4 +117,41 @@ void main() {
       expect(done, isFalse);
     });
   });
+
+  group('the preset', () {
+    Future<(Object?, List<ResolutionPreset>)> open(String? Function(ResolutionPreset) fails) async {
+      final tried = <ResolutionPreset>[];
+      try {
+        return (
+          await atBestPreset((preset) async {
+            tried.add(preset);
+            final code = fails(preset);
+            if (code != null) throw CameraException(code, 'x');
+            return preset;
+          }),
+          tried
+        );
+      } on CameraException catch (e) {
+        return (e.code, tried);
+      }
+    }
+
+    test('is the highest the phone has', () async {
+      final (got, tried) = await open((_) => null);
+      expect(got, ResolutionPreset.max);
+      expect(tried, [ResolutionPreset.max]);
+    });
+
+    test('falls back to 1080p when the highest does not open', () async {
+      final (got, tried) = await open((p) => p == ResolutionPreset.max ? 'IllegalArgumentException' : null);
+      expect(got, ResolutionPreset.veryHigh);
+      expect(tried, [ResolutionPreset.max, ResolutionPreset.veryHigh]);
+    });
+
+    test('a refused permission is not asked for twice', () async {
+      final (got, tried) = await open((_) => 'CameraAccessDenied');
+      expect(got, 'CameraAccessDenied');
+      expect(tried, [ResolutionPreset.max]);
+    });
+  });
 }

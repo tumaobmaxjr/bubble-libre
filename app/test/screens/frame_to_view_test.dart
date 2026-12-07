@@ -40,4 +40,18 @@ void main() {
     at(frameToView(Offset.zero, const Size(360, 640), 2, preview, const Size(360, 640)), 360, 640);
     at(frameToView(Offset.zero, const Size(640, 360), 3, preview, const Size(360, 640)), 0, 640);
   });
+
+  test('a 4:3 preview (the full sensor) and a 4:3 frame: no frame crop, only the cover crop', () {
+    const full = Size(1080, 1440);
+    // k = 800 / 640 = 1.25: 600 wide in 360
+    at(frameToView(Offset.zero, const Size(640, 480), 1, full, const Size(360, 800)), 480, 0);
+    at(frameToView(const Offset(320, 240), const Size(640, 480), 1, full, const Size(360, 800)), 180, 400);
+  });
+
+  test('a 4:3 preview and a 16:9 frame: the frame covers only the preview\'s middle', () {
+    const full = Size(1080, 1440);
+    // upright 360 x 640 inside a 480 x 640 preview, 60 in from each side; k = 480 / 640
+    at(frameToView(const Offset(0, 360), const Size(640, 360), 1, full, const Size(360, 480)), 45, 0);
+    at(frameToView(const Offset(640, 0), const Size(640, 360), 1, full, const Size(360, 480)), 315, 480);
+  });
 }
