@@ -158,9 +158,35 @@ pencil mark on one sheet can be lighter than the printed outline of an empty bub
   sure blank. A far-shifted question is now also flagged when its in-place read is flagged
   (`test_far_shift_onto_paper_is_flagged_when_the_row_in_place_is_unsure`); full page flag 5.93% → 5.95%, half kit
   14.57% both, 0 silent, read rates unchanged. The new kernel moves 0.06% of real single-choice shifts by more
-  than 0.5 mm and no ID shift, and fits neighbours as well as the old one. Still open, older than sheet-100: fill
-  scores sample the inner 60% of the radius, so a bubble circled inside its outline, or shaded around a white
-  middle wider than ~1.4 mm, reads as a sure blank (synthetic: ring 110 of 165 rows silent, base 132).
+  than 0.5 mm and no ID shift, and fits neighbours as well as the old one. Found then, older than sheet-100: a
+  bubble circled inside its outline read as a sure blank (fixed below, 2026-12-07).
+- **2026-12-07: circled, not shaded.** Students often circle a letter instead of shading it. Fill scores sample the
+  inner 60% of the radius (`CORE`, 1.35 mm of a 4.5 mm bubble) to keep the printed outline out, so a ring drawn
+  between 1.35 mm and the outline (2.13 mm) left that disk paper and read as a sure blank on single-choice,
+  multi-select and ID rows alike (an ID circle in the last column dropped the digit: "12345" for "123457"). Now each
+  bubble also gets a ring score, the mean darkness of the band from `CORE` to 0.9 of the radius (`RING`), and
+  `circled` marks a cell whose middle is under `low` while its ring is at least 0.25 (`CIRCLED`) of the sheet's
+  empty-to-mark gap darker than the median ring of the sheet's empty bubbles. The outline bleeds into that band
+  (more under blur), but alike on every empty bubble, so the sheet's own empties are the base and the bar stays
+  per-sheet. A question with such a cell and no other flag is flagged `circled`; it only adds flags, so it cannot
+  add a silent error, and it never forces a retake. The check screen says "B looks circled, not shaded. Which did
+  Ana mean?". The bar: on every second full-page and every third half-kit frame (756 read frames, 22,956
+  questions), empty bubbles' ring scores reach 0.42 of the gap, and questions not already flagged would gain a
+  flag at 0.25 in 19 cases (0.08%), at 0.35 in 2, at 0.4 in none. Synthetic circles under `--realism hard`
+  (radius 1.5-2.05 mm, 0.25-0.8 mm wide, grey 30-125, 185 with a blank middle) score 0.06-1.5, p5 0.32: 59 under
+  0.5, 6 under 0.25. Results, before → after: circles in empty bubbles (sample quiz, 40 hard photos, 87 rows) 29
+  silent → 1; shaded around a 1-2.5 mm white middle 0 → 0 (those leave enough of the middle dark to be unsure);
+  full-page corpus 900 frames, read 52.33% both, flag 5.95% → 5.99%, 0 silent; half kit 2,180 frames, read 65.78%
+  both, flag 14.57% → 14.67% (glare 16.17% → 16.44%), 0 silent; synthetic hard evals (seed [3, k], 120 photos),
+  0 silent throughout, read unchanged, flag 100 A-D 6d 12.63% → 12.66%, 100 A-D 12d 13.65% → 13.75%, 90 A-E 4d
+  13.99% → 14.04%, mixed 82 10.79% → 10.87%, Letter 92 A-D 12d 14.38% → 14.60%, 88 A-D 12d 13.43% → 13.52%, 60
+  multi-select 6d 4.34% → 4.54%. Tests: `test_circled_or_unshaded_mark_is_never_a_sure_blank` (thin, thick, light and
+  near-the-outline rings, donuts with 1-2.5 mm middles, a cross, a tick; single, multi-select and ID rows),
+  `test_circled_bubble_says_so`; phone parity photo `synth-2200-strokes` now also carries circles. Still open: a
+  ring hugging the outline (radius ≥ 1.98 mm) in light pencil merges with the blurred outline and can stay under
+  the bar (the 6 synthetic misses, 1 silent row); a circle drawn around the outside of the outline is not looked
+  for. A cross or a tick that covers the middle reads as a mark or flags as unsure, as before: whether a cross
+  means "this one" or "not this one" is the teacher's call.
 - **2026-11-03: first real photos (ADR-0007).** 15 videos of the 5-sheet photo kit, 900 frames at
   720p. Before: 695 silent errors. Causes: 3-marker alignment (ADR-0001), then bent pages and
   motion blur, where the per-question local shift snapped to the neighbouring bubble (shifts past

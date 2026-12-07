@@ -336,3 +336,67 @@ def test_faint_trace_in_a_multi_select_row_is_flagged(t):
     assert [(f.reason, f.cells, f.suggestion) for f in flags] == [("ambiguous", [(0, 1)], ["A", "C", "D"])]
     assert value is None
     assert read_question(q, np.array([[0.43, 0.05, 0.39, 0.38, 0.02]]), th) == (["A", "C", "D"], [])
+
+
+def _px(v_mm):
+    return int(round(v_mm * DPI / 25.4 * 16))  # cv2 fixed point, 4 fractional bits
+
+
+def ring(img, c, r_mm, w_mm, gray=60):
+    import cv2
+    cv2.circle(img, (_px(c[0]), _px(c[1])), _px(r_mm), gray, max(1, int(round(w_mm * DPI / 25.4))), cv2.LINE_AA, 4)
+
+
+def donut(img, c, hole_mm, gray=70, r_mm=2.0):
+    import cv2
+    cv2.circle(img, (_px(c[0]), _px(c[1])), _px(r_mm), gray, -1, cv2.LINE_AA, 4)
+    cv2.circle(img, (_px(c[0]), _px(c[1])), _px(hole_mm / 2), 255, -1, cv2.LINE_AA, 4)
+
+
+def tick(img, c, gray=50):
+    stroke(img, None, (c[0] - 1.4, c[1]), (c[0] - 0.4, c[1] + 1.2), gray, 0.6)
+    stroke(img, None, (c[0] - 0.4, c[1] + 1.2), (c[0] + 1.6, c[1] - 1.5), gray, 0.6)
+
+
+def cross(img, c, gray=50, s=1.5):
+    stroke(img, None, (c[0] - s, c[1] - s), (c[0] + s, c[1] + s), gray, 0.6)
+    stroke(img, None, (c[0] - s, c[1] + s), (c[0] + s, c[1] - s), gray, 0.6)
+
+
+NOT_SHADED = {
+    "thin ring": lambda img, c: ring(img, c, 1.75, 0.35),
+    "ring near the outline": lambda img, c: ring(img, c, 1.95, 0.35),
+    "thick ring": lambda img, c: ring(img, c, 1.6, 0.8),
+    "light ring": lambda img, c: ring(img, c, 1.75, 0.35, gray=125),
+    "donut 1 mm": lambda img, c: donut(img, c, 1.0),
+    "donut 1.5 mm": lambda img, c: donut(img, c, 1.5),
+    "donut 2 mm": lambda img, c: donut(img, c, 2.0),
+    "donut 2.5 mm": lambda img, c: donut(img, c, 2.5, r_mm=2.1),
+    "cross": cross,
+    "tick": tick,
+}
+CIRCLED_IN = [("q1", 0, 1, "B"), ("q31", 0, 1, ["B", "D"]), ("student_id", 7, 5, "123457")]
+
+
+@pytest.mark.parametrize("kind", NOT_SHADED)
+@pytest.mark.parametrize("seed", range(2))
+def test_circled_or_unshaded_mark_is_never_a_sure_blank(t, kind, seed):
+    """Fill scores sample the inner 60% of the radius: a bubble circled inside its outline, or shaded around a white
+    middle, left that disk paper and read as a sure blank (ADR-0005, review of c9f40c1). It is flagged, or read
+    as the mark it is; never a blank."""
+    marks = {("student_id", d, c): "pencil" for c, d in enumerate([1, 2, 3, 4, 5])} | {("q31", 0, 3): "pencil"}
+    img = marked(t, marks, seed=seed)
+    for qid, r, c, _ in CIRCLED_IN:
+        NOT_SHADED[kind](img, t.question(qid).centers[r, c])
+    res = scan(shoot(img, seed=seed, shadow=False), t)
+    for qid, _, _, want in CIRCLED_IN:
+        assert qid in res.flagged() or res.responses[qid] == want, (qid, res.responses[qid])
+
+
+def test_circled_bubble_says_so(t):
+    """A bubble circled, not shaded, gets its own reason, naming the cell, so the check screen can say what it saw."""
+    img = marked(t, {("q2", 0, 0): "pencil"})
+    ring(img, t.question("q1").centers[0, 1], 1.75, 0.35)
+    res = scan(shoot(img, seed=3, shadow=False), t)
+    assert [(f.reason, f.cells) for f in res.flags if f.question_id == "q1"] == [("circled", [(0, 1)])]
+    assert "q2" not in res.flagged() and res.responses["q2"] == "A"

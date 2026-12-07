@@ -1,7 +1,7 @@
 {
  "template_id": 1,
  "responses": {
-  "student_id": "",
+  "student_id": null,
   "q41": "",
   "r1": null,
   "m1": [
@@ -47,7 +47,9 @@
    "D",
    "E"
   ],
-  "q33": [],
+  "q33": [
+   "D"
+  ],
   "q34": [],
   "q35": [],
   "q36": null,
@@ -64,9 +66,14 @@
  "flags": [
   {
    "question": "student_id",
-   "reason": "blank",
-   "cells": [],
-   "suggestion": null
+   "reason": "ambiguous",
+   "cells": [
+    [
+     7,
+     5
+    ]
+   ],
+   "suggestion": "123457"
   },
   {
    "question": "q1",
@@ -80,6 +87,28 @@
    "suggestion": "B"
   },
   {
+   "question": "q3",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q4",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": "C"
+  },
+  {
    "question": "q31",
    "reason": "ambiguous",
    "cells": [
@@ -91,15 +120,28 @@
    "suggestion": [
     "C"
    ]
+  },
+  {
+   "question": "q33",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": [
+    "D"
+   ]
   }
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.038,
-  "filled": 0.495,
-  "ghost": 0.106,
-  "low": 0.198,
-  "high": 0.335
+  "empty": 0.05,
+  "filled": 0.54,
+  "ghost": 0.124,
+  "low": 0.222,
+  "high": 0.369
  },
  "template": "sample-quiz",
  "label": {
@@ -114,11 +156,22 @@
     "C",
     "D",
     "E"
-   ]
+   ],
+   "q3": "B",
+   "q4": "C",
+   "q33": [
+    "B",
+    "D"
+   ],
+   "student_id": "123457"
   },
   "expect_flags": [
    "q1",
-   "q31"
+   "q3",
+   "q31",
+   "q33",
+   "q4",
+   "student_id"
   ]
  }
 }

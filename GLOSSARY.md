@@ -112,7 +112,8 @@ _Avoid:_ answer (ambiguous with the answer key).
 : A response the engine is not sure about, with a reason: `ambiguous`, `multiple`, `blank`,
 `erased`, `invalid_rank`, `low_contrast` (glare or overexposure washed out that
 area), `faded` (left blank on a sheet whose printed black came out light, from a photocopy, dim light or
-overexposure, so a light mark may be lost; never forces a retake). The teacher confirms or corrects it. See ADR-0005.
+overexposure, so a light mark may be lost; never forces a retake), `circled` (the middle of a bubble is paper but the band
+inside its outline is dark: circled, or shaded around a white middle). The teacher confirms or corrects it. See ADR-0005.
 _Avoid:_ warning, error.
 
 **Outline contrast**

@@ -230,7 +230,9 @@ def glare(sheets: dict) -> None:
 
 def strokes(sheets: dict) -> None:
     """A pen line through a blank bubble (single and multi-select) and a row with every bubble shaded: the
-    reference flags the lines and reads the row (ADR-0005, 2026-12-06), and the phone must too."""
+    reference flags the lines and reads the row (ADR-0005, 2026-12-06), and the phone must too. Also bubbles
+    circled inside the outline on single-choice, multi-select and ID rows, and one shaded around a white middle:
+    the reference flags them (`circled`, ADR-0005, 2026-12-07)."""
     name = "sample-quiz"
     t = from_dict(sheets[name])
     rng = np.random.default_rng(2200)
@@ -242,12 +244,24 @@ def strokes(sheets: dict) -> None:
         x, y = t.question(qid).centers[0, col]
         cv2.line(img, (int((x - 3.2) * ppm), int(y * ppm)), (int((x + 3.2) * ppm), int(y * ppm)), 40,
                  max(1, int(0.8 * ppm)), cv2.LINE_AA)
+    for c, d in enumerate([1, 2, 3, 4, 5]):
+        draw_mark(img, t.question("student_id").centers[d, c], t, SYNTH_DPI, "pencil", rng)
+    draw_mark(img, t.question("q33").centers[0, 3], t, SYNTH_DPI, "pencil", rng)
+    for (qid, r, c), (r_mm, w_mm) in {("q3", 0, 1): (1.75, 0.35), ("q33", 0, 1): (1.95, 0.35),
+                                      ("student_id", 7, 5): (1.75, 0.35), ("q4", 0, 2): (1.6, 1.0)}.items():
+        x, y = t.question(qid).centers[r, c]  # the last one shaded around a 2.2 mm white middle
+        cv2.circle(img, (round(x * ppm * 16), round(y * ppm * 16)), round(r_mm * ppm * 16), 60,
+                   max(1, round(w_mm * ppm)), cv2.LINE_AA, 4)
     photo = photograph(img, rng, size=SYNTH_SIZE, realism="hard", dpi=SYNTH_DPI, shadow=False)
     jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), SYNTH_QUALITY)
     ref = reference(jpeg, sheets[name])
-    assert {"q1", "q31"} <= {f["question"] for f in ref["flags"]} and ref["responses"]["q32"] == list("ABCDE"), ref
+    reasons = {f["question"]: f["reason"] for f in ref["flags"]}
+    assert {"q1", "q31", "q3", "q4", "q33", "student_id"} <= set(reasons) and reasons["q3"] == "circled", ref
+    assert ref["responses"]["q32"] == list("ABCDE"), ref
     write("synth-2200-strokes", jpeg, {**ref, "template": name, "label": {
-        "responses": {"q1": None, "q31": ["C"], "q32": list("ABCDE")}, "expect_flags": ["q1", "q31"]}})
+        "responses": {"q1": None, "q31": ["C"], "q32": list("ABCDE"), "q3": "B", "q4": "C", "q33": ["B", "D"],
+                      "student_id": "123457"},
+        "expect_flags": ["q1", "q3", "q31", "q33", "q4", "student_id"]}})
 
 
 def main() -> None:

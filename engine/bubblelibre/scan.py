@@ -48,7 +48,7 @@ MAX_MARKER_FIT_MM = 2.0
 @dataclass
 class Flag:
     question_id: str
-    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded
+    reason: str  # ambiguous | multiple | blank | erased | invalid_rank | low_contrast | faded | circled
     cells: list[tuple[int, int]]  # (row, col) bubbles involved
     suggestion: Any = None  # the engine's best guess, for the teacher to confirm
 
@@ -247,13 +247,20 @@ def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]
     return shifts
 
 
+CORE = 0.6   # fill scores sample this share of the radius: the printed outline stays out
+RING = 0.9   # ring scores sample CORE..RING of the radius: a circle drawn inside the outline (ADR-0005, 2026-12-07)
+
+
 def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
-                stat=np.mean) -> dict[str, np.ndarray]:
-    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels)."""
-    inner = t.bubble_d_mm / 2 * 0.6 * PX_PER_MM
+                stat=np.mean, ring: bool = False) -> dict[str, np.ndarray]:
+    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels).
+    With `ring`, of the band between that inside and the outline instead."""
+    inner = t.bubble_d_mm / 2 * (RING if ring else CORE) * PX_PER_MM
     R = int(np.ceil(inner))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
     mask = (xx**2 + yy**2) <= inner**2
+    if ring:
+        mask &= (xx**2 + yy**2) > (t.bubble_d_mm / 2 * CORE * PX_PER_MM) ** 2
     h, w = dark.shape
     out = {}
     for q in t.questions:
@@ -413,6 +420,20 @@ def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], 
     (corpora, 2026-12-06: lowest 0.08 of the low-high gap); a pen line through a blank drops far under it."""
     unsure = (th.low + th.high) / 2
     return {qid: np.where((s >= th.high) & (quarters[qid] < th.low), unsure, s) for qid, s in scores.items()}
+
+
+CIRCLED = 0.25  # a ring this share of the sheet's empty-to-mark gap darker than an empty bubble's: a circle, not paper
+
+
+def circled(scores: dict[str, np.ndarray], rings: dict[str, np.ndarray], th: Thresholds) -> dict[str, list]:
+    """Cells left blank in the middle (under `low`) whose band towards the outline is dark: circled, or shaded
+    around a white middle. The middle alone reads a sure blank, so they are flagged (ADR-0005, 2026-12-07). The
+    printed outline's bleed into the band is the same on every empty bubble, so the sheet's empties set the base."""
+    empty = np.concatenate([r[s < th.low] for s, r in zip(scores.values(), rings.values())])
+    base = float(np.median(empty)) if empty.size else 0.0
+    bar = base + CIRCLED * (th.filled - th.empty)
+    return {qid: [tuple(map(int, rc)) for rc in np.argwhere((s < th.low) & (rings[qid] >= bar))]
+            for qid, s in scores.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -595,11 +616,14 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         plain = solid_marks(compensate_contrast(fill_scores(dark, t, {}), contrast),
                             compensate_contrast(fill_scores(dark, t, {}, stat=quarter), contrast), th)
     washed = marker_ink(dark, t) < WASHED_INK
+    circles = circled(scores, compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast), th)
 
     responses, flags = {}, []
     for q in t.questions:
         value, fl = read_question(q, scores[q.id], th)
         responses[q.id] = value
+        if not fl and circles[q.id]:  # the middle reads blank, the ring doesn't: not a sure blank
+            fl = [Flag(q.id, "circled", circles[q.id], value)]
         if not fl and q.id in far:
             in_place, in_place_fl = read_question(q, plain[q.id], th)
             if in_place_fl or in_place != value:  # an unsure row in place reads None, like a snapped blank
