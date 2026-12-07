@@ -50,3 +50,16 @@ function maps frame pixels to the cover-fitted preview, and `CameraPane` paints 
 - [ ] Tests `app/test/screens/found_corners_test.dart`: 2 read = 2 painted, 2 targets; duplicate = none; expiry;
   reduced motion jumps, otherwise mid-glide; target size from template; portrait set and released. Commit.
 - [ ] Regenerate only changed goldens; `flutter analyze`, `flutter test`, `pytest`. Commit.
+
+---
+
+## Change (2026-12-07): the highest resolution
+
+Overrides the `ultraHigh` and 3840x2160 lines above.
+
+- [x] `atBestPreset(open)` in `capture.dart`: `max`, then `veryHigh`; no retry on a refused permission.
+- [x] `frameToView` for a 4:3 preview: upright, preview and frame share their height.
+- [x] `size_eval.py --four-three`; parity fixture at 4096x3072.
+- [ ] Size eval at widths 3072, 3000 (all 3,000 photos) and 6120 (200 photos); 0 silent errors.
+- [x] Dart time and memory per photo on the computer, up to 8160x6120.
+

@@ -183,3 +183,11 @@ No new dependency, no new permission, offline, English only. The app copy does n
 
 Validation then is steps 1, 2 and 5, plus step 4 with the existing gate fixtures, and step 6 done by the coordinator on
 the Realme over adb (sizes logged, a profile run, a scan timed).
+
+**Decision, changed later on 2026-12-07** ("use whatever the phone can do, the highest, only that"): the preset is
+`ResolutionPreset.max`, with `veryHigh` only if `max` does not open. This replaces the `ultraHigh` recommendation in B.
+The Realme RMX3393 (measured, `dumpsys media.camera`) then takes 4096×3072 (4:3); it exposes no 50 MP mode. The
+preview is no longer 16:9. Step 2 runs at 4:3 sizes (4096×3072, 4000×3000, 8160×6120 for other phones) and step 5 uses
+a 4096×3072 photo. Still to measure on the Realme (step 6): the frame stream's size. With three use cases CameraX should
+hold it to the preview size (about 1440×1080). The plugin has one selector for all three, so a larger stream cannot be
+fixed from the app; the fallback would be `veryHigh`.
