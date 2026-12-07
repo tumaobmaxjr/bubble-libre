@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -54,6 +55,32 @@ void main() {
   tearDown(() => db.close());
 
   ScanFlow inMath() => ScanFlow(db, quizId: mathQuiz, classId: malunggay);
+
+  test('a clean scan\'s Saved card carries the straightened photo, as it was read', () async {
+    final photo = Uint8List.fromList([9, 8, 7]);
+    final flow = inMath();
+    await flow.handle(ScanOutcome(
+        templateId: mathQuiz, responses: {'student_id': '111111', 'q1': 'A', 'q2': 'A', 'q3': 'A'}, flags: const [], photoWebp: photo));
+    expect((flow.card as Saved).photo, photo);
+    final noPhoto = inMath();
+    await noPhoto.handle(sheet(mathQuiz, '222222'));
+    expect((noPhoto.card as Saved).photo, isNull);
+  });
+
+  test('forget drops a removed sheet from the visit: the saved count and the moved list', () async {
+    final flow = inMath();
+    await flow.handle(sheet(scienceQuiz, '333333')); // moved to another quiz
+    final id = (await sheetsOf(scienceQuiz)).single.id;
+    expect(flow.savedThisVisit, 1);
+    expect(flow.movedThisVisit, [id]);
+    var told = 0;
+    flow.addListener(() => told++);
+    flow.forget(id);
+    expect(flow.savedThisVisit, 0);
+    expect(flow.movedThisVisit, isEmpty);
+    expect(flow.savedIds, isEmpty);
+    expect(told, 1);
+  });
 
   test('moved_quiz_saved_and_listed', () async {
     final flow = inMath();

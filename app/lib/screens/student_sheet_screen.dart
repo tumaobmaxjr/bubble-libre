@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
+import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/status_pill.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
@@ -51,6 +52,14 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     } finally {
       _busy = false;
     }
+  }
+
+  /// Removes the sheet after the confirm; pops with true, so the scanner below can forget it, and the snackbar of the
+  /// root messenger shows on the screen underneath.
+  Future<void> _remove(SheetView s) async {
+    final db = ref.read(dbProvider);
+    final nav = Navigator.of(context);
+    if (await removeSheet(context, db, s, quizId: widget.quizId)) nav.pop(true);
   }
 
   @override
@@ -124,6 +133,18 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
                   if (grade != null) _answers(context, quiz, scored, {for (final f in s.openFlags) f.questionId: f}),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.red, textStyle: sheetText(15, weight: FontWeight.w700)),
+                        icon: BoardIcons.trash(size: 18, color: p.red),
+                        label: const Text('Remove this sheet'),
+                        onPressed: () => _remove(s),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ]),
               ),

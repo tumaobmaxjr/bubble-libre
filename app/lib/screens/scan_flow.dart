@@ -39,7 +39,11 @@ sealed class SheetCard extends ScanCard {
 }
 
 class Saved extends SheetCard {
-  Saved(super.sheet, super.quiz, super.list, {this.tryNo});
+  Saved(super.sheet, super.quiz, super.list, {this.tryNo, this.photo});
+
+  /// The straightened sheet as the engine read it, for the saved flight; null when it isn't to hand (not read from the
+  /// database, so a sheet matched later has none).
+  final Uint8List? photo;
 
   /// Set when the sheet was saved next to earlier ones as a retake: "Saved as try 2".
   final int? tryNo;
@@ -257,6 +261,13 @@ class ScanFlow extends ChangeNotifier {
     if (identical(_card, card) && !card.waits) _show(null);
   }
 
+  /// A sheet this visit saved was removed on its own screen: it no longer counts as saved or moved.
+  void forget(int sheetId) {
+    _savedIds.remove(sheetId);
+    _moved.remove(sheetId);
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> removeMoved(int sheetId) async {
     await _db.deleteSheet(sheetId);
     _moved.remove(sheetId);
@@ -457,7 +468,7 @@ class ScanFlow extends ChangeNotifier {
     _moved.removeWhere((m) => replacing.any((s) => s.id == m));
     if (moved != null) _moved.add(id); // before the card, so a card that fails can't leave a moved sheet unlisted
     await _finish(id, o.templateId, list.id,
-        moved: moved, noId: held.sentId == null, left: held.left, tryNo: await _tryNo(o.templateId, student, id));
+        moved: moved, noId: held.sentId == null, left: held.left, tryNo: await _tryNo(o.templateId, student, id), photo: o.photoWebp);
   }
 
   /// Gives the saved [sheet] to [student], moving it to their class, after the duplicate question there.
@@ -515,9 +526,10 @@ class ScanFlow extends ChangeNotifier {
     required bool noId,
     bool left = false,
     int? tryNo,
+    Uint8List? photo,
   }) async {
     try {
-      await _showFor(sheetId, sheetQuizId, classListId, moved: moved, noId: noId, left: left, tryNo: tryNo);
+      await _showFor(sheetId, sheetQuizId, classListId, moved: moved, noId: noId, left: left, tryNo: tryNo, photo: photo);
     } catch (_) {
       // the sheet is saved: a card that can't be built must not look like a refused photo
       _show(Trouble(saved: true));
@@ -532,6 +544,7 @@ class ScanFlow extends ChangeNotifier {
     required bool noId,
     required bool left,
     int? tryNo,
+    Uint8List? photo,
   }) async {
     final quiz = (await _db.getQuiz(sheetQuizId))!;
     final list = await _db.getClassList(classListId);
@@ -546,7 +559,7 @@ class ScanFlow extends ChangeNotifier {
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
       _ when quiz.keyJson == null => SavedNoKey(view, quiz, list),
-      _ => Saved(view, quiz, list, tryNo: tryNo),
+      _ => Saved(view, quiz, list, tryNo: tryNo, photo: photo),
     });
   }
 }

@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
@@ -8,7 +7,9 @@ import 'package:bubblelibre/engine/stub_engine.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -141,7 +142,7 @@ void main() {
     expect(printed, ['Math Quiz 4']);
     expect(find.text(_cardTitle), findsOneWidget);
     expect(find.text(_cardBody), findsOneWidget);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text(_cardTitle), findsNothing);
     expect(find.textContaining("Can't read this sheet."), findsOneWidget);
@@ -156,8 +157,34 @@ void main() {
     await _tap(tester, 'Answer key');
     await _tap(tester, 'Scan a key sheet');
     await _tap(tester, 'Create and print');
-    expect(find.textContaining("The camera didn't open."), findsOneWidget);
+    expect(find.text("The camera didn't start. If another app is using it, close that app, then tap Try again."), findsOneWidget);
     expect(find.text(_cardTitle), findsNothing);
+  });
+
+  testWidgets('a camera that is denied shows Allow camera on the key camera, with no card; Allow camera opens it again', (tester) async {
+    var opens = 0;
+    final camera = FakeCaptureSource(Uint8List(0));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('bubblelibre/app'), (call) async => 'ask');
+    addTearDown(() => messenger.setMockMethodCallHandler(const MethodChannel('bubblelibre/app'), null));
+    await _newQuiz(tester, [], overrides: [
+      captureProvider.overrideWithValue(() async {
+        if (++opens == 1) throw CameraException('CameraAccessDenied', 'x');
+        return camera;
+      }),
+    ]);
+    await _tap(tester, 'Answer key');
+    await _tap(tester, 'Scan a key sheet');
+    await _tap(tester, 'Create and print');
+    expect(find.text('BubbleLibre needs the camera to scan sheets.'), findsOneWidget);
+    expect(find.text(_cardTitle), findsNothing);
+    tester.view.physicalSize = const Size(390, 672); // the board's phone; pumpScreen resets it at the end
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_camera_off.png'));
+    await _tap(tester, 'Allow camera');
+    expect(opens, 2);
+    expect(find.byKey(const Key('sheet-guide')), findsOneWidget);
+    expect(find.text(_cardTitle), findsOneWidget); // the card comes back with the camera, in the hint's place
   });
 
   testWidgets('Set it later prints and opens no key screen', (tester) async {

@@ -1,6 +1,11 @@
 package org.bubblelibre.bubblelibre
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -9,6 +14,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,18 +41,30 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/app")
             .setMethodCallHandler { call, result ->
-                if (call.method != "version") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
+                when (call.method) {
+                    "version" -> {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            info.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode.toLong()
+                        }
+                        result.success("${info.versionName} ($code)")
+                    }
+                    "cameraPermission" -> result.success(
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) "allowed"
+                        else if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) "ask"
+                        else "settings",
+                    )
+                    "openSettings" -> try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                        result.success(null)
+                    } catch (e: ActivityNotFoundException) {
+                        result.error("openSettings", e.message, null)
+                    }
+                    else -> result.notImplemented()
                 }
-                val info = packageManager.getPackageInfo(packageName, 0)
-                val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    info.longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    info.versionCode.toLong()
-                }
-                result.success("${info.versionName} ($code)")
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/feedback")
             .setMethodCallHandler { call, result ->

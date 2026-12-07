@@ -17,6 +17,7 @@ class CameraPane extends StatefulWidget {
     super.key,
     required this.source,
     required this.onShutter,
+    required this.onRetry,
     this.busy = false,
     this.banner,
     this.leading,
@@ -24,10 +25,14 @@ class CameraPane extends StatefulWidget {
     this.card,
     this.trailing,
     this.guide,
+    this.flight,
   });
 
   final Future<CaptureSource> source;
   final VoidCallback onShutter;
+
+  /// Opens the camera again, with a new [source]: Allow camera, Try again, and coming back to the app.
+  final VoidCallback onRetry;
   final bool busy;
 
   /// A message from the last capture, e.g. the engine's reason for refusing the photo.
@@ -48,6 +53,10 @@ class CameraPane extends StatefulWidget {
   /// Width over height of the cut sheet being scanned; null when the quiz is not known, for a neutral guide.
   final double? guide;
 
+  /// Drawn over the guide and under the top row and the card, so a card always paints over it. Given the guide's rect
+  /// in the layer's own coordinates and the layer's global top-left, for rects that are global.
+  final Widget Function(Rect guide, Offset origin)? flight;
+
   @override
   State<CameraPane> createState() => _CameraPaneState();
 }
@@ -55,9 +64,55 @@ class CameraPane extends StatefulWidget {
 class _CameraPaneState extends State<CameraPane> {
   var _torch = false, _switching = false;
   CaptureSource? _source;
+  CameraOff? _off; // why there is no camera; null while it works or is opening
+  var _settingsFailed = false; // Open settings did not open
+  final _layoutKey = GlobalKey(), _guideKey = GlobalKey();
+  late final AppLifecycleListener _life = AppLifecycleListener(onResume: _onResume);
+
+  @override
+  void initState() {
+    super.initState();
+    _life; // starts listening
+    _watch(widget.source);
+  }
+
+  @override
+  void didUpdateWidget(CameraPane old) {
+    super.didUpdateWidget(old);
+    if (identical(old.source, widget.source)) return;
+    _off = null;
+    _settingsFailed = false;
+    _torch = false;
+    _watch(widget.source);
+  }
+
+  /// A failed open and a fault after opening both land here: [source] then [CaptureSource.broken].
+  void _watch(Future<CaptureSource> source) {
+    source.then((s) => s.broken).then<void>((_) {}, onError: (Object e) async {
+      final off = await cameraOff(e);
+      if (mounted && identical(source, widget.source)) setState(() => _off = off);
+    });
+  }
+
+  /// Back from Settings (or from the other app that held the camera): try again when that can work now.
+  Future<void> _onResume() async {
+    final off = _off, source = widget.source;
+    if (off == CameraOff.failed) return widget.onRetry();
+    if (off != CameraOff.ask && off != CameraOff.settings) return;
+    if (await cameraPermission() == 'allowed' && mounted && _off == off && identical(source, widget.source)) widget.onRetry();
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      await openAppSettings();
+    } catch (_) {
+      if (mounted) setState(() => _settingsFailed = true); // never a silent tap
+    }
+  }
 
   @override
   void dispose() {
+    _life.dispose();
     if (_torch) _source?.setTorch(false).ignore(); // the light must not outlive the screen
     super.dispose();
   }
@@ -68,7 +123,33 @@ class _CameraPaneState extends State<CameraPane> {
     final want = !_torch;
     final ok = await source.setTorch(want).catchError((_) => false);
     _switching = false;
-    if (mounted && ok) setState(() => _torch = want);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _torch = want);
+    } else if (want) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This phone has no flashlight.')));
+    }
+  }
+
+  /// The flight layer, once the guide has been laid out (it has been by the time a sheet is saved). The flight starts
+  /// on the sheet's outline, not the box around it.
+  Widget? _flight() {
+    final build = widget.flight;
+    final layout = _layoutKey.currentContext?.findRenderObject();
+    Element? outline;
+    void find(Element e) {
+      if (outline != null) return;
+      if (e.widget.key == _Guide.outline) {
+        outline = e;
+        return;
+      }
+      e.visitChildren(find);
+    }
+
+    (_guideKey.currentContext as Element?)?.visitChildren(find);
+    final box = outline?.findRenderObject();
+    if (build == null || layout is! RenderBox || box is! RenderBox || !layout.hasSize || !box.hasSize) return null;
+    return build(box.localToGlobal(Offset.zero, ancestor: layout) & box.size, layout.localToGlobal(Offset.zero));
   }
 
   @override
@@ -79,31 +160,8 @@ class _CameraPaneState extends State<CameraPane> {
         future: widget.source,
         builder: (context, snap) {
           final source = _source = snap.data;
-          return Column(
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (source != null) source.preview(),
-                    // The guide fills the box between the top row and the hint; the pane clips its dim to the camera.
-                    ClipRect(
-                      child: SafeArea(
-                        bottom: false,
-                        child: CustomMultiChildLayout(
-                          delegate: _CameraLayout(),
-                          children: [
-                            // a picture only: capture never looks at it
-                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: _Guide(widget.guide))),
-                            // never shown: the room the tallest hints take, so no hint ever covers the guide
-                            LayoutId(
-                              id: _Slot.hint,
-                              // as big as the biggest child; it shows only the first, an empty box
-                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready)]),
-                            ),
-                            LayoutId(
-                              id: _Slot.row,
-                              child: Padding(
+          final off = _off;
+          final topRow = Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start, // the X stays level with the counter when "1 moved" sits under it
@@ -113,8 +171,50 @@ class _CameraPaneState extends State<CameraPane> {
                                     if (widget.top != null) Expanded(child: widget.top!) else const Spacer(),
                                   ],
                                 ),
+                              );
+          return Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (source != null && off == null) source.preview(),
+                    if (off != null)
+                      SafeArea(
+                        bottom: false,
+                        child: Column(children: [
+                          topRow,
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, box) => SingleChildScrollView(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                                  child: Center(child: _CameraOffState(off, settingsFailed: _settingsFailed, onRetry: widget.onRetry, onSettings: _openSettings)),
+                                ),
                               ),
                             ),
+                          ),
+                        ]),
+                      )
+                    else
+                    // The guide fills the box between the top row and the hint; the pane clips its dim to the camera.
+                    ClipRect(
+                      child: SafeArea(
+                        bottom: false,
+                        child: CustomMultiChildLayout(
+                          key: _layoutKey,
+                          delegate: _CameraLayout(),
+                          children: [
+                            // a picture only: capture never looks at it
+                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide)))),
+                            // never shown: the room the tallest hints take, so no hint ever covers the guide
+                            LayoutId(
+                              id: _Slot.hint,
+                              // as big as the biggest child; it shows only the first, an empty box
+                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready), const _HintPill(CaptureGate.stuck)]),
+                            ),
+                            if (_flight() case final flight?) LayoutId(id: _Slot.flight, child: flight),
+                            LayoutId(id: _Slot.row, child: topRow),
                           // a tall card (big text, a short phone) scrolls, so its buttons can always be reached
                           LayoutId(
                             id: _Slot.body,
@@ -141,9 +241,7 @@ class _CameraPaneState extends State<CameraPane> {
                                       )
                                     : StreamBuilder(
                                         stream: source?.hints,
-                                        builder: (context, hint) => _HintPill(snap.hasError
-                                            ? "The camera didn't open. Check that this app may use the camera in your phone's settings, then try again."
-                                            : hint.data ?? 'Hold the phone over the sheet'),
+                                        builder: (context, hint) => _HintPill(hint.data ?? 'Hold the phone over the sheet'),
                                       )),
                           ),
                               ]),
@@ -164,36 +262,38 @@ class _CameraPaneState extends State<CameraPane> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      IconButton(
+                      _dimIf(off != null, IconButton(
                         tooltip: 'Torch',
                         style: IconButton.styleFrom(
                           fixedSize: const Size(52, 52),
                           backgroundColor: _torch ? const Color(0xFF4A4E52) : const Color(0xFF23262A),
                           disabledBackgroundColor: const Color(0xFF23262A),
+                          disabledForegroundColor: off != null ? Colors.white : null, // dimmed as a whole while the camera is off
                         ),
                         color: Colors.white,
                         icon: BoardIcons.torch(size: 22),
-                        onPressed: source == null ? null : () => _toggleTorch(source),
-                      ),
+                        onPressed: source == null || off != null ? null : () => _toggleTorch(source),
+                      )),
                       Semantics(
                         button: true,
+                        enabled: off != null ? false : null, // "Take the photo now, disabled"
                         child: Tooltip(
-                          message: 'Scan sheet',
+                          message: 'Take the photo now',
                           child: InkResponse(
-                            onTap: snap.hasData && !widget.busy ? widget.onShutter : null,
+                            onTap: snap.hasData && !widget.busy && off == null ? widget.onShutter : null,
                             radius: 40,
                             child: Container(
                               width: 84, // 66 solid, a 5 dark gap, a 4 ring
                               height: 84,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 4),
+                                border: Border.all(color: off != null ? Colors.white38 : Colors.white, width: 4),
                               ),
                               padding: const EdgeInsets.all(5),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: widget.busy ? Colors.white54 : Colors.white,
+                                  color: off != null ? Colors.white38 : widget.busy ? Colors.white54 : Colors.white,
                                 ),
                               ),
                             ),
@@ -204,7 +304,7 @@ class _CameraPaneState extends State<CameraPane> {
                       Flexible(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minWidth: 52),
-                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing), // still works: not dimmed
                         ),
                       ),
                     ],
@@ -218,7 +318,80 @@ class _CameraPaneState extends State<CameraPane> {
   }
 }
 
-enum _Slot { guide, hint, row, body }
+/// The torch, at 45% while the camera is off, as the board draws it.
+Widget _dimIf(bool dim, Widget child) => dim ? Opacity(opacity: 0.45, child: child) : child;
+
+/// Why there is no camera, in one line and at most one button. Camera colours, the same in both themes.
+class _CameraOffState extends StatelessWidget {
+  const _CameraOffState(this.kind, {required this.settingsFailed, required this.onRetry, required this.onSettings});
+  final CameraOff kind;
+  final bool settingsFailed;
+  final VoidCallback onRetry, onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final (line, button, onTap) = switch (kind) {
+      CameraOff.ask => ('BubbleLibre needs the camera to scan sheets.', 'Allow camera', onRetry),
+      CameraOff.settings when settingsFailed => (
+          "Couldn't open settings. Open your phone's Settings, then Apps, then BubbleLibre, then Permissions.",
+          'Open settings',
+          onSettings
+        ),
+      CameraOff.settings => (
+          'BubbleLibre needs the camera to scan sheets. In Settings, tap Permissions, then Camera, and allow it.',
+          'Open settings',
+          onSettings
+        ),
+      CameraOff.failed => ("The camera didn't start. If another app is using it, close that app, then tap Try again.", 'Try again', onRetry),
+      CameraOff.noCamera => ("BubbleLibre can't find a camera on this phone, so it can't scan sheets.", null, null),
+    };
+    final p = Palette.light;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF23262A)),
+                child: BoardIcons.cameraOff(size: 30, color: Colors.white, stroke: 2),
+              ),
+            ),
+            const SizedBox(height: 18),
+            ConstrainedBox(
+              // the board's 300; wider with big text, so the button stays in view (the padding caps it)
+              constraints: BoxConstraints(maxWidth: 300 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
+              child: Text(line, textAlign: TextAlign.center, style: sheetText(17, weight: FontWeight.w700, color: Colors.white).copyWith(height: 1.4)),
+            ),
+            if (button != null) ...[
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: onTap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.paper,
+                  foregroundColor: p.ink,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  textStyle: sheetText(16, weight: FontWeight.w800),
+                ),
+                child: Text(button),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _Slot { guide, hint, flight, row, body }
 
 /// The top row, and under it the body (a card or the hint). The guide's box is 16 from the sides; at least 72 from
 /// the top and 8 under the row, which grows when "1 moved" shows; and at least 64 from the foot and 8 over the tallest
@@ -231,6 +404,10 @@ class _CameraLayout extends MultiChildLayoutDelegate {
     final top = math.max(72.0, row + 8), bottom = math.max(64.0, hint + 24 + 8);
     layoutChild(_Slot.guide, BoxConstraints.tight(Size(math.max(0, size.width - 32), math.max(0, size.height - top - bottom))));
     positionChild(_Slot.guide, Offset(16, top));
+    if (hasChild(_Slot.flight)) {
+      layoutChild(_Slot.flight, BoxConstraints.tight(size));
+      positionChild(_Slot.flight, Offset.zero);
+    }
     layoutChild(_Slot.body, BoxConstraints.tight(Size(size.width, math.max(0, size.height - row))));
     positionChild(_Slot.body, Offset(0, row));
   }
@@ -245,7 +422,7 @@ class _Guide extends StatelessWidget {
   const _Guide(this.aspect);
   final double? aspect;
 
-  static const _key = Key('sheet-guide');
+  static const outline = Key('sheet-guide');
 
   /// One child in each corner, [inset] in from both edges.
   static List<Widget> _corners(double inset, Widget Function(Alignment) child) => [
@@ -260,7 +437,7 @@ class _Guide extends StatelessWidget {
       const arm = BorderSide(color: Color(0xD9FFFFFF), width: 3);
       const round = Radius.circular(10);
       return Stack(
-        key: _key,
+        key: outline,
         fit: StackFit.expand,
         children: _corners(0, (a) {
           final top = a.y < 0, left = a.x < 0;
@@ -289,7 +466,7 @@ class _Guide extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: ratio,
         child: CustomPaint(
-          key: _key,
+          key: outline,
           painter: const _DimOutside(),
           child: Container(
             decoration: BoxDecoration(border: Border.all(color: const Color(0xBFFFFFFF), width: 2), borderRadius: BorderRadius.circular(8)),
@@ -328,10 +505,10 @@ class _HintPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ready = text == CaptureGate.ready;
+    final ready = text == CaptureGate.ready, stuck = text == CaptureGate.stuck;
     final colour = ready ? Palette.light.ink : Colors.white;
     final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
-    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : null;
+    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : stuck ? BoardIcons.arrowDown(size: 18, color: colour, stroke: 2.2) : null;
     final pill = Container(
       constraints: const BoxConstraints(maxWidth: 320), // the board's
       padding: EdgeInsets.symmetric(horizontal: ready ? 16 : 14, vertical: ready ? 10 : 8),
@@ -340,7 +517,9 @@ class _HintPill extends StatelessWidget {
           ? words
           : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [ExcludeSemantics(child: glyph), Flexible(child: words)]),
     );
-    // only ready is announced: reading out every hint would chatter
-    return ready ? Semantics(container: true, liveRegion: true, child: pill) : pill;
+    // only ready and stuck are announced: reading out every hint would chatter
+    if (!stuck) return ready ? Semantics(container: true, liveRegion: true, child: pill) : pill;
+    // 100 characters at text x2 are taller than the camera and would shrink the guide to nothing: cap this one pill at x1.5
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: Semantics(container: true, liveRegion: true, child: pill));
   }
 }

@@ -41,11 +41,17 @@ class CaptureGate {
   final _steady = <FrameInfo>[];
   bool _armed = true;
   int _gone = 0;
+  int _holdStill = 0; // armed frames in a row that said 'Hold still'
 
   static const taken = 'Got it. Lift the phone away, then show the next sheet.';
   static const ready = 'Ready for the next sheet';
   static const cutFirst = 'Cut the sheet in half first';
   static const oneAtATime = 'Show one sheet at a time';
+
+  /// All four squares found yet blurry or moving for [stuckFrames] frames (5 s): holding still is not the problem,
+  /// so name the way out. The shutter's photo is sharper than a preview frame.
+  static const stuck = "Too dark or blurry. Tap the button to take it.";
+  static const stuckFrames = 10;
 
   /// Ids of the quizzes on this phone printed 2 or 4 per page: only their repeated markers mean "cut first".
   Set<int> multiUpIds = {};
@@ -71,6 +77,8 @@ class CaptureGate {
       _left = true;
     }
     final fired = _feed(f, fire);
+    _holdStill = _armed && hint == 'Hold still' ? _holdStill + 1 : 0;
+    if (_holdStill >= stuckFrames) hint = stuck;
     if (!_armed) {
       _photographed = true;
       if (hint != cutFirst && hint != oneAtATime) hint = taken;
@@ -117,6 +125,7 @@ class CaptureGate {
     _armed = armed;
     _steady.clear();
     _gone = 0;
+    _holdStill = 0;
     _photographed = !armed; // a re-armed gate's sheet is still in view: nothing to be ready after
     hint = armed ? null : taken; // a re-armed gate must not keep saying "Got it"
   }

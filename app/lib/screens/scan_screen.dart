@@ -18,6 +18,7 @@ import '../widgets/camera_pane.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/saved_flight.dart';
 import '../widgets/scan_cards.dart';
 import 'class_list_screen.dart';
 import 'class_lists_screen.dart';
@@ -82,6 +83,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
   var _mode = FeedbackMode.both;
+  Saved? _flightFor; // the Saved card being flown into the count, or ticked under reduced motion
+  final _countKey = GlobalKey(); // the counter's number: where the flight lands
+  var _bumps = 0; // one more each time a flight lands: the number bumps
 
   @override
   void initState() {
@@ -111,7 +115,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// A new card: signal it, and let one that needs no answer go after its time (clean ~1.5 s, needs a check ~3 s, moved ~4 s).
   void _onFlow() {
     final card = _flow.card;
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _flightFor = card is Saved ? (identical(card, _shown) ? _flightFor : card) : null);
     if (card == null || identical(card, _shown)) return;
     _shown = card;
     _cardTimer?.cancel();
@@ -128,6 +132,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     ref.read(scanFeedbackProvider).signal(signal);
   }
 
+  /// Opens the camera, for the first time or again: the old one is closed and its scanning loop stops.
+  void _open() {
+    _source?.then((s) => s.dispose(), onError: (_) {});
+    final f = _source = ref.read(captureProvider)();
+    f.then((s) => _autoScan(s, active: () => mounted && identical(f, _source)), onError: (_) {});
+    f.then(_tellGate, onError: (_) {});
+  }
+
   /// The gate says "cut first" only for the quizzes printed 2 or 4 per page.
   Future<void> _tellGate(CaptureSource source) async {
     final all = await allTemplates(ref.read(dbProvider));
@@ -135,11 +147,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   }
 
   /// Reads the sheets the camera captures by itself, one after another.
-  void _autoScan(CaptureSource source) =>
+  void _autoScan(CaptureSource source, {required bool Function() active}) =>
       // while a card waits or the check screen is on top, a captured sheet waits and is read when the teacher comes back
       autoScan(
         source,
-        active: () => mounted,
+        active: active,
         busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
         scan: (photo) => _scan(photo, auto: true),
       );
@@ -176,7 +188,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget build(BuildContext context) {
     final classId = _classListId;
     if (widget.quizId != null && classId == null) return _pickClass();
-    _source ??= ref.read(captureProvider)()..then(_autoScan, onError: (_) {})..then(_tellGate, onError: (_) {});
+    if (_source == null) _open();
     final quizId = widget.quizId;
     return Scaffold(
       backgroundColor: cameraBlack,
@@ -184,6 +196,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source: _source!,
         guide: _guide,
         onShutter: _shutter,
+        onRetry: () => setState(_open),
         busy: _busy || _flow.waiting,
         banner: _banner,
         leading: IconButton(
@@ -205,6 +218,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ],
         ),
         card: _card(context),
+        flight: _flightFor == null || MediaQuery.disableAnimationsOf(context) ? null : _flight,
         trailing: quizId == null
             ? Live(
                 key: ValueKey(_flow.savedIds.join(',')), // reload when a sheet is added to the visit: the database changes first
@@ -256,7 +270,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Any quiz, any class', style: sheetText(15, weight: FontWeight.w800, color: Colors.white)),
-                  Text('${plural(_flow.savedThisVisit, 'sheet')} saved so far', style: sheetText(13, color: const Color(0xFFE3E5E1))),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (_tick) const SavedTick(),
+                    Flexible(child: _bump(Text('${plural(_flow.savedThisVisit, 'sheet')} saved so far', key: _countKey, style: sheetText(13, color: const Color(0xFFE3E5E1))))),
+                  ]),
                 ],
               ),
             ),
@@ -264,6 +281,36 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
         _soundButton(),
       ],
+    );
+  }
+
+  /// Reduced motion: no flight, so a tick in the counter for as long as the Saved card shows.
+  bool get _tick => _flightFor != null && MediaQuery.disableAnimationsOf(context);
+
+  /// The one-shot bump of the number when a flight lands (1 to 1.15 to 1, 80 ms); none under reduced motion.
+  Widget _bump(Widget number) => MediaQuery.disableAnimationsOf(context) || _bumps == 0
+      ? number
+      : TweenAnimationBuilder<double>(
+          key: ValueKey(_bumps),
+          tween: Tween(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 80),
+          builder: (context, t, child) => Transform.scale(scale: 1 + .15 * (1 - (2 * t - 1).abs()), child: child),
+          child: number,
+        );
+
+  Widget _flight(Rect guide, Offset origin) {
+    final card = _flightFor!;
+    return SavedFlight(
+      key: ValueKey(card), // a new Saved restarts it
+      photo: card.photo,
+      from: guide,
+      to: () {
+        final box = _countKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.attached) return Rect.fromCenter(center: Offset(guide.center.dx, 28), width: 40, height: 20);
+        return (box.localToGlobal(Offset.zero) - origin) & box.size;
+      },
+      onLand: () => setState(() => _bumps++),
+      onDone: () => setState(() => _flightFor = null),
     );
   }
 
@@ -335,7 +382,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 Row(spacing: 8, children: [
                   ClassDot(list),
                   Expanded(child: Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: text)),
-                  Text('$matched / $size', style: text),
+                  if (_tick) const SavedTick(),
+                  _bump(Text('$matched / $size', key: _countKey, style: text)),
                 ]),
                 LinearProgressIndicator(
                   value: size == 0 ? 0 : matched / size,
@@ -408,15 +456,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       card: card,
       flow: _flow,
       db: ref.read(dbProvider),
-      onFix: (c) {
+      onFix: (c) async {
         _cardTimer?.cancel();
         _flow.setAside();
-        Navigator.push(
+        final removed = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
             builder: (_) => StudentSheetScreen(quizId: c.quiz.id, sheetId: c.sheet.row.id),
           ),
         );
+        if (removed == true) _flow.forget(c.sheet.row.id);
       },
     );
   }

@@ -373,6 +373,22 @@ String homeLine(QuizSummary q) {
   return q.toCheck > 0 ? '$line · ${q.toCheck} to check' : line;
 }
 
+/// What Classes is sorted by: when a class last changed (Date, the default, newest first) or its name. With `down`: Date
+/// newest first, Name Z to A.
+enum ListOrder { date, name }
+
+/// [lists] in [order]: ties go by id, which is made-order.
+List<ClassList> sortedClasses(Iterable<ClassList> lists, ListOrder order, bool down) {
+  int ascending(ClassList a, ClassList b) {
+    final c = order == ListOrder.name
+        ? foldName(a.name).compareTo(foldName(b.name))
+        : (a.changedAt ?? DateTime(0)).compareTo(b.changedAt ?? DateTime(0));
+    return c != 0 ? c : a.id.compareTo(b.id);
+  }
+
+  return lists.toList()..sort(down ? (a, b) => ascending(b, a) : ascending);
+}
+
 /// Marked: quizzes with a sheet, newest first. Coming up: the rest, soonest first. Undated last in both.
 ({List<QuizSummary> comingUp, List<QuizSummary> done}) homeSections(List<QuizSummary> all) {
   // ties broken by the order the quizzes were made (ids are random): List.sort is not stable, and the list must not reshuffle

@@ -7,6 +7,7 @@ import 'import_guide_screen.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
 import '../widgets/search_field.dart';
+import '../widgets/student_filter.dart' show listSortStrip;
 import '../widgets/class_dot.dart';
 import '../widgets/delete_class_sheet.dart';
 import '../widgets/icon_count.dart';
@@ -27,6 +28,7 @@ class ClassListsScreen extends ConsumerStatefulWidget {
 
 class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
   var _query = '';
+  var _order = ListOrder.date, _down = true; // newest first, every time the screen opens
 
   void _form(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
@@ -55,7 +57,7 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
         final (lists, students, assigned) = data;
         final p = context.palette;
         final q = _query.trim().toLowerCase();
-        final shown = [for (final c in lists) if (c.name.toLowerCase().contains(q)) c];
+        final shown = sortedClasses([for (final c in lists) if (c.name.toLowerCase().contains(q)) c], _order, _down);
         return TitledPage(
           title: 'Classes',
           subtitleWidget: Row(spacing: 14, children: [
@@ -77,8 +79,15 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
                 child: OutlinedButton.icon(onPressed: _importClass, icon: BoardIcons.export(size: 20), label: const Text('Import Excel')),
               ),
               if (lists.isNotEmpty) ...[
+                listSortStrip(
+                    order: _order,
+                    down: _down,
+                    onChange: (o, d) => setState(() {
+                      _order = o;
+                      _down = d;
+                    })),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
+                  padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
                   child: Row(spacing: 6, children: [
                     BoardIcons.arrowLeft(size: 14, color: p.muted),
                     Text('Swipe left to edit', semanticsLabel: 'Swipe a class left to edit or delete it', style: sheetText(12, color: p.muted)),

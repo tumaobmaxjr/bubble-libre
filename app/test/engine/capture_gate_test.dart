@@ -210,6 +210,85 @@ void main() {
     expect(gate.hint, 'Hold still');
   });
 
+  group('stuck: "Hold still" for ${CaptureGate.stuckFrames} frames in a row names the way out', () {
+    final blurry = FrameInfo(steady.markers, 100, steady.size);
+    final moved = [for (final (id, c) in steady.markers) (id, [for (final p in c) p.translate(20, 0)])];
+    // alternate two positions further apart than maxMoveFraction, every frame sharp
+    FrameInfo shaky(int i) => FrameInfo(i.isEven ? steady.markers : moved, steady.sharpness, steady.size);
+    final three = FrameInfo(steady.markers.take(3).toList(), 100, steady.size);
+
+    test('10 blurry frames give stuck, 9 give Hold still', () {
+      final gate = CaptureGate();
+      for (var i = 0; i < 9; i++) {
+        gate.feed(blurry);
+      }
+      expect(gate.hint, 'Hold still');
+      gate.feed(blurry);
+      expect(gate.hint, CaptureGate.stuck);
+      expect(CaptureGate.stuck, "Too dark or blurry. Tap the button to take it.");
+    });
+
+    test('so do 10 frames whose squares move; 9 do not', () {
+      final gate = CaptureGate()..feed(shaky(0)); // the first frame has nothing to move from
+      for (var i = 1; i < 10; i++) {
+        gate.feed(shaky(i));
+      }
+      expect(gate.hint, 'Hold still');
+      gate.feed(shaky(10));
+      expect(gate.hint, CaptureGate.stuck);
+    });
+
+    test('a frame with three squares resets the count', () {
+      final gate = CaptureGate();
+      for (var i = 0; i < 5; i++) {
+        gate.feed(blurry);
+      }
+      gate.feed(three);
+      for (var i = 0; i < 9; i++) {
+        gate.feed(blurry);
+      }
+      expect(gate.hint, 'Hold still'); // frame 15 is not stuck
+    });
+
+    test('after a fire the gate never says stuck', () {
+      final gate = CaptureGate();
+      for (var i = 0; i < 3; i++) {
+        gate.feed(steady);
+      }
+      for (var i = 0; i < 20; i++) {
+        gate.feed(blurry);
+        expect(gate.hint, isNot(CaptureGate.stuck));
+      }
+    });
+
+    test('reset clears the count, armed or not', () {
+      for (final armed in [false, true]) {
+        final gate = CaptureGate();
+        for (var i = 0; i < 9; i++) {
+          gate.feed(blurry);
+        }
+        gate.reset(armed: armed);
+        gate.feed(blurry);
+        expect(gate.hint, armed ? 'Hold still' : CaptureGate.taken);
+        for (var i = 0; i < 8; i++) {
+          gate.feed(blurry);
+        }
+        expect(gate.hint, armed ? 'Hold still' : CaptureGate.taken);
+      }
+    });
+
+    test('a doubled marker never gives stuck', () {
+      final gate = CaptureGate()..multiUpIds = {quizId};
+      for (var i = 0; i < 9; i++) {
+        gate.feed(blurry);
+      }
+      for (var i = 0; i < 20; i++) {
+        gate.feed(uncut);
+        expect(gate.hint, CaptureGate.cutFirst);
+      }
+    });
+  });
+
   group('sameSheet: a refusal of another sheet must signal again (review of fa7a0e1, finding 4)', () {
     FrameInfo frame({int id = 7, double shift = 0}) => FrameInfo([
           for (final (k, o) in const [Offset(10, 10), Offset(300, 10), Offset(10, 600), Offset(300, 600)].indexed)

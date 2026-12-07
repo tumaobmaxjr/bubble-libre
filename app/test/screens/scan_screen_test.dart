@@ -59,9 +59,9 @@ void main() {
           () => outcome('004218', {for (var q = 1; q <= 20; q++) 'q$q': 'A'},
               flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
 
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
@@ -92,10 +92,10 @@ void main() {
               ]),
         ]));
     expect(find.byTooltip(RegExp('to check')), findsNothing);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.byTooltip(RegExp('to check')), findsNothing);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget); // two flags, one sheet
     expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1 to check')), findsOneWidget);
@@ -109,11 +109,11 @@ void main() {
           () => outcome('004217', {'q1': 'A'}, flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0)])]),
           () => outcome('999999', {'q1': 'A'}),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Unknown ID 999999'), findsOneWidget);
     expect(find.byTooltip(RegExp('to check')).hitTestable(), findsNothing);
@@ -173,7 +173,7 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db, students: []);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides([() => outcome('777777', {'q1': 'A'})]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('0 / 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -202,10 +202,10 @@ void main() {
           () => outcome('004218', {'q1': 'A'},
               flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Tap to fix now'), findsOneWidget); // the first card's timer did not hide it
@@ -222,7 +222,7 @@ void main() {
         overrides: scanOverrides([
           () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217 · Saved'), findsOneWidget);
@@ -245,7 +245,7 @@ void main() {
           () => outcome('004218', {'q1': 'A'},
               flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
@@ -272,7 +272,7 @@ void main() {
       ])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.tap(find.textContaining('Tap to fix now'));
     await settle(tester);
@@ -316,7 +316,7 @@ void main() {
 
   // the layout can't make a 4-per-page quiz yet, so the pane gets the cut sheet's shape directly
   testWidgets('the guide is the shape of the cut sheet: 4 per page', (tester) async {
-    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, guide: 105 / 148.5)), width: 390);
+    await pumpScreen(tester, testDb(tester), Scaffold(body: CameraPane(source: Future.value(FakeCaptureSource(Uint8List(0))), onShutter: () {}, onRetry: () {}, guide: 105 / 148.5)), width: 390);
     expect(guideSize(tester).width, closeTo(328 * 105 / 148.5, 0.5));
     expect(guideSize(tester).height, closeTo(328, 0.5));
   });
@@ -373,7 +373,7 @@ void main() {
     await pumpScreen(tester, db, const ScanScreen(), width: 390, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, quiz: quiz)]));
     expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, isNull);
     expect(guideSize(tester), const Size(358, 328));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), hasLength(1));
     expect(tester.widget<CameraPane>(find.byType(CameraPane)).guide, isNull);
@@ -405,7 +405,7 @@ void main() {
           () => outcome('004218', {'q1': 'A'},
               flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining('Tap to fix now'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -539,7 +539,7 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides([() => outcome('777777', {'q1': 'A'})]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Unknown ID 777777'), findsOneWidget);
     expect(find.text('Add to class'), findsOneWidget);
@@ -556,18 +556,18 @@ void main() {
           () => outcome('777777', {'q1': 'B'}),
           () => outcome('888888', {'q1': 'C'}),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.tap(find.byTooltip('Close')); // the Unknown ID card waits; closing leaves the sheet unmatched
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Already scanned: ID 777777'), findsOneWidget);
     await tester.tap(find.text('Replace'));
     await settle(tester);
     await tester.tap(find.byTooltip('Close')); // the replacement is unmatched too: its Unknown ID card waits
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet')); // a different unmatched ID is a different sheet
+    await tester.tap(find.byTooltip('Take the photo now')); // a different unmatched ID is a different sheet
     await settle(tester);
     final sheets = (await tester.runAsync(() => db.sheetsFor(quiz)))!;
     expect([for (final s in sheets) jsonDecode(s.responsesJson)['q1']]..sort(), ['B', 'C']);
@@ -618,9 +618,9 @@ void main() {
             () => outcome('004217', {'q1': 'A'}, photo: [1]),
             () => outcome('004217', {'q1': 'B'}, photo: [2]),
           ]));
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       await tester.tap(find.text(button));
       await settle(tester);
@@ -652,7 +652,7 @@ void main() {
       captureProvider.overrideWithValue(() async => camera),
     ]);
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text("Can't read this sheet"), findsOneWidget);
     expect(find.textContaining('markers'), findsNothing);
@@ -660,6 +660,8 @@ void main() {
   });
 
   _hintPills();
+  _stuckPill();
+  _noFlash();
 
   testWidgets('the camera pane shows what the teacher should do', (tester) async {
     final db = testDb(tester);
@@ -747,4 +749,41 @@ class _ManualCamera extends FakeCaptureSource {
     retakes.add(retake);
     return (photos..add(Completer<Uint8List>())).last.future;
   }
+}
+
+/// Owner's answer 4: a torch tap on a phone with no flash says so, never silently.
+void _noFlash() {
+  testWidgets('a torch tap on a phone with no flashlight says so', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final camera = FakeCaptureSource(Uint8List(0), hasTorch: false);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: [engineProvider.overrideWithValue(StubEngine([])), captureProvider.overrideWithValue(() async => camera)]);
+    await tester.tap(find.byTooltip('Torch'));
+    await settle(tester);
+    expect(camera.torch, [true]);
+    expect(find.text('This phone has no flashlight.'), findsOneWidget);
+  });
+}
+
+/// Board ScanShutter, frame 2: stuck in dim light, the pill names the shutter.
+void _stuckPill() {
+  testWidgets('stuck: a dark pill with a down arrow, read out, and the shutter says what it does', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      engineProvider.overrideWithValue(StubEngine([])),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0), hints: Stream.value(CaptureGate.stuck))),
+    ]);
+    await settle(tester);
+    expect(find.text(CaptureGate.stuck), findsOneWidget);
+    final row = find.ancestor(of: find.text(CaptureGate.stuck), matching: find.byType(Row)).first;
+    expect(find.descendant(of: row, matching: find.byType(BoardIcon)), findsOneWidget);
+    expect(tester.widget<BoardIcon>(find.descendant(of: row, matching: find.byType(BoardIcon))).size, 18);
+    expect(tester.getSemantics(find.text(CaptureGate.stuck)).flagsCollection.isLiveRegion, isTrue);
+    expect(tester.getSemantics(find.byTooltip('Take the photo now')).tooltip, 'Take the photo now');
+    await expectGuidelines(tester);
+    handle.dispose();
+  });
 }

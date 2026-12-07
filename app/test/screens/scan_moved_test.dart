@@ -36,7 +36,7 @@ void main() {
     final fb = FakeFeedback();
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides(feedback: fb, [() => outcome('000001', answers, quiz: other)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('This sheet is from another quiz'), findsOneWidget);
     expect(find.text('Saved to Science long test'), findsOneWidget);
@@ -75,11 +75,11 @@ void main() {
           () => outcome('000001', answers),
           () => outcome('004217', answers),
         ]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text("Cruz, Ben's class isn't on this quiz"), findsOneWidget);
     expect(fb.signals, [ScanSignal.needsCheck]);
-    await tester.tap(find.byTooltip('Scan sheet')); // the camera does not capture while a card waits
+    await tester.tap(find.byTooltip('Take the photo now')); // the camera does not capture while a card waits
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), isEmpty);
     expect(fb.signals, hasLength(1));
@@ -99,12 +99,12 @@ void main() {
     await seedOther(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
         overrides: scanOverrides([() => outcome('000001', answers), () => outcome('004217', answers)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.tap(find.byTooltip('Set this sheet aside, nothing is saved'));
     await settle(tester);
     expect(await savedResponses(tester, db, quiz), isEmpty);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsOneWidget);
   });
@@ -115,7 +115,7 @@ void main() {
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)]));
     expect(find.text('Any quiz, any class'), findsOneWidget);
     expect(find.text('0 sheets saved so far'), findsOneWidget);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget);
@@ -132,7 +132,7 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, const ScanScreen(),
         overrides: scanOverrides([() => outcome('004217', answers, flags: [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0)])])]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
     await settle(tester);
@@ -148,7 +148,7 @@ void main() {
     final (quiz, list) = await seedClassQuiz(tester, db);
     await tester.runAsync(() => db.deleteClassList(list));
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Add a class first'), findsOneWidget);
     expect(await savedResponses(tester, db, quiz), isEmpty);
@@ -159,7 +159,7 @@ void main() {
     await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, const ScanScreen(),
         overrides: scanOverrides([() => throw QuizNotOnPhone('no known template found (marker template id seen: 5)')]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text("This quiz isn't on this phone"), findsOneWidget);
     expect(find.text('It was deleted, or made on another phone. Nothing was saved.'), findsOneWidget);
@@ -190,7 +190,7 @@ void main() {
         await db.deleteClassList(list);
       });
       await pumpScreen(tester, db, const ScanScreen(), height: height, overrides: scanOverrides([() => outcome('999999', answers)]));
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       expect(find.text('Which class took this quiz?'), findsOneWidget);
       expect(tester.takeException(), isNull); // no overflow
@@ -208,7 +208,7 @@ void main() {
     /// Scans one sheet from Home on a phone with Math Quiz 3 / Grade 8 Rizal and Science long test / Kamagong.
     Future<void> scanFromHome(WidgetTester tester, AppDb db, ScanOutcome Function() sheet) async {
       await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([sheet, sheet]));
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
     }
 
@@ -250,7 +250,7 @@ void main() {
       await seedClassQuiz(tester, db);
       await scanFromHome(tester, db, () => outcome('004217', answers));
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.byTooltip('Scan sheet'));
+      await tester.tap(find.byTooltip('Take the photo now'));
       await settle(tester);
       expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
       expectNames('Math Quiz 3');
@@ -301,13 +301,13 @@ void main() {
     });
     final script = [() => outcome('000001', answers, quiz: other), () => outcome('004217', answers)];
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides(script));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Already scanned: Cruz, Ben'), findsOneWidget);
     expect(find.text('Science long test · Grade 8 Kamagong'), findsOneWidget); // Replace would delete there
     await tester.tap(find.text('Keep first'));
     await settle(tester);
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
     expect(find.textContaining(' · Grade 8 Rizal'), findsNothing); // the quiz and class being scanned
@@ -317,7 +317,7 @@ void main() {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('999999', answers)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Saved in Grade 8 Rizal'), findsOneWidget);
 
@@ -325,7 +325,7 @@ void main() {
     final noKey = await seedQuiz(tester, db, 'Unkeyed quiz', [{...abcd, 'count': 20}]);
     await tester.runAsync(() => db.setQuizClasses(noKey, [list]));
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers, quiz: noKey)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Saved to Unkeyed quiz, no score yet'), findsOneWidget);
     expect(find.text('Unkeyed quiz · Grade 8 Rizal'), findsOneWidget);
@@ -341,7 +341,7 @@ void main() {
       await db.setQuizClasses(quiz, [list, kamagong]);
     });
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers)])); // no class selected: rule 4
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Which class is Ana Reyes in?'), findsOneWidget);
     expect(find.text('Kamagong'), findsOneWidget); // no "Grade 8" on the buttons
@@ -356,7 +356,7 @@ void main() {
       await db.setQuizClasses(quiz, [list, kamagong]);
     });
     await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', answers)]));
-    await tester.tap(find.byTooltip('Scan sheet'));
+    await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Which class is ID 004217 in?'), findsOneWidget);
     await tester.tap(find.text('All of this stack is Rizal'));

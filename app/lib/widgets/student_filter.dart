@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/quiz_data.dart' show ListOrder;
 import '../screens/class_dashboard/parts.dart' show DashChip;
 import '../theme.dart';
 import 'board_icons.dart';
@@ -103,8 +104,8 @@ class StudentFilterTrack extends StatelessWidget {
   }
 }
 
-/// Which words a [SortHeading] says: A to Z, lowest score first, or a quiz column's.
-enum SortKind { name, score, quiz }
+/// Which words a [SortHeading] says: A to Z, lowest score first, a quiz column's, or newest first (`down`) for a date.
+enum SortKind { name, score, quiz, date }
 
 /// A heading that sorts: tapping it sorts by it, tapping it again reverses. After its text [builder] gets an arrow: `ink`
 /// and up or down when the list is [sorted] by it, a faint up-down one when not. With [onTap] null (scores hidden) it is
@@ -140,13 +141,16 @@ class SortHeading extends StatelessWidget {
       SortKind.name => ('A to Z', 'Z to A'),
       SortKind.score => ('lowest first', 'highest first'),
       SortKind.quiz => ('lowest score first', 'highest score first'),
+      SortKind.date => ('newest first', 'oldest first'),
     };
-    final label = !sorted ? name : '$name, sorted ${down ? high : low}';
-    final hint = sorted && !down
+    // Date is the one list whose first tap points down (newest first): its words run the other way round
+    final shownHigh = kind == SortKind.date ? !down : down;
+    final label = !sorted ? name : '$name, sorted ${shownHigh ? high : low}';
+    final hint = sorted && !shownHigh
         ? 'sort ${kind == SortKind.quiz ? 'highest first' : high}'
         : sorted
             ? 'sort ${kind == SortKind.quiz ? 'lowest first' : low}'
-            : kind == SortKind.quiz ? 'sort by score, lowest first' : 'sort $low';
+            : kind == SortKind.quiz ? 'sort by score, lowest first' : 'sort $low'; // what the first tap does
     final arrow = Padding(
       padding: const EdgeInsets.only(left: 3),
       child: sorted
@@ -190,4 +194,44 @@ class FilterCount extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// The headings of Classes, in one row: Date (newest first, its first tap) and Name. A 2nd tap reverses. 48 high, and it
+/// wraps at big text.
+Widget listSortStrip({
+  required ListOrder order,
+  required bool down,
+  required void Function(ListOrder order, bool down) onChange,
+}) {
+  return Builder(builder: (context) {
+    final p = context.palette;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(gutter, 0, 12, 0),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.outline))),
+        child: Wrap(spacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final o in ListOrder.values)
+            IntrinsicWidth( // a heading is as wide as its words, so they share a row
+              child: SortHeading(
+                name: o == ListOrder.date ? 'Date' : 'Name',
+                kind: o == ListOrder.date ? SortKind.date : SortKind.name,
+                sorted: o == order,
+                down: down,
+                onTap: () => onChange(o, o == order ? !down : o == ListOrder.date),
+                builder: (style, arrow) => Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  // the sorted heading is underlined, as the board draws it
+                  decoration: o == order ? BoxDecoration(border: Border(bottom: BorderSide(color: style.color!, width: 2))) : null,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [Text(o == ListOrder.date ? 'Date' : 'Name', style: style), ?arrow]),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  });
 }

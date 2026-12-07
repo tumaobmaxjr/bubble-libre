@@ -834,6 +834,9 @@ void main() {
     final backup = await quizFile(tester, '${tmp.path}/backup.sqlite', 'Before photos');
     // Everything v2 did not have yet, as a real file of that age.
     await tamper(tester, backup, [
+      for (final t in AppDb.triggers) 'DROP TRIGGER ${RegExp(r'EXISTS (\w+)').firstMatch(t)!.group(1)}', // v9's, which name the columns below
+      'ALTER TABLE quizzes DROP COLUMN changed_at',
+      'ALTER TABLE class_lists DROP COLUMN changed_at',
       'DROP TABLE student_marks',
       'ALTER TABLE quizzes DROP COLUMN retake_of',
       'ALTER TABLE quizzes DROP COLUMN retake_rule',
