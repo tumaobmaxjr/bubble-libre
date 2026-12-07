@@ -23,7 +23,7 @@ from PIL import Image
 from bubblelibre.layout import layout_sheet
 from bubblelibre.render import render, render_page
 from bubblelibre.scan import ScanError, scan
-from bubblelibre.synth import draw_mark, fill, photograph
+from bubblelibre.synth import Distortion, draw_mark, fill, photograph
 from bubblelibre.template import from_dict
 
 ENGINE = Path(__file__).resolve().parent.parent
@@ -32,12 +32,12 @@ SMOKE = "real-s02-lamp-f010"  # Task 1's smoke test photo: already committed, ne
 EXIF = "s03-myphone-window-f045"  # stored as a phone saves it: color, rotated, EXIF orientation 6
 SYNTH_SEED = 2000
 SYNTH_DPI = 300
-# shortcut: small synthetic photos and lower JPEG quality keep the fixtures under 6 MB (desk noise
+# shortcut: small synthetic photos and lower JPEG quality keep the fixtures under 8 MB (desk noise
 # does not compress); the reference scans the stored file, so parity is unaffected.
 SYNTH_SIZE, SYNTH_QUALITY = (960, 1280), 70
 BIG_SIZE, BIG_QUALITY = (4000, 3000), 50
 GLARE_QUALITY = 50
-MAX_BYTES = 6 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024
 
 
 def templates() -> dict[str, dict]:
@@ -273,6 +273,20 @@ def strokes(sheets: dict) -> None:
         "expect_flags": ["q1", "q3", "q31", "q33", "q4", "q5", "q6", "q7", "student_id"]}})
 
 
+def four_k(sheets: dict) -> None:
+    """The size the camera now takes (ResolutionPreset.ultraHigh): a 3840x2160 portrait photo."""
+    seed, name = SYNTH_SEED + 300, "50-abcd"
+    rng = np.random.default_rng(seed)
+    filled = fill(from_dict(sheets[name]), rng, dpi=SYNTH_DPI, ink="pencil", hard=True)
+    photo = photograph(filled.image, rng, size=(2160, 3840), rotate180=False, realism="hard", dpi=SYNTH_DPI,
+                       distortion=Distortion(curl_mm=2.0, lens_k=0.01, sheet_px=2800))
+    jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), BIG_QUALITY)
+    ref = reference(jpeg, sheets[name])
+    assert "error" not in ref, ref
+    write(f"synth-{seed}-{name}-3840x2160", jpeg, {**ref, "template": name, "label": {
+        "responses": filled.labels, "expect_flags": sorted(filled.expect_flags), "ink": "pencil"}})
+
+
 def main() -> None:
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
@@ -288,10 +302,11 @@ def main() -> None:
     half_pages()
     glare(sheets)
     strokes(sheets)
+    four_k(sheets)
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:
-        raise SystemExit("photo fixtures are over 6 MB")
+        raise SystemExit("photo fixtures are over 8 MB")
 
 
 if __name__ == "__main__":
