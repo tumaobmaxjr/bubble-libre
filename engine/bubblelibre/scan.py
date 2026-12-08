@@ -3,7 +3,7 @@
 1. detect markers            (ADR-0001)
 2. alignment into template space via a homography
 3. flatten lighting           (divide by a background estimate)
-4. per-question local shift   (absorbs paper curl and small misregistration)
+4. page field                 (where each printed bubble really is: absorbs paper curl)
 5. fill score per bubble
 6. per-sheet thresholds       (ADR-0005)
 7. read rules -> responses and flags (ADR-0004)
@@ -11,18 +11,18 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 
 import cv2
 import numpy as np
 
-from .render import aruco_dictionary
+from .render import aruco_dictionary, render
 from .template import MARKER_BLOCK, Template, decode_marker
 
 PX_PER_MM = 8.0          # resolution of template space after alignment
 DETECT_MAX_SIDE = 2400   # photos are downscaled to this for marker detection
-SEARCH_MM = 3.0          # max local shift searched per question (covers a ~2.5 mm page bend; bubbles are 6 mm apart)
 
 
 class ScanError(Exception):
@@ -148,11 +148,94 @@ def identify_template(markers: list[tuple[int, np.ndarray]],
     raise ScanError(f"no known template found (marker template id seen: {tid})")
 
 
-def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
+LOCATE_SEARCH_MM = 15.0  # a held, curled sheet puts the 4th square up to 10 mm from where three predict it
+LOCATE_PAD_MM = 3.0      # quiet zone matched with the square
+LOCATE_MIN_NCC = 0.6
+LOCATE_MIN_MARGIN = 0.15  # over any other spot 3 mm or more away
+# The peak above is mostly the dark square on white paper; the 5x5 bits say whose it is. Measured: real located
+# photos own 0.81 and 0.89, a solid patch 0, a clear render of another id up to 0.78.
+LOCATE_MIN_BITS_NCC = 0.8
+LOCATE_MIN_BITS_MARGIN = 0.15  # own id over the best of the other 999
+
+
+def _unit(v: np.ndarray) -> np.ndarray:
+    v = v.astype(np.float32).ravel()
+    v = v - v.mean()
+    n = float(np.linalg.norm(v))
+    return v / n if n > 1e-3 else v * 0
+
+
+@lru_cache(maxsize=2)
+def _bits_bank(side: int, ppm: float) -> np.ndarray:
+    """The inner 5x5 cells of every marker in the dictionary, as printed and blurred 0.5 mm, one unit row each."""
+    cell, d = round(side / 7), aruco_dictionary()  # the black border is one cell of 7
+    return np.stack([_unit(cv2.GaussianBlur(cv2.aruco.generateImageMarker(d, i, side).astype(np.float32), (0, 0),
+                                            0.5 * ppm)[cell : side - cell, cell : side - cell]) for i in range(1000)])
+
+
+def bits_scores(seen: np.ndarray, marker_id: int, side: int, ppm: float) -> tuple[float, float]:
+    """(correlation of the seen inner cells with their own id, best correlation with any other id)."""
+    scores = _bits_bank(side, ppm) @ _unit(seen)
+    own = float(scores[marker_id])
+    scores[marker_id] = -1
+    return own, float(scores.max())
+
+
+def locate_fourth(gray: np.ndarray, markers: list[tuple[int, np.ndarray]], templates: Mapping[int, Template],
+                  ppm: float = PX_PER_MM) -> list[tuple[int, np.ndarray]]:
+    """With exactly 3 markers decoded and naming one template, find the 4th by its known printed pattern (motion
+    blur stops the decoder long before it hides the square) and add it; otherwise return the markers as they are.
+    It is found, not guessed: only a clear match counts, and the fit check and page field judge it as usual."""
+    if len(markers) != 3:
+        return markers
+    try:
+        t = identify_template(markers, templates)
+    except ScanError:
+        return markers
+    wanted = {mid: c for c, mid in t.marker_ids().items()}
+    missing = [c for mid, c in wanted.items() if mid not in {m for m, _ in markers}]
+    if len(missing) != 1:
+        return markers
+    squares = t.marker_squares_mm()
+    H, _ = cv2.findHomography(np.concatenate([squares[wanted[m]] * ppm for m, _ in markers]),
+                              np.concatenate([p for _, p in markers]), 0)  # template px -> photo px
+    if H is None:
+        return markers
+    sq = squares[missing[0]]
+    (x0, y0), (x1, y1) = sq.min(0) - LOCATE_PAD_MM, sq.max(0) + LOCATE_PAD_MM
+    wx, wy = int((x0 - LOCATE_SEARCH_MM) * ppm), int((y0 - LOCATE_SEARCH_MM) * ppm)
+    size = (int((x1 + LOCATE_SEARCH_MM) * ppm) - wx, int((y1 + LOCATE_SEARCH_MM) * ppm) - wy)
+    shift = np.array([[1, 0, wx], [0, 1, wy], [0, 0, 1]], np.float64)
+    window = cv2.warpPerspective(gray, H @ shift, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderValue=0)
+    left, top = int(x0 * ppm), int(y0 * ppm)
+    printed = _blank(t, ppm)[top : int(y1 * ppm), left : int(x1 * ppm)]
+    printed = cv2.GaussianBlur(printed.astype(np.float32), (0, 0), 0.5 * ppm)
+    r = cv2.matchTemplate(window.astype(np.float32), printed, cv2.TM_CCOEFF_NORMED)
+    iy, ix = np.unravel_index(np.argmax(r), r.shape)
+    best = float(r[iy, ix])
+    others = r.copy()
+    k = int(3 * ppm)
+    others[max(iy - k, 0) : iy + k + 1, max(ix - k, 0) : ix + k + 1] = -1
+    on_edge = min(ix, iy, r.shape[1] - 1 - ix, r.shape[0] - 1 - iy) < 2  # the square may lie beyond the window
+    if best < LOCATE_MIN_NCC or best - float(others.max()) < LOCATE_MIN_MARGIN or on_edge:
+        return markers
+    side = round(t.marker_size_mm * ppm)
+    cell = round(side / 7)
+    bx, by = (round(v * ppm) - o + cell for v, o in zip(sq[0], (left, top)))
+    n = side - 2 * cell
+    own, other = bits_scores(window[iy + by : iy + by + n, ix + bx : ix + bx + n], t.marker_ids()[missing[0]], side, ppm)
+    if own < LOCATE_MIN_BITS_NCC or own - other < LOCATE_MIN_BITS_MARGIN:
+        return markers
+    moved = np.array([ix - (int(x0 * ppm) - wx), iy - (int(y0 * ppm) - wy)])  # template px off its predicted place
+    corners = cv2.perspectiveTransform((sq * ppm + moved).reshape(-1, 1, 2), H).reshape(4, 2)
+    return [*markers, (t.marker_ids()[missing[0]], corners)]
+
+
+def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]], ppm: float = PX_PER_MM
                       ) -> tuple[np.ndarray, list[tuple[int, np.ndarray]]]:
-    """Photo px -> template px (PX_PER_MM) from the template's 4 markers, and the markers used.
+    """Photo px -> template px (ppm) from the template's 4 markers, and the markers used.
     Needs all 4 markers: with 3, the far corner's perspective is guesswork and real video frames
-    misread whole columns without a flag (ADR-0001)."""
+    misread whole columns without a flag (ADR-0001); `locate_fourth` finds a 4th that did not decode."""
     wanted = {mid: c for c, mid in t.marker_ids().items()}
     squares = t.marker_squares_mm()
     src, dst, used = [], [], []
@@ -160,7 +243,7 @@ def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
         if mid in wanted and mid not in (m for m, _ in used):
             used.append((mid, pts))
             src.append(pts)
-            dst.append(squares[wanted[mid]] * PX_PER_MM)
+            dst.append(squares[wanted[mid]] * ppm)
     if len(used) < 4:
         raise ScanError(f"only {len(used)} of 4 corner squares found; retake with all four corner squares in view")
     # least squares over all 16 corners: RANSAC's 0.5 mm inlier bound is under the corner noise of a small
@@ -171,105 +254,233 @@ def marker_homography(t: Template, markers: list[tuple[int, np.ndarray]]
     return H, used
 
 
-def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray) -> float:
+def marker_fit_mm(t: Template, markers: list[tuple[int, np.ndarray]], H: np.ndarray, ppm: float = PX_PER_MM) -> float:
     """Largest distance in mm of the markers' 16 corners, mapped by H, from their template positions.
     The fit uses every corner, so a marker from another copy always shows."""
     wanted = {mid: c for c, mid in t.marker_ids().items()}
     squares = t.marker_squares_mm()
     src = np.concatenate([pts for _, pts in markers]).reshape(-1, 1, 2)
     dst = np.concatenate([squares[wanted[mid]] for mid, _ in markers])
-    mapped = cv2.perspectiveTransform(src, H).reshape(-1, 2) / PX_PER_MM
+    mapped = cv2.perspectiveTransform(src, H).reshape(-1, 2) / ppm
     return float(np.linalg.norm(mapped - dst, axis=1).max())
 
 
 def align(gray: np.ndarray, t: Template, markers: list[tuple[int, np.ndarray]], *,
-          max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> tuple[np.ndarray, int, float | None]:
-    """Warp the photo into template space at PX_PER_MM. Refuse markers that no flat single copy could show: an
+          max_marker_fit_mm: float = MAX_MARKER_FIT_MM,
+          ppm: float = PX_PER_MM) -> tuple[np.ndarray, int, float | None]:
+    """Warp the photo into template space at ppm. Refuse markers that no flat single copy could show: an
     uncut page with some markers lost, or one bad corner, which the least-squares fit would spread over the page."""
-    H, used = marker_homography(t, markers)
-    fit = marker_fit_mm(t, used, H)
+    H, used = marker_homography(t, markers, ppm)
+    fit = marker_fit_mm(t, used, H, ppm)
     if fit > max_marker_fit_mm:
         raise MarkerFit(f"the corner squares don't fit one sheet ({fit:.1f} mm off); "
                         "retake with all four corner squares in view")
-    size = (int(round(t.width_mm * PX_PER_MM)), int(round(t.height_mm * PX_PER_MM)))
+    size = (int(round(t.width_mm * ppm)), int(round(t.height_mm * ppm)))
     aligned = cv2.warpPerspective(gray, H, size, flags=cv2.INTER_LINEAR, borderValue=255)
     return aligned, len(used), fit
 
 
 # ---------------------------------------------------------------------------
-# 3-5. lighting, local shift, fill scores
+# 3-5. lighting, page field, fill scores
 # ---------------------------------------------------------------------------
 
-def darkness_map(aligned: np.ndarray, bubble_d_mm: float) -> np.ndarray:
+def darkness_map(aligned: np.ndarray, bubble_d_mm: float, ppm: float = PX_PER_MM) -> np.ndarray:
     """0 = paper, 1 = black, independent of uneven lighting and shadows."""
     g = aligned.astype(np.float32)
-    k = int(bubble_d_mm * 1.8 * PX_PER_MM) | 1
+    k = int(bubble_d_mm * 1.8 * ppm) | 1
     background = cv2.morphologyEx(g, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
-    background = cv2.GaussianBlur(background, (0, 0), PX_PER_MM * 1.5)
+    background = cv2.GaussianBlur(background, (0, 0), ppm * 1.5)
     norm = np.clip(g / np.maximum(background, 1.0), 0.0, 1.0)
     return 1.0 - norm
 
 
-def _ring_kernel(r_px: float) -> np.ndarray:
+def _ring_kernel(r_px: float, ppm: float) -> np.ndarray:
     """Zero-mean kernel that responds to a printed bubble outline of radius r_px: the ring against the paper just
     outside it. The inside weighs nothing: it is the student's, and a shaded row once outscored by any edge
     nearby snapped ~3 mm onto paper and read as a confident blank (ADR-0005, 2026-12-06)."""
-    R = int(np.ceil(r_px + 0.8 * PX_PER_MM))
+    R = int(np.ceil(r_px + 0.8 * ppm))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
     rr = np.sqrt(xx**2 + yy**2)
-    ring = np.abs(rr - r_px) <= 0.3 * PX_PER_MM
-    outside = (rr > r_px + 0.3 * PX_PER_MM) & (rr <= R)
+    ring = np.abs(rr - r_px) <= 0.3 * ppm
+    outside = (rr > r_px + 0.3 * ppm) & (rr <= R)
     k = np.zeros_like(rr, dtype=np.float32)
     k[ring] = 1.0
     k[outside] = -ring.sum() / outside.sum()
     return k
 
 
-def _ring_response(dark: np.ndarray, t: Template) -> np.ndarray:
-    return cv2.filter2D(dark, cv2.CV_32F, _ring_kernel(t.bubble_d_mm / 2 * PX_PER_MM))
+def _ring_response(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> np.ndarray:
+    return cv2.filter2D(dark, cv2.CV_32F, _ring_kernel(t.bubble_d_mm / 2 * ppm, ppm))
 
 
-def _best_shift(response: np.ndarray, points_px: np.ndarray, s: int) -> tuple[float, float]:
-    """The (dx, dy) within +-s px that puts the printed outlines best on these bubble centres."""
+# --- the page field (ADR-0005, 2026-12-08) ---------------------------------
+
+FINE_MM = 1.0        # a bubble is searched this far from where its block puts it
+OUTLIER_MM = 0.6     # a bubble this far from its question's median is left out of the fit
+OFF_FIELD_MM = 0.6   # a question whose bubbles sit this far off the field is not a sure read (the fill sample is 1.35 mm)
+MAX_OFF_FRACTION = 0.1  # this share of such questions: the field does not describe the page
+MIN_BLOCK_MARGIN = 0.025  # a block's best whole-pitch offset must beat the next by this correlation (0.03 rounded)
+
+
+@dataclass
+class PageFit:
+    template: Template                          # the template with every bubble centre where the page has it
+    shifts: dict[str, tuple[float, float]]      # mean displacement per question, px
+    residual_mm: dict[str, float]               # median miss of the question's bubbles from the field
+    margin: float                               # smallest whole-pitch margin of any block
+
+    @property
+    def misaligned(self) -> bool:
+        """The page doesn't fit the template well enough to trust any reading."""
+        off = sum(r > OFF_FIELD_MM for r in self.residual_mm.values())
+        return self.margin < MIN_BLOCK_MARGIN or off > MAX_OFF_FRACTION * len(self.residual_mm)
+
+
+def _window_sum(response: np.ndarray, points_px: np.ndarray, s: int) -> np.ndarray:
     h, w = response.shape
     acc = np.zeros((2 * s + 1, 2 * s + 1), np.float32)
     for (x, y) in points_px:
         cx, cy = int(round(x)), int(round(y))
         if s <= cx < w - s and s <= cy < h - s:
             acc += response[cy - s : cy + s + 1, cx - s : cx + s + 1]
-    iy, ix = np.unravel_index(np.argmax(acc), acc.shape)
-    # only trust a shift that is clearly better than staying put
-    if acc[iy, ix] > 1.15 * acc[s, s] + 1e-3:
-        return (float(ix - s), float(iy - s))
-    return (0.0, 0.0)
+    return acc
 
 
-def local_shifts(dark: np.ndarray, t: Template) -> dict[str, tuple[float, float]]:
-    """For each question, the small (dx, dy) in px that best matches the printed outlines."""
-    response = _ring_response(dark, t)
-    s = int(round(SEARCH_MM * PX_PER_MM))
-    return {q.id: _best_shift(response, q.centers.reshape(-1, 2) * PX_PER_MM, s) for q in t.questions}
+def _blocks(t: Template) -> list[list]:
+    """The questions printed as one column of one kind."""
+    out: dict = {}
+    for q in t.questions:
+        out.setdefault((q.read_rule, round(float(q.centers[..., 0].min()) * 10)), []).append(q)
+    return list(out.values())
 
 
-GRID_REACH_MM = 1.0  # under half the bubble pitch, so a line of a grid cannot take the next digit's outlines
+def _pitch(qs: list) -> tuple[float, float]:
+    """(x, y) bubble pitch of a block in mm; a block of one row or column takes the other pitch."""
+    c = np.concatenate([q.centers.reshape(-1, 2) for q in qs])
+    steps = []  # np.round is half-to-even, the Dart port's is half-away: 0.01 mm at most
+    for axis in (0, 1):
+        d = np.diff(np.unique(np.round(c[:, axis], 2)))
+        d = d[d > 1]
+        steps.append(float(np.median(d)) if d.size else 0.0)
+    return steps[0] or steps[1] or 6.0, steps[1] or steps[0] or 6.0
 
 
-def fit_grids(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> Template:
-    """A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
-    columns where the rows put them, around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08)."""
-    response = _ring_response(dark, t)
-    s = int(round(GRID_REACH_MM * PX_PER_MM))
+def _coarse(dark: np.ndarray, response: np.ndarray, blank: np.ndarray, t: Template, qs: list,
+            ppm: float) -> tuple[np.ndarray, float]:
+    """Per question of a block, its displacement in px to within the fine search, and the block's margin.
+    A bubble lattice looks the same one pitch on, so a page curled by half a pitch locks onto the next row: the
+    whole-pitch offset is the one at which the blank paper round the block (labels, headers) matches the print."""
+    px, py = _pitch(qs)
+    pv = np.array([px, py]) * ppm
+    s = int(np.ceil(min(px, py) / 2 * ppm - 1))
+    d = np.zeros((len(qs), 2))
+    for i, q in enumerate(qs):
+        acc = _window_sum(response, q.centers.reshape(-1, 2) * ppm, s)
+        iy, ix = np.unravel_index(np.argmax(acc), acc.shape)
+        d[i] = ix - s, iy - s
+    for i in range(1, len(d)):  # neighbours in a block differ by well under half a pitch
+        d[i] += np.round((d[i - 1] - d[i]) / pv) * pv
 
-    def fit(q):
-        if q.read_rule != "digit_columns" or min(q.shape) < 2:
-            return q
-        at = q.centers * PX_PER_MM + shifts[q.id]
-        rows = np.array([_best_shift(response, line, s) for line in at])
-        # on the row-fitted centres: a residual of the whole grid is counted once
-        cols = np.array([_best_shift(response, line, s) for line in (at + rows[:, None]).swapaxes(0, 1)])
-        return replace(q, centers=q.centers + (rows[:, None] + cols[None, :]) / PX_PER_MM)
+    h, w = dark.shape
+    every = np.concatenate([q.centers.reshape(-1, 2) for q in qs]) * ppm
+    r = t.bubble_d_mm / 2 * ppm + 2
+    (bx0, by0), (bx1, by1) = every.min(0) - r, every.max(0) + r
+    regions = []  # per question: the pixels that tell offsets apart
+    for i, q in enumerate(qs):
+        c = q.centers.reshape(-1, 2) * ppm
+        (x0, y0), (x1, y1) = (c.min(0) - 1.5 * pv).astype(int), (c.max(0) + 1.5 * pv).astype(int)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        border = ~((xx >= bx0) & (xx <= bx1) & (yy >= by0) & (yy <= by1)) | (len(qs) > 1 and i in (0, len(qs) - 1))
+        border &= (xx >= 0) & (yy >= 0) & (xx < w) & (yy < h)
+        regions.append((xx[border], yy[border]))
+    scores = []
+    for kx in (-1, 0, 1):
+        for ky in (-1, 0, 1):
+            want, got = [], []
+            for (X, Y), di in zip(regions, d):
+                ox, oy = np.round(di + np.array([kx, ky]) * pv).astype(int)
+                ok = (X + ox >= 0) & (Y + oy >= 0) & (X + ox < w) & (Y + oy < h)
+                want.append(blank[Y[ok], X[ok]])
+                got.append(np.minimum(dark[Y[ok] + oy, X[ok] + ox], 0.5))
+            a, b = np.concatenate(want), np.concatenate(got)
+            cc = float(np.corrcoef(a, b)[0, 1]) if a.size > 10 and a.std() > 0 and b.std() > 0 else -1.0
+            scores.append((cc, kx, ky))
+    scores.sort(reverse=True)
+    return d + np.array(scores[0][1:]) * pv, scores[0][0] - scores[1][0]
 
-    return replace(t, questions=[fit(q) for q in t.questions])
+
+def _peak(line: np.ndarray, i: int) -> float:
+    """Sub-pixel place of the maximum at index i, by a parabola through its neighbours."""
+    if 0 < i < len(line) - 1:
+        den = float(line[i - 1]) - 2 * float(line[i]) + float(line[i + 1])
+        if den < 0:
+            return i + 0.5 * (float(line[i - 1]) - float(line[i + 1])) / den
+    return float(i)
+
+
+def _cubic(points_mm: np.ndarray, t: Template) -> np.ndarray:
+    x, y = points_mm[:, 0] / t.width_mm, points_mm[:, 1] / t.height_mm
+    return np.stack([x**i * y**j for i in range(4) for j in range(4 - i)], -1)
+
+
+def _blank(t: Template, ppm: float) -> np.ndarray:
+    """The sheet as printed, drawn once per template object and size (read only)."""
+    cache = t.__dict__.setdefault("_blanks", {})
+    if ppm not in cache:
+        cache[ppm] = render(t, dpi=ppm * 25.4)
+    return cache[ppm]
+
+
+def blank_darkness(t: Template, ppm: float = PX_PER_MM) -> np.ndarray:
+    """The darkness map of the sheet as printed, nothing filled in."""
+    return 1.0 - _blank(t, ppm).astype(np.float32) / 255.0
+
+
+def fit_page(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> PageFit:
+    """Every bubble outline's own displacement, outliers out, one cubic per axis over the whole page."""
+    response = _ring_response(dark, t, ppm)
+    blank = blank_darkness(t, ppm)
+    h, w = dark.shape
+    s = int(FINE_MM * ppm)
+    at, moved, owner = [], [], []  # per measured bubble: printed (mm), displacement (px), question index
+    margin = np.inf
+    index = {q.id: n for n, q in enumerate(t.questions)}
+    for qs in _blocks(t):
+        coarse, block_margin = _coarse(dark, response, blank, t, qs, ppm)
+        margin = min(margin, block_margin)
+        for q, d in zip(qs, coarse):
+            for x, y in q.centers.reshape(-1, 2):
+                cx, cy = int(round(x * ppm + d[0])), int(round(y * ppm + d[1]))
+                if not (s + 1 <= cx < w - s - 1 and s + 1 <= cy < h - s - 1):
+                    continue
+                win = response[cy - s : cy + s + 1, cx - s : cx + s + 1]
+                iy, ix = np.unravel_index(np.argmax(win), win.shape)
+                at.append((x, y))
+                moved.append((cx + _peak(win[iy, :], ix) - s - x * ppm, cy + _peak(win[:, ix], iy) - s - y * ppm))
+                owner.append(index[q.id])
+    if not at:
+        return PageFit(t, {}, {q.id: np.inf for q in t.questions}, 0.0)
+    at, moved, owner = np.array(at), np.array(moved), np.array(owner)
+
+    keep = np.zeros(len(at), bool)
+    for n in np.unique(owner):
+        mine = owner == n
+        keep[mine] = np.hypot(*(moved[mine] - np.median(moved[mine], 0)).T) <= OUTLIER_MM * ppm
+    A, D = _cubic(at[keep], t), moved[keep]
+    weight = np.ones(len(D))
+    for _ in range(4):  # reweighted least squares: a bubble far off the surface counts less
+        coef = np.linalg.lstsq(A * weight[:, None], D * weight[:, None], rcond=None)[0]
+        weight = 1.0 / np.maximum(np.hypot(*(A @ coef - D).T), 0.3 * ppm)
+    miss = np.hypot(*(_cubic(at, t) @ coef - moved).T) / ppm
+
+    residual, shifts, questions = {}, {}, []
+    for n, q in enumerate(t.questions):
+        mine = owner == n
+        residual[q.id] = float(np.median(miss[mine])) if mine.any() else np.inf
+        d = _cubic(q.centers.reshape(-1, 2), t) @ coef
+        shifts[q.id] = (float(d[:, 0].mean()), float(d[:, 1].mean()))
+        questions.append(replace(q, centers=q.centers + d.reshape(q.centers.shape) / ppm))
+    return PageFit(replace(t, questions=questions), shifts, residual, float(margin))
 
 
 CORE = 0.6   # fill scores sample this share of the radius: the printed outline stays out
@@ -303,7 +514,7 @@ def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, fl
 
 
 SECTORS = 12          # sector_scores splits a band round each bubble into this many
-OUTSIDE = (1.13, 1.42)  # band just outside the printed outline, in radii: clear of it and of the next bubble (6 mm on)
+OUTSIDE = (1.13, 1.7)  # band outside the printed outline, in radii; the next row reaches only 2 of its sectors
 OPEN = 3              # a loop round the outside darkens all but at most this many sectors of that band
 CROSS = (0.25, 0.6)   # band inside the bubble, in radii, whose sectors tell lines from shading (`solid_marks`)
 
@@ -346,14 +557,6 @@ def needs_retake(flags: list[Flag], n_questions: int) -> bool:
     return n >= MIN_RETAKE_FLAGS and n > MAX_FLAGGED_FRACTION * n_questions
 
 
-FAR_SHIFT_MM = 2.0          # a local shift this large is close to half the bubble spacing: it may have snapped
-MAX_FAR_FRACTION = 0.1      # to the neighbouring bubble; this share of such questions means a bent or blurred page
-
-
-def misaligned(shifts: dict[str, tuple[float, float]]) -> bool:
-    """The page doesn't fit the template well enough to trust any reading (ADR-0005)."""
-    far = sum(max(abs(dx), abs(dy)) >= FAR_SHIFT_MM * PX_PER_MM for dx, dy in shifts.values())
-    return far >= MAX_FAR_FRACTION * max(len(shifts), 1)
 LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overexposure, flag the question
 MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
 
@@ -432,11 +635,14 @@ def white_sheet(bright: np.ndarray, ceiling: int, t: Template) -> bool:
     return float(np.median(inks)) <= BLACK_INK and float((bright[paper] >= ceiling - CLIP_LEVELS).mean()) >= WHITE_MARGIN
 
 
-def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, bool]:
+def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tuple[float, float]],
+            printed: Template | None = None) -> dict[str, bool]:
     """Questions on a highlight blown to the photo's ceiling: a faint mark there is clipped to paper white
     while the black outlines keep their contrast (ADR-0005). `bright` is the aligned brightest channel and
-    `ceiling` its clipped plateau (`plateau`): a warm white balance lowers the blue plateau, not the red."""
-    if white_sheet(bright, ceiling, t):
+    `ceiling` its clipped plateau (`plateau`): a warm white balance lowers the blue plateau, not the red.
+    `white_sheet` looks at the `printed` places: MID_TONE was calibrated there, and a curled overexposed photo
+    sampled on its fitted outlines passes for a clean scan."""
+    if white_sheet(bright, ceiling, printed or t):
         return {q.id: False for q in t.questions}
     share = fill_scores(bright, t, shifts, stat=lambda px: (px >= ceiling - CLIP_LEVELS).mean())
     return {qid: float(s.sum()) / s.size > MAX_CLIPPED for qid, s in share.items()}
@@ -667,41 +873,55 @@ def read_question(q, scores: np.ndarray, th: Thresholds) -> tuple[Any, list[Flag
 
 
 # ---------------------------------------------------------------------------
-# entry point
+# entry points
 # ---------------------------------------------------------------------------
+
+GATE_LONG_SIDE = 1600  # a preview frame is 1200x1600
+GATE_PX_PER_MM = 4.0
+
+
+def preview_gate(image: np.ndarray, templates: Template | Mapping[int, Template]) -> bool:
+    """Would a photo of this preview frame line up? The same alignment steps at 4 px/mm: 4 squares (one may be
+    located), the fit check, and the page field's confidence rule. It cannot see glare or pencil shine."""
+    if isinstance(templates, Template):
+        templates = {templates.id: templates}
+    gray = _to_gray(image)
+    scale = GATE_LONG_SIDE / max(gray.shape)
+    if scale < 1:
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    markers = locate_fourth(gray, detect_markers(gray), templates, GATE_PX_PER_MM)
+    try:
+        t = identify_template(markers, templates)
+        aligned = align(gray, t, markers, ppm=GATE_PX_PER_MM)[0]
+    except ScanError:
+        return False
+    return not fit_page(darkness_map(aligned, t.bubble_d_mm, GATE_PX_PER_MM), t, GATE_PX_PER_MM).misaligned
+
 
 def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False, *,
          max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> ScanResult:
     if isinstance(templates, Template):
         templates = {templates.id: templates}
     gray = _to_gray(image)
-    markers = detect_markers(gray)
+    markers = locate_fourth(gray, detect_markers(gray), templates)
     if not markers:
         raise ScanError("no markers found: is the whole sheet in the photo?")
     t = identify_template(markers, templates)
     aligned, n_found, fit = align(gray, t, markers, max_marker_fit_mm=max_marker_fit_mm)
     dark = darkness_map(aligned, t.bubble_d_mm)
-    shifts = local_shifts(dark, t)
-    if misaligned(shifts):
+    page = fit_page(dark, t)
+    if page.misaligned:
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
-    flat, t = t, fit_grids(dark, t, shifts)  # `flat`: the template as printed
+    printed, t, shifts = t, page.template, {}  # every bubble now has its own centre
     contrast = outline_contrast(dark, t, shifts)
     bright = brightest_channel(image)
-    blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts)
+    blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts, printed)
     raw = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in raw.values()]))
     scores = solid_marks(raw, compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast),
                          compensate_contrast(fill_scores(dark, t, shifts, stat=top), contrast),
                          sector_scores(dark, t, shifts, CROSS), th)
-    # a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
-    far = {q.id for q, q0 in zip(t.questions, flat.questions)
-           if np.abs((q.centers - q0.centers) * PX_PER_MM + shifts[q.id]).max() >= FAR_SHIFT_MM * PX_PER_MM}
-    if far:
-        plain = solid_marks(compensate_contrast(fill_scores(dark, flat, {}), contrast),
-                            compensate_contrast(fill_scores(dark, flat, {}, stat=quarter), contrast),
-                            compensate_contrast(fill_scores(dark, flat, {}, stat=top), contrast),
-                            sector_scores(dark, flat, {}, CROSS), th)
     washed = marker_ink(dark, t) < WASHED_INK
     rings = compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast)
     circles = circled(scores, rings, th,
@@ -720,10 +940,8 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
                                                                       scores[q.id]), th)[0])]
         if not fl and circles[q.id]:  # the middle reads blank, the ring doesn't: not a sure blank
             fl = [Flag(q.id, "circled", circles[q.id], value)]
-        if not fl and q.id in far:
-            in_place, in_place_fl = read_question(q, plain[q.id], th)
-            if in_place_fl or in_place != value:  # an unsure row in place reads None, like a snapped blank
-                fl = [Flag(q.id, "ambiguous", [], value)]
+        if not fl and page.residual_mm[q.id] > OFF_FIELD_MM:  # its bubbles are not where the page field says
+            fl = [Flag(q.id, "ambiguous", [], value)]
         if (contrast[q.id] < LOW_CONTRAST or blown[q.id]) and not fl:
             fl = [Flag(q.id, "low_contrast", [], value)]
         if washed and not fl and blank(value):  # a faint mark may have washed out with the ink: not a sure blank
@@ -735,7 +953,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("photo too unclear to read reliably (most marks unclear): "
                         "retake it with even light and the sheet filling the frame")
     return ScanResult(t.id, responses, flags, scores, th, n_found,
-                      aligned if keep_aligned else None, shifts, fit)
+                      aligned if keep_aligned else None, page.shifts, fit)
 
 
 def crop_name(result: ScanResult, t: Template) -> np.ndarray | None:

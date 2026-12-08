@@ -1,4 +1,4 @@
-/// Image pipeline of the phone engine: markers, alignment, darkness, local shifts, fill scores.
+/// Image pipeline of the phone engine: markers, alignment, darkness, fill scores.
 ///
 /// Port of the same-named functions in engine/bubblelibre/scan.py, held to it by
 /// test/engine/photo_parity_test.dart. Constants are copied from scan.py; change them there first
@@ -16,7 +16,6 @@ import '../engine.dart';
 import 'read.dart' show blackInk, clipLevels, maxClipped, midTone, overshoot, pxPerMm, whiteMargin;
 
 const int detectMaxSide = 2400;
-const double searchMm = 3.0;
 
 /// OpenCV's morphologyDefaultBorderValue(): the border never wins a min or max.
 final _morphBorder = cv.Scalar.all(1.7976931348623157e308);
@@ -33,7 +32,7 @@ final _f32 = Float32List(1);
 double f32(double x) => (_f32..[0] = x)[0];
 
 /// A view (no copy) of a continuous single-channel CV_32F Mat, row-major; valid while the Mat lives.
-Float32List _floats(cv.Mat m) {
+Float32List floatsOf(cv.Mat m) {
   final bytes = m.data;
   return bytes.buffer.asFloat32List(bytes.offsetInBytes, m.rows * m.cols);
 }
@@ -101,7 +100,8 @@ const maxMarkerFitMm = 2.0;
 
 /// Photo px -> template px ([pxPerMm]) from the template's 4 markers, and the markers used.
 /// Needs all 4 markers (ADR-0001). The caller disposes the homography.
-(cv.Mat, List<(int, List<Offset>)>) markerHomography(Template t, List<(int, List<Offset>)> markers) {
+(cv.Mat, List<(int, List<Offset>)>) markerHomography(Template t, List<(int, List<Offset>)> markers,
+    [double ppm = pxPerMm]) {
   final wanted = {for (final MapEntry(key: c, value: mid) in t.markerIds().entries) mid: c};
   final squares = t.markerSquaresMm();
   final src = <double>[], dst = <double>[], used = <(int, List<Offset>)>[], found = <int>{};
@@ -113,7 +113,7 @@ const maxMarkerFitMm = 2.0;
         src.addAll([p.dx, p.dy]);
       }
       for (final p in squares[c]!) {
-        dst.addAll([p.dx * pxPerMm, p.dy * pxPerMm]);
+        dst.addAll([p.dx * ppm, p.dy * ppm]);
       }
     }
   }
@@ -137,7 +137,7 @@ const maxMarkerFitMm = 2.0;
 
 /// Largest distance in mm of the markers' 16 corners, mapped by [h], from their template positions.
 /// The fit uses every corner, so a marker from another copy always shows.
-double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
+double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h, [double ppm = pxPerMm]) {
   final wanted = {for (final MapEntry(key: c, value: mid) in t.markerIds().entries) mid: c};
   final squares = t.markerSquaresMm();
   final m = [for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) h.at<double>(r, c)];
@@ -146,7 +146,7 @@ double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
     final want = squares[wanted[mid]]!;
     for (var i = 0; i < pts.length; i++) {
       final p = pts[i], w = m[6] * p.dx + m[7] * p.dy + m[8];
-      final x = (m[0] * p.dx + m[1] * p.dy + m[2]) / w / pxPerMm, y = (m[3] * p.dx + m[4] * p.dy + m[5]) / w / pxPerMm;
+      final x = (m[0] * p.dx + m[1] * p.dy + m[2]) / w / ppm, y = (m[3] * p.dx + m[4] * p.dy + m[5]) / w / ppm;
       worst = math.max(worst, (Offset(x, y) - want[i]).distance);
     }
   }
@@ -155,15 +155,15 @@ double markerFitMm(Template t, List<(int, List<Offset>)> markers, cv.Mat h) {
 
 /// Warp the photo into template space at [pxPerMm]. Refuse markers that no flat single copy could show: an uncut
 /// page with some markers lost, or one bad corner, which the least-squares fit would spread over the whole page.
-cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
-  final (h, used) = markerHomography(t, markers);
+cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers, [double ppm = pxPerMm]) {
+  final (h, used) = markerHomography(t, markers, ppm);
   try {
-    final fit = markerFitMm(t, used, h);
+    final fit = markerFitMm(t, used, h, ppm);
     if (fit > maxMarkerFitMm) {
       throw MarkerFit("the corner squares don't fit one sheet (${fit.toStringAsFixed(1)} mm off); "
           'retake with all four corner squares in view');
     }
-    final size = (pyRound(t.widthMm * pxPerMm), pyRound(t.heightMm * pxPerMm));
+    final size = (pyRound(t.widthMm * ppm), pyRound(t.heightMm * ppm));
     return cv.warpPerspective(gray, h, size, flags: cv.INTER_LINEAR, borderValue: cv.Scalar.all(255));
   } finally {
     h.dispose();
@@ -171,14 +171,14 @@ cv.Mat align(cv.Mat gray, Template t, List<(int, List<Offset>)> markers) {
 }
 
 /// 0 = paper, 1 = black, independent of uneven lighting and shadows. A CV_32F Mat.
-cv.Mat darknessMap(cv.Mat aligned, double bubbleDiameterMm) {
+cv.Mat darknessMap(cv.Mat aligned, double bubbleDiameterMm, [double ppm = pxPerMm]) {
   final g = aligned.convertTo(cv.MatType.CV_32FC1);
-  final k = (bubbleDiameterMm * 1.8 * pxPerMm).toInt() | 1;
+  final k = (bubbleDiameterMm * 1.8 * ppm).toInt() | 1;
   final kernel = cv.getStructuringElement(cv.MORPH_RECT, (k, k));
   final closed = cv.morphologyEx(g, cv.MORPH_CLOSE, kernel, borderValue: _morphBorder);
-  final background = cv.gaussianBlur(closed, (0, 0), pxPerMm * 1.5);
+  final background = cv.gaussianBlur(closed, (0, 0), ppm * 1.5);
   final dark = cv.Mat.zeros(g.rows, g.cols, cv.MatType.CV_32FC1);
-  final gv = _floats(g), bv = _floats(background), out = _floats(dark);
+  final gv = floatsOf(g), bv = floatsOf(background), out = floatsOf(dark);
   for (var i = 0; i < gv.length; i++) {
     // float32 division then subtraction, as numpy (a double result rounded to float32 is the same)
     out[i] = gv[i] / math.max(bv[i], 1.0);
@@ -192,15 +192,15 @@ cv.Mat darknessMap(cv.Mat aligned, double bubbleDiameterMm) {
 
 /// Zero-mean kernel that responds to a printed bubble outline of radius [r]: the ring against the paper just
 /// outside it. The inside weighs nothing: it is the student's, and a shaded row once snapped onto paper (ADR-0005).
-cv.Mat _ringKernel(double r) {
-  final big = (r + 0.8 * pxPerMm).ceil(), n = 2 * big + 1;
+cv.Mat _ringKernel(double r, double ppm) {
+  final big = (r + 0.8 * ppm).ceil(), n = 2 * big + 1;
   final ring = List.filled(n * n, false), outside = List.filled(n * n, false);
   var nRing = 0, nOut = 0;
   for (var y = -big; y <= big; y++) {
     for (var x = -big; x <= big; x++) {
       final i = (y + big) * n + x + big, rr = math.sqrt(x * x + y * y);
-      ring[i] = (rr - r).abs() <= 0.3 * pxPerMm;
-      outside[i] = rr > r + 0.3 * pxPerMm && rr <= big;
+      ring[i] = (rr - r).abs() <= 0.3 * ppm;
+      outside[i] = rr > r + 0.3 * ppm && rr <= big;
       if (ring[i]) nRing++;
       if (outside[i]) nOut++;
     }
@@ -210,78 +210,13 @@ cv.Mat _ringKernel(double r) {
       n, n, cv.MatType.CV_32FC1, [for (var i = 0; i < n * n; i++) ring[i] ? 1.0 : (outside[i] ? rest : 0.0)]);
 }
 
-Float32List _ringResponse(cv.Mat dark, Template t) {
-  final kernel = _ringKernel(t.bubbleDiameterMm / 2 * pxPerMm);
+Float32List ringResponse(cv.Mat dark, Template t, [double ppm = pxPerMm]) {
+  final kernel = _ringKernel(t.bubbleDiameterMm / 2 * ppm, ppm);
   final respM = cv.filter2D(dark, cv.MatType.CV_32F, kernel);
-  final response = _floats(respM);
+  final response = Float32List.fromList(floatsOf(respM)); // a copy: respM is freed here
   kernel.dispose();
   respM.dispose();
   return response;
-}
-
-/// The (dx, dy) within ±[s] px that puts the printed outlines best on these bubble centres (px).
-(double, double) _bestShift(Float32List response, int w, int h, Iterable<(double, double)> points, int s) {
-  final n = 2 * s + 1;
-  final acc = Float32List(n * n);
-  for (final (px, py) in points) {
-    final cx = pyRound(px), cy = pyRound(py);
-    if (s <= cx && cx < w - s && s <= cy && cy < h - s) {
-      for (var y = 0; y < n; y++) {
-        for (var x = 0; x < n; x++) {
-          acc[y * n + x] += response[(cy - s + y) * w + cx - s + x];
-        }
-      }
-    }
-  }
-  var best = 0;
-  for (var i = 1; i < acc.length; i++) {
-    if (acc[i] > acc[best]) best = i;
-  }
-  // only trust a shift that is clearly better than staying put
-  // numpy 2: Python floats are cast to float32 here (NEP 50)
-  final staying = f32(f32(f32(1.15) * acc[s * n + s]) + f32(1e-3));
-  return acc[best] > staying ? ((best % n - s).toDouble(), (best ~/ n - s).toDouble()) : (0.0, 0.0);
-}
-
-/// For each question, the small (dx, dy) in px that best matches the printed outlines.
-Map<String, (double, double)> localShifts(cv.Mat dark, Template t) {
-  final response = _ringResponse(dark, t);
-  final s = pyRound(searchMm * pxPerMm);
-  return {
-    for (final q in t.questions)
-      q.id: _bestShift(response, dark.cols, dark.rows,
-          [for (final row in q.centers) for (final p in row) (p.dx * pxPerMm, p.dy * pxPerMm)], s)
-  };
-}
-
-const double gridReachMm = 1.0; // under half the bubble pitch, so a line of a grid cannot take the next digit's outlines
-
-/// A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
-/// columns where the rows put them, around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08).
-Template fitGrids(cv.Mat dark, Template t, Map<String, (double, double)> shifts) {
-  final response = _ringResponse(dark, t);
-  final s = pyRound(gridReachMm * pxPerMm);
-  Question fit(Question q) {
-    if (q.readRule != 'digit_columns' || q.centers.length < 2 || q.centers.first.length < 2) return q;
-    final (dx, dy) = shifts[q.id]!;
-    final at = [for (final row in q.centers) [for (final p in row) (p.dx * pxPerMm + dx, p.dy * pxPerMm + dy)]];
-    (double, double) best(Iterable<(double, double)> line) => _bestShift(response, dark.cols, dark.rows, line, s);
-    final rows = [for (final row in at) best(row)];
-    // on the row-fitted centres: a residual of the whole grid is counted once
-    final cols = [
-      for (var c = 0; c < at.first.length; c++)
-        best([for (var r = 0; r < at.length; r++) (at[r][c].$1 + rows[r].$1, at[r][c].$2 + rows[r].$2)])
-    ];
-    return Question(q.id, q.label, q.answerType, q.readRule, q.rowLabels, q.colLabels, [
-      for (var r = 0; r < q.centers.length; r++)
-        [
-          for (var c = 0; c < q.centers[r].length; c++)
-            q.centers[r][c] + Offset(rows[r].$1 + cols[c].$1, rows[r].$2 + cols[c].$2) / pxPerMm
-        ]
-    ], q.required);
-  }
-
-  return t.withQuestions([for (final q in t.questions) fit(q)]);
 }
 
 /// Pixel offsets (x, y) within [-big, big]² where [inside] holds, row-major like a numpy mask.
@@ -305,7 +240,7 @@ Map<String, List<List<double>>> topScores(cv.Mat dark, Template t, Map<String, (
     fillScores(dark, t, shifts, stat: (v) => _percentile(v, 90));
 
 const int sectors = 12; // sectorScores splits a band round each bubble into this many (scan.py SECTORS)
-const outsideBand = (1.13, 1.42); // just outside the printed outline, in radii (scan.py OUTSIDE)
+const outsideBand = (1.13, 1.7); // outside the printed outline, in radii (scan.py OUTSIDE)
 const int openSectors = 3; // a loop round the outside darkens all but at most this many sectors (scan.py OPEN)
 const crossBand = (0.25, 0.6); // inside the bubble: its sectors tell lines from shading (scan.py CROSS)
 
@@ -328,7 +263,7 @@ Map<String, List<List<List<double>>>> sectorScores(
   for (final (_, _, k) in offsets) {
     n[k]++;
   }
-  final w = dark.cols, h = dark.rows, px = _floats(dark);
+  final w = dark.cols, h = dark.rows, px = floatsOf(dark);
   return {
     for (final q in t.questions)
       q.id: [
@@ -361,7 +296,7 @@ Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, 
   final hole = ring ? t.bubbleDiameterMm / 2 * core * pxPerMm : -1.0;
   final big = inner.ceil();
   final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner && x * x + y * y > hole * hole);
-  final w = dark.cols, h = dark.rows, px = _floats(dark);
+  final w = dark.cols, h = dark.rows, px = floatsOf(dark);
   return {
     for (final q in t.questions)
       q.id: [
@@ -471,8 +406,10 @@ bool whiteSheet(cv.Mat bright, int ceiling, Template t) {
 /// Questions on a highlight blown to the photo's ceiling ([bright] = the aligned brightest channel, [ceiling] =
 /// its clipped [plateau]): over [maxClipped] of the bubble-inside pixels at [clipLevels] or less below it. A faint mark
 /// there is clipped to paper white while the black outlines keep their contrast (ADR-0005).
-Map<String, bool> clipped(cv.Mat bright, int ceiling, Template t, Map<String, (double, double)> shifts) {
-  if (whiteSheet(bright, ceiling, t)) return {for (final q in t.questions) q.id: false};
+/// [whiteSheet] looks at the [printed] places (scan.py `clipped`).
+Map<String, bool> clipped(cv.Mat bright, int ceiling, Template t, Map<String, (double, double)> shifts,
+    [Template? printed]) {
+  if (whiteSheet(bright, ceiling, printed ?? t)) return {for (final q in t.questions) q.id: false};
   final inner = t.bubbleDiameterMm / 2 * 0.6 * pxPerMm;
   final big = inner.ceil();
   final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner);
@@ -506,7 +443,7 @@ double _median(List<double> v) {
 /// [dark]) inside each square. A photocopy or overexposure lightens it ([washedInk]).
 double markerInk(cv.Mat dark, Template t) {
   const p = pxPerMm;
-  final w = dark.cols, px = _floats(dark);
+  final w = dark.cols, px = floatsOf(dark);
   final inks = <double>[];
   for (final sq in t.markerSquaresMm().values) {
     final x0 = sq.map((o) => o.dx).reduce(math.min), y0 = sq.map((o) => o.dy).reduce(math.min);
@@ -522,7 +459,7 @@ Map<String, double> outlineContrast(cv.Mat dark, Template t, Map<String, (double
   final r = t.bubbleDiameterMm / 2 * pxPerMm;
   final big = (r + 0.4 * pxPerMm).ceil();
   final ring = _offsets(big, (x, y) => (math.sqrt(x * x + y * y) - r).abs() <= 0.25 * pxPerMm);
-  final w = dark.cols, h = dark.rows, px = _floats(dark);
+  final w = dark.cols, h = dark.rows, px = floatsOf(dark);
   final raw = <String, double>{};
   for (final q in t.questions) {
     final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);

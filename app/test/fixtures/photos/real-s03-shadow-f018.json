@@ -1,5 +1,147 @@
 {
- "error": "only 3 of 4 corner squares found; retake with all four corner squares in view",
+ "template_id": 1002,
+ "responses": {
+  "student_id": null,
+  "q1": "D",
+  "q2": "B",
+  "q3": "B",
+  "q4": "B",
+  "q5": null,
+  "q6": "C",
+  "q7": "D",
+  "q8": "D",
+  "q9": "B",
+  "q10": "B",
+  "q11": "A",
+  "q12": "B",
+  "q13": "B",
+  "q14": "A",
+  "q15": "D",
+  "q16": "D",
+  "q17": null,
+  "q18": "D",
+  "q19": "D",
+  "q20": "B",
+  "q21": "A",
+  "q22": "C",
+  "q23": "C",
+  "q24": "C",
+  "q25": "A",
+  "q26": "C",
+  "q27": null,
+  "q28": "B",
+  "q29": "B",
+  "q30": "C",
+  "q31": "C",
+  "q32": null,
+  "q33": "B",
+  "q34": null,
+  "q35": "A",
+  "q36": "C",
+  "q37": "C",
+  "q38": "D",
+  "q39": "B",
+  "q40": null,
+  "q41": "C",
+  "q42": "A",
+  "q43": "D",
+  "q44": "D",
+  "q45": "B",
+  "q46": "C",
+  "q47": "D",
+  "q48": "A",
+  "q49": "A",
+  "q50": "A"
+ },
+ "flags": [
+  {
+   "question": "student_id",
+   "reason": "erased",
+   "cells": [
+    [
+     9,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     9,
+     5
+    ],
+    [
+     0,
+     5
+    ]
+   ],
+   "suggestion": "699209"
+  },
+  {
+   "question": "q22",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     1
+    ]
+   ],
+   "suggestion": "C"
+  },
+  {
+   "question": "q27",
+   "reason": "ambiguous",
+   "cells": [
+    [
+     0,
+     3
+    ]
+   ],
+   "suggestion": "D"
+  },
+  {
+   "question": "q34",
+   "reason": "multiple",
+   "cells": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": null
+  },
+  {
+   "question": "q44",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": "D"
+  }
+ ],
+ "markers_found": 4,
+ "thresholds": {
+  "empty": 0.108,
+  "filled": 0.725,
+  "ghost": 0.201,
+  "low": 0.324,
+  "high": 0.509
+ },
  "template": "50-abcd",
  "label": {
   "responses": {

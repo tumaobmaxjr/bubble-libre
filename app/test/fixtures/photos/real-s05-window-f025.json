@@ -121,10 +121,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.074,
-  "filled": 0.535,
+  "filled": 0.534,
   "ghost": 0.143,
-  "low": 0.236,
-  "high": 0.374
+  "low": 0.235,
+  "high": 0.373
  },
  "template": "50-abcd",
  "label": {

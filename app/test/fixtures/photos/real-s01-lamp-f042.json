@@ -114,10 +114,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.079,
-  "filled": 0.43,
-  "ghost": 0.131,
+  "filled": 0.431,
+  "ghost": 0.132,
   "low": 0.202,
-  "high": 0.307
+  "high": 0.308
  },
  "template": "50-abcd",
  "label": {

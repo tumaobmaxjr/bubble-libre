@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/phone/page_field.dart';
 import 'package:bubblelibre/engine/phone/phone_engine.dart';
 import 'package:bubblelibre/engine/phone/pipeline.dart';
 import 'package:bubblelibre/sheet/template.dart';
@@ -89,6 +90,8 @@ void main() {
         continue;
       }
       if (got == null) {
+        // the synth-24xx photos hold the locate, the page field and the loop band: no refusal allowed
+        if (name.startsWith('synth-24')) problems.add('$name: reference reads, phone refuses "$error"');
         safeRefusals++;
         continue;
       }
@@ -103,6 +106,40 @@ void main() {
     print('parity: $tally; phone refused $safeRefusals photo(s) the reference reads');
     expect(problems, isEmpty);
     expect(safeRefusals, lessThanOrEqualTo(cases.length ~/ 10));
+  });
+
+  test('the locate and the page field give the reference engine\'s numbers on the synth-24xx photos', () {
+    const cornerPx = 1.0, margin = 0.01, residualMm = 0.1;
+    final held = cases.where((f) => f.uri.pathSegments.last.startsWith('synth-24')).toList();
+    expect(held, hasLength(4));
+    for (final f in held) {
+      final name = f.uri.pathSegments.last.replaceAll('.json', '');
+      final ref = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      final want = ref['field'] as Map<String, dynamic>;
+      final t = _template(ref['template'] as String);
+      final gray = cv.imdecode(File('$_dir/$name.jpg').readAsBytesSync(), cv.IMREAD_GRAYSCALE);
+      final found = detectMarkers(gray);
+      final markers = locateFourth(gray, found, {t.id: t});
+      expect(found, hasLength(want['decoded'] as int), reason: name);
+      expect(markers, hasLength(ref['markers_found'] as int), reason: name);
+      final located = want['located'] as List;
+      for (var m = 0; m < located.length; m++) {
+        for (var i = 0; i < 4; i++) {
+          final p = (located[m] as List)[i] as List;
+          expect((markers[found.length + m].$2[i] - ui.Offset((p[0] as num).toDouble(), (p[1] as num).toDouble())).distance,
+              lessThan(cornerPx), reason: '$name corner $i');
+        }
+      }
+      final fit = fitPage(darknessMap(align(gray, t, markers), t.bubbleDiameterMm), t);
+      expect(fit.margin, closeTo((want['margin'] as num).toDouble(), margin), reason: name);
+      for (final MapEntry(key: q, value: r) in (want['residual_mm'] as Map<String, dynamic>).entries) {
+        expect(fit.residualMm[q], closeTo((r as num).toDouble(), residualMm), reason: '$name $q');
+      }
+      final got = engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), {t.id: t});
+      expect({for (final fl in got.flags) '${fl.questionId} ${fl.reason}'},
+          {for (final fl in ref['flags'] as List) '${(fl as Map)['question']} ${fl['reason']}'}, reason: name);
+      gray.dispose();
+    }
   });
 
   test('each read sheet keeps a straightened grayscale WebP, long edge 1200 px, that the app can show', () async {

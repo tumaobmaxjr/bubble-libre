@@ -43,10 +43,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.041,
-  "filled": 0.607,
-  "ghost": 0.126,
-  "low": 0.239,
-  "high": 0.409
+  "filled": 0.604,
+  "ghost": 0.125,
+  "low": 0.238,
+  "high": 0.407
  },
  "template": "half-20abcd",
  "label": {
