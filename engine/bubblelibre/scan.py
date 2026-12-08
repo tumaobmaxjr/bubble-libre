@@ -256,7 +256,7 @@ GRID_REACH_MM = 1.0  # under half the bubble pitch, so a line of a grid cannot t
 
 def fit_grids(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> Template:
     """A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
-    columns, again around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08)."""
+    columns where the rows put them, around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08)."""
     response = _ring_response(dark, t)
     s = int(round(GRID_REACH_MM * PX_PER_MM))
 
@@ -265,7 +265,8 @@ def fit_grids(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, floa
             return q
         at = q.centers * PX_PER_MM + shifts[q.id]
         rows = np.array([_best_shift(response, line, s) for line in at])
-        cols = np.array([_best_shift(response, line, s) for line in at.swapaxes(0, 1)])
+        # on the row-fitted centres: a residual of the whole grid is counted once
+        cols = np.array([_best_shift(response, line, s) for line in (at + rows[:, None]).swapaxes(0, 1)])
         return replace(q, centers=q.centers + (rows[:, None] + cols[None, :]) / PX_PER_MM)
 
     return replace(t, questions=[fit(q) for q in t.questions])

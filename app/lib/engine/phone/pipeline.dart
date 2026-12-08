@@ -257,17 +257,21 @@ Map<String, (double, double)> localShifts(cv.Mat dark, Template t) {
 const double gridReachMm = 1.0; // under half the bubble pitch, so a line of a grid cannot take the next digit's outlines
 
 /// A code grid is too tall and wide for one shift on a curled page: search each of its rows, then each of its
-/// columns, again around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08).
+/// columns where the rows put them, around the grid's shift, and move those bubble centres (ADR-0005, 2026-12-08).
 Template fitGrids(cv.Mat dark, Template t, Map<String, (double, double)> shifts) {
   final response = _ringResponse(dark, t);
   final s = pyRound(gridReachMm * pxPerMm);
   Question fit(Question q) {
     if (q.readRule != 'digit_columns' || q.centers.length < 2 || q.centers.first.length < 2) return q;
     final (dx, dy) = shifts[q.id]!;
-    (double, double) best(Iterable<Offset> line) =>
-        _bestShift(response, dark.cols, dark.rows, [for (final p in line) (p.dx * pxPerMm + dx, p.dy * pxPerMm + dy)], s);
-    final rows = [for (final row in q.centers) best(row)];
-    final cols = [for (var c = 0; c < q.centers.first.length; c++) best([for (final row in q.centers) row[c]])];
+    final at = [for (final row in q.centers) [for (final p in row) (p.dx * pxPerMm + dx, p.dy * pxPerMm + dy)]];
+    (double, double) best(Iterable<(double, double)> line) => _bestShift(response, dark.cols, dark.rows, line, s);
+    final rows = [for (final row in at) best(row)];
+    // on the row-fitted centres: a residual of the whole grid is counted once
+    final cols = [
+      for (var c = 0; c < at.first.length; c++)
+        best([for (var r = 0; r < at.length; r++) (at[r][c].$1 + rows[r].$1, at[r][c].$2 + rows[r].$2)])
+    ];
     return Question(q.id, q.label, q.answerType, q.readRule, q.rowLabels, q.colLabels, [
       for (var r = 0; r < q.centers.length; r++)
         [
