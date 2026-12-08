@@ -154,4 +154,58 @@ void main() {
       expect(tried, [ResolutionPreset.max]);
     });
   });
+
+  group('opening the camera', () {
+    Future<(Object?, List<_Controller>)> start(Set<ResolutionPreset> streamFails) async {
+      final made = <_Controller>[];
+      try {
+        return (
+          await startCamera((preset) {
+            final c = _Controller(preset, streamFails.contains(preset));
+            made.add(c);
+            return c;
+          }, (_) {}),
+          made
+        );
+      } on CameraException catch (e) {
+        return (e.code, made);
+      }
+    }
+
+    test('a stream that does not start at the highest opens at 1080p, and frees the first camera', () async {
+      final (got, made) = await start({ResolutionPreset.max});
+      expect(made.map((c) => c.preset), [ResolutionPreset.max, ResolutionPreset.veryHigh]);
+      expect(got, same(made.last));
+      expect(made.map((c) => c.disposed), [true, false]);
+      expect(made.last.locked, DeviceOrientation.portraitUp);
+    });
+
+    test('no stream at either: the error, and no camera held', () async {
+      final (got, made) = await start({ResolutionPreset.max, ResolutionPreset.veryHigh});
+      expect(got, 'stream');
+      expect(made.map((c) => c.disposed), [true, true]);
+    });
+  });
+}
+
+class _Controller extends Fake implements CameraController {
+  _Controller(this.preset, this.streamFails);
+  final ResolutionPreset preset;
+  final bool streamFails;
+  var disposed = false;
+  DeviceOrientation? locked;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> lockCaptureOrientation([DeviceOrientation? orientation]) async => locked = orientation;
+
+  @override
+  Future<void> startImageStream(onLatestImageAvailable onAvailable) async {
+    if (streamFails) throw CameraException('stream', 'x');
+  }
+
+  @override
+  Future<void> dispose() async => disposed = true;
 }

@@ -16,9 +16,29 @@ Future<T> atBestPreset<T>(Future<T> Function(ResolutionPreset) open) async {
     return await open(ResolutionPreset.max);
   } on CameraException catch (e) {
     if (e.code.startsWith('CameraAccess')) rethrow; // permission: a retry would ask again
+    debugPrint('camera: max failed (${e.code}: ${e.description}), using veryHigh');
     return open(ResolutionPreset.veryHigh);
   }
 }
+
+/// An open, streaming camera at the best preset. A preset that fails anywhere on the way is disposed: no camera stays held.
+@visibleForTesting
+Future<CameraController> startCamera(
+        CameraController Function(ResolutionPreset) make, void Function(CameraImage) onFrame) =>
+    atBestPreset((preset) async {
+      final c = make(preset);
+      try {
+        await c.initialize();
+        // upright buffers and preview however the phone is held (iOS turns them with the device)
+        await c.lockCaptureOrientation(DeviceOrientation.portraitUp).catchError((Object _) {});
+        await c.startImageStream(onFrame);
+      } catch (_) {
+        await c.dispose();
+        rethrow;
+      }
+      debugPrint('camera: opened at ${preset.name}');
+      return c;
+    });
 
 /// Why a camera screen has no camera, and so what it offers the teacher.
 enum CameraOff { ask, settings, noCamera, failed }
@@ -141,21 +161,13 @@ class CameraCaptureSource implements CaptureSource {
     final cameras = await availableCameras();
     if (cameras.isEmpty) throw CameraException('noCamera', 'This phone has no camera.');
     final back = cameras.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cameras.first);
-    final controller = await atBestPreset((preset) async {
-      final c = CameraController(back, preset,
-          enableAudio: false,
-          imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420); // grayFromCameraImage's formats
-      try {
-        await c.initialize();
-      } catch (_) {
-        await c.dispose();
-        rethrow;
-      }
-      return c;
-    });
-    final source = CameraCaptureSource(controller);
-    await controller.startImageStream(source._gated.onFrame);
-    return source;
+    CameraCaptureSource? source; // a frame before the source exists is dropped
+    final controller = await startCamera(
+        (preset) => CameraController(back, preset,
+            enableAudio: false,
+            imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420), // grayFromCameraImage's formats
+        (frame) => source?._gated.onFrame(frame));
+    return source = CameraCaptureSource(controller);
   }
 
   /// A failed restart must not lose the photo just taken: the next [capture] tries again.
