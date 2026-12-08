@@ -70,6 +70,18 @@ void main() {
     expect(sheet.bottom - br.bottom, closeTo(8 * mm, 0.01));
   });
 
+  testWidgets('a read marker is drawn on its place in the preview, behind the status bar too', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 40);
+    await pump(tester, guide: _template);
+    await read(tester, _read([0]));
+    final paint = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FoundPainter);
+    // the camera area is 390 x 488 (above the 152 bar); the 360 x 640 picture covers it at 390/360, cut 102.67 top and bottom
+    final at = tester.getTopLeft(paint) + filled(tester)[0]!.first;
+    expect(at.dx, closeTo(60 * 390 / 360, 0.01));
+    expect(at.dy, closeTo(200 * 390 / 360 - (640 * 390 / 360 - 488) / 2, 0.01));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('two corners read: two filled, the other two stay hollow', (tester) async {
     await pump(tester, guide: _template);
     await read(tester, _read([0, 2]));
