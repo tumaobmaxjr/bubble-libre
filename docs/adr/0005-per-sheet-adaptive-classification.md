@@ -285,5 +285,7 @@ shift (under half the pitch, so a line cannot take the next digit's). No thresho
 
 Size eval (3,000 photos each), photos read % / questions flagged %, 0 silent errors: 1280x720 87.1/11.7 before,
 87.1/11.7 after; 1920x1080 87.5/12.3, 87.4/11.7; 4096x3072 84.2/15.5, 84.1/13.3; 4000x3000 83.2/15.6, 83.1/13.1.
-Bigger photos still flag and refuse more than 1080p. Real corpora: 0 silent, the same photos read, flags 6.12 to 5.95%
+8160x6120 (200 photos) 79.5/16.2,
+80.0/14.1. The 16:9 1080p number is not the same photo shape as the 4:3 sizes: at 1440x1080 the eval gives 84.6/12.3,
+within 1 point of 4096x3072 on both. Real corpora: 0 silent, the same photos read, flags 6.12 to 5.95%
 (full page, 900 frames), 15.25 to 15.24% (half, 2,180), 16.87 to 16.37% (glare).
