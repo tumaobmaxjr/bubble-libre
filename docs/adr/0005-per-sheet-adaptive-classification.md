@@ -289,3 +289,8 @@ Size eval (3,000 photos each), photos read % / questions flagged %, 0 silent err
 80.0/14.1. The 16:9 1080p number is not the same photo shape as the 4:3 sizes: at 1440x1080 the eval gives 84.6/12.3,
 within 1 point of 4096x3072 on both. Real corpora: 0 silent, the same photos read, flags 6.12 to 5.95%
 (full page, 900 frames), 15.25 to 15.24% (half, 2,180), 16.87 to 16.37% (glare).
+
+Camera-live review fixes (a grid's columns are now searched on the row-fitted centres): 0 silent errors. Size eval at
+`--n 250` (1,000 photos, so only roughly comparable with the 3,000 above), read % / flagged %: 1440x1080 84.6/12.6
+(84.6/12.3 above), 4096x3072 84.0/13.8 (84.1/13.3); 720p not rerun. Real corpora: full page 52.33/5.95 (unchanged),
+half 65.78/15.22 (15.24), glare 39.78/16.37 (unchanged).
