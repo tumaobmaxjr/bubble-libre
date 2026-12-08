@@ -17,6 +17,7 @@ import 'read.dart' show pxPerMm;
 
 const double fineMm = 1.0, outlierMm = 0.6, offFieldMm = 0.6, maxOffFraction = 0.1, minBlockMargin = 0.025;
 const double locateSearchMm = 15.0, locatePadMm = 3.0, locateMinNcc = 0.6, locateMinMargin = 0.15;
+const double locateMinBitsNcc = 0.8, locateMinBitsMargin = 0.15;
 
 const _font = 0; // FONT_HERSHEY_SIMPLEX
 const _fontCapPx = 22.0;
@@ -84,6 +85,59 @@ cv.Mat renderBlank(Template t, [double ppm = pxPerMm]) {
       cv.Point(px(t.widthMm / 2 - 20), px(t.heightMm - t.markerMarginMm - 2)), _font, 2.0 * ppm / _fontCapPx,
       cv.Scalar.all(90), thickness: 1, lineType: cv.LINE_AA);
   return img;
+}
+
+/// The sheet as printed, drawn once per template object and size (read only).
+final _blanks = Expando<Map<double, cv.Mat>>();
+cv.Mat _blankOf(Template t, double ppm) => (_blanks[t] ??= {}).putIfAbsent(ppm, () => renderBlank(t, ppm));
+
+/// Zero mean, unit length; all zero for a flat patch.
+Float32List _unit(cv.Mat m) {
+  final copy = m.convertTo(cv.MatType.CV_32FC1);
+  final v = Float32List.fromList(floatsOf(copy));
+  copy.dispose();
+  var mean = 0.0, norm = 0.0;
+  for (final x in v) {
+    mean += x / v.length;
+  }
+  for (var i = 0; i < v.length; i++) {
+    v[i] -= mean;
+    norm += v[i] * v[i];
+  }
+  final scale = norm > 1e-6 ? 1 / math.sqrt(norm) : 0.0;
+  for (var i = 0; i < v.length; i++) {
+    v[i] *= scale;
+  }
+  return v;
+}
+
+/// (correlation of the seen inner 5x5 cells with their own id, best with any other id of the dictionary), each
+/// marker as printed and blurred 0.5 mm (scan.py `bits_scores`).
+(double, double) bitsScores(cv.Mat seen, int markerId, int side, double ppm) {
+  final dict = cv.ArucoDictionary.predefined(cv.PredefinedDictionaryType.DICT_5X5_1000);
+  final s = _unit(seen), cell = pyRound(side / 7); // the black border is one cell of 7
+  var own = 0.0, other = -1.0;
+  for (var id = 0; id < 1000; id++) {
+    final marker = dict.generateImageMarker(id, side);
+    final f = marker.convertTo(cv.MatType.CV_32FC1);
+    final soft = cv.gaussianBlur(f, (0, 0), 0.5 * ppm);
+    final inner = soft.region(cv.Rect(cell, cell, side - 2 * cell, side - 2 * cell));
+    final bits = _unit(inner);
+    var score = 0.0;
+    for (var i = 0; i < s.length; i++) {
+      score += s[i] * bits[i];
+    }
+    if (id == markerId) {
+      own = score;
+    } else {
+      other = math.max(other, score);
+    }
+    for (final m in [marker, f, soft, inner]) {
+      m.dispose();
+    }
+  }
+  dict.dispose();
+  return (own, other);
 }
 
 class PageFit {
@@ -279,13 +333,12 @@ List<List<double>> _solve(List<List<double>> a, List<(double, double)> d, List<d
 /// Every bubble outline's own displacement, outliers out, one cubic per axis over the whole page.
 PageFit fitPage(cv.Mat dark, Template t, [double ppm = pxPerMm]) {
   final response = ringResponse(dark, t, ppm);
-  final blankImg = renderBlank(t, ppm);
+  final blankImg = _blankOf(t, ppm);
   final blank = Float32List(blankImg.rows * blankImg.cols);
   final grey = blankImg.data;
   for (var i = 0; i < blank.length; i++) {
     blank[i] = 1.0 - f32(grey[i] / 255.0);
   }
-  blankImg.dispose();
   final w = dark.cols, h = dark.rows, px = floatsOf(dark);
   final s = (fineMm * ppm).toInt(), n = 2 * s + 1;
   final at = <Offset>[], moved = <(double, double)>[], owner = <int>[];
@@ -410,14 +463,14 @@ List<(int, List<Offset>)> locateFourth(cv.Mat gray, List<(int, List<Offset>)> ma
   final window = cv.warpPerspective(gray, shifted, size,
       flags: cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderValue: cv.Scalar.all(0));
   final window32 = window.convertTo(cv.MatType.CV_32FC1);
-  final blank = renderBlank(t, ppm);
+  final blank = _blankOf(t, ppm);
   final left = (x0 * ppm).toInt(), top = (y0 * ppm).toInt();
   final crop = blank.region(cv.Rect(left, top, (x1 * ppm).toInt() - left, (y1 * ppm).toInt() - top));
   final crop32 = crop.convertTo(cv.MatType.CV_32FC1);
   final printed = cv.gaussianBlur(crop32, (0, 0), 0.5 * ppm);
   final match = cv.matchTemplate(window32, printed, cv.TM_CCOEFF_NORMED);
   final w = match.cols, rows = match.rows, r = Float32List.fromList(floatsOf(match));
-  for (final mat in [shifted, window, window32, crop, blank, crop32, printed, match]) {
+  for (final mat in [shifted, window, crop, crop32, printed, match]) {
     mat.dispose();
   }
   final at = _argmax(r), ix = at % w, iy = at ~/ w, best = r[at];
@@ -430,7 +483,17 @@ List<(int, List<Offset>)> locateFourth(cv.Mat gray, List<(int, List<Offset>)> ma
     }
   }
   final onEdge = [ix, iy, w - 1 - ix, rows - 1 - iy].reduce(math.min) < 2;
-  if (best < locateMinNcc || best - other < locateMinMargin || onEdge) return markers;
+  if (best < locateMinNcc || best - other < locateMinMargin || onEdge) {
+    window32.dispose();
+    return markers;
+  }
+  final side = pyRound(t.markerSizeMm * ppm), cell = pyRound(side / 7);
+  final seen = window32.region(cv.Rect(ix + pyRound(sq[0].dx * ppm) - left + cell,
+      iy + pyRound(sq[0].dy * ppm) - top + cell, side - 2 * cell, side - 2 * cell));
+  final (own, otherId) = bitsScores(seen, t.markerIds()[missing[0]]!, side, ppm);
+  seen.dispose();
+  window32.dispose();
+  if (own < locateMinBitsNcc || own - otherId < locateMinBitsMargin) return markers;
   final movedX = ix - (left - wx), movedY = iy - (top - wy); // template px off its predicted place
   Offset map(Offset p) {
     final x = p.dx * ppm + movedX, y = p.dy * ppm + movedY, z = m[6] * x + m[7] * y + m[8];

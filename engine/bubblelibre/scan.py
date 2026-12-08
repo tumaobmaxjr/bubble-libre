@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 
@@ -151,6 +152,33 @@ LOCATE_SEARCH_MM = 15.0  # a held, curled sheet puts the 4th square up to 10 mm 
 LOCATE_PAD_MM = 3.0      # quiet zone matched with the square
 LOCATE_MIN_NCC = 0.6
 LOCATE_MIN_MARGIN = 0.15  # over any other spot 3 mm or more away
+# The peak above is mostly the dark square on white paper; the 5x5 bits say whose it is. Measured: real located
+# photos own 0.81 and 0.89, a solid patch 0, a clear render of another id up to 0.78.
+LOCATE_MIN_BITS_NCC = 0.8
+LOCATE_MIN_BITS_MARGIN = 0.15  # own id over the best of the other 999
+
+
+def _unit(v: np.ndarray) -> np.ndarray:
+    v = v.astype(np.float32).ravel()
+    v = v - v.mean()
+    n = float(np.linalg.norm(v))
+    return v / n if n > 1e-3 else v * 0
+
+
+@lru_cache(maxsize=2)
+def _bits_bank(side: int, ppm: float) -> np.ndarray:
+    """The inner 5x5 cells of every marker in the dictionary, as printed and blurred 0.5 mm, one unit row each."""
+    cell, d = round(side / 7), aruco_dictionary()  # the black border is one cell of 7
+    return np.stack([_unit(cv2.GaussianBlur(cv2.aruco.generateImageMarker(d, i, side).astype(np.float32), (0, 0),
+                                            0.5 * ppm)[cell : side - cell, cell : side - cell]) for i in range(1000)])
+
+
+def bits_scores(seen: np.ndarray, marker_id: int, side: int, ppm: float) -> tuple[float, float]:
+    """(correlation of the seen inner cells with their own id, best correlation with any other id)."""
+    scores = _bits_bank(side, ppm) @ _unit(seen)
+    own = float(scores[marker_id])
+    scores[marker_id] = -1
+    return own, float(scores.max())
 
 
 def locate_fourth(gray: np.ndarray, markers: list[tuple[int, np.ndarray]], templates: Mapping[int, Template],
@@ -179,7 +207,8 @@ def locate_fourth(gray: np.ndarray, markers: list[tuple[int, np.ndarray]], templ
     size = (int((x1 + LOCATE_SEARCH_MM) * ppm) - wx, int((y1 + LOCATE_SEARCH_MM) * ppm) - wy)
     shift = np.array([[1, 0, wx], [0, 1, wy], [0, 0, 1]], np.float64)
     window = cv2.warpPerspective(gray, H @ shift, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderValue=0)
-    printed = render(t, dpi=ppm * 25.4)[int(y0 * ppm) : int(y1 * ppm), int(x0 * ppm) : int(x1 * ppm)]
+    left, top = int(x0 * ppm), int(y0 * ppm)
+    printed = _blank(t, ppm)[top : int(y1 * ppm), left : int(x1 * ppm)]
     printed = cv2.GaussianBlur(printed.astype(np.float32), (0, 0), 0.5 * ppm)
     r = cv2.matchTemplate(window.astype(np.float32), printed, cv2.TM_CCOEFF_NORMED)
     iy, ix = np.unravel_index(np.argmax(r), r.shape)
@@ -189,6 +218,13 @@ def locate_fourth(gray: np.ndarray, markers: list[tuple[int, np.ndarray]], templ
     others[max(iy - k, 0) : iy + k + 1, max(ix - k, 0) : ix + k + 1] = -1
     on_edge = min(ix, iy, r.shape[1] - 1 - ix, r.shape[0] - 1 - iy) < 2  # the square may lie beyond the window
     if best < LOCATE_MIN_NCC or best - float(others.max()) < LOCATE_MIN_MARGIN or on_edge:
+        return markers
+    side = round(t.marker_size_mm * ppm)
+    cell = round(side / 7)
+    bx, by = (round(v * ppm) - o + cell for v, o in zip(sq[0], (left, top)))
+    n = side - 2 * cell
+    own, other = bits_scores(window[iy + by : iy + by + n, ix + bx : ix + bx + n], t.marker_ids()[missing[0]], side, ppm)
+    if own < LOCATE_MIN_BITS_NCC or own - other < LOCATE_MIN_BITS_MARGIN:
         return markers
     moved = np.array([ix - (int(x0 * ppm) - wx), iy - (int(y0 * ppm) - wy)])  # template px off its predicted place
     corners = cv2.perspectiveTransform((sq * ppm + moved).reshape(-1, 1, 2), H).reshape(4, 2)
@@ -321,7 +357,7 @@ def _blocks(t: Template) -> list[list]:
 def _pitch(qs: list) -> tuple[float, float]:
     """(x, y) bubble pitch of a block in mm; a block of one row or column takes the other pitch."""
     c = np.concatenate([q.centers.reshape(-1, 2) for q in qs])
-    steps = []
+    steps = []  # np.round is half-to-even, the Dart port's is half-away: 0.01 mm at most
     for axis in (0, 1):
         d = np.diff(np.unique(np.round(c[:, axis], 2)))
         d = d[d > 1]
@@ -387,9 +423,17 @@ def _cubic(points_mm: np.ndarray, t: Template) -> np.ndarray:
     return np.stack([x**i * y**j for i in range(4) for j in range(4 - i)], -1)
 
 
+def _blank(t: Template, ppm: float) -> np.ndarray:
+    """The sheet as printed, drawn once per template object and size (read only)."""
+    cache = t.__dict__.setdefault("_blanks", {})
+    if ppm not in cache:
+        cache[ppm] = render(t, dpi=ppm * 25.4)
+    return cache[ppm]
+
+
 def blank_darkness(t: Template, ppm: float = PX_PER_MM) -> np.ndarray:
     """The darkness map of the sheet as printed, nothing filled in."""
-    return 1.0 - render(t, dpi=ppm * 25.4).astype(np.float32) / 255.0
+    return 1.0 - _blank(t, ppm).astype(np.float32) / 255.0
 
 
 def fit_page(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> PageFit:
@@ -852,6 +896,7 @@ def preview_gate(image: np.ndarray, templates: Template | Mapping[int, Template]
     except ScanError:
         return False
     return not fit_page(darkness_map(aligned, t.bubble_d_mm, GATE_PX_PER_MM), t, GATE_PX_PER_MM).misaligned
+
 
 def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False, *,
          max_marker_fit_mm: float = MAX_MARKER_FIT_MM) -> ScanResult:

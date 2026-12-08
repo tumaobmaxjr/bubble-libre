@@ -72,5 +72,8 @@ BubbleLibre reads only sheets it generated itself.
   against the rendered square and 3 mm quiet zone (blurred 0.5 mm). Accepted only as a clear peak: NCC ≥ 0.6, ≥ 0.15
   over any other spot 3 mm away, not on the window's edge. Then all 4 go through the usual fit check and page field.
   A covered or out-of-frame square is still refused. Motion blur was the cause on real photos (10–90 % edge 0.6–1.0 mm).
-  On every corpus frame with exactly 3 squares (653): 120 read (0 before), 0 silent errors. Limit: a flat patch
-  exactly the square's size and place also matches (it is then the right place).
+  On every corpus frame with exactly 3 squares (653): 120 read (0 before), 0 silent errors.
+  That peak is mostly the dark square on white paper, so it
+  is not enough: the inner 5x5 cells must also correlate ≥ 0.8 with the missing id's own pattern and beat every other
+  id of the dictionary by ≥ 0.15 (real located photos: own 0.81 and 0.89, others ≤ 0.54; solid patches and boxes ≤
+  0.12). 114 of the 120 reads above remain. A square blurred past telling its bits is refused.

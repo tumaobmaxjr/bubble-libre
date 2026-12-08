@@ -24,7 +24,7 @@ from PIL import Image
 
 from bubblelibre.layout import layout_sheet
 from bubblelibre.render import render, render_page
-from bubblelibre.scan import ScanError, scan
+from bubblelibre.scan import (ScanError, align, darkness_map, detect_markers, fit_page, locate_fourth, scan)
 from bubblelibre.synth import Distortion, draw_mark, fill, photograph
 from bubblelibre.template import from_dict
 
@@ -220,9 +220,9 @@ def real_scans(sheets: dict) -> None:
         f = fill(printed, rng, dpi=SYNTH_DPI)
         img, d = f.image, Distortion()
         if case == "three-squares":
-            (x0, y0), (x1, y1) = (t.marker_squares_mm()[2][[0, 2]] + [[-4, -4], [4, 4]]) * ppm
+            (x0, y0), (x1, y1) = (t.marker_squares_mm()[1][[0, 2]] + [[-4, -4], [4, 4]]) * ppm
             part = img[int(y0):int(y1), int(x0):int(x1)]
-            part[:] = cv2.GaussianBlur(part, (0, 0), 1.3 * ppm)
+            part[:] = cv2.GaussianBlur(part, (0, 0), 1.0 * ppm)
         if case == "curl5":
             d = Distortion(curl_mm=5.0)
         if case == "wide-loop":
@@ -234,7 +234,19 @@ def real_scans(sheets: dict) -> None:
         if "error" in ref:
             raise SystemExit(f"{case}: the reference refuses: {ref['error']}")
         label = {"responses": f.labels, "expect_flags": sorted(f.expect_flags)}
-        write(f"synth-{seed}-{case}", jpeg, {**ref, "template": name, "label": label})
+        write(f"synth-{seed}-{case}", jpeg,
+              {**ref, "template": name, "label": label, "field": field_numbers(jpeg, doc)})
+
+
+def field_numbers(jpeg: bytes, template: dict) -> dict:
+    """What the phone's locate and page field must reproduce: the located square, the block margin, the residuals."""
+    t = from_dict(template)
+    gray = cv2.cvtColor(cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2GRAY)
+    found = detect_markers(gray)
+    markers = locate_fourth(gray, found, {t.id: t})
+    fit = fit_page(darkness_map(align(gray, t, markers)[0], t.bubble_d_mm), t)
+    return {"decoded": len(found), "located": [np.round(c, 2).tolist() for _, c in markers[len(found):]],
+            "margin": round(fit.margin, 4), "residual_mm": {q: round(r, 3) for q, r in fit.residual_mm.items()}}
 
 
 def refresh() -> None:
@@ -246,7 +258,8 @@ def refresh() -> None:
         app = OUT.parent / f"sheet_{name}.json"
         sheet = json.loads(app.read_text())["template"] if app.exists() else sheets[name]
         ref = reference(path.with_suffix(".jpg").read_bytes(), sheet)
-        write(path.stem, None, {**ref, "template": name, "label": doc["label"]})
+        extra = {"field": field_numbers(path.with_suffix(".jpg").read_bytes(), sheet)} if "field" in doc else {}
+        write(path.stem, None, {**ref, "template": name, "label": doc["label"], **extra})
 
 
 def glare(sheets: dict) -> None:
