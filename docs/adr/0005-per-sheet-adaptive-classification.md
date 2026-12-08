@@ -289,3 +289,31 @@ Size eval (3,000 photos each), photos read % / questions flagged %, 0 silent err
 80.0/14.1. The 16:9 1080p number is not the same photo shape as the 4:3 sizes: at 1440x1080 the eval gives 84.6/12.3,
 within 1 point of 4096x3072 on both. Real corpora: 0 silent, the same photos read, flags 6.12 to 5.95%
 (full page, 900 frames), 15.25 to 15.24% (half, 2,180), 16.87 to 16.37% (glare).
+
+## 2026-12-08: a cubic page field replaces the local shifts; the loop band is wider
+
+24 photos of one sheet from a Realme RMX3393 (3072x4096): 7 read, most refusals "doesn't line up" on 2–5 mm curl.
+
+**Page field** (`fit_page`) in place of the per-question shift (±3 mm), the code-grid row and column fit, the
+"far shift" refusal and the far-shift re-read:
+
+1. per block, each question's shift within half a pitch, unwrapped down the block; the whole-pitch offset (±1 in x and y)
+   is the one at which the blank paper round the block matches the rendered blank sheet;
+2. every bubble outline is searched ±1 mm round that; those > 0.6 mm from their question's median are left out;
+3. one cubic per axis over the page (20 numbers), reweighted least squares; every bubble gets its own centre;
+4. refuse when a block's whole-pitch margin is < 0.025 or more than 10 % of questions have a median residual > 0.6 mm
+   (the fill sample is 1.35 mm in radius); flag `ambiguous` any single question over 0.6 mm.
+
+The prototype wrote the margin cut as 0.03 but rounded to 2 decimals first; 0.025 is what its numbers were measured
+with. A model is what makes the residual a check: with every question fitting itself, 12 silent errors on the 24.
+A thin-plate spline read no more and can bend to a wrong match; a plane per block is too stiff (9 of 24); ECC flagged
+far more. `white_sheet` still looks at the printed places: sampled on the fitted outlines, a curled ×2 overexposed photo
+passes for a clean scan and 6 answered questions read as sure blanks. A pure white curled render is refused for the
+same reason.
+
+**Loop band** `OUTSIDE` 1.13–1.42 → 1.13–1.7 radii: a pencil loop hugging a bubble at 2.6–3.9 mm read as a sure blank.
+On the 24 photos it is flagged in 11 of 14 reads (was 7); 3 loops too faint for any darkness bar remain silent (known gap).
+On 363 corpus frames the wider band added no flag.
+
+**Preview check** (`preview_gate`): the same alignment steps at 4 px/mm on a 1200x1600 frame. It fails the photos
+refused for squares or alignment and cannot see pencil shine or glare.

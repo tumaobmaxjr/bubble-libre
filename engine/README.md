@@ -46,7 +46,7 @@ and a red box = flagged question.
 |---|---|
 | `bubblelibre/template.py` | Template JSON format (v1), block → question expansion, layout validation |
 | `bubblelibre/render.py` | Template → printable sheet (PNG/PDF) with ArUco markers |
-| `bubblelibre/scan.py` | Markers → alignment → lighting → local shift → fill scores → thresholds → read rules |
+| `bubblelibre/scan.py` | Markers → alignment → lighting → page field → fill scores → thresholds → read rules |
 | `bubblelibre/grade.py` | Answer keys and scoring rules |
 | `bubblelibre/synth.py` | Synthetic filled sheets and fake phone photos, for tests |
 | `bubblelibre/evaluate.py` | Accuracy harness: read rate, flag rate, silent errors |
