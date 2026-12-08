@@ -55,43 +55,41 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = max(20.0, MediaQuery.paddingOf(context).bottom);
+    // All three labels clamp alike, so they stay on one baseline.
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    TextStyle labelStyle(FontWeight weight, Color color) =>
+        sheetText(11, weight: weight, color: color).copyWith(height: 1.2);
     return Container(
       key: const Key('tab-bar'),
-      height: 64 + bottom,
+      // 64, or more when bigger text needs it: border 1, icon slot 48, gap 1, label
+      height: max(64.0, 50 + scaler.scale(11) * 1.2) + bottom,
       padding: EdgeInsets.only(bottom: bottom),
       decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
       child: Row(children: [
         for (final (i, (label, icon)) in _tabs.indexed) ...[
           if (i == 1)
             Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 3, children: [
-                // 44 drawn, 48 tapped, laid out 40 high so the label sits 3 below the disc as on the board
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 1, children: [
+                // 48 tapped, 44 drawn, so the label sits 3 below the disc as on the board
                 SizedBox(
-                  height: 40,
-                  child: OverflowBox(
-                    minHeight: 48,
-                    maxHeight: 48,
-                    child: Transform.translate(
-                      offset: const Offset(0, -2),
-                      child: IconButton.filled(
-                    key: const Key('scan-button'),
-                    tooltip: 'Scan',
-                    style: IconButton.styleFrom(
-                        fixedSize: const Size(44, 44),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                        backgroundColor: p.ink,
-                        foregroundColor: context.scanGlyph),
-                    icon: BoardIcons.scan(size: 28, stroke: 2.2),
-                    onPressed: () => openScanner(context, ref.read(dbProvider)),
-                      ),
+                  height: 48,
+                  child: Center(
+                    child: IconButton.filled(
+                      key: const Key('scan-button'),
+                      tooltip: 'Scan',
+                      style: IconButton.styleFrom(
+                          fixedSize: const Size(44, 44),
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                          backgroundColor: p.ink,
+                          foregroundColor: context.scanGlyph),
+                      icon: BoardIcons.scan(size: 28, stroke: 2.2),
+                      onPressed: () => openScanner(context, ref.read(dbProvider)),
                     ),
                   ),
                 ),
                 ExcludeSemantics(
-                  child: Text('Scan',
-                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                      style: sheetText(11, weight: FontWeight.w800, color: p.ink)),
+                  child: Text('Scan', textScaler: scaler, style: labelStyle(FontWeight.w800, p.ink)),
                 ),
               ]),
             ),
@@ -105,11 +103,18 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
                 child: Semantics(
                   button: true,
                   selected: i == widget.selected,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 3, children: [
-                    icon(size: 24, color: i == widget.selected ? p.ink : p.muted),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 1, children: [
+                    // the disc's slot, so the labels line up; 2 below the icon like below the disc
+                    Container(
+                      height: 48,
+                      alignment: Alignment.bottomCenter,
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: icon(size: 24, color: i == widget.selected ? p.ink : p.muted),
+                    ),
                     Text(label,
                         maxLines: 1,
-                        style: sheetText(11, weight: i == widget.selected ? FontWeight.w800 : FontWeight.w700, color: i == widget.selected ? p.ink : p.muted)),
+                        textScaler: scaler,
+                        style: labelStyle(i == widget.selected ? FontWeight.w800 : FontWeight.w700, i == widget.selected ? p.ink : p.muted)),
                   ]),
                 ),
               ),
