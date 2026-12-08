@@ -573,6 +573,13 @@ void main() {
     expect(flow.card, isNot(same(second)));
   });
 
+  test('the same sheet refused for another reason gets that reason\'s card', () {
+    final flow = inMath();
+    flow.failed(ScanFailure('x', ScanReason.bent));
+    flow.failed(ScanFailure('x', ScanReason.unclear), sameSheet: true);
+    expect((flow.card as CantRead).reason, ScanReason.unclear);
+  });
+
   test('UncutSheet shows the Cut card, saves nothing, does not pause, signals once per sheet', () async {
     final flow = inMath();
     flow.failed(UncutSheet('Cut the sheet in half first'));

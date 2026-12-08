@@ -161,7 +161,10 @@ class Trouble extends ScanCard {
   final bool saved;
 }
 
-class CantRead extends ScanCard {}
+class CantRead extends ScanCard {
+  CantRead(this.reason);
+  final ScanReason reason;
+}
 
 /// An uncut page: two or four copies of the sheet in view. [title] is the engine's own wording ("Cut the sheet in half first").
 class CutFirst extends ScanCard {
@@ -247,9 +250,11 @@ class ScanFlow extends ChangeNotifier {
     final card = switch (e) {
       QuizNotOnPhone() => NotOnPhone(),
       UncutSheet() => CutFirst(e.message),
-      _ => CantRead(),
+      _ => CantRead(e.reason),
     };
-    if (sameSheet && card is! NotOnPhone && _card.runtimeType == card.runtimeType) return;
+    final last = _card;
+    final sameReason = card is! CantRead || (last is CantRead && last.reason == card.reason);
+    if (sameSheet && card is! NotOnPhone && last.runtimeType == card.runtimeType && sameReason) return;
     _show(card);
   }
 

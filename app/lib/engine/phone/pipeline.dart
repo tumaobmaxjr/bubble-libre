@@ -74,15 +74,15 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
         throw UncutSheet(t.perPage == 4 ? 'Cut the page into 4 first' : 'Cut the sheet in half first');
       }
     }
-    throw ScanFailure('markers disagree: the same marker appears twice (two sheets in the photo?)');
+    throw ScanFailure('markers disagree: the same marker appears twice (two sheets in the photo?)', ScanReason.twoSheets);
   }
   if (high.length > 1 || low.length > 1) {
     throw ScanFailure('markers disagree: top markers say ${high.toList()..sort()}, '
-        'bottom markers say ${low.toList()..sort()}');
+        'bottom markers say ${low.toList()..sort()}', ScanReason.twoSheets);
   }
   if (high.isEmpty || low.isEmpty) {
     throw ScanFailure(
-        'only ${markers.length} of 4 corner squares found; retake with all four corner squares in view');
+        'only ${markers.length} of 4 corner squares found; retake with all four corner squares in view', ScanReason.corners);
   }
   final tid = high.single * markerBlock + low.single;
   if (templates.containsKey(tid)) return templates[tid]!;
@@ -90,7 +90,7 @@ Template identifyTemplate(List<(int, List<Offset>)> markers, Map<int, Template> 
   if (templates.keys.any((k) => k ~/ markerBlock == hi) && templates.keys.any((k) => k % markerBlock == lo)) {
     // each pair matches a known template, but not the same one: two sheets in one photo
     throw ScanFailure('markers disagree: top markers match one known template, bottom markers another '
-        '(combined template id $tid is unknown)');
+        '(combined template id $tid is unknown)', ScanReason.twoSheets);
   }
   throw QuizNotOnPhone('no known template found (marker template id seen: $tid)');
 }
@@ -119,7 +119,7 @@ const maxMarkerFitMm = 2.0;
   }
   if (found.length < 4) {
     throw ScanFailure(
-        'only ${found.length} of 4 corner squares found; retake with all four corner squares in view');
+        'only ${found.length} of 4 corner squares found; retake with all four corner squares in view', ScanReason.corners);
   }
   final srcM = cv.Mat.fromList(src.length ~/ 2, 2, cv.MatType.CV_64FC1, src);
   final dstM = cv.Mat.fromList(dst.length ~/ 2, 2, cv.MatType.CV_64FC1, dst);

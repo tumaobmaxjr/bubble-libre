@@ -20,7 +20,7 @@ import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
 import '../widgets/save_changes_sheet.dart';
 import '../widgets/page.dart';
-import '../widgets/scan_cards.dart' show cantReadText;
+import '../widgets/scan_cards.dart' show refusalCopy;
 import 'item_analysis_screen.dart';
 import 'quiz_screen.dart' show printQuiz;
 import '../widgets/board_icons.dart';
@@ -603,9 +603,10 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       _banner = "This isn't this quiz's sheet. Scan the answer sheet printed for this quiz.";
     } on UncutSheet catch (e) {
       _banner = '${e.message}. Show one sheet at a time.';
-    } on ScanFailure {
-      // same wording as the scanner's "Can't read this sheet" card: the engine's own messages are for developers
-      _banner = "Can't read this sheet. $cantReadText";
+    } on ScanFailure catch (e) {
+      // same wording as the scanner's card: the engine's own messages are for developers
+      final (title, line) = refusalCopy(e.reason);
+      _banner = '$title. $line';
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
     } finally {

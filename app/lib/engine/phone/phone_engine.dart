@@ -38,14 +38,14 @@ class PhoneEngine implements Engine {
     cv.Mat? aligned, dark, alignedBright;
     try {
       final markers = locateFourth(gray, detectMarkers(gray), templates);
-      if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
+      if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?', ScanReason.noSheet);
       var t = identifyTemplate(markers, templates);
       aligned = align(gray, t, markers);
       dark = darknessMap(aligned, t.bubbleDiameterMm);
       final page = fitPage(dark, t);
       if (page.misaligned) {
         throw ScanFailure("the sheet doesn't line up (bent page or a blurry photo): "
-            'flatten the sheet, hold the phone still and retake it');
+            'flatten the sheet, hold the phone still and retake it', ScanReason.bent);
       }
       final printed = t;
       t = page.template; // every bubble now has its own centre
@@ -100,7 +100,7 @@ class PhoneEngine implements Engine {
       // confident blank; refuse the photo instead of returning results (ADR-0005).
       if (needsRetake(flags, t.questions.length)) {
         throw ScanFailure('photo too unclear to read reliably (most marks unclear): '
-            'retake it with even light and the sheet filling the frame');
+            'retake it with even light and the sheet filling the frame', ScanReason.unclear);
       }
       final b = t.nameBox;
       return ScanOutcome(
