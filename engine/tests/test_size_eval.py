@@ -30,3 +30,20 @@ def test_sharp_photo_of_a_curled_page_does_not_flag_the_id_grid():
     res = scan(photo, t)
     assert "student_id" not in res.flagged()
     assert res.responses["student_id"] == filled.labels["student_id"]
+
+
+def test_cache_reruns_only_when_the_engine_or_args_change(tmp_path):
+    engine = tmp_path / "bubblelibre" / "scan.py"
+    engine.parent.mkdir()
+    engine.write_text("a = 1")
+    calls = []
+
+    def go(args, **kw):
+        return size_eval.cached(args, lambda: calls.append(1) or f"run {len(calls)}", root=tmp_path, **kw)
+
+    assert go({"n": 5}) == go({"n": 5}) == "run 1"
+    assert go({"n": 6}) == "run 2"
+    engine.write_text("a = 2")
+    assert go({"n": 5}) == "run 3"
+    assert go({"n": 5}, use=False) == "run 4"
+    assert go({"n": 5}) == "run 4"
