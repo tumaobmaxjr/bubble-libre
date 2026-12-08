@@ -174,7 +174,7 @@ void main() {
         'min ${kb.first.toStringAsFixed(1)}, max ${kb.last.toStringAsFixed(1)}');
     expect(kb.length, greaterThanOrEqualTo(15));
     expect(kb.last, lessThan(50)); // a class of 40 stays under 2 MB (issue #5)
-  });
+  }, timeout: const Timeout(Duration(minutes: 2))); // decodes every real fixture at full size: about 30 s on a 4-core host, more under load
 
   test('a sheet of another quiz is refused, not read against this template', () {
     final f = cases.firstWhere((f) {
