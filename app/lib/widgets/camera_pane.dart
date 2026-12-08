@@ -70,6 +70,8 @@ class _CameraPaneState extends State<CameraPane> {
   static var _upright = 0;
   final _readings = CornerReadings();
   StreamSubscription<void>? _seen;
+  StreamSubscription<String?>? _hints;
+  String? _hint;
   var _torch = false, _switching = false;
   CaptureSource? _source;
   CameraOff? _off; // why there is no camera; null while it works or is opening
@@ -93,6 +95,8 @@ class _CameraPaneState extends State<CameraPane> {
     _settingsFailed = false;
     _torch = false;
     _seen?.cancel();
+    _hints?.cancel();
+    _hint = null;
     _readings.clear();
     _watch(widget.source);
   }
@@ -100,7 +104,9 @@ class _CameraPaneState extends State<CameraPane> {
   /// A failed open and a fault after opening both land here: [source] then [CaptureSource.broken].
   void _watch(Future<CaptureSource> source) {
     source.then((s) {
-      if (mounted && identical(source, widget.source)) _seen = s.seen.listen(_readings.add);
+      if (!mounted || !identical(source, widget.source)) return;
+      _seen = s.seen.listen(_readings.add);
+      _hints = s.hints.listen((h) => setState(() => _hint = h));
     }, onError: (Object _) {}); // reported below
     source.then((s) => s.broken).then<void>((_) {}, onError: (Object e) async {
       final off = await cameraOff(e);
@@ -128,6 +134,7 @@ class _CameraPaneState extends State<CameraPane> {
   void dispose() {
     _life.dispose();
     _seen?.cancel();
+    _hints?.cancel();
     _readings.dispose();
     if (--_upright == 0) SystemChrome.setPreferredOrientations([]);
     if (_torch) _source?.setTorch(false).ignore(); // the light must not outlive the screen
@@ -231,7 +238,7 @@ class _CameraPaneState extends State<CameraPane> {
                             LayoutId(
                               id: _Slot.hint,
                               // as big as the biggest child; it shows only the first, an empty box
-                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready), const _HintPill(CaptureGate.stuck)]),
+                              child: IndexedStack(children: [const SizedBox.shrink(), const _HintPill(CaptureGate.taken), const _HintPill(CaptureGate.ready), const _HintPill(CaptureGate.stuck), const _HintPill(CaptureGate.stuckFlat)]),
                             ),
                             if (_flight() case final flight?) LayoutId(id: _Slot.flight, child: flight),
                             LayoutId(id: _Slot.row, child: topRow),
@@ -259,10 +266,7 @@ class _CameraPaneState extends State<CameraPane> {
                                           ],
                                         ),
                                       )
-                                    : StreamBuilder(
-                                        stream: source?.hints,
-                                        builder: (context, hint) => _HintPill(hint.data ?? 'Hold the phone over the sheet'),
-                                      )),
+                                    : _HintPill(_hint ?? 'Hold the phone over the sheet')),
                           ),
                               ]),
                             ),
@@ -300,7 +304,8 @@ class _CameraPaneState extends State<CameraPane> {
                         child: Tooltip(
                           message: 'Take the photo now',
                           child: InkResponse(
-                            onTap: snap.hasData && !widget.busy && off == null ? widget.onShutter : null,
+                            // the preview check holds the shutter, but only until the hint turns to [CaptureGate.stuckFlat]
+                            onTap: snap.hasData && !widget.busy && off == null && _hint != CaptureGate.flat ? widget.onShutter : null,
                             radius: 40,
                             child: Container(
                               width: 84, // 66 solid, a 5 dark gap, a 4 ring
@@ -313,7 +318,7 @@ class _CameraPaneState extends State<CameraPane> {
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: off != null ? Colors.white38 : widget.busy ? Colors.white54 : Colors.white,
+                                  color: off != null ? Colors.white38 : widget.busy || _hint == CaptureGate.flat ? Colors.white54 : Colors.white,
                                 ),
                               ),
                             ),
@@ -554,7 +559,7 @@ class _HintPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ready = text == CaptureGate.ready, stuck = text == CaptureGate.stuck;
+    final ready = text == CaptureGate.ready, stuck = text == CaptureGate.stuck || text == CaptureGate.stuckFlat;
     final colour = ready ? Palette.light.ink : Colors.white;
     final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
     final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : stuck ? BoardIcons.arrowDown(size: 18, color: colour, stroke: 2.2) : null;

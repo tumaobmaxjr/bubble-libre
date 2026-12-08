@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../sheet/template.dart';
 import 'phone/camera_frames.dart';
 import 'phone/capture_gate.dart';
 
@@ -87,6 +88,9 @@ abstract class CaptureSource {
   /// Quiz ids of this phone's quizzes printed 2 or 4 per page: a repeated marker in view on one of them means "cut first".
   set multiUpIds(Set<int> ids);
 
+  /// This phone's quizzes, for the preview check of the sheet in view; until set, there is no check.
+  set templates(Map<int, Template> templates);
+
   /// The last photo was refused: the gate takes the same sheet again once it is steady.
   void rearm();
 
@@ -120,8 +124,10 @@ abstract class CaptureSource {
 class CameraCaptureSource implements CaptureSource {
   @visibleForTesting
   CameraCaptureSource(this._controller) : _watch = watchBroken(_controller) {
+    var n = 0;
     _gated = GatedCapture<CameraImage>(
-      analyze: _analyze,
+      // the preview check on every other frame: it costs more than reading the squares
+      analyze: (img) => _analyze(img, (n++).isEven ? _templates : const {}),
       take: () async {
         _taking = true;
         try {
@@ -154,7 +160,12 @@ class CameraCaptureSource implements CaptureSource {
   Future<void> get broken => _watch.broken;
 
   /// Off the UI isolate. Static, so the closure sent to the isolate holds only the frame.
-  static Future<FrameInfo> _analyze(CameraImage img) => Isolate.run(() => analyzePreview(img));
+  static Future<FrameInfo> _analyze(CameraImage img, Map<int, Template> templates) =>
+      Isolate.run(() => analyzePreview(img, templates));
+
+  @override
+  set templates(Map<int, Template> templates) => _templates = templates;
+  Map<int, Template> _templates = const {};
 
   /// Opens the back camera (the first camera if the phone reports none facing back).
   static Future<CameraCaptureSource> open() async {
@@ -387,6 +398,9 @@ class FakeCaptureSource implements CaptureSource {
 
   @override
   Set<int> multiUpIds = {};
+
+  @override
+  Map<int, Template> templates = {};
 
   @override
   final Stream<String?> hints;

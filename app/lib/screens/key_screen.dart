@@ -583,6 +583,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     // auto-capture once: a read key closes this screen, a refused photo re-arms the camera
     f.then((s) {
       s.multiUpIds = multiUpIdsOf([widget.template]);
+      s.templates = {widget.template.id: widget.template};
     }, onError: (_) {});
     f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy, scan: _shoot), onError: (_) {}); // the pane shows why
   }
