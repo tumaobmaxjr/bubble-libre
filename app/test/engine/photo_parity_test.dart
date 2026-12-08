@@ -230,7 +230,8 @@ void main() {
     // the stacked photo (two sheets, same top markers) is refused whatever the map holds
     final jpeg = File('$_dir/synth-2009-stacked.jpg').readAsBytesSync();
     expect(() => engine.scanSync(jpeg, _templates(['20-abcd', '50-abcd', 'sample-quiz'])),
-        throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('markers disagree'))));
+        throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('markers disagree'))
+            .having((e) => e.reason, 'reason', ScanReason.twoSheets)));
   });
 
   Map<String, dynamic> refOf(String name) =>
@@ -282,7 +283,8 @@ void main() {
     ]) {
       expect(refOf(name)['error'], startsWith('photo too unclear'), reason: name);
       expect(() => engine.scanSync(File('$_dir/$name.jpg').readAsBytesSync(), _templates([template])),
-          throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('photo too unclear'))),
+          throwsA(isA<ScanFailure>().having((e) => e.message, 'message', startsWith('photo too unclear'))
+              .having((e) => e.reason, 'reason', ScanReason.unclear)),
           reason: name);
     }
   });

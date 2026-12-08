@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/db.dart';
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
+import '../engine/engine.dart' show ScanReason;
 import '../screens/scan_flow.dart';
 import '../theme.dart';
 import 'board_icons.dart';
@@ -12,6 +13,16 @@ import 'retake_rule_sheet.dart';
 
 const cantReadText =
     "Too blurry, or a corner of the sheet is hidden. Hold the phone steady and fit all four corners in the frame.";
+
+/// The title and the one thing to do for a refused photo: the card, and the key camera's banner.
+(String, String) refusalCopy(ScanReason reason) => switch (reason) {
+  ScanReason.bent => ('Lay the sheet flat on a table', 'The sheet looked bent or blurry. Smooth it out and hold the phone still.'),
+  ScanReason.corners => ('Show all four corner squares', "One was hidden or didn't line up. Keep fingers and other sheets off the corners."),
+  ScanReason.unclear => ('Tilt the sheet or move the lamp', 'Shine or glare hid the marks. Use even light, with no shadow on the sheet.'),
+  ScanReason.noSheet => ('Fit the whole sheet in the frame', 'No corner squares were found. Move back until all four show.'),
+  ScanReason.twoSheets => ('Show one sheet at a time', 'The corner squares came from more than one sheet.'),
+  ScanReason.other => ("Can't read this sheet", cantReadText),
+};
 
 /// "18/20": the answers the scanner found, never a score.
 String answersRead(SheetCard c) {
@@ -166,10 +177,10 @@ class ScanCardView extends StatelessWidget {
               : 'Nothing was saved. Scan it again.',
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
-        CantRead() => _Shell(
+        CantRead c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
-          title: "Can't read this sheet",
-          line: cantReadText,
+          title: refusalCopy(c.reason).$1,
+          line: refusalCopy(c.reason).$2,
           actions: [_Button('Retake', flow.setAside, filled: true)],
         ),
         CutFirst c => _Shell(

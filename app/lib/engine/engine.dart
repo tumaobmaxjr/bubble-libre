@@ -12,10 +12,15 @@ abstract class Engine {
   Future<ScanOutcome> scan(Uint8List image, Map<int, Template> templates);
 }
 
+enum ScanReason { bent, corners, unclear, noSheet, twoSheets, other }
+
 /// The engine refused the photo; [message] is shown to the teacher (e.g. "retake it ...").
 class ScanFailure implements Exception {
-  ScanFailure(this.message);
+  ScanFailure(this.message, [this.reason = ScanReason.other]);
   final String message;
+
+  /// What the teacher can do about it: picks the app's own wording.
+  final ScanReason reason;
   @override
   String toString() => message;
 }
@@ -33,7 +38,7 @@ class UncutSheet extends ScanFailure {
 /// The four markers don't fit one flat copy: mixed copies of a multi-up page, or a bad marker. Shown as
 /// "Can't read this sheet", not the Cut card: without a repeated marker, "cut first" could be wrong.
 class MarkerFit extends ScanFailure {
-  MarkerFit(super.message);
+  MarkerFit(String message) : super(message, ScanReason.corners);
 }
 
 /// What the engine read from one photo. The camera's original is never kept, only these images.

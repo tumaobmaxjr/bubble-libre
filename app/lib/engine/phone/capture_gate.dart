@@ -15,7 +15,10 @@ class FrameInfo {
   final List<(int, List<Offset>)> markers;
   final double sharpness;
   final Size size;
-  const FrameInfo(this.markers, this.sharpness, this.size);
+
+  /// Would a photo of this frame line up (the engine's previewGate); null when this frame was not checked.
+  final bool? linesUp;
+  const FrameInfo(this.markers, this.sharpness, this.size, {this.linesUp});
 }
 
 /// Markers (Task 3's detectMarkers) and sharpness (variance of the Laplacian) of a grayscale preview frame.
@@ -53,6 +56,12 @@ class CaptureGate {
   static const stuck = "Too dark or blurry. Tap the button to take it.";
   static const stuckFrames = 10;
 
+  /// The preview check fails: auto-capture and the shutter wait. After [stuckFrames] the shutter opens again.
+  static const flat = 'Lay the sheet flat';
+  static const stuckFlat = 'Lay it flat, or tap the button to take it.';
+  bool? _linesUp; // the last check of the squares in view
+  int _flat = 0; // armed frames in a row that said [flat]
+
   /// Ids of the quizzes on this phone printed 2 or 4 per page: only their repeated markers mean "cut first".
   Set<int> multiUpIds = {};
 
@@ -79,6 +88,8 @@ class CaptureGate {
     final fired = _feed(f, fire);
     _holdStill = _armed && hint == 'Hold still' ? _holdStill + 1 : 0;
     if (_holdStill >= stuckFrames) hint = stuck;
+    _flat = _armed && hint == flat ? _flat + 1 : 0;
+    if (_flat >= stuckFrames) hint = stuckFlat;
     if (!_armed) {
       _photographed = true;
       if (hint != cutFirst && hint != oneAtATime) hint = taken;
@@ -93,25 +104,29 @@ class CaptureGate {
   bool _feed(FrameInfo f, bool fire) {
     // the same marker twice: an uncut page (or two sheets); the photo would be refused, so never fire
     if (f.markers.map((m) => m.$1).toSet().length != f.markers.length) {
-      hint = multiUpIds.contains(_templateId(f)) ? cutFirst : oneAtATime;
+      hint = multiUpIds.contains(templateId(f.markers)) ? cutFirst : oneAtATime;
       _steady.clear();
+      _linesUp = null;
       return false;
     }
     if (f.markers.length < 4) {
       hint = 'Show all four corner squares';
       _steady.clear();
+      _linesUp = null;
       return false;
     }
     if (f.sharpness < minSharpness || (_steady.isNotEmpty && _moved(_steady.last, f))) {
       hint = 'Hold still';
       _steady.clear();
+      _linesUp = null;
       if (f.sharpness >= minSharpness) _steady.add(f); // a sharp frame starts a new steady run
       return false;
     }
-    hint = null;
+    _linesUp = f.linesUp ?? _linesUp;
+    hint = _linesUp == false ? flat : null;
     _steady.add(f);
     if (_steady.length > steadyFrames) _steady.removeAt(0);
-    if (!_armed || !fire || _steady.length < steadyFrames) return false;
+    if (_linesUp == false || !_armed || !fire || _steady.length < steadyFrames) return false;
     _armed = false;
     sameSheet = !_left && _fired != null && !_moved(_fired!, f);
     _fired = f;
@@ -126,14 +141,16 @@ class CaptureGate {
     _steady.clear();
     _gone = 0;
     _holdStill = 0;
+    _flat = 0;
+    _linesUp = null;
     _photographed = !armed; // a re-armed gate's sheet is still in view: nothing to be ready after
     hint = armed ? null : taken; // a re-armed gate must not keep saying "Got it"
   }
 
   /// The quiz id the markers name, like identifyTemplate, or null when they disagree or miss a pair.
-  static int? _templateId(FrameInfo f) {
+  static int? templateId(List<(int, List<Offset>)> markers) {
     final high = <int>{}, low = <int>{};
-    for (final (mid, _) in f.markers) {
+    for (final (mid, _) in markers) {
       (mid ~/ markerBlock < 2 ? high : low).add(mid % markerBlock);
     }
     return high.length == 1 && low.length == 1 ? high.single * markerBlock + low.single : null;

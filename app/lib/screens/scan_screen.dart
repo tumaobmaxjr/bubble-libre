@@ -145,6 +145,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<void> _tellGate(CaptureSource source) async {
     final all = await allTemplates(ref.read(dbProvider));
     source.multiUpIds = multiUpIdsOf(all.values);
+    source.templates = all;
   }
 
   /// Reads the sheets the camera captures by itself, one after another.
