@@ -46,4 +46,28 @@ void main() {
     expect(tester.getSemantics(find.text('Classes')), isSemantics(label: 'Classes', isButton: true, isSelected: false));
     handle.dispose();
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('the scan disc is round, inside the bar, and its label shares the tabs\' baseline at ${scale}x', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpScreen(tester, testDb(tester), const HomeShell());
+      final button = find.byKey(const Key('scan-button'));
+      final disc = find.descendant(of: button, matching: find.byType(Material));
+      final bar = tester.getRect(find.byKey(const Key('tab-bar')));
+      Rect label(String text) =>
+          tester.getRect(find.descendant(of: find.byKey(const Key('tab-bar')), matching: find.text(text)));
+
+      expect(tester.getSize(disc), const Size(44, 44));
+      expect(tester.getSize(button), const Size(48, 48));
+      expect(tester.getRect(disc).top, greaterThanOrEqualTo(bar.top + 1)); // below the hairline
+      expect(label('Scan').top - tester.getRect(disc).bottom, closeTo(3, 1));
+      for (final tab in ['Quizzes', 'Classes']) {
+        expect(label(tab).top, label('Scan').top);
+        expect(label(tab).bottom, label('Scan').bottom);
+      }
+      expect(label('Scan').bottom, lessThanOrEqualTo(bar.bottom - 20));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
