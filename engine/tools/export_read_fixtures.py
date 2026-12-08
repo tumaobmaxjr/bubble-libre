@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 
 from bubblelibre import load
-from bubblelibre.scan import (FAR_SHIFT_MM, PHOTO_REASONS, PX_PER_MM, Flag, compensate_contrast, misaligned,
+from bubblelibre.scan import (PHOTO_REASONS, Flag, compensate_contrast,
                               needs_retake, read_question, sheet_thresholds)
 
 TEMPLATE = ROOT / "templates" / "sample-quiz.json"
@@ -86,16 +86,6 @@ def retake_case():
     return {"flags": [f.to_dict() for f in flags], "n_questions": n_q, "expected": needs_retake(flags, n_q)}
 
 
-def misaligned_case():
-    far = FAR_SHIFT_MM * PX_PER_MM
-    n = int(rng.integers(0, 30))
-    pool = [0.0, 1.0, -3.0, far - 1, far, -far, far + 1, 24.0]
-    shifts = {f"q{i}": (float(rng.choice(pool)) if rng.random() < 0.3 else float(rng.integers(-8, 9)),
-                        float(rng.choice(pool)) if rng.random() < 0.1 else float(rng.integers(-8, 9)))
-              for i in range(n)}
-    return {"shifts": {k: list(v) for k, v in shifts.items()}, "expected": misaligned(shifts)}
-
-
 def contrast_case():
     scores = {q.id: rng.uniform(0, 1, q.shape) for q in t.questions[: int(rng.integers(1, 6))]}
     pool = [0.0, 1e-7, 0.3, 0.4, 1.0, 1.7]
@@ -110,7 +100,6 @@ out = {
     "read_question": [read_case() for _ in range(300)],
     "sheet_thresholds": [thresholds_case(i) for i in range(50)],
     "needs_retake": [retake_case() for _ in range(30)],
-    "misaligned": [misaligned_case() for _ in range(30)],
     "compensate_contrast": [contrast_case() for _ in range(30)],
 }
 # every read rule and every flag reason the read rules produce must be exercised
@@ -119,7 +108,6 @@ reasons = {f["reason"] for c in out["read_question"] for f in c["flags"]}
 assert rules == {"single", "multi", "digit_columns", "ranking"}, rules
 assert reasons == {"ambiguous", "multiple", "blank", "erased", "invalid_rank"}, reasons
 assert {c["expected"] for c in out["needs_retake"]} == {True, False}
-assert {c["expected"] for c in out["misaligned"]} == {True, False}
 assert set(PHOTO_REASONS) <= set(REASONS)
 dest = ROOT.parent / "app" / "test" / "fixtures" / "read.json"
 dest.write_text(json.dumps(out, indent=1))

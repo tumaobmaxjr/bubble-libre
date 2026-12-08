@@ -80,26 +80,16 @@ def test_bend_is_zero_at_the_page_edges_and_peaks_mid_page():
 BENDS = [("x", 1.0), ("y", -1.0), ("y", 1.0)]
 
 
+@pytest.mark.parametrize("curl", [2.0, 2.5, 4.0])
 @pytest.mark.parametrize("axis,sign", BENDS)
-def test_page_bend_of_2_mm_reads_exactly(t, axis, sign):
+def test_a_bent_page_is_read_without_silent_errors(t, axis, sign, curl):
     rng = np.random.default_rng(21)
     filled = fill(t, rng, dpi=DPI)
-    d = Distortion(curl_mm=2.0, curl_axis=axis, curl_sign=sign)
+    d = Distortion(curl_mm=curl, curl_axis=axis, curl_sign=sign)
     res = scan(photograph(filled.image, rng, size=PHOTO, distortion=d, dpi=DPI), t)
     flagged = res.flagged()
     wrong = [q for q, want in filled.labels.items() if q not in flagged and res.responses[q] != want]
     assert wrong == []
-
-
-@pytest.mark.parametrize("axis,sign", BENDS)
-def test_page_bend_of_2_5_mm_asks_for_a_retake(t, axis, sign):
-    """Synthetic 2.5 mm bends used to read, but on real video frames shifts past 2 mm misread whole
-    columns, so a page this bent is refused (scan.misaligned)."""
-    rng = np.random.default_rng(21)
-    filled = fill(t, rng, dpi=DPI)
-    d = Distortion(curl_mm=2.5, curl_axis=axis, curl_sign=sign)
-    with pytest.raises(ScanError, match="doesn't line up"):
-        scan(photograph(filled.image, rng, size=PHOTO, distortion=d, dpi=DPI), t)
 
 
 @pytest.mark.parametrize("seed", [32, 33])  # pencil, pen; 31 is a bent page now refused for a retake
