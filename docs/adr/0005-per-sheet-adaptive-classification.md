@@ -317,3 +317,10 @@ On 363 corpus frames the wider band added no flag.
 
 **Preview check** (`preview_gate`): the same alignment steps at 4 px/mm on a 1200x1600 frame. It fails the photos
 refused for squares or alignment and cannot see pencil shine or glare.
+
+**Gate** (with the 4th-square locate, ADR-0001), 0 silent errors everywhere. Real corpora, read % before → after: full
+page (900) 52.3 → 61.9 (flags 5.95 → 5.83 %), half (2,180) 65.8 → 69.2 (15.2 → 15.3 %), half glare (362) 39.8 → 43.7;
+all 184 uncut refused. Missed flags per read photo did not rise (0.33 → 0.30 full, 0.36 → 0.35 half). Size eval, 4:3,
+3,000 photos: 3072x4096 94.6 % read / 12.3 % flagged, 1080x1440 94.9 / 12.2 (nearest earlier figures: 4096x3072
+84.1 / 13.3, 1440x1080 84.6 / 12.3). Synthetic 3–5 mm curl (1,000): 93.9 % read (12.5 % before). The 24 real photos:
+7 → 14 read.
