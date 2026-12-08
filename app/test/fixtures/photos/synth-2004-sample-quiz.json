@@ -180,10 +180,10 @@
  "markers_found": 4,
  "thresholds": {
   "empty": 0.048,
-  "filled": 0.618,
-  "ghost": 0.134,
-  "low": 0.248,
-  "high": 0.419
+  "filled": 0.617,
+  "ghost": 0.133,
+  "low": 0.247,
+  "high": 0.418
  },
  "template": "sample-quiz",
  "label": {

@@ -14,8 +14,6 @@ const double pxPerMm = 8.0;
 const double maxFlaggedFraction = 0.4;
 const int minRetakeFlags = 5;
 const photoReasons = {'ambiguous', 'low_contrast'};
-const double farShiftMm = 2.0;
-const double maxFarFraction = 0.1;
 const double lowContrast = 0.4;
 const double maxBoost = 2.5;
 const int clipLevels = 3;
@@ -46,12 +44,6 @@ bool isBlank(Object? value) => value == null || value == '' || (value is List &&
 bool needsRetake(List<Flag> flags, int nQuestions) {
   final n = {for (final f in flags) if (photoReasons.contains(f.reason)) f.questionId}.length;
   return n >= minRetakeFlags && n > maxFlaggedFraction * nQuestions;
-}
-
-/// The page doesn't fit the template well enough to trust any reading (ADR-0005).
-bool misaligned(Map<String, (double, double)> shifts) {
-  final far = shifts.values.where((s) => math.max(s.$1.abs(), s.$2.abs()) >= farShiftMm * pxPerMm).length;
-  return far >= maxFarFraction * math.max(shifts.length, 1);
 }
 
 /// A bubble that scores as a mark while a quarter of its inside is still paper, or far lighter than its own ink

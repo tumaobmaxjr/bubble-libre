@@ -106,7 +106,7 @@
  "thresholds": {
   "empty": 0.063,
   "filled": 0.412,
-  "ghost": 0.116,
+  "ghost": 0.115,
   "low": 0.185,
   "high": 0.29
  },

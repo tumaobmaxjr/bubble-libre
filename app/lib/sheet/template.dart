@@ -50,11 +50,12 @@ class Question {
 
 /// A line of text printed on the sheet; [y] is its vertical centre, [size] its cap height in mm.
 class SheetText {
-  SheetText(this.x, this.y, this.text, [this.size = 3.0, this.align = 'left']);
+  SheetText(this.x, this.y, this.text, [this.size = 3.0, this.align = 'left', this.header = false]);
   final double x, y;
   final String text;
   final double size;
   final String align; // left | right | center
+  final bool header; // a column letter or ID digit; letters sheets print it inside the bubbles instead
 }
 
 /// A rectangle printed on the sheet, e.g. a write-in box above a code column.
@@ -212,13 +213,13 @@ void _expandBlock(Template t, Map b, double pitchX, double pitchY) {
 
   void columnHeaders(List<String> cols) {
     for (var c = 0; c < cols.length; c++) {
-      t.texts.add(SheetText(x0 + c * px, y0 - py * 0.85, cols[c], 2.6, 'center'));
+      t.texts.add(SheetText(x0 + c * px, y0 - py * 0.85, cols[c], 2.6, 'center', true));
     }
   }
 
-  void rowLabels(List<String> rows, double size) {
+  void rowLabels(List<String> rows, double size, [bool header = false]) {
     for (var r = 0; r < rows.length; r++) {
-      t.texts.add(SheetText(x0 - labelGap, y0 + r * py, rows[r], size, 'right'));
+      t.texts.add(SheetText(x0 - labelGap, y0 + r * py, rows[r], size, 'right', header));
     }
   }
 
@@ -267,7 +268,7 @@ void _expandBlock(Template t, Map b, double pitchX, double pitchY) {
       for (var c = 0; c < digits; c++) {
         t.boxes.add(Box(x0 + c * px - px / 2 + 0.4, y0 - py * 1.9, px - 0.8, py * 1.2));
       }
-      rowLabels(alphabet, 2.6);
+      rowLabels(alphabet, 2.6, true);
       t.texts.add(SheetText(x0 - px / 2, y0 - py * 2.6, label, 3.0, 'left'));
 
     case 'matrix':

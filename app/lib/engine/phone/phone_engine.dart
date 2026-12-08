@@ -3,16 +3,15 @@
 /// reference by test/engine/photo_parity_test.dart.
 library;
 
-import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Offset;
 
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import '../../sheet/template.dart';
 import '../engine.dart';
+import 'page_field.dart';
 import 'pipeline.dart';
 import 'read.dart';
 
@@ -38,41 +37,26 @@ class PhoneEngine implements Engine {
     }
     cv.Mat? aligned, dark, alignedBright;
     try {
-      final markers = detectMarkers(gray);
+      final markers = locateFourth(gray, detectMarkers(gray), templates);
       if (markers.isEmpty) throw ScanFailure('no markers found: is the whole sheet in the photo?');
       var t = identifyTemplate(markers, templates);
       aligned = align(gray, t, markers);
       dark = darknessMap(aligned, t.bubbleDiameterMm);
-      final shifts = localShifts(dark, t);
-      if (misaligned(shifts)) {
+      final page = fitPage(dark, t);
+      if (page.misaligned) {
         throw ScanFailure("the sheet doesn't line up (bent page or a blurry photo): "
             'flatten the sheet, hold the phone still and retake it');
       }
-      final flat = t; // the template as printed
-      t = fitGrids(dark, t, shifts);
+      final printed = t;
+      t = page.template; // every bubble now has its own centre
+      const shifts = <String, (double, double)>{};
       final contrast = outlineContrast(dark, t, shifts);
       alignedBright = align(bright, t, markers);
-      final blown = clipped(alignedBright, plateau(bright), t, shifts);
+      final blown = clipped(alignedBright, plateau(bright), t, shifts, printed);
       final raw = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in raw.values) for (final row in s) ...row]);
       final scores = solidMarks(raw, compensateContrast(quarterScores(dark, t, shifts), contrast),
           compensateContrast(topScores(dark, t, shifts), contrast), sectorScores(dark, t, shifts, crossBand), th);
-      // a far shift is the search's guess (it can snap onto paper): a read that depends on it is not sure
-      final far = {
-        for (final q in t.questions)
-          if ([
-            for (var r = 0; r < q.centers.length; r++)
-              for (var c = 0; c < q.centers[r].length; c++)
-                (q.centers[r][c] - flat.question(q.id).centers[r][c]) * pxPerMm +
-                    Offset(shifts[q.id]!.$1, shifts[q.id]!.$2)
-          ].any((o) => math.max(o.dx.abs(), o.dy.abs()) >= farShiftMm * pxPerMm))
-            q.id
-      };
-      final plain = far.isEmpty
-          ? null
-          : solidMarks(compensateContrast(fillScores(dark, flat, {}), contrast),
-              compensateContrast(quarterScores(dark, flat, {}), contrast), compensateContrast(topScores(dark, flat, {}), contrast),
-              sectorScores(dark, flat, {}, crossBand), th);
       final washed = markerInk(dark, t) < washedInk;
       final rings = compensateContrast(fillScores(dark, t, shifts, ring: true), contrast);
       final circles = circled(scores, rings, th,
@@ -101,11 +85,9 @@ class PhoneEngine implements Engine {
         if (fl.isEmpty && circles[q.id]!.isNotEmpty) {
           fl = [Flag(questionId: q.id, reason: 'circled', cells: circles[q.id]!, suggestion: value)];
         }
-        if (fl.isEmpty && far.contains(q.id)) {
-          final (inPlace, inPlaceFl) = readQuestion(q, plain![q.id]!, th);
-          if (inPlaceFl.isNotEmpty || jsonEncode(inPlace) != jsonEncode(value)) {  // an unsure row in place reads null too
-            fl = [Flag(questionId: q.id, reason: 'ambiguous', cells: [], suggestion: value)];
-          }
+        // its bubbles are not where the page field says
+        if (fl.isEmpty && page.residualMm[q.id]! > offFieldMm) {
+          fl = [Flag(questionId: q.id, reason: 'ambiguous', cells: [], suggestion: value)];
         }
         if ((contrast[q.id]! < lowContrast || blown[q.id]!) && fl.isEmpty) {
           fl = [Flag(questionId: q.id, reason: 'low_contrast', cells: [], suggestion: value)];
@@ -129,7 +111,7 @@ class PhoneEngine implements Engine {
             ? null
             : _png(aligned, pyRound(b.x * pxPerMm), pyRound(b.y * pxPerMm), pyRound(b.w * pxPerMm),
                 pyRound(b.h * pxPerMm)),
-        flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, flat.question(f.questionId), f.cells)},
+        flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, t.question(f.questionId), f.cells)},
         photoWebp: _photo(aligned),
       );
     } finally {
@@ -139,6 +121,30 @@ class PhoneEngine implements Engine {
       alignedBright?.dispose();
       dark?.dispose();
     }
+  }
+}
+
+const gateLongSide = 1600; // a preview frame is 1200x1600
+const gatePxPerMm = 4.0;
+
+/// Would a photo of this preview frame line up? scan.py `preview_gate`: the same alignment steps at 4 px/mm, 4
+/// squares (one may be located), the fit check and the page field's confidence rule. It cannot see glare or shine.
+bool previewGate(cv.Mat gray, Map<int, Template> templates) {
+  final scale = gateLongSide / math.max(gray.rows, gray.cols);
+  final frame = scale < 1 ? cv.resize(gray, (0, 0), fx: scale, fy: scale, interpolation: cv.INTER_AREA) : gray;
+  cv.Mat? aligned, dark;
+  try {
+    final markers = locateFourth(frame, detectMarkers(frame), templates, gatePxPerMm);
+    final t = identifyTemplate(markers, templates);
+    aligned = align(frame, t, markers, gatePxPerMm);
+    dark = darknessMap(aligned, t.bubbleDiameterMm, gatePxPerMm);
+    return !fitPage(dark, t, gatePxPerMm).misaligned;
+  } on ScanFailure {
+    return false;
+  } finally {
+    aligned?.dispose();
+    dark?.dispose();
+    if (!identical(frame, gray)) frame.dispose();
   }
 }
 

@@ -65,16 +65,6 @@ void main() {
     }
   });
 
-  test('misaligned', () {
-    for (final (i, c) in cases('misaligned').indexed) {
-      final shifts = {
-        for (final MapEntry(:key, :value) in (c['shifts'] as Map<String, dynamic>).entries)
-          key: (((value as List)[0] as num).toDouble(), (value[1] as num).toDouble())
-      };
-      expect(misaligned(shifts), c['expected'], reason: 'misaligned[$i]');
-    }
-  });
-
   test('compensate_contrast', () {
     for (final (i, c) in cases('compensate_contrast').indexed) {
       final scores = {for (final e in (c['scores'] as Map<String, dynamic>).entries) e.key: matrix(e.value)};

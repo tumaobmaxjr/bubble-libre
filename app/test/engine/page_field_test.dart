@@ -1,94 +1,94 @@
-// fitGrids on its own: a code grid whose printed rows or columns sit off the template (a curled page). The same cases
-// as engine/tests/test_fit_grids.py.
+// The page field, the 4th-square locate and the preview gate, as in engine/tests/test_page_field.py,
+// test_fourth_square.py and test_preview_gate.py.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:bubblelibre/engine/engine.dart';
+import 'package:bubblelibre/engine/phone/page_field.dart';
+import 'package:bubblelibre/engine/phone/phone_engine.dart';
 import 'package:bubblelibre/engine/phone/pipeline.dart';
-import 'package:bubblelibre/engine/phone/read.dart';
 import 'package:bubblelibre/sheet/template.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
-final t = Template.fromJson((jsonDecode(File('test/fixtures/sheet_50-abcd.json').readAsStringSync())
-    as Map<String, dynamic>)['template'] as Map<String, dynamic>);
-final id = t.questions.firstWhere((q) => q.readRule == 'digit_columns');
-final digits = [for (var c = 0; c < id.centers.first.length; c++) c % 10];
+Template template(String name) => Template.fromJson(
+    (jsonDecode(File('test/fixtures/sheet_$name.json').readAsStringSync()) as Map<String, dynamic>)['template']
+        as Map<String, dynamic>);
 
-/// The ID grid's centres as printed: [row] or [col] (or the whole grid) moved by [mm].
-List<List<Offset>> moved(Offset mm, {int? row, int? col}) => [
-      for (var r = 0; r < id.centers.length; r++)
-        [
-          for (var c = 0; c < id.centers[r].length; c++)
-            id.centers[r][c] + ((row == null || r == row) && (col == null || c == col) ? mm : Offset.zero)
-        ]
-    ];
+final t = template('sample-quiz');
 
-/// The darkness map of an aligned sheet with the ID grid printed at [printed] and [digits] shaded.
-cv.Mat dark(List<List<Offset>> printed) {
-  final m = cv.Mat.zeros((t.heightMm * pxPerMm).toInt(), (t.widthMm * pxPerMm).toInt(), cv.MatType.CV_8UC1)
-    ..setTo(cv.Scalar.all(255));
-  void circle(Offset at, int thickness) => cv.circle(m, cv.Point(pyRound(at.dx * pxPerMm), pyRound(at.dy * pxPerMm)),
-      pyRound(t.bubbleDiameterMm / 2 * pxPerMm), cv.Scalar.all(20), thickness: thickness);
-  for (final q in t.questions) {
-    for (final row in q.id == id.id ? printed : q.centers) {
-      for (final p in row) {
-        circle(p, 2);
-      }
-    }
-  }
-  for (var c = 0; c < digits.length; c++) {
-    circle(printed[digits[c]][c], -1);
-  }
-  return darknessMap(m, t.bubbleDiameterMm);
+/// The blank sheet with q1's B shaded and [moveQ]'s bubbles printed [by] mm off.
+cv.Mat sheet({String? moveQ, Offset by = Offset.zero}) {
+  final printed = moveQ == null
+      ? t
+      : t.withQuestions([
+          for (final q in t.questions)
+            q.id != moveQ
+                ? q
+                : Question(q.id, q.label, q.answerType, q.readRule, q.rowLabels, q.colLabels,
+                    [for (final row in q.centers) [for (final c in row) c + by]], q.required)
+        ]);
+  final img = renderBlank(printed);
+  final c = printed.question('q1').centers[0][1];
+  cv.circle(img, cv.Point(pyRound(c.dx * 8), pyRound(c.dy * 8)), pyRound(t.bubbleDiameterMm * 4), cv.Scalar.all(20),
+      thickness: -1);
+  return img;
 }
 
-/// How far fitGrids, given no grid shift, leaves the furthest ID cell from where it is printed.
-double offMm(List<List<Offset>> printed) {
-  final fitted = fitGrids(dark(printed), t, {for (final q in t.questions) q.id: (0.0, 0.0)}).question(id.id).centers;
-  return [
-    for (var r = 0; r < printed.length; r++)
-      for (var c = 0; c < printed[r].length; c++) (fitted[r][c] - printed[r][c]).distance
-  ].reduce((a, b) => a > b ? a : b);
-}
+ScanOutcome scan(cv.Mat img) => PhoneEngine().scanSync(cv.imencode('.png', img).$2, {t.id: t});
 
-/// The ID as the engine reads it, and whether it is flagged.
-(Object?, bool) read(List<List<Offset>> printed) {
-  final d = dark(printed);
-  final shifts = localShifts(d, t);
-  final fitted = fitGrids(d, t, shifts);
-  final scores = fillScores(d, fitted, shifts);
-  final (value, flags) = readQuestion(
-      fitted.question(id.id), scores[id.id]!, sheetThresholds([for (final s in scores.values) for (final row in s) ...row]));
-  return (value, flags.isNotEmpty);
+void cover(cv.Mat img, int corner, {required bool blur}) {
+  final sq = t.markerSquaresMm()[corner]!;
+  final centre = (sq[0] + sq[2]) / 2;
+  if (!blur) {
+    cv.ellipse(img, cv.Point((centre.dx * 8).toInt(), (centre.dy * 8).toInt()), cv.Point(104, 80), 35, 0, 360,
+        cv.Scalar.all(150), thickness: -1);
+    return;
+  }
+  final x0 = ((sq[0].dx - 4) * 8).toInt(), y0 = ((sq[0].dy - 4) * 8).toInt();
+  final part = img.region(cv.Rect(x0, y0, 20 * 8, 20 * 8));
+  cv.gaussianBlur(part, (0, 0), 1.3 * 8).copyTo(part);
 }
 
 void main() {
-  final want = digits.join();
-
-  for (final (name, printed) in [
-    ('a row', moved(const Offset(0, 0.7), row: 3)),
-    ('a column', moved(const Offset(0.7, 0), col: 2)),
-  ]) {
-    test('$name moved 0.7 mm is followed and read', () {
-      expect(offMm(printed), lessThanOrEqualTo(0.2));
-      expect(read(printed), (want, false));
+  for (final name in ['half-mixed-letters', 'sample-quiz']) {
+    test('the blank $name sheet is drawn as the reference draws it', () {
+      final want = cv.imread('test/fixtures/blank/$name.png', flags: cv.IMREAD_GRAYSCALE);
+      final got = renderBlank(template(name), 4);
+      expect((got.cols, got.rows), (want.cols, want.rows));
+      final w = want.data, g = got.data;
+      expect([for (var i = 0; i < w.length; i++) if ((w[i] - g[i]).abs() > 8) i].length, 0);
     });
   }
 
-  for (final (name, printed) in [
-    ('a row down', moved(const Offset(0, 3), row: 3)),
-    ('a row up', moved(const Offset(0, -3), row: 3)),
-    ('a column', moved(const Offset(3, 0), col: 2)),
-  ]) {
-    test('$name moved half a pitch is never silently another id', () {
-      final (value, flagged) = read(printed);
-      expect(value == want || flagged, isTrue, reason: '$value');
+  test('a flat page reads', () {
+    final out = scan(sheet());
+    expect(out.responses['q1'], 'B');
+  });
+
+  test('a question printed off the page field is flagged', () {
+    final out = scan(sheet(moveQ: 'q7', by: const Offset(0, 1.5)));
+    expect(out.flags.map((f) => f.questionId), contains('q7'));
+  });
+
+  for (var corner = 0; corner < 4; corner++) {
+    test('a blurred square $corner is located, a covered one is refused', () {
+      final blurred = sheet();
+      cover(blurred, corner, blur: true);
+      expect(detectMarkers(blurred), hasLength(3));
+      expect(locateFourth(blurred, detectMarkers(blurred), {t.id: t}), hasLength(4));
+      expect(scan(blurred).responses['q1'], 'B');
+      final covered = sheet();
+      cover(covered, corner, blur: false);
+      expect(() => scan(covered), throwsA(isA<ScanFailure>()));
     });
   }
 
-  test('a residual of the whole grid is not counted twice', () {
-    expect(offMm(moved(const Offset(0, 0.5))), lessThanOrEqualTo(0.2));
-    expect(offMm(moved(const Offset(0.5, 0.5))), lessThanOrEqualTo(0.2));
+  test('the preview gate passes a flat sheet and fails one with 2 squares', () {
+    expect(previewGate(sheet(), {t.id: t}), isTrue);
+    final two = sheet();
+    cover(two, 0, blur: false);
+    cover(two, 1, blur: false);
+    expect(previewGate(two, {t.id: t}), isFalse);
   });
 }

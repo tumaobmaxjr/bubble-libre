@@ -1,7 +1,7 @@
 {
  "template_id": 1002,
  "responses": {
-  "student_id": "307841",
+  "student_id": null,
   "q1": "D",
   "q2": "B",
   "q3": "C",
@@ -55,6 +55,29 @@
  },
  "flags": [
   {
+   "question": "student_id",
+   "reason": "erased",
+   "cells": [
+    [
+     7,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     0,
+     5
+    ]
+   ],
+   "suggestion": "307841"
+  },
+  {
    "question": "q12",
    "reason": "multiple",
    "cells": [
@@ -98,11 +121,11 @@
  ],
  "markers_found": 4,
  "thresholds": {
-  "empty": 0.118,
-  "filled": 0.72,
-  "ghost": 0.208,
-  "low": 0.329,
-  "high": 0.509
+  "empty": 0.121,
+  "filled": 0.728,
+  "ghost": 0.212,
+  "low": 0.333,
+  "high": 0.515
  },
  "template": "50-abcd",
  "label": {
