@@ -22,13 +22,6 @@ Finder inRow(String qid, Finder f) => find.descendant(of: find.byKey(ValueKey('k
 bool saveEnabled(WidgetTester tester) =>
     tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save key')).onPressed != null;
 
-/// The torch button has one icon in both states; it is lit when its disc is the lighter grey.
-Color? torchBackground(WidgetTester tester) => tester
-    .widget<IconButton>(find.ancestor(of: find.byTooltip('Torch'), matching: find.byType(IconButton)).first)
-    .style
-    ?.backgroundColor
-    ?.resolve({});
-
 void main() {
   setUpAll(loadBundledFont);
 
@@ -562,39 +555,5 @@ void main() {
     expect(find.textContaining("Can't read this sheet"), findsOneWidget);
     expect(find.text('retake it, please'), findsNothing); // no engine words
     expect(camera.rearms, 1);
-  });
-
-  testWidgets('the camera torch toggles on and off', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    final camera = FakeCaptureSource(Uint8List(0));
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
-      captureProvider.overrideWithValue(() async => camera),
-    ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('Torch'));
-    await settle(tester);
-    expect(camera.torch, [true]);
-    expect(torchBackground(tester), const Color(0xFF4A4E52)); // lit
-    await tester.tap(find.byTooltip('Torch'));
-    await settle(tester);
-    expect(camera.torch, [true, false]);
-  });
-
-  testWidgets('the torch icon stays off when the phone has no flash', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    final camera = FakeCaptureSource(Uint8List(0), hasTorch: false);
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
-      captureProvider.overrideWithValue(() async => camera),
-    ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('Torch'));
-    await settle(tester);
-    expect(camera.torch, [true]);
-    expect(torchBackground(tester), const Color(0xFF23262A)); // not lit
-    expect(find.text('This phone has no flashlight.'), findsOneWidget); // never silent: the key camera says so too
   });
 }

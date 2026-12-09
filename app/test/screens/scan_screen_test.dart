@@ -674,7 +674,6 @@ void main() {
 
   _hintPills();
   _stuckPill();
-  _noFlash();
 
   testWidgets('the camera pane shows what the teacher should do', (tester) async {
     final db = testDb(tester);
@@ -762,21 +761,6 @@ class _ManualCamera extends FakeCaptureSource {
     retakes.add(retake);
     return (photos..add(Completer<Uint8List>())).last.future;
   }
-}
-
-/// Owner's answer 4: a torch tap on a phone with no flash says so, never silently.
-void _noFlash() {
-  testWidgets('a torch tap on a phone with no flashlight says so', (tester) async {
-    final db = testDb(tester);
-    final (quiz, list) = await seedClassQuiz(tester, db);
-    final camera = FakeCaptureSource(Uint8List(0), hasTorch: false);
-    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
-        overrides: [engineProvider.overrideWithValue(StubEngine([])), captureProvider.overrideWithValue(() async => camera)]);
-    await tester.tap(find.byTooltip('Torch'));
-    await settle(tester);
-    expect(camera.torch, [true]);
-    expect(find.text('This phone has no flashlight.'), findsOneWidget);
-  });
 }
 
 /// Board ScanShutter, frame 2: stuck in dim light, the pill names the shutter.

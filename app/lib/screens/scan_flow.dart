@@ -36,14 +36,14 @@ sealed class SheetCard extends ScanCard {
   final SheetView sheet;
   final Quiz quiz;
   final ClassList list;
+
+  /// The straightened sheet as the engine read it, for the saved flight (every saved sheet flies, owner 2026-12-09);
+  /// null when it isn't to hand (not read from the database, so a sheet matched later has none).
+  Uint8List? photo;
 }
 
 class Saved extends SheetCard {
-  Saved(super.sheet, super.quiz, super.list, {this.tryNo, this.photo});
-
-  /// The straightened sheet as the engine read it, for the saved flight; null when it isn't to hand (not read from the
-  /// database, so a sheet matched later has none).
-  final Uint8List? photo;
+  Saved(super.sheet, super.quiz, super.list, {this.tryNo});
 
   /// Set when the sheet was saved next to earlier ones as a retake: "Saved as try 2".
   final int? tryNo;
@@ -560,15 +560,16 @@ class ScanFlow extends ChangeNotifier {
     final flag = view.openFlags.firstOrNull;
     final from = quizId == null ? null : await _db.getQuiz(quizId!);
     final fromClass = classId == null ? null : await _db.getClassList(classId!);
-    _show(switch (moved) {
+    _show((switch (moved) {
       MovedFrom.quiz => MovedQuiz(view, quiz, list, from, unmatched: view.student == null),
       _ when view.student == null && left => LeftUnmatched(view, quiz, list),
       _ when view.student == null => noId ? NoStudentId(view, quiz, list) : UnknownId(view, quiz, list),
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
       _ when quiz.keyJson == null => SavedNoKey(view, quiz, list),
-      _ => Saved(view, quiz, list, tryNo: tryNo, photo: photo),
-    });
+      _ => Saved(view, quiz, list, tryNo: tryNo),
+    })
+      ..photo = photo);
   }
 }
 

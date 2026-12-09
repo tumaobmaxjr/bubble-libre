@@ -203,7 +203,7 @@ void main() {
     });
   });
 
-  testWidgets('a camera that breaks after opening shows Try again, and the torch and shutter stop', (tester) async {
+  testWidgets('a camera that breaks after opening shows Try again, and the shutter stops', (tester) async {
     mockChannel(tester);
     final camera = await pumpScan(tester, []);
     expect(find.text(_hint), findsOneWidget);
@@ -212,11 +212,6 @@ void main() {
     expect(find.text(_failedLine), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expectNoCameraUi(tester);
-    // the torch only: the "to check" pill beside the shutter still works, so it is not drawn as off
-    expect(find.byWidgetPredicate((w) => w is Opacity && w.opacity == 0.45), findsOneWidget);
-    await tester.tap(find.byTooltip('Torch'), warnIfMissed: false);
-    await tester.pump();
-    expect(camera.sources.single.torch, isEmpty);
   });
 
   testWidgets('Try again stops the old camera\'s scanning loop', (tester) async {

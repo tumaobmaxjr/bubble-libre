@@ -84,7 +84,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
   var _mode = FeedbackMode.both;
-  Saved? _flightFor; // the Saved card being flown into the count, or ticked under reduced motion
+  SheetCard? _flightFor; // the saved sheet's card being flown into the count, or ticked under reduced motion
   final _countKey = GlobalKey(); // the counter's number: where the flight lands
   var _bumps = 0; // one more each time a flight lands: the number bumps
 
@@ -116,7 +116,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// A new card: signal it, and let one that needs no answer go after its time (clean ~1.5 s, needs a check ~3 s, moved ~4 s).
   void _onFlow() {
     final card = _flow.card;
-    if (mounted) setState(() => _flightFor = card is Saved ? (identical(card, _shown) ? _flightFor : card) : null);
+    if (mounted) setState(() => _flightFor = card is SheetCard ? (identical(card, _shown) ? _flightFor : card) : null);
     if (card == null || identical(card, _shown)) return;
     _shown = card;
     _cardTimer?.cancel();
@@ -286,7 +286,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
-  /// Reduced motion: no flight, so a tick in the counter for as long as the Saved card shows.
+  /// Reduced motion: no flight, so a tick in the counter for as long as a saved sheet's card shows.
   bool get _tick => _flightFor != null && MediaQuery.disableAnimationsOf(context);
 
   /// The one-shot bump of the number when a flight lands (1 to 1.15 to 1, 80 ms); none under reduced motion.

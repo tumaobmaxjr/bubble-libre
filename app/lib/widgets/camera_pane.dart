@@ -15,7 +15,7 @@ import 'found_corners.dart';
 const cameraScrim = Color(0xB80D0F10);
 
 /// The camera picture (always dark, whatever the theme) with a back button or [leading], an optional [top]
-/// widget, a message card or the auto-capture hint, and below it a bar: torch, shutter, [trailing].
+/// widget, a message card or the auto-capture hint, and below it a bar: shutter, [trailing].
 class CameraPane extends StatefulWidget {
   const CameraPane({
     super.key,
@@ -72,8 +72,6 @@ class _CameraPaneState extends State<CameraPane> {
   StreamSubscription<void>? _seen;
   StreamSubscription<String?>? _hints;
   String? _hint;
-  var _torch = false, _switching = false;
-  CaptureSource? _source;
   CameraOff? _off; // why there is no camera; null while it works or is opening
   var _settingsFailed = false; // Open settings did not open
   final _layoutKey = GlobalKey(), _guideKey = GlobalKey();
@@ -93,7 +91,6 @@ class _CameraPaneState extends State<CameraPane> {
     if (identical(old.source, widget.source)) return;
     _off = null;
     _settingsFailed = false;
-    _torch = false;
     _seen?.cancel();
     _hints?.cancel();
     _hint = null;
@@ -137,22 +134,7 @@ class _CameraPaneState extends State<CameraPane> {
     _hints?.cancel();
     _readings.dispose();
     if (--_upright == 0) SystemChrome.setPreferredOrientations([]);
-    if (_torch) _source?.setTorch(false).ignore(); // the light must not outlive the screen
     super.dispose();
-  }
-
-  Future<void> _toggleTorch(CaptureSource source) async {
-    if (_switching) return;
-    _switching = true;
-    final want = !_torch;
-    final ok = await source.setTorch(want).catchError((_) => false);
-    _switching = false;
-    if (!mounted) return;
-    if (ok) {
-      setState(() => _torch = want);
-    } else if (want) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This phone has no flashlight.')));
-    }
   }
 
   /// The flight layer, once the guide has been laid out (it has been by the time a sheet is saved). The flight starts
@@ -183,7 +165,7 @@ class _CameraPaneState extends State<CameraPane> {
       child: FutureBuilder(
         future: widget.source,
         builder: (context, snap) {
-          final source = _source = snap.data;
+          final source = snap.data;
           final off = _off;
           final inset = MediaQuery.paddingOf(context); // read above the SafeArea, which removes it
           final topRow = Padding(
@@ -286,18 +268,7 @@ class _CameraPaneState extends State<CameraPane> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _dimIf(off != null, IconButton(
-                        tooltip: 'Torch',
-                        style: IconButton.styleFrom(
-                          fixedSize: const Size(52, 52),
-                          backgroundColor: _torch ? const Color(0xFF4A4E52) : const Color(0xFF23262A),
-                          disabledBackgroundColor: const Color(0xFF23262A),
-                          disabledForegroundColor: off != null ? Colors.white : null, // dimmed as a whole while the camera is off
-                        ),
-                        color: Colors.white,
-                        icon: BoardIcons.torch(size: 22),
-                        onPressed: source == null || off != null ? null : () => _toggleTorch(source),
-                      )),
+                      const SizedBox(width: 52), // no torch (its glint hides pencil marks): keeps the shutter centred
                       Semantics(
                         button: true,
                         enabled: off != null ? false : null, // "Take the photo now, disabled"
@@ -342,9 +313,6 @@ class _CameraPaneState extends State<CameraPane> {
     );
   }
 }
-
-/// The torch, at 45% while the camera is off, as the board draws it.
-Widget _dimIf(bool dim, Widget child) => dim ? Opacity(opacity: 0.45, child: child) : child;
 
 /// Why there is no camera, in one line and at most one button. Camera colours, the same in both themes.
 class _CameraOffState extends StatelessWidget {

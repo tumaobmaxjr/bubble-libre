@@ -6,7 +6,7 @@ void main() {
   testWidgets('every board icon paints', (tester) async {
     final all = {
       'chevronLeft': BoardIcons.chevronLeft, 'chevronRight': BoardIcons.chevronRight, 'close': BoardIcons.close, 'scan': BoardIcons.scan,
-      'key': BoardIcons.key, 'choices': BoardIcons.choices, 'gear': BoardIcons.gear, 'torch': BoardIcons.torch, 'flag': BoardIcons.flag,
+      'key': BoardIcons.key, 'choices': BoardIcons.choices, 'gear': BoardIcons.gear, 'flag': BoardIcons.flag,
       'circleCheck': BoardIcons.circleCheck, 'doc': BoardIcons.doc, 'people': BoardIcons.people, 'list': BoardIcons.list,
       'search': BoardIcons.search, 'pencil': BoardIcons.pencil, 'trash': BoardIcons.trash, 'plus': BoardIcons.plus, 'check': BoardIcons.check,
       'arrowRight': BoardIcons.arrowRight, 'halfCircle': BoardIcons.halfCircle, 'dashedCircle': BoardIcons.dashedCircle,

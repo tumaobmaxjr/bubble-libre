@@ -178,6 +178,7 @@ void main() {
       expect(got, same(made.last));
       expect(made.map((c) => c.disposed), [true, false]);
       expect(made.last.locked, DeviceOrientation.portraitUp);
+      expect(made.last.flash, FlashMode.off); // never the flash: its glint hides pencil marks
     });
 
     test('no stream at either: the error, and no camera held', () async {
@@ -194,12 +195,16 @@ class _Controller extends Fake implements CameraController {
   final bool streamFails;
   var disposed = false;
   DeviceOrientation? locked;
+  FlashMode? flash;
 
   @override
   Future<void> initialize() async {}
 
   @override
   Future<void> lockCaptureOrientation([DeviceOrientation? orientation]) async => locked = orientation;
+
+  @override
+  Future<void> setFlashMode(FlashMode mode) async => flash = mode;
 
   @override
   Future<void> startImageStream(onLatestImageAvailable onAvailable) async {

@@ -28,7 +28,6 @@ class BoardIcons {
     'M9.5 5H15l2 2h2a2 2 0 0 1 2 2v8.5',
     'M14.1 14.1a3 3 0 0 1-4.2-4.2',
   ]);
-  static final torch = BoardIcon._(['M8 3h8l-1 6h-6L8 3z', 'M9 9v11h6V9']);
   static final flag = BoardIcon._(['M5 21V4M5 4h11l-2 4 2 4H5']);
   static final info = BoardIcon._([_circle(12, 12, 9), 'M12 11v5.5M12 7.6v.1']);
   static final circleCheck = BoardIcon._([_circle(12, 12, 9), 'M8 12.5l2.8 2.8L16.5 9.5']);

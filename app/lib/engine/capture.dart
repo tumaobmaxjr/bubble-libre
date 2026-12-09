@@ -61,6 +61,8 @@ Future<CameraController> startCamera(
         await widenAnalysis(CameraPlatform.instance);
         // upright buffers and preview however the phone is held (iOS turns them with the device)
         await c.lockCaptureOrientation(DeviceOrientation.portraitUp).catchError((Object _) {});
+        // never the flash: its glint on shaded pencil hides marks (owner, 2026-12-09); the plugin's default is auto
+        await c.setFlashMode(FlashMode.off).catchError((Object _) {});
         await c.startImageStream(onFrame);
       } catch (_) {
         await c.dispose();
@@ -137,10 +139,6 @@ abstract class CaptureSource {
 
   /// The [preview] picture's size, portrait.
   Size get previewSize;
-
-  /// The torch (the camera's flash light) on or off. True when it took effect; false (never throws)
-  /// when the device has no flash or the camera refused.
-  Future<bool> setTorch(bool on);
 
   /// Completes with an error the first time the camera reports a fault after opening (another app took it, ...).
   /// Never completes while the camera is well.
@@ -252,16 +250,6 @@ class CameraCaptureSource implements CaptureSource {
 
   @override
   Stream<String?> get hints => _gated.hints;
-
-  @override
-  Future<bool> setTorch(bool on) async {
-    try {
-      await _controller.setFlashMode(on ? FlashMode.torch : FlashMode.off);
-      return true;
-    } catch (_) {
-      return false; // no flash on this device
-    }
-  }
 
   @override
   Future<void> dispose() async {
@@ -422,7 +410,7 @@ Future<Uint8List> readAndDelete(Future<XFile> Function() take) async {
 /// The shutter returns [bytes]; [capture] returns the [auto] photos in turn, then waits forever.
 class FakeCaptureSource implements CaptureSource {
   FakeCaptureSource(this.bytes,
-      {List<Uint8List> auto = const [], this.hints = const Stream.empty(), this.seen = const Stream.empty(), this.hasTorch = true})
+      {List<Uint8List> auto = const [], this.hints = const Stream.empty(), this.seen = const Stream.empty()})
       : _auto = List.of(auto);
 
   final Uint8List bytes;
@@ -470,16 +458,6 @@ class FakeCaptureSource implements CaptureSource {
   /// Set by a test: false says the gate saw another sheet.
   @override
   var sameSheet = true;
-
-  /// Every [setTorch] call; [setTorch] fails when there is no [hasTorch].
-  final torch = <bool>[];
-  final bool hasTorch;
-
-  @override
-  Future<bool> setTorch(bool on) async {
-    torch.add(on);
-    return hasTorch;
-  }
 
   final _broken = Completer<void>();
 

@@ -55,22 +55,23 @@ void main() {
     ('a sheet to check', '004217', [Flag(questionId: 'q7', reason: 'erased', cells: [(0, 0), (0, 2)], suggestion: 'A')]),
     ('a sheet with no student ID', '', <Flag>[]),
   ]) {
-    testWidgets('$name finds no flight', (tester) async {
+    // every saved sheet flies, with or without a problem (owner, 2026-12-09)
+    testWidgets('$name flies too: it is saved', (tester) async {
       await pumpScan(tester, [() => outcome(who, {'q1': 'A'}, flags: flags)]);
       await shoot(tester);
-      expect(find.byKey(_flight), findsNothing);
+      expect(find.byKey(_flight), findsOneWidget);
     });
   }
 
-  testWidgets('a problem card 300 ms into the flight removes it at once and is never covered', (tester) async {
+  testWidgets('a refused photo 300 ms into the flight removes it at once and is never covered', (tester) async {
     final photo = (await tester.runAsync(sheetPng))!;
-    await pumpScan(tester, [() => outcome('004217', {'q1': 'A'}, photo: photo), () => outcome('', {'q1': 'A'})]);
+    await pumpScan(tester, [() => outcome('004217', {'q1': 'A'}, photo: photo)]); // the 2nd shot is refused
     await shoot(tester);
     expect(find.byKey(_flight), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
     await shoot(tester);
     expect(find.byKey(_flight), findsNothing);
-    final card = tester.getRect(find.text('No student ID').first);
+    final card = tester.getRect(find.textContaining("Can't read this sheet").first);
     expect(card.isEmpty, isFalse);
   });
 
