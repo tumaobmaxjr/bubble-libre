@@ -167,7 +167,7 @@ double _median(List<double> v) {
 }
 
 /// The questions printed as one column of one kind.
-Iterable<List<Question>> _blocks(Template t) {
+Iterable<List<Question>> blocks(Template t) {
   final out = <(String, int), List<Question>>{};
   for (final q in t.questions) {
     final x = q.centers.expand((r) => r).map((c) => c.dx).reduce(math.min);
@@ -344,7 +344,7 @@ PageFit fitPage(cv.Mat dark, Template t, [double ppm = pxPerMm]) {
   final at = <Offset>[], moved = <(double, double)>[], owner = <int>[];
   var margin = double.infinity;
   final index = {for (var i = 0; i < t.questions.length; i++) t.questions[i].id: i};
-  for (final qs in _blocks(t)) {
+  for (final qs in blocks(t)) {
     final (coarse, blockMargin) = _coarse(px, response, blank, w, h, t, qs, ppm);
     margin = math.min(margin, blockMargin);
     for (var qi = 0; qi < qs.length; qi++) {

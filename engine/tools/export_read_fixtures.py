@@ -12,8 +12,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 
 from bubblelibre import load
-from bubblelibre.scan import (PHOTO_REASONS, Flag, compensate_contrast,
-                              needs_retake, read_question, sheet_thresholds)
+from bubblelibre.scan import (PHOTO_REASONS, Flag, block_thresholds, compensate_contrast,
+                              needs_retake, read_question, sheet_thresholds, solid_marks)
 
 TEMPLATE = ROOT / "templates" / "sample-quiz.json"
 t = load(TEMPLATE)
@@ -80,6 +80,37 @@ def thresholds_case(i):
     return {"scores": s.tolist(), "expected": thresholds_dict(sheet_thresholds(s))}
 
 
+def block_case(i):
+    """A block's scores against the sheet's thresholds: pencil sheen (light marks, quiet empties) or not."""
+    n = int(rng.integers(0, 120)) if i < 5 else int(rng.integers(8, 120))
+    expected = int(rng.integers(1, 40))
+    empty = rng.normal(rng.uniform(0.0, 0.1), rng.choice([0.002, 0.005, 0.02]), n)
+    marks = rng.normal(rng.uniform(0.06, 0.7), rng.uniform(0.005, 0.05), n)
+    s = np.clip(np.where(rng.random(n) < rng.uniform(0.0, 0.5), marks, empty), 0.0, 1.0)
+    if i == 5:
+        s[:] = 0.2  # all alike
+    th = sheet_thresholds(np.concatenate([s, rng.normal(0.6, 0.05, 6), rng.normal(0.04, 0.005, 60)]))
+    own = block_thresholds(s, expected, th)
+    return {"scores": s.tolist(), "expected": expected, "sheet": thresholds_dict(th),
+            "result": thresholds_dict(own), "own": own is not th}
+
+
+def solid_case():
+    """One question's fill score stats against thresholds: shaded, rim-heavy with a shining middle, an X, a tick."""
+    th = sheet_thresholds(random_sheet())
+    shape = (int(rng.integers(1, 4)), int(rng.integers(1, 6)))
+    s = rng.uniform(th.empty, th.filled + 0.2, shape)
+    tops = s + rng.uniform(0.0, 0.4, shape)
+    quarters = tops * rng.uniform(0.3, 0.9, shape)
+    middles = np.where(rng.random(shape) < 0.3, s, s * rng.uniform(0.0, 1.3, shape))
+    sectors = np.sort(rng.uniform(rng.choice([0.0, 0.4]), 1.0, (*shape, 12)), axis=-1) * tops[..., None]
+    args = ({"q": s}, {"q": quarters}, {"q": tops}, {"q": sectors}, th)
+    return {"scores": s.tolist(), "quarters": quarters.tolist(), "tops": tops.tolist(), "sectors": sectors.tolist(),
+            "middles": middles.tolist(), "thresholds": thresholds_dict(th),
+            "expected": solid_marks(*args, {"q": middles})["q"].tolist(),
+            "expected_without_middles": solid_marks(*args)["q"].tolist()}
+
+
 def retake_case():
     n_q = int(rng.integers(1, 40))
     flags = [Flag(f"q{rng.integers(n_q)}", str(rng.choice(REASONS)), []) for _ in range(rng.integers(0, 3 * n_q))]
@@ -101,6 +132,8 @@ out = {
     "sheet_thresholds": [thresholds_case(i) for i in range(50)],
     "needs_retake": [retake_case() for _ in range(30)],
     "compensate_contrast": [contrast_case() for _ in range(30)],
+    "block_thresholds": [block_case(i) for i in range(80)],
+    "solid_marks": [solid_case() for _ in range(80)],
 }
 # every read rule and every flag reason the read rules produce must be exercised
 rules = {t.question(c["question"]).read_rule for c in out["read_question"]}
@@ -108,6 +141,8 @@ reasons = {f["reason"] for c in out["read_question"] for f in c["flags"]}
 assert rules == {"single", "multi", "digit_columns", "ranking"}, rules
 assert reasons == {"ambiguous", "multiple", "blank", "erased", "invalid_rank"}, reasons
 assert {c["expected"] for c in out["needs_retake"]} == {True, False}
+assert 10 <= sum(c["own"] for c in out["block_thresholds"]) <= 70, "both outcomes of block_thresholds"
+assert any(c["expected"] != c["expected_without_middles"] for c in out["solid_marks"]), "the middle test must act"
 assert set(PHOTO_REASONS) <= set(REASONS)
 dest = ROOT.parent / "app" / "test" / "fixtures" / "read.json"
 dest.write_text(json.dumps(out, indent=1))

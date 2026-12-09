@@ -289,10 +289,10 @@ const double core = 0.6; // fill scores sample this share of the radius: the pri
 const double ringEdge = 0.9; // ring scores sample core..ringEdge of the radius (scan.py RING)
 
 /// Mean darkness inside each bubble, ignoring the printed outline (or another [stat] of those pixels).
-/// With [ring], of the band between that inside and the outline instead.
+/// The disc of [share] of the radius; with [ring], the band between that inside and the outline instead.
 Map<String, List<List<double>>> fillScores(cv.Mat dark, Template t, Map<String, (double, double)> shifts,
-    {double Function(List<num>)? stat, bool ring = false}) {
-  final inner = t.bubbleDiameterMm / 2 * (ring ? ringEdge : core) * pxPerMm;
+    {double Function(List<num>)? stat, bool ring = false, double share = core}) {
+  final inner = t.bubbleDiameterMm / 2 * (ring ? ringEdge : share) * pxPerMm;
   final hole = ring ? t.bubbleDiameterMm / 2 * core * pxPerMm : -1.0;
   final big = inner.ceil();
   final mask = _offsets(big, (x, y) => x * x + y * y <= inner * inner && x * x + y * y > hole * hole);

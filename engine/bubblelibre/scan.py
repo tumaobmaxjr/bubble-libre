@@ -488,10 +488,10 @@ RING = 0.9   # ring scores sample CORE..RING of the radius: a circle drawn insid
 
 
 def fill_scores(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
-                stat=np.mean, ring: bool = False) -> dict[str, np.ndarray]:
-    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels).
-    With `ring`, of the band between that inside and the outline instead."""
-    inner = t.bubble_d_mm / 2 * (RING if ring else CORE) * PX_PER_MM
+                stat=np.mean, ring: bool = False, share: float = CORE) -> dict[str, np.ndarray]:
+    """Mean darkness inside each bubble, ignoring the printed outline (or another stat of those pixels): the disc of
+    `share` of the radius. With `ring`, of the band between that inside and the outline instead."""
+    inner = t.bubble_d_mm / 2 * (RING if ring else share) * PX_PER_MM
     R = int(np.ceil(inner))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
     mask = (xx**2 + yy**2) <= inner**2
@@ -686,17 +686,25 @@ def top(px: np.ndarray) -> float:
 
 STROKE = 0.55  # a quarter of the inside under this share of the ink's own darkness: lines with paper between
 TICK = 0.35   # the lightest sector of the inside (`CROSS`) under this share of the darkest: ink on one side only
+MIDDLE = 0.25  # the middle disc, in radii: an X crosses there, so it is the X's darkest part
+MIDDLE_INK = 0.5  # a middle lighter than the rest yet this share of `low`: pencil shine on a fill, not paper
 
 
 def solid_marks(scores: dict[str, np.ndarray], quarters: dict[str, np.ndarray], tops: dict[str, np.ndarray],
-                sectors: dict[str, np.ndarray], th: Thresholds) -> dict[str, np.ndarray]:
+                sectors: dict[str, np.ndarray], th: Thresholds,
+                middles: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
     """A bubble that scores as a mark while a quarter of its inside is still paper is a line or a tick through it,
     not a shaded mark: score it unsure, so it is flagged, never read. Real marks keep that quarter above `low`
     (corpora, 2026-12-06: lowest 0.08 of the low-high gap); a pen line through a blank drops far under it. A wide
     pen's X or tick can darken that quarter too, but leaves it far lighter than its own ink (`tops`), or a sector of
-    the inside nearly paper (`sectors`, CROSS): the same (ADR-0005, 2026-12-07)."""
+    the inside nearly paper (`sectors`, CROSS): the same (ADR-0005, 2026-12-07). The `tops` test skips a fill whose
+    middle (`middles`, MIDDLE) is its lightest part yet inked: pencil shine, while an X is darkest where it crosses
+    (ADR-0005, 2026-12-09)."""
     unsure = (th.low + th.high) / 2
-    return {qid: np.where((s >= th.high) & ((quarters[qid] < th.low) | (quarters[qid] < STROKE * tops[qid])
+    middles = scores if middles is None else middles
+    return {qid: np.where((s >= th.high) & ((quarters[qid] < th.low)
+                                            | ((quarters[qid] < STROKE * tops[qid])
+                                               & ~((middles[qid] < s) & (middles[qid] >= MIDDLE_INK * th.low)))
                                             | (sectors[qid][..., 0] < TICK * sectors[qid][..., -1])), unsure, s)
             for qid, s in scores.items()}
 
@@ -727,21 +735,26 @@ def circled(scores: dict[str, np.ndarray], rings: dict[str, np.ndarray], th: Thr
 # 6. per-sheet thresholds
 # ---------------------------------------------------------------------------
 
+def _otsu(s: np.ndarray) -> tuple[float, float] | None:
+    """1-D Otsu on sorted scores: the (lower, upper) cluster means of the split that maximises between-class variance."""
+    best, split = -1.0, None
+    csum = np.cumsum(s)
+    n = len(s)
+    for i in range(1, n):
+        w0, w1 = i / n, (n - i) / n
+        m0 = csum[i - 1] / i
+        m1 = (csum[-1] - csum[i - 1]) / (n - i)
+        var = w0 * w1 * (m1 - m0) ** 2
+        if var > best:
+            best, split = var, (m0, m1)
+    return split
+
+
 def sheet_thresholds(all_scores: np.ndarray) -> Thresholds:
     s = np.sort(np.asarray(all_scores, dtype=np.float64))
     empty, filled = float(np.median(s)), float(np.median(s)) + 0.6
     if len(s) >= 2:
-        # 1-D Otsu: split that maximises between-class variance
-        best, split = -1.0, None
-        csum = np.cumsum(s)
-        n = len(s)
-        for i in range(1, n):
-            w0, w1 = i / n, (n - i) / n
-            m0 = csum[i - 1] / i
-            m1 = (csum[-1] - csum[i - 1]) / (n - i)
-            var = w0 * w1 * (m1 - m0) ** 2
-            if var > best:
-                best, split = var, (m0, m1)
+        split = _otsu(s)
         if split and split[1] - split[0] >= 0.2:
             # the "empty" cluster is the bulk of the sheet: use its median, robust to faint marks
             lower = s[s < (split[0] + split[1]) / 2]
@@ -754,6 +767,34 @@ def sheet_thresholds(all_scores: np.ndarray) -> Thresholds:
         low=max(empty + 0.35 * gap, 0.15),
         high=max(empty + 0.65 * gap, 0.25),
     )
+
+
+BLOCK_SHARE = 0.5   # a block reads with its own thresholds only with marks in at least this share of its rows
+BLOCK_GAP = 0.08    # ... its marks at least this much darker than its empties (pencil sheen: 0.14-0.15)
+BLOCK_SIGMAS = 10   # ... and that gap this many times its empties' spread (MAD; sheen blocks: 20-28)
+
+
+def block_thresholds(scores: np.ndarray, expected: int, th: Thresholds) -> Thresholds:
+    """The thresholds of one printed block (`_blocks`): the sheet's, or the block's own when its marks are lighter.
+
+    Pencil sheen lightens the answers while a darker ID sets the sheet's split, so every answer fell in the unsure
+    band (ADR-0005, 2026-12-09). The block's own split takes the sheet's shares of its gap, without the absolute
+    floors, and only when the block is mostly answered (`expected`: the marks a full block has) and its marks
+    stand clear of its empties' noise: a mostly blank block keeps the sheet's thresholds."""
+    s = np.sort(np.asarray(scores, dtype=np.float64))
+    split = _otsu(s) if len(s) >= 2 else None
+    if not split or split[1] <= split[0]:  # all alike: no marks' cluster
+        return th
+    mid = (split[0] + split[1]) / 2
+    lower = s[s < mid]
+    empty = float(np.median(lower))
+    sigma = 1.4826 * float(np.median(np.abs(lower - empty)))
+    gap = float(split[1]) - empty
+    if (s >= mid).sum() < BLOCK_SHARE * expected or gap < BLOCK_GAP or gap < BLOCK_SIGMAS * sigma:
+        return th
+    own = Thresholds(empty=empty, filled=float(split[1]), ghost=empty + 0.15 * gap, low=empty + 0.35 * gap,
+                     high=empty + 0.65 * gap)
+    return own if own.high < th.high else th
 
 
 # ---------------------------------------------------------------------------
@@ -919,25 +960,38 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     blown = clipped(align(bright, t, markers, max_marker_fit_mm=max_marker_fit_mm)[0], plateau(bright), t, shifts, printed)
     raw = compensate_contrast(fill_scores(dark, t, shifts), contrast)
     th = sheet_thresholds(np.concatenate([s.ravel() for s in raw.values()]))
-    scores = solid_marks(raw, compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast),
-                         compensate_contrast(fill_scores(dark, t, shifts, stat=top), contrast),
-                         sector_scores(dark, t, shifts, CROSS), th)
+    ths = {}
+    for qs in _blocks(printed):  # the printed sheet's blocks: the fitted centres would split them
+        expected = sum(q.shape[1] if q.read_rule == "digit_columns" else q.shape[0] for q in qs)
+        b = block_thresholds(np.concatenate([raw[q.id].ravel() for q in qs]), expected, th)
+        ths.update({q.id: b for q in qs})
+    quarters = compensate_contrast(fill_scores(dark, t, shifts, stat=quarter), contrast)
+    tops = compensate_contrast(fill_scores(dark, t, shifts, stat=top), contrast)
+    crosses = sector_scores(dark, t, shifts, CROSS)
+    middles = compensate_contrast(fill_scores(dark, t, shifts, share=MIDDLE), contrast)
     washed = marker_ink(dark, t) < WASHED_INK
     rings = compensate_contrast(fill_scores(dark, t, shifts, ring=True), contrast)
-    circles = circled(scores, rings, th,
-                      compensate_contrast({qid: v[..., OPEN] for qid, v in
-                                           sector_scores(dark, t, shifts, OUTSIDE).items()}, contrast))
+    outsides = compensate_contrast({qid: v[..., OPEN] for qid, v in sector_scores(dark, t, shifts, OUTSIDE).items()},
+                                   contrast)
+    scores, circles = {}, {}
+    for part in {id(v): v for v in ths.values()}.values():  # the questions read with the same thresholds together
+        ids = [qid for qid in raw if ths[qid] is part]
+
+        def sub(d: dict) -> dict:
+            return {qid: d[qid] for qid in ids}
+        scores.update(solid_marks(sub(raw), sub(quarters), sub(tops), sub(crosses), part, sub(middles)))
+        circles.update(circled(sub(scores), sub(rings), part, sub(outsides)))
 
     responses, flags = {}, []
     for q in t.questions:
-        value, fl = read_question(q, scores[q.id], th)
+        value, fl = read_question(q, scores[q.id], ths[q.id])
         responses[q.id] = value
         lines = [tuple(map(int, rc)) for rc in np.argwhere(scores[q.id] != raw[q.id])]
         if lines and all(set(f.cells) <= set(lines) for f in fl):  # only the lines are unsure: say what they are
             # ink round a lighter middle is a circle or a donut; an X, a tick or a line darkens the middle most
             reason = "circled" if all(rings[q.id][rc] >= raw[q.id][rc] for rc in lines) else "stroke"
             fl = [Flag(q.id, reason, lines, read_question(q, np.where(scores[q.id] != raw[q.id], 0.0,
-                                                                      scores[q.id]), th)[0])]
+                                                                      scores[q.id]), ths[q.id])[0])]
         if not fl and circles[q.id]:  # the middle reads blank, the ring doesn't: not a sure blank
             fl = [Flag(q.id, "circled", circles[q.id], value)]
         if not fl and page.residual_mm[q.id] > OFF_FIELD_MM:  # its bubbles are not where the page field says

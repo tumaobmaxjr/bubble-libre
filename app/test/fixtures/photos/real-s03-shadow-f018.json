@@ -45,7 +45,7 @@
   "q41": "C",
   "q42": "A",
   "q43": "D",
-  "q44": "D",
+  "q44": null,
   "q45": "B",
   "q46": "C",
   "q47": "D",
@@ -116,19 +116,15 @@
   },
   {
    "question": "q44",
-   "reason": "circled",
+   "reason": "erased",
    "cells": [
     [
      0,
-     0
+     3
     ],
     [
      0,
      1
-    ],
-    [
-     0,
-     2
     ]
    ],
    "suggestion": "D"

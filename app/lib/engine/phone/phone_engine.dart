@@ -55,20 +55,39 @@ class PhoneEngine implements Engine {
       final blown = clipped(alignedBright, plateau(bright), t, shifts, printed);
       final raw = compensateContrast(fillScores(dark, t, shifts), contrast);
       final th = sheetThresholds([for (final s in raw.values) for (final row in s) ...row]);
-      final scores = solidMarks(raw, compensateContrast(quarterScores(dark, t, shifts), contrast),
-          compensateContrast(topScores(dark, t, shifts), contrast), sectorScores(dark, t, shifts, crossBand), th);
+      final ths = <String, Thresholds>{};
+      for (final qs in blocks(printed)) { // the printed sheet's blocks: the fitted centres would split them
+        final expected = qs.fold(0, (n, q) => n + (q.readRule == 'digit_columns' ? q.centers[0].length : q.centers.length));
+        final b = blockThresholds([for (final q in qs) for (final row in raw[q.id]!) ...row], expected, th);
+        for (final q in qs) {
+          ths[q.id] = b;
+        }
+      }
+      final quarters = compensateContrast(quarterScores(dark, t, shifts), contrast);
+      final tops = compensateContrast(topScores(dark, t, shifts), contrast);
+      final crosses = sectorScores(dark, t, shifts, crossBand);
+      final middles = compensateContrast(fillScores(dark, t, shifts, share: middleShare), contrast);
       final washed = markerInk(dark, t) < washedInk;
       final rings = compensateContrast(fillScores(dark, t, shifts, ring: true), contrast);
-      final circles = circled(scores, rings, th,
-          compensateContrast({
-            for (final MapEntry(key: qid, value: v) in sectorScores(dark, t, shifts, outsideBand).entries)
-              qid: [for (final row in v) [for (final sec in row) sec[openSectors]]]
-          }, contrast));
+      final outsides = compensateContrast({
+        for (final MapEntry(key: qid, value: v) in sectorScores(dark, t, shifts, outsideBand).entries)
+          qid: [for (final row in v) [for (final sec in row) sec[openSectors]]]
+      }, contrast);
+      final scores = <String, List<List<double>>>{}, circles = <String, List<(int, int)>>{};
+      final parts = <Thresholds, List<String>>{}; // the questions read with the same thresholds together
+      for (final qid in raw.keys) {
+        parts.putIfAbsent(ths[qid]!, () => []).add(qid);
+      }
+      for (final MapEntry(key: part, value: ids) in parts.entries) {
+        Map<String, V> sub<V>(Map<String, V> d) => {for (final qid in ids) qid: d[qid] as V};
+        scores.addAll(solidMarks(sub(raw), sub(quarters), sub(tops), sub(crosses), part, sub(middles)));
+        circles.addAll(circled(sub(scores), sub(rings), part, sub(outsides)));
+      }
 
       final responses = <String, Object?>{};
       final flags = <Flag>[];
       for (final q in t.questions) {
-        var (value, fl) = readQuestion(q, scores[q.id]!, th);
+        var (value, fl) = readQuestion(q, scores[q.id]!, ths[q.id]!);
         responses[q.id] = value;
         final s = scores[q.id]!, r0 = raw[q.id]!;
         final lines = [
@@ -79,7 +98,7 @@ class PhoneEngine implements Engine {
           final without = [for (var r = 0; r < s.length; r++) [for (var c = 0; c < s[r].length; c++) s[r][c] != r0[r][c] ? 0.0 : s[r][c]]];
           // ink round a lighter middle is a circle or a donut; an X, a tick or a line darkens the middle most
           final reason = lines.every((rc) => rings[q.id]![rc.$1][rc.$2] >= r0[rc.$1][rc.$2]) ? 'circled' : 'stroke';
-          fl = [Flag(questionId: q.id, reason: reason, cells: lines, suggestion: readQuestion(q, without, th).$1)];
+          fl = [Flag(questionId: q.id, reason: reason, cells: lines, suggestion: readQuestion(q, without, ths[q.id]!).$1)];
         }
         // the middle reads blank, the ring doesn't: not a sure blank
         if (fl.isEmpty && circles[q.id]!.isNotEmpty) {

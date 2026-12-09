@@ -55,21 +55,6 @@
  },
  "flags": [
   {
-   "question": "student_id",
-   "reason": "circled",
-   "cells": [
-    [
-     0,
-     2
-    ],
-    [
-     1,
-     3
-    ]
-   ],
-   "suggestion": "123842"
-  },
-  {
    "question": "q23",
    "reason": "multiple",
    "cells": [

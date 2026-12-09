@@ -1,7 +1,7 @@
 {
  "template_id": 1002,
  "responses": {
-  "student_id": null,
+  "student_id": "123842",
   "q1": "D",
   "q2": "A",
   "q3": "A",
@@ -54,21 +54,6 @@
   "q50": "B"
  },
  "flags": [
-  {
-   "question": "student_id",
-   "reason": "ambiguous",
-   "cells": [
-    [
-     1,
-     0
-    ],
-    [
-     2,
-     5
-    ]
-   ],
-   "suggestion": "123842"
-  },
   {
    "question": "q23",
    "reason": "multiple",

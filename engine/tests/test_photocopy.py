@@ -28,7 +28,8 @@ def test_the_seven_frames_are_there():
 def test_photocopy_faint_mark_is_flagged(frame):
     res = scan(cv2.imread(str(frame)), load(DIR / "template.json"))
     assert "q15" in res.flagged()
-    assert {f.reason for f in res.flags if f.question_id == "q15"} == {"faded"}
+    # or the mark itself is seen: a block's own thresholds (ADR-0005, 2026-12-09) put it in the ghost band on f002
+    assert {f.reason for f in res.flags if f.question_id == "q15"} in ({"faded"}, {"ambiguous"})
     assert not needs_retake(res.flags, len(res.responses))  # faded is on the paper's print, not a photo reason
     silent = [q for q, want in LABEL["responses"].items() if q not in res.flagged() and res.responses[q] != want]
     assert silent == []

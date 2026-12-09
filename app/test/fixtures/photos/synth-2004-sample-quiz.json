@@ -1,7 +1,7 @@
 {
  "template_id": 1,
  "responses": {
-  "student_id": null,
+  "student_id": "679966",
   "q41": "530",
   "r1": [
    "Science",
@@ -77,17 +77,8 @@
  "flags": [
   {
    "question": "student_id",
-   "reason": "ambiguous",
-   "cells": [
-    [
-     9,
-     3
-    ],
-    [
-     6,
-     4
-    ]
-   ],
+   "reason": "low_contrast",
+   "cells": [],
    "suggestion": "679966"
   },
   {

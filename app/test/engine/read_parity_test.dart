@@ -58,6 +58,36 @@ void main() {
     }
   });
 
+  Thresholds thresholdsFrom(Object? j) {
+    final m = {for (final e in (j as Map<String, dynamic>).entries) e.key: (e.value as num).toDouble()};
+    return Thresholds(empty: m['empty']!, filled: m['filled']!, ghost: m['ghost']!, low: m['low']!, high: m['high']!);
+  }
+
+  test('block_thresholds', () {
+    expect(cases('block_thresholds'), hasLength(80));
+    for (final (i, c) in cases('block_thresholds').indexed) {
+      final sheet = thresholdsFrom(c['sheet']);
+      final out = blockThresholds([for (final v in c['scores'] as List) (v as num).toDouble()], c['expected'] as int, sheet);
+      expect(!identical(out, sheet), c['own'], reason: 'block_thresholds[$i] own');
+      expectClose(thresholdsJson(out), c['result'], path: 'block_thresholds[$i]');
+    }
+  });
+
+  test('solid_marks', () {
+    expect(cases('solid_marks'), hasLength(80));
+    for (final (i, c) in cases('solid_marks').indexed) {
+      final sectors = [
+        for (final row in c['sectors'] as List) [for (final cell in row as List) [for (final v in cell as List) (v as num).toDouble()]]
+      ];
+      final args = ({'q': matrix(c['scores'])}, {'q': matrix(c['quarters'])}, {'q': matrix(c['tops'])}, {'q': sectors});
+      final th = thresholdsFrom(c['thresholds']);
+      expectClose(solidMarks(args.$1, args.$2, args.$3, args.$4, th, {'q': matrix(c['middles'])})['q'], c['expected'],
+          path: 'solid_marks[$i]');
+      expectClose(solidMarks(args.$1, args.$2, args.$3, args.$4, th)['q'], c['expected_without_middles'],
+          path: 'solid_marks[$i] without middles');
+    }
+  });
+
   test('needs_retake', () {
     for (final (i, c) in cases('needs_retake').indexed) {
       final flags = [for (final f in c['flags'] as List) flagFrom(f as Map<String, dynamic>)];
