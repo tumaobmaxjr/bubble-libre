@@ -41,7 +41,9 @@ Float32List floatsOf(cv.Mat m) {
 List<(int, List<Offset>)> detectMarkers(cv.Mat gray) {
   final scale = math.min(1.0, detectMaxSide / math.max(gray.rows, gray.cols));
   final small = scale < 1 ? cv.resize(gray, (0, 0), fx: scale, fy: scale, interpolation: cv.INTER_AREA) : gray;
-  final params = cv.ArucoDetectorParameters.empty()..cornerRefinementMethod = 1; // CORNER_REFINE_SUBPIX
+  final params = cv.ArucoDetectorParameters.empty()
+    ..cornerRefinementMethod = 1 // CORNER_REFINE_SUBPIX
+    ..perspectiveRemovePixelPerCell = 8; // default 4: a square about 14 px wide on a preview frame often fails
   final dict = cv.ArucoDictionary.predefined(cv.PredefinedDictionaryType.DICT_5X5_1000);
   final det = cv.ArucoDetector.create(dict, params);
   final (corners, ids, rejected) = det.detectMarkers(small);

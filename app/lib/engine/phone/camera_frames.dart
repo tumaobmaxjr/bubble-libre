@@ -45,18 +45,24 @@ bool? previewVerdict(cv.Mat gray, List<(int, List<Offset>)> markers, Map<int, Te
 }
 
 /// [analyzeFrame] on the frame downscaled to a long side of 640 (360x640 for a 16:9 frame), the size the
-/// gate was calibrated on (engine/tools/export_gate_fixtures.py), not the camera's full resolution.
+/// gate was calibrated on (engine/tools/export_gate_fixtures.py), except that the squares are searched for on up to
+/// 1280 px: at 640 they are about 2 px a cell. Their corners come back in the 640 frame's pixels.
 /// With [templates], also [previewVerdict] on the full frame.
 FrameInfo analyzePreview(CameraImage img, [Map<int, Template> templates = const {}]) {
   final gray = grayFromCameraImage(img);
-  final scale = 640 / math.max(gray.cols, gray.rows);
-  final size = ((gray.cols * scale).round(), (gray.rows * scale).round());
-  final small = cv.resize(gray, size, interpolation: cv.INTER_AREA);
+  cv.Mat atMost(int side) {
+    final scale = side / math.max(gray.cols, gray.rows);
+    if (scale >= 1) return gray;
+    return cv.resize(gray, ((gray.cols * scale).round(), (gray.rows * scale).round()), interpolation: cv.INTER_AREA);
+  }
+
+  final small = atMost(640), fine = atMost(1280); // iOS streams the photo's full size
   try {
-    final f = analyzeFrame(small);
+    final f = analyzeFrame(small, search: fine);
     return FrameInfo(f.markers, f.sharpness, f.size, linesUp: previewVerdict(gray, f.markers, templates));
   } finally {
-    small.dispose();
+    if (!identical(small, gray)) small.dispose();
+    if (!identical(fine, gray)) fine.dispose();
     gray.dispose();
   }
 }

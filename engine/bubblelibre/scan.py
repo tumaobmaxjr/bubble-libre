@@ -108,6 +108,7 @@ def detect_markers(gray: np.ndarray) -> list[tuple[int, np.ndarray]]:
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
+    params.perspectiveRemovePixelPerCell = 8  # default 4: a square about 14 px wide on a preview frame often fails
     det = cv2.aruco.ArucoDetector(aruco_dictionary(), params)
     corners, ids, _ = det.detectMarkers(small)
     if ids is None:

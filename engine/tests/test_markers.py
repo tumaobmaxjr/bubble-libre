@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -94,3 +96,9 @@ def test_two_stacked_sheets_sharing_top_markers_raise():
     canvas[:h], canvas[300:] = B, A  # sheet A lies on sheet B, B's top edge still showing
     with pytest.raises(ScanError, match="two sheets"):
         scan(photograph(canvas, np.random.default_rng(0), size=(2200, 3300)), {tA.id: tA, tB.id: tB})
+
+
+def test_a_square_two_pixels_a_cell_decodes_on_a_shaded_preview_frame():
+    # OpenCV's default of 4 sampled pixels per cell finds only 3 of the 4 on this frame
+    png = Path(__file__).parents[2] / "app/test/fixtures/gate/s04-myphone-shadow-f039.png"
+    assert len(detect_markers(cv2.imread(str(png), cv2.IMREAD_GRAYSCALE))) == 4

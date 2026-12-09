@@ -22,11 +22,15 @@ class FrameInfo {
 }
 
 /// Markers (Task 3's detectMarkers) and sharpness (variance of the Laplacian) of a grayscale preview frame.
-FrameInfo analyzeFrame(cv.Mat gray) {
+/// The markers are searched for on [search], the same picture with more pixels, and given in [gray]'s pixels.
+FrameInfo analyzeFrame(cv.Mat gray, {cv.Mat? search}) {
   final lap = cv.laplacian(gray, cv.MatType.CV_64F);
   final sharpness = lap.variance().val1;
   lap.dispose();
-  return FrameInfo(detectMarkers(gray), sharpness, Size(gray.cols.toDouble(), gray.rows.toDouble()));
+  final from = search ?? gray;
+  final k = gray.cols / from.cols;
+  final markers = [for (final (id, corners) in detectMarkers(from)) (id, [for (final c in corners) c * k])];
+  return FrameInfo(markers, sharpness, Size(gray.cols.toDouble(), gray.rows.toDouble()));
 }
 
 class CaptureGate {

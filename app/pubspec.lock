@@ -130,7 +130,7 @@ packages:
     source: hosted
     version: "0.12.2"
   camera_android_camerax:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: camera_android_camerax
       sha256: b5e0a2a8e63f2788139379926a9abc3a64eed5e309c1384e5db25b74f15b7307
@@ -146,7 +146,7 @@ packages:
     source: hosted
     version: "0.11.1"
   camera_platform_interface:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: camera_platform_interface
       sha256: b3083b183ef1daa408d5f0c98c8c7ac0325b490695fb4557ff4210fcf04c5984

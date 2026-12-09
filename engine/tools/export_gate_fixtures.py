@@ -25,7 +25,7 @@ from bubblelibre.template import from_dict
 
 ENGINE = Path(__file__).resolve().parent.parent
 OUT = ENGINE.parent / "app" / "test" / "fixtures" / "gate"
-# s04-myphone-shadow is the hard negative: it barely ever reads, so the gate must stay silent there
+# s04-myphone-shadow is the hard one: squares come and go; the gate must never fire on a bad frame there
 VIDEOS = ["s01-myphone-window", "s03-myphone-lamp", "s04-myphone-window", "s04-myphone-shadow"]
 # analyzeFrame parity: sharp with 4 markers, blurred with 4 (just under the gate's 150), 2 markers,
 # none, and a misread marker id (668)

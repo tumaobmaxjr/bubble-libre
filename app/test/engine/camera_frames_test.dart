@@ -108,6 +108,25 @@ void main() {
     expect(info.size, const Size(480, 640));
   });
 
+  test('a 1280x960 frame is searched for squares at its own size; they come back in 640x480 units', () {
+    // the sheet 520 px high in the middle of the frame: its squares are too small to decode at 640x480
+    final photo = cv.imread('test/fixtures/flow/flow-ana.jpg', flags: cv.IMREAD_GRAYSCALE);
+    final s = 520 / photo.rows;
+    final sheet = cv.resize(photo, (0, 0), fx: s, fy: s, interpolation: cv.INTER_AREA);
+    final left = (1280 - sheet.cols) ~/ 2;
+    final frame = cv.copyMakeBorder(sheet, 220, 220, left, 1280 - sheet.cols - left, cv.BORDER_CONSTANT,
+        value: cv.Scalar.all(90));
+    final info = analyzePreview(image(ImageFormatGroup.yuv420, 1280, 960, 1280, frame.data));
+    expect(info.size, const Size(640, 480));
+    expect(info.markers, hasLength(4));
+    for (final (_, corners) in info.markers) {
+      for (final c in corners) {
+        expect(c.dx, inInclusiveRange(left / 2, (left + sheet.cols) / 2));
+        expect(c.dy, inInclusiveRange(110, 370));
+      }
+    }
+  });
+
   test('a photo is kept when the image stream fails to restart; the next capture() restarts it', () async {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));
