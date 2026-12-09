@@ -17,3 +17,6 @@ final appVersionProvider = FutureProvider<String>((ref) async {
 
 /// `1.2.0 (14)` as the website takes it: `1.2.0+14`.
 String versionQuery(String shown) => shown.replaceFirst(' (', '+').replaceFirst(')', '');
+
+/// A test build: its versionName has `-beta`, as release.sh builds it from pubspec.
+bool isBetaVersion(String shown) => shown.contains('-beta');

@@ -8,6 +8,7 @@ import '../data/class_dashboard.dart' show doneOnHome;
 import '../data/quiz_data.dart';
 import 'class_dashboard/parts.dart' show ProgressPill;
 import '../theme.dart';
+import '../widgets/beta_pill.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/backup_sheet.dart';
 import '../widgets/search_field.dart';
@@ -51,6 +52,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         final t = DateTime(now.year, now.month, now.day);
         return TitledPage(
           title: 'Quizzes',
+          titleBadge: const BetaPill(),
           actions: [
             IconButton(
               tooltip: 'Settings',

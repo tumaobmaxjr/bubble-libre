@@ -36,9 +36,26 @@ def foreground(px):  # 108 dp canvas, grid about 52 dp wide: inside the 66 dp sa
             f'<g transform="translate(54 54) scale(2) translate(-22.5 -22.5)">{body("mark-small.svg")}</g></svg>')
 
 
+# The BETA pill (owner's option B, 2026-12-10), at the lower right; in the foreground it stays inside the 66 dp safe zone.
+PILL = ('<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="#FFE14D" stroke="#1B1E21" stroke-width="{sw}"/>'
+        '<text x="{tx}" y="{ty}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="{fs}" fill="#1B1E21">BETA</text>')
+
+
+def beta_tile(px):  # 44-unit tile
+    pill = PILL.format(x=19, y=29, w=23, h=12, r=6, sw=1.6, tx=30.5, ty=38.3, fs=8)
+    return tile(px, True).replace('</svg>', pill + '</svg>')
+
+
+def beta_foreground(px):  # 108-unit canvas, safe circle r 33 around 54
+    pill = PILL.format(x=46, y=63, w=33, h=15, r=7.5, sw=2, tx=62.5, ty=74.3, fs=11)
+    return foreground(px).replace('</svg>', pill + '</svg>')
+
+
 for dpi, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
     render(tile(round(48 * k), True), round(48 * k), f'{RES}/mipmap-{dpi}/ic_launcher.png')
     render(foreground(round(108 * k)), round(108 * k), f'{RES}/mipmap-{dpi}/ic_launcher_foreground.png')
+    render(beta_tile(round(48 * k)), round(48 * k), f'{RES}/mipmap-{dpi}/ic_launcher_beta.png')
+    render(beta_foreground(round(108 * k)), round(108 * k), f'{RES}/mipmap-{dpi}/ic_launcher_beta_foreground.png')
 
 for f in glob.glob(f'{IOS}/*.png'):
     px = Image.open(f).width

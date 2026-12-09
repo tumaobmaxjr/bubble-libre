@@ -12,6 +12,7 @@ import '../feedback.dart';
 import '../open_link.dart';
 import '../theme.dart';
 import '../widgets/backup_sheet.dart';
+import '../widgets/beta_pill.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/gradebook_sheet.dart';
@@ -281,9 +282,14 @@ class SettingsScreen extends ConsumerWidget {
                 const BrandMark(size: 36),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
+                    // Wrap: at big text the pill goes under the name instead of past the edge
+                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
+                      const BetaPill(),
+                    ]),
                     // its own consumer: the version arriving must not rebuild the whole screen
                     Consumer(builder: (context, ref, _) => small('Version ${ref.watch(appVersionProvider).value ?? pubspecVersion}')),
+                    Consumer(builder: (context, ref, _) => watchBeta(ref) ? Padding(padding: const EdgeInsets.only(top: 6), child: small(betaNote)) : const SizedBox.shrink()),
                   ]),
                 ),
               ]),
