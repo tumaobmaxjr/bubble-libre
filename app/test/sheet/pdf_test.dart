@@ -75,7 +75,7 @@ void main() {
   final halfInfo = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8', 0x3E8E5E)], instructions: 'Choose the best answer.');
 
   test('format-1 sheet PDF is unchanged', () async {
-    // saved after the caption came off the note on 2026-12-06: the layout and every bubble are as before; only the panel's ink moved
+    // saved after "Dark pencil · one per row" became "One per row" on 2026-12-09: the layout and every bubble are as before
     final info = SheetInfo(date: DateTime(2026, 11, 4), classes: [('Grade 8 Malunggay', 0x3E8E5E)], instructions: 'Choose the best answer.');
     final bytes = await sheet(spec50(), info);
     // the trailer /ID is random per save; every other byte must match

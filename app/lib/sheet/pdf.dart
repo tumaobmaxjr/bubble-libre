@@ -543,10 +543,10 @@ void _panel(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bol
   }
   newInkMm.add(Rect.fromLTRB(x0 + 12.2, y, x - 3.2, y + (half ? 4.8 : 5)));
   final multi = t.questions.any((q) => q.readRule == 'multi');
-  if (!half) {
-    // the half page has no room for the words; the five examples carry the meaning
+  // no pen or pencil named: teachers use what they have (owner, 2026-12-09); the half page has no room for the words
+  if (!half && !multi) {
     g.setFillColor(grey);
-    g.drawString(font, 9, multi ? 'Dark pencil' : 'Dark pencil · one per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
+    g.drawString(font, 9, 'One per row', px(x0), py(y + 5 + 3.4 + cap(9) / 2));
     newInkMm.add(Rect.fromLTWH(x0, y + 5 + 3.4 - 1.6, 40, 3.2));
   }
   halfPanelBottomMm = y + (half ? 4.8 : 5);
