@@ -19,7 +19,7 @@ const _settingsLine = 'BubbleLibre needs the camera to scan sheets. In Settings,
 const _noSettingsLine = "Couldn't open settings. Open your phone's Settings, then Apps, then BubbleLibre, then Permissions.";
 const _failedLine = "The camera didn't start. If another app is using it, close that app, then tap Try again.";
 const _noCameraLine = "BubbleLibre can't find a camera on this phone, so it can't scan sheets.";
-const _hint = 'Hold the phone over the sheet';
+const _hint = 'Point at the sheet';
 
 /// What the mock `bubblelibre/app` channel answers and records.
 class Channel {

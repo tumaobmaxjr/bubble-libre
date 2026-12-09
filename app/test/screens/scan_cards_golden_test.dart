@@ -98,7 +98,7 @@ void main() {
         final db = testDb(tester);
         final (quiz, list) = await seedClassQuiz(tester, db);
         await scan(tester, db, ScanScreen(quizId: quiz, classListId: list), [make], brightness: brightness);
-        if (name == 'faded') expect(find.text('Retake in better light, or check the blank answers.'), findsOneWidget);
+        if (name == 'faded') expect(find.text('Retake in better light.'), findsOneWidget);
         await golden(tester, 'scan_card_$name$suffix');
       });
     }

@@ -43,26 +43,26 @@ class CaptureGate {
   /// The sheet has left once this many frames in a row show no marker; then the gate re-arms. Marker
   /// detection flickers on a sheet that stays (4, 3, 4; in shadow up to 4 frames with none), so fewer
   /// missing frames do not mean a new sheet (ADR-0005 note).
-  static const leftFrames = 5;
+  static const leftFrames = 3; // 1.5 s: about a sheet swap (owner, 2026-12-09; was 5)
 
   final _steady = <FrameInfo>[];
   bool _armed = true;
   int _gone = 0;
   int _holdStill = 0; // armed frames in a row that said 'Hold still'
 
-  static const taken = 'Got it. Lift the phone away, then show the next sheet.';
+  static const taken = 'Saved. Swap in the next sheet'; // the sheet moves, not the phone (owner, 2026-12-09)
   static const ready = 'Ready for the next sheet';
-  static const cutFirst = 'Cut the sheet in half first';
-  static const oneAtATime = 'Show one sheet at a time';
+  static const cutFirst = 'Cut the sheet first';
+  static const oneAtATime = 'One sheet at a time';
 
   /// All four squares found yet blurry or moving for [stuckFrames] frames (5 s): holding still is not the problem,
   /// so name the way out. The shutter's photo is sharper than a preview frame.
-  static const stuck = "Too dark or blurry. Tap the button to take it.";
+  static const stuck = 'Too dark. Tap the button';
   static const stuckFrames = 10;
 
   /// The preview check fails: auto-capture and the shutter wait. After [stuckFrames] the shutter opens again.
-  static const flat = 'Lay the sheet flat';
-  static const stuckFlat = 'Lay it flat, or tap the button to take it.';
+  static const flat = 'Lay it flat';
+  static const stuckFlat = 'Lay it flat, or tap the button';
   bool? _linesUp; // the last check of the squares in view
   int _flat = 0; // armed frames in a row that said [flat]
 
@@ -114,7 +114,7 @@ class CaptureGate {
       return false;
     }
     if (f.markers.length < 4) {
-      hint = 'Show all four corner squares';
+      hint = 'Show all 4 corners';
       _steady.clear();
       _linesUp = null;
       return false;

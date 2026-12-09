@@ -248,7 +248,7 @@ class _CameraPaneState extends State<CameraPane> {
                                           ],
                                         ),
                                       )
-                                    : _HintPill(_hint ?? 'Hold the phone over the sheet')),
+                                    : _HintPill(_hint ?? 'Point at the sheet')),
                           ),
                               ]),
                             ),
@@ -529,7 +529,7 @@ class _HintPill extends StatelessWidget {
     final ready = text == CaptureGate.ready, stuck = text == CaptureGate.stuck || text == CaptureGate.stuckFlat;
     final colour = ready ? Palette.light.ink : Colors.white;
     final words = Text(text, textAlign: TextAlign.center, textWidthBasis: TextWidthBasis.longestLine, style: sheetText(ready ? 16 : 15, weight: ready ? FontWeight.w800 : FontWeight.w700, color: colour));
-    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.lift(size: 18, color: colour, stroke: 2.2) : stuck ? BoardIcons.arrowDown(size: 18, color: colour, stroke: 2.2) : null;
+    final glyph = ready ? BoardIcons.circleCheck(size: 20, color: colour, stroke: 2.2) : text == CaptureGate.taken ? BoardIcons.circleCheck(size: 18, color: colour, stroke: 2.2) : stuck ? BoardIcons.arrowDown(size: 18, color: colour, stroke: 2.2) : null;
     final pill = Container(
       constraints: const BoxConstraints(maxWidth: 320), // the board's
       padding: EdgeInsets.symmetric(horizontal: ready ? 16 : 14, vertical: ready ? 10 : 8),

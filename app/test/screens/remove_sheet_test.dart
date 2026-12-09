@@ -216,7 +216,7 @@ void main() {
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('1 sheet saved so far'), findsOneWidget);
-    await tester.tap(find.textContaining('Tap to fix now'));
+    await tester.tap(find.textContaining('Tap to fix'));
     await settle(tester);
     await reveal(tester);
     await tester.tap(find.text(_remove));

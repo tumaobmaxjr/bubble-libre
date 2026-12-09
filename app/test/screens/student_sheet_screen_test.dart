@@ -14,7 +14,7 @@ final _crop = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklE
 const _viewPhoto = 'View the photo of this sheet';
 final _webp = base64Decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'); // 1x1
 
-Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false, bool crop = false, Uint8List? photo}) async {
+Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false, bool crop = false, bool flagCrop = false, Uint8List? photo}) async {
   final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: {
     'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': 'A'}}
   });
@@ -28,7 +28,7 @@ Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false,
         responsesJson: jsonEncode({'student_id': '004217', 'q1': 'A', 'q2': 'C', 'q3': 'A'}),
         flagsJson: flagged
             ? jsonEncode([
-                {'question': 'q3', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A'}
+                {'question': 'q3', 'reason': 'erased', 'cells': [[0, 0]], 'suggestion': 'A', if (flagCrop) 'crop_png': base64Encode(_crop)}
               ])
             : '[]',
         resolvedJson: '{}',
@@ -40,6 +40,17 @@ Future<(int, int)> _seed(WidgetTester tester, dynamic db, {bool flagged = false,
 
 void main() {
   setUpAll(loadBundledFont);
+
+  testWidgets('a check shows its close-up beside the choices, so the paper is not needed', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await _seed(tester, db, flagged: true, flagCrop: true);
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet));
+    expect(find.byType(Image), findsOneWidget); // no photo of the whole sheet here: this is the close-up
+    expect(find.bySemanticsLabel(RegExp('Close-up of the marks')), findsOneWidget);
+    expect(find.text('Look at the close-up, then pick what the student meant.'), findsOneWidget);
+    semantics.dispose();
+  });
 
   testWidgets('sheet: score, wrong answer with the key', (tester) async {
     final db = testDb(tester);

@@ -192,9 +192,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
 
   Widget _photoCard(BuildContext context, SheetView s, Uint8List? photo) {
     final p = context.palette;
-    final at = s.row.createdAt;
-    final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-    final when = 'Scanned ${months[at.month - 1]} ${at.day}, $hour:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
+    final when = 'Scanned ${scannedLabel(s.row.createdAt)}';
     void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: lastFirst(s.name), photo: photo!)));
     ButtonStyle pill() => OutlinedButton.styleFrom(
           minimumSize: const Size(48, 36),
@@ -277,6 +275,23 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     );
   }
 
+  /// The flagged question's close-up, so it can be fixed here without the paper or the whole photo (owner, 2026-12-09).
+  Widget _closeUp(BuildContext context, SheetView s, Flag f) => switch (s.crops[f.questionId]) {
+        final png? => Semantics(
+            image: true,
+            label: 'Close-up of the marks',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              // white on purpose: the photo is of a real paper sheet
+              child: ColoredBox(
+                color: Colors.white,
+                child: Image.memory(png, height: 96, fit: BoxFit.contain, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+              ),
+            ),
+          ),
+        _ => const SizedBox.shrink(),
+      };
+
   Widget _noteShell(BuildContext context, {required String heading, required String help, required Widget body}) {
     final p = context.palette;
     return Container(
@@ -322,13 +337,16 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       return _noteShell(
         context,
         heading: heading,
-        help: 'Look at the photo, then pick what the student meant.',
-        body: OutlinedButton(
+        help: 'Look at the close-up, then pick what the student meant.',
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          _closeUp(context, s, f),
+          OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), backgroundColor: p.paper),
           onPressed: () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: s.row.classListId, onlySheetId: widget.sheetId))),
           child: const Text('Fix'),
-        ),
+          ),
+        ]),
       );
     }
     final read = flagMarks(f, q).toSet();
@@ -351,8 +369,9 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     return _noteShell(
       context,
       heading: heading,
-      help: 'Look at the photo, then pick what the student meant.',
+      help: 'Look at the close-up, then pick what the student meant.',
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+        _closeUp(context, s, f),
         Row(spacing: 8, children: [
           for (final l in q.colLabels)
             Expanded(

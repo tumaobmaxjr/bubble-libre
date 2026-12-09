@@ -54,7 +54,8 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final bottom = max(20.0, MediaQuery.paddingOf(context).bottom);
+    // 8 above the system's own bar, more only where the app draws under a gesture bar (was 20: a blank strip, owner 2026-12-09)
+    final bottom = max(8.0, MediaQuery.paddingOf(context).bottom);
     // All three labels clamp alike, so they stay on one baseline.
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
     TextStyle labelStyle(FontWeight weight, Color color) =>
@@ -89,7 +90,8 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
                   ),
                 ),
                 ExcludeSemantics(
-                  child: Text('Scan', textScaler: scaler, style: labelStyle(FontWeight.w800, p.ink)),
+                  // an action, not a tab: labelled like a tab that is not open, so only the open tab stands out
+                  child: Text('Scan', textScaler: scaler, style: labelStyle(FontWeight.w700, p.muted)),
                 ),
               ]),
             ),
@@ -108,8 +110,16 @@ class _AppBottomBarState extends ConsumerState<AppBottomBar> {
                     Container(
                       height: 48,
                       alignment: Alignment.bottomCenter,
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: icon(size: 24, color: i == widget.selected ? p.ink : p.muted),
+                      padding: EdgeInsets.zero,
+                      // the open tab's icon sits in a pill, so the current place is clear at a glance (owner, 2026-12-09)
+                      child: Container(
+                        key: i == widget.selected ? const Key('tab-open') : null,
+                        width: 56,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: i == widget.selected ? ShapeDecoration(shape: const StadiumBorder(), color: p.hairline) : null,
+                        child: icon(size: 24, color: i == widget.selected ? p.ink : p.muted),
+                      ),
                     ),
                     Text(label,
                         maxLines: 1,

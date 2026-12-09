@@ -10,11 +10,11 @@ void main() {
   setUpAll(loadBundledFont);
 
   const copy = {
-    ScanReason.bent: ('Lay the sheet flat on a table', 'The sheet looked bent or blurry. Smooth it out and hold the phone still.'),
-    ScanReason.corners: ('Show all four corner squares', "One was hidden or didn't line up. Keep fingers and other sheets off the corners."),
-    ScanReason.unclear: ('Tilt the sheet or move the lamp', 'Shine or glare hid the marks. Use even light, with no shadow on the sheet.'),
-    ScanReason.noSheet: ('Fit the whole sheet in the frame', 'No corner squares were found. Move back until all four show.'),
-    ScanReason.twoSheets: ('Show one sheet at a time', 'The corner squares came from more than one sheet.'),
+    ScanReason.bent: ('Lay the sheet flat', 'Smooth it out and hold still.'),
+    ScanReason.corners: ('Show all 4 corners', "Keep fingers off the corners."),
+    ScanReason.unclear: ('Too much glare', 'Move away from the light.'),
+    ScanReason.noSheet: ('Fit the whole sheet', 'Move back a little.'),
+    ScanReason.twoSheets: ('One sheet at a time', 'Move the other sheets away.'),
     ScanReason.other: ("Can't read this sheet", cantReadText),
   };
 

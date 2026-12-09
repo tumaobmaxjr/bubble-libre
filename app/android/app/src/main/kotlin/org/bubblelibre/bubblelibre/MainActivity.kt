@@ -84,7 +84,7 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 try {
-                    val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+                    val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) // the notification volume (owner, 2026-12-09); Do Not Disturb silences it
                     tone.startTone(
                         if (check) ToneGenerator.TONE_PROP_BEEP2 else if (moved) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
                         if (check) 300 else if (moved) 200 else 120,

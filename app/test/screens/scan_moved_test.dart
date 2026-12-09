@@ -327,7 +327,7 @@ void main() {
     await pumpScreen(tester, db, const ScanScreen(), overrides: scanOverrides([() => outcome('004217', answers, quiz: noKey)]));
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
-    expect(find.text('Saved to Unkeyed quiz, no score yet'), findsOneWidget);
+    expect(find.text('Saved to Unkeyed quiz, no key yet'), findsOneWidget);
     expect(find.text('Unkeyed quiz · Grade 8 Rizal'), findsOneWidget);
     expect(find.text('Reyes, Ana'), findsOneWidget);
   });

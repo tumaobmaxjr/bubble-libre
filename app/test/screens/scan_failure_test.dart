@@ -43,7 +43,7 @@ void main() {
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('Cut the sheet in half first'), findsOneWidget);
-    expect(find.text('Show one sheet at a time'), findsOneWidget);
+    expect(find.text('One sheet at a time'), findsOneWidget);
     expect(find.text("Can't read this sheet"), findsNothing);
     expect(await savedResponses(tester, db, quiz), isEmpty);
     expect(fb.signals, [ScanSignal.needsCheck]);

@@ -56,7 +56,6 @@ class BoardIcons {
   static final calendar = BoardIcon._([_rect(4, 5, 16, 15, 2), 'M4 10h16M9 3v4M15 3v4']);
   static final bars = BoardIcon._(['M5 20V11M12 20V5M19 20v-6']);
   static final more = BoardIcon._([], filled: [_circle(5, 12, 1.6), _circle(12, 12, 1.6), _circle(19, 12, 1.6)]);
-  static final lift = BoardIcon._(['M12 20V6', 'M6.5 11.5L12 6l5.5 5.5', 'M5 3h14']);
   static final export = BoardIcon._(['M12 3v12', 'M8 7l4-4 4 4', 'M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6']);
   static final eyeOff = BoardIcon._([
     'M3 3l18 18',

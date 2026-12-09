@@ -331,7 +331,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       onPressed: () {
         final next = FeedbackMode.values[(_mode.index + 1) % FeedbackMode.values.length];
         setState(() => _mode = next);
-        ref.read(scanFeedbackProvider).setMode(next);
+        // the teacher hears or feels the new choice at once
+        ref.read(scanFeedbackProvider).setMode(next).then((_) => ref.read(scanFeedbackProvider).signal(ScanSignal.saved));
       },
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
@@ -239,7 +240,14 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       final rows = _filter == StudentFilter.all
                           ? sorted([for (final r in v.rows) if (r.shown.student != null && found(r.shown.name, r.shown.studentId)) scanned(r), ...without, ...excused])
                           : _filter == StudentFilter.toCheck ? listed((r) => r.shown.student != null) : sorted(without);
-                      final unowned = listed((r) => r.shown.student == null);
+                      // sheets with no student: the newest scan first, each with its time, to tell them apart (owner, 2026-12-09)
+                      final unowned = [
+                        for (final r in [
+                          for (final r in switch (_filter) { StudentFilter.all => v.rows, StudentFilter.toCheck => checking, StudentFilter.missing => const <ResultRow>[] })
+                            if (r.shown.student == null && found(r.shown.name, r.shown.studentId)) r
+                        ]..sort((a, b) => b.shown.row.createdAt.compareTo(a.shown.row.createdAt)))
+                          scanned(r).row
+                      ];
                       Widget heading(String text) => Padding(
                             padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 6),
                             child: Text(text, style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
@@ -476,7 +484,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final below = percent != null && percent < passPercent;
     // the counted try is on a retake quiz of another length: its count can't share a list with the rest, so a percent, as in the cell
     final asPercent = s.row.quizId != root.id && sizes[s.row.quizId] != sizes[root.id];
-    final id = s.studentId.isEmpty ? 'No Student ID' : s.studentId;
+    final id = [s.studentId.isEmpty ? 'No Student ID' : s.studentId, if (student == null) scannedLabel(s.row.createdAt)].join(' · ');
     final removed = student?.removedAt != null, moved = s.row.movedFrom != null;
     final shown = percent == null ? null : shownPercent(percent, passPercent);
     final word = below ? 'Below' : 'Passed';

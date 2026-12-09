@@ -76,7 +76,7 @@ void main() {
     expect(steady.markers, hasLength(4));
     final gate = CaptureGate();
     expect([for (var i = 0; i < 10; i++) gate.feed(steady)].where((f) => f), hasLength(1));
-    expect(gate.hint, 'Got it. Lift the phone away, then show the next sheet.');
+    expect(gate.hint, 'Saved. Swap in the next sheet');
   });
 
   int fires(List<FrameInfo> frames) {
@@ -123,12 +123,12 @@ void main() {
       expect(g.hint, CaptureGate.taken);
       expect(hints(g, [for (var i = 1; i < CaptureGate.leftFrames; i++) none]), everyElement(CaptureGate.taken));
       expect(hints(g, [none, none]), [CaptureGate.ready, CaptureGate.ready]);
-      expect(hints(g, [three]), ['Show all four corner squares']);
-      expect(hints(g, [none]), ['Show all four corner squares']); // ready is over once a square was seen
+      expect(hints(g, [three]), ['Show all 4 corners']);
+      expect(hints(g, [none]), ['Show all 4 corners']); // ready is over once a square was seen
     });
 
     test('before the first photo an empty frame says show the squares', () {
-      expect(hints(CaptureGate(), [for (var i = 0; i < 8; i++) none]), everyElement('Show all four corner squares'));
+      expect(hints(CaptureGate(), [for (var i = 0; i < 8; i++) none]), everyElement('Show all 4 corners'));
     });
 
     test('after a manual shot and the sheet leaving, ready', () {
@@ -142,7 +142,7 @@ void main() {
       hints(g, [steady, steady, steady]);
       g.reset(armed: true);
       expect(g.hint, isNull);
-      expect(hints(g, [for (var i = 0; i < 8; i++) none]), everyElement('Show all four corner squares'));
+      expect(hints(g, [for (var i = 0; i < 8; i++) none]), everyElement('Show all 4 corners'));
     });
   });
 
@@ -171,7 +171,7 @@ void main() {
     final gate = CaptureGate()..multiUpIds = {quizId};
     expect([for (var i = 0; i < 5; i++) gate.feed(uncut)].where((f) => f), isEmpty);
     expect(gate.hint, CaptureGate.cutFirst);
-    expect(CaptureGate.cutFirst, 'Cut the sheet in half first');
+    expect(CaptureGate.cutFirst, 'Cut the sheet first');
   });
 
   test('repeated markers of a full-page or unknown quiz never fire and hint one sheet at a time', () {
@@ -180,7 +180,7 @@ void main() {
       expect([for (var i = 0; i < 5; i++) gate.feed(uncut)].where((f) => f), isEmpty);
       expect(gate.hint, CaptureGate.oneAtATime);
     }
-    expect(CaptureGate.oneAtATime, 'Show one sheet at a time');
+    expect(CaptureGate.oneAtATime, 'One sheet at a time');
   });
 
   test('a disarmed gate still says cut first or one sheet at a time, not "Got it"', () {
@@ -190,7 +190,7 @@ void main() {
       expect(gate.feed(uncut), isFalse);
       expect(gate.hint, hint);
       expect(gate.feed(steady), isFalse);
-      expect(gate.hint, 'Got it. Lift the phone away, then show the next sheet.');
+      expect(gate.hint, 'Saved. Swap in the next sheet');
     }
   });
 
@@ -225,7 +225,7 @@ void main() {
       expect(gate.hint, 'Hold still');
       gate.feed(blurry);
       expect(gate.hint, CaptureGate.stuck);
-      expect(CaptureGate.stuck, "Too dark or blurry. Tap the button to take it.");
+      expect(CaptureGate.stuck, "Too dark. Tap the button");
     });
 
     test('so do 10 frames whose squares move; 9 do not', () {

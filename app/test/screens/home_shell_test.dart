@@ -26,14 +26,16 @@ void main() {
     expect(find.byTooltip('New quiz'), findsOneWidget);
   });
 
-  testWidgets('the current tab is ink and the others muted, in an 84 high bar', (tester) async {
+  testWidgets('the current tab is ink in a pill and the others muted, in a 72 high bar', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const HomeShell());
     Color? colour(String label) => tester.widget<Text>(find.text(label).last).style?.color;
 
     expect(colour('Quizzes'), Palette.light.ink);
     expect(colour('Classes'), Palette.light.muted);
-    expect(tester.getSize(find.byKey(const Key('tab-bar'))).height, 84);
+    expect(tester.getSize(find.byKey(const Key('tab-bar'))).height, 72); // 64 and 8 under the labels
+    expect(find.descendant(of: find.byKey(const Key('tab-open')), matching: find.byType(CustomPaint)), findsWidgets); // the Quizzes icon, in the pill
+    expect(colour('Scan'), Palette.light.muted); // an action, not a tab
     expect(tester.widget<Text>(find.text('Classes')).style?.fontSize, 11);
     await expectGuidelines(tester);
   });
@@ -66,7 +68,7 @@ void main() {
         expect(label(tab).top, label('Scan').top);
         expect(label(tab).bottom, label('Scan').bottom);
       }
-      expect(label('Scan').bottom, lessThanOrEqualTo(bar.bottom - 20));
+      expect(label('Scan').bottom, lessThanOrEqualTo(bar.bottom - 8));
       expect(tester.takeException(), isNull);
     });
   }

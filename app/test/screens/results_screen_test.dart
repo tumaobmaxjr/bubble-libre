@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
@@ -302,8 +303,23 @@ void main() {
       await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
       expect(find.text('78%'), findsNothing);
       expect(find.text('Score distribution'), findsNothing);
-      expect(find.text('No Student ID'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^No Student ID · [A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$')), findsOneWidget); // with the scan's time
       expect(find.byTooltip('1 sheet to check'), findsOneWidget);
+    });
+
+    testWidgets('sheets with no student: the newest scan on top', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seed(tester, db, []);
+      await tester.runAsync(() async {
+        for (final (id, at) in [('111111', DateTime(2026, 12, 9, 8, 5)), ('222222', DateTime(2026, 12, 9, 16, 31))]) {
+          final s = await db.addSheet(
+              quizId: quiz, classListId: list, responsesJson: jsonEncode({'student_id': id}), flagsJson: '[]', resolvedJson: '{}');
+          await (db.update(db.sheets)..where((x) => x.id.equals(s))).write(SheetsCompanion(createdAt: Value(at)));
+        }
+      });
+      await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+      final newer = tester.getTopLeft(find.text('222222 · Dec 9, 4:31 PM')).dy;
+      expect(newer, lessThan(tester.getTopLeft(find.text('111111 · Dec 9, 8:05 AM')).dy));
     });
   });
 

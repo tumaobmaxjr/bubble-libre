@@ -16,11 +16,11 @@ const cantReadText =
 
 /// The title and the one thing to do for a refused photo: the card, and the key camera's banner.
 (String, String) refusalCopy(ScanReason reason) => switch (reason) {
-  ScanReason.bent => ('Lay the sheet flat on a table', 'The sheet looked bent or blurry. Smooth it out and hold the phone still.'),
-  ScanReason.corners => ('Show all four corner squares', "One was hidden or didn't line up. Keep fingers and other sheets off the corners."),
-  ScanReason.unclear => ('Tilt the sheet or move the lamp', 'Shine or glare hid the marks. Use even light, with no shadow on the sheet.'),
-  ScanReason.noSheet => ('Fit the whole sheet in the frame', 'No corner squares were found. Move back until all four show.'),
-  ScanReason.twoSheets => ('Show one sheet at a time', 'The corner squares came from more than one sheet.'),
+  ScanReason.bent => ('Lay the sheet flat', 'Smooth it out and hold still.'),
+  ScanReason.corners => ('Show all 4 corners', 'Keep fingers off the corners.'),
+  ScanReason.unclear => ('Too much glare', 'Move away from the light.'),
+  ScanReason.noSheet => ('Fit the whole sheet', 'Move back a little.'),
+  ScanReason.twoSheets => ('One sheet at a time', 'Move the other sheets away.'),
   ScanReason.other => ("Can't read this sheet", cantReadText),
 };
 
@@ -63,8 +63,8 @@ class ScanCardView extends StatelessWidget {
           trailing: _answers(context, c),
         ),
         SavedNoKey c => _Shell(
-          title: 'Saved to ${c.quiz.name}, no score yet',
-          line: 'That quiz has no answer key. Scores appear once you add it.',
+          title: 'Saved to ${c.quiz.name}, no key yet',
+          line: 'Add the key to see scores.',
           place: _home(c),
           extra: flow.quizId == null ? [Text(c.sheet.name, style: sheetText(15, weight: FontWeight.w700, color: p.ink))] : const [],
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
@@ -72,8 +72,8 @@ class ScanCardView extends StatelessWidget {
         CheckQuestion c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.flag(size: 22, color: p.onNeedsYou)),
           // a faded print flags its blanks: say why, so the teacher can retake rather than check each one
-          title: c.faded ? 'The print looks faded' : 'Check Q${c.label}',
-          line: c.faded ? 'Retake in better light, or check the blank answers.' : '${c.sheet.name} · Tap to fix now',
+          title: c.faded ? 'Faded print' : 'Check Q${c.label}',
+          line: c.faded ? 'Retake in better light.' : '${c.sheet.name} · Tap to fix',
           place: _home(c),
           trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
           onTap: () => onFix(c),
@@ -98,7 +98,7 @@ class ScanCardView extends StatelessWidget {
         NoStudentId c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.person(size: 22, color: p.onNeedsYou)),
           title: 'No student ID',
-          line: 'The ID bubbles are empty or unclear. Pick the student, or leave it unmatched for now.',
+          line: 'Pick the student, or skip for now.',
           place: flow.quizId == null ? '${c.quiz.name} · ${c.list.name}' : 'Saved in ${c.list.name}',
           actions: [
             _Button('Leave unmatched', () => _answer(context, ScanAnswer.leaveUnmatched)),
@@ -186,7 +186,7 @@ class ScanCardView extends StatelessWidget {
         CutFirst c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.warning(size: 22, color: p.onNeedsYou)),
           title: c.title,
-          line: 'Show one sheet at a time',
+          line: 'One sheet at a time',
           actions: [_Button('Retake', flow.setAside, filled: true)],
         ),
         NotOnPhone() => _Shell(

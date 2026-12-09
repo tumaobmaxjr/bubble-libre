@@ -24,7 +24,7 @@ void main() {
       hints.add(hint);
       await tester.pump();
       await tester.pump();
-      expect(find.text(hint ?? 'Hold the phone over the sheet'), findsWidgets);
+      expect(find.text(hint ?? 'Point at the sheet'), findsWidgets);
       final before = shots;
       await tester.tap(find.byTooltip('Take the photo now'));
       expect(shots - before, opens ? 1 : 0, reason: '$hint');
