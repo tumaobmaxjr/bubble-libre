@@ -3,7 +3,9 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0-beta.1 - 2026-12-10
+
+The first build for testers.
 
 ### Added
 
@@ -15,6 +17,13 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 - Settings has an About section with How to use, About BubbleLibre, Privacy and Website. These open in your browser;
   the app itself still never goes online.
 - Settings shows the app's real version number.
+
+- The scanner takes the sheet by itself once it is flat and sharp, then waits for the next one.
+- After each saved sheet, it flies into the count at the bottom, so you see it was taken.
+- Choose how scanning tells you a sheet is saved: sound and vibration, sound only, vibration only, or silent. Saved,
+  Check this and Moved each have their own sound.
+- Each flagged question on a student's sheet shows a close-up of the marks, so you can fix it without the paper.
+- Sheets with no student show the date and time they were scanned, newest first.
 
 ### Changed
 
@@ -28,3 +37,10 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 - Passed is green, Below is red, Missed is orange and Excused is blue, on every screen. A student with no sheet shows
   Not scanned until the quiz is Done, then Missed.
 - Scan asks for the class in a short list: the class you scanned last comes first, and classes with no students last.
+- The flash is always off: its glare on pencil hid marks. Scan in a lit room.
+- The scan words are shorter: "Point at the sheet", "Show all 4 corners", "Saved. Swap in the next sheet".
+- The shutter sits in the middle; the flag and number beside it show how many sheets to check.
+- The bottom bar is smaller and shows which tab is open.
+- The printed sheet no longer says what to write with.
+- Class lists sort Grade 7 before Grade 10.
+- Shiny or light marks read better, and a mark the app is unsure of is flagged instead of guessed.
