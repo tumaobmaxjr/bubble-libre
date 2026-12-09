@@ -1,5 +1,5 @@
 {
- "error": "no markers found: is the whole sheet in the photo?",
+ "error": "only 2 of 4 corner squares found; retake with all four corner squares in view",
  "template": "50-abcd",
  "label": {
   "responses": {

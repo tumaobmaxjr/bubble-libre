@@ -3,9 +3,14 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:camera/camera.dart';
+import 'package:camera_android_camerax/camera_android_camerax.dart';
+// the plugin exports no way to size the frame stream by itself
+// ignore: implementation_imports
+import 'package:camera_android_camerax/src/camerax_library.dart';
+import 'package:camera_platform_interface/camera_platform_interface.dart' show CameraPlatform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide AspectRatio;
 
 import '../sheet/template.dart';
 import 'phone/camera_frames.dart';
@@ -22,6 +27,29 @@ Future<T> atBestPreset<T>(Future<T> Function(ResolutionPreset) open) async {
   }
 }
 
+/// The Android plugin gives the frame stream the photo's size setting, and the phone then sends 640x480: too few
+/// pixels for the corner squares. Before the stream starts, swap in one that asks for 1280x960. The photo is untouched.
+@visibleForTesting
+Future<void> widenAnalysis(CameraPlatform platform) async {
+  if (platform is! AndroidCameraCameraX) return;
+  // ignore: invalid_use_of_visible_for_testing_member
+  final old = platform.imageAnalysis, provider = platform.processCameraProvider;
+  if (old == null || provider == null) return;
+  try {
+    final wider = ImageAnalysis(
+        resolutionSelector: ResolutionSelector(
+            resolutionStrategy: ResolutionStrategy(
+                boundSize: CameraSize(width: 1280, height: 960),
+                fallbackRule: ResolutionStrategyFallbackRule.closestHigherThenLower),
+            aspectRatioStrategy: AspectRatioStrategy(
+                preferredAspectRatio: AspectRatio.ratio4To3, fallbackRule: AspectRatioStrategyFallbackRule.auto)));
+    await provider.unbind([old]);
+    platform.imageAnalysis = wider; // startImageStream binds it
+  } catch (e) {
+    debugPrint('camera: the frame stream keeps its size ($e)');
+  }
+}
+
 /// An open, streaming camera at the best preset. A preset that fails anywhere on the way is disposed: no camera stays held.
 @visibleForTesting
 Future<CameraController> startCamera(
@@ -30,6 +58,7 @@ Future<CameraController> startCamera(
       final c = make(preset);
       try {
         await c.initialize();
+        await widenAnalysis(CameraPlatform.instance);
         // upright buffers and preview however the phone is held (iOS turns them with the device)
         await c.lockCaptureOrientation(DeviceOrientation.portraitUp).catchError((Object _) {});
         await c.startImageStream(onFrame);
