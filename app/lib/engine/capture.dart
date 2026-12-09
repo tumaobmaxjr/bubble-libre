@@ -328,7 +328,12 @@ class GatedCapture<F> {
       if (_taking || _stopped) return; // a manual shot started meanwhile, or the camera broke; this frame is stale
       if (!_seen.isClosed) _seen.add(info);
       // no capture() waiting (a scan runs, a dialog is open): the gate must not use up the sheet
-      if (_gate.feed(info, fire: _waiting != null)) {
+      final fire = _gate.feed(info, fire: _waiting != null);
+      // the scan log (adb logcat | grep SCANLOG): what the gate saw, never a photo or a name
+      debugPrint('SCANLOG frame ${info.size.width.toInt()}x${info.size.height.toInt()} '
+          'ids=${info.markers.map((m) => m.$1).toList()} sharp=${info.sharpness.round()} linesUp=${info.linesUp} '
+          '${fire ? 'SHOT' : 'hint=${_gate.hint}'}');
+      if (fire) {
         final waiting = _waiting!;
         _waiting = null;
         waiting.complete(_shoot()); // "Got it" shows once the photo is taken
@@ -346,6 +351,7 @@ class GatedCapture<F> {
   }
 
   Future<Uint8List> takeNow() {
+    debugPrint('SCANLOG tapped');
     _gate.reset(armed: false); // this sheet is taken: wait for the next one
     return _shoot();
   }

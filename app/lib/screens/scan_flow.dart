@@ -227,6 +227,8 @@ class ScanFlow extends ChangeNotifier {
   Future<void> handle(ScanOutcome outcome) async {
     if (_working || waiting || _disposed) return;
     _working = true;
+    // question ids and flag reasons only: no answers, ID digits or names
+    debugPrint('SCANLOG read quiz=${outcome.templateId} flags=${outcome.flags.map((f) => '${f.questionId}:${f.reason}').toList()}');
     try {
       final quiz = await _db.getQuiz(outcome.templateId);
       if (quiz == null) return _show(NotOnPhone());
@@ -246,6 +248,7 @@ class ScanFlow extends ChangeNotifier {
   /// A photo was refused. [sameSheet]: the gate is retaking the sheet it already refused, so the card stays as it is and
   /// the teacher isn't signalled again; a different sheet or a tap on Retake (which closes the card) gives a new card.
   void failed(ScanFailure e, {bool sameSheet = false}) {
+    debugPrint('SCANLOG refused ${e.reason.name}: ${e.message} sameSheet=$sameSheet');
     if (waiting || _disposed) return;
     final card = switch (e) {
       QuizNotOnPhone() => NotOnPhone(),
