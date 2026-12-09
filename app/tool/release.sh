@@ -10,7 +10,7 @@ out="${1:-$HOME/bubblelibre-releases}"
 name=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
 # the commit count only ever goes up, so every build has a higher versionCode than the last
 code=$(git rev-list --count HEAD)
-export CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2 GRADLE_OPTS=${GRADLE_OPTS:--Xmx2G}
+export CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2
 
 flutter build appbundle --release --build-name "$name" --build-number "$code"
 flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --build-name "$name" --build-number "$code"
