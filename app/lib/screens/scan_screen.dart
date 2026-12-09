@@ -437,7 +437,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                   widthFactor: 1,
                   child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                     BoardIcons.flag(size: 20, color: p.onNeedsYou),
-                    Text('$toCheck to check', style: sheetText(16, weight: FontWeight.w800, color: p.onNeedsYou)),
+                    // the flag and the number only: a full-size pill fits beside the centred shutter (owner, 2026-12-09)
+                    Text('$toCheck', style: sheetText(16, weight: FontWeight.w800, color: p.onNeedsYou)),
                   ]),
                 ),
               ),

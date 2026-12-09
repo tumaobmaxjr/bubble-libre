@@ -264,11 +264,10 @@ class _CameraPaneState extends State<CameraPane> {
               Container(
                   height: 152,
                   padding: EdgeInsets.fromLTRB(24, 0, 24, math.max(20, MediaQuery.paddingOf(context).bottom)),
-                  // space-between, as the board draws it: a wide "to check" pill nudges the shutter left
+                  // the shutter dead centre (no torch since 2026-12-09: its glint hides pencil marks); the pill in the right half
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const SizedBox(width: 52), // no torch (its glint hides pencil marks): keeps the shutter centred
+                      const Spacer(),
                       Semantics(
                         button: true,
                         enabled: off != null ? false : null, // "Take the photo now, disabled"
@@ -296,11 +295,11 @@ class _CameraPaneState extends State<CameraPane> {
                           ),
                         ),
                       ),
-                      // at big text a wide pill shrinks rather than push the shutter off
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 52),
-                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing), // still works: not dimmed
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 12),
+                          // at big text a wide pill shrinks rather than touch the shutter; still works: not dimmed
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: widget.trailing),
                         ),
                       ),
                     ],

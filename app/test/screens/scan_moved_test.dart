@@ -136,7 +136,7 @@ void main() {
     await settle(tester);
     await tester.pump(const Duration(seconds: 4)); // the check card goes by itself
     await settle(tester);
-    expect(find.text('1 to check'), findsOneWidget);
+    expect(find.byTooltip('1 sheet to check'), findsOneWidget);
     await tester.tap(find.byTooltip('1 sheet to check'));
     await settle(tester);
     final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));

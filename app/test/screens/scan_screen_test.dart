@@ -99,7 +99,7 @@ void main() {
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.byTooltip('1 sheet to check'), findsOneWidget); // two flags, one sheet
-    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1 to check')), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
   });
 
   testWidgets('the to check button is hidden while a card waits for an answer (review finding 2)', (tester) async {
