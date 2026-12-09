@@ -34,7 +34,7 @@
   "q30": "B",
   "q31": "D",
   "q32": "A",
-  "q33": null,
+  "q33": "C",
   "q34": "D",
   "q35": "C",
   "q36": null,
@@ -94,17 +94,6 @@
     ]
    ],
    "suggestion": "D"
-  },
-  {
-   "question": "q33",
-   "reason": "ambiguous",
-   "cells": [
-    [
-     0,
-     2
-    ]
-   ],
-   "suggestion": "C"
   },
   {
    "question": "q36",

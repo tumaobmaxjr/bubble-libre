@@ -27,7 +27,9 @@ void main() {
       final got = engine.scanSync(f.readAsBytesSync(), {t.id: t});
       final flagged = {for (final fl in got.flags) fl.questionId};
       expect(flagged, contains('q15'), reason: f.path);
-      expect({for (final fl in got.flags) if (fl.questionId == 'q15') fl.reason}, {'faded'}, reason: f.path);
+      // or the mark itself is seen: a block's own thresholds (ADR-0005, 2026-12-09) put it in the ghost band on f002
+      expect({for (final fl in got.flags) if (fl.questionId == 'q15') fl.reason}, anyOf({'faded'}, {'ambiguous'}),
+          reason: f.path);
       final silent = [
         for (final MapEntry(key: q, value: want) in label.entries)
           if (!flagged.contains(q) && jsonEncode(got.responses[q]) != jsonEncode(want)) q

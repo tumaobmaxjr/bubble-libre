@@ -12,4 +12,13 @@ void main() {
       expect(out, unsure ? (th.low + th.high) / 2 : 0.7);
     });
   }
+  // pencil shine (ADR-0005 2026-12-09): the same cases as test_sheen.py's test_light_middle_is_shine_not_a_stroke
+  final sectors = [for (var k = 0; k < 12; k++) 0.5 + 0.5 * k / 11];
+  for (final (middle, unsure) in [(0.5, false), (0.12, false), (0.09, true), (0.9, true)]) {
+    test('middle $middle: unsure $unsure', () {
+      final out =
+          solidMarks({'q': [[0.7]]}, {'q': [[0.3]]}, {'q': [[1.0]]}, {'q': [[sectors]]}, th, {'q': [[middle]]})['q']![0][0];
+      expect(out, unsure ? (th.low + th.high) / 2 : 0.7);
+    });
+  }
 }

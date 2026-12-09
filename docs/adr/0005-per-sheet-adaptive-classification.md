@@ -329,3 +329,41 @@ all 184 uncut refused. Missed flags per read photo did not rise (0.33 → 0.30 f
 3,000 photos: 3072x4096 94.6 % read / 12.3 % flagged, 1080x1440 94.9 / 12.2 (nearest earlier figures: 4096x3072
 84.1 / 13.3, 1440x1080 84.6 / 12.3). Synthetic 3–5 mm curl (1,000): 93.9 % read (12.5 % before). The 24 real photos:
 7 → 14 read.
+
+## 2026-12-09: pencil sheen: thresholds per block, and a shining middle is not a stroke
+
+The owner's "Mark test" sheet on a bed under a room lamp (6 Realme photos) was refused "most marks unclear": graphite
+shines, so the answers scored 0.11–0.26 (empties ≤ 0.058) while the ID, shaded harder, scored 0.53–0.6 and set the
+sheet's one split. Every answer fell in the unsure band. On the photos that read, the ID often flagged `circled`
+("No student ID"): a fill heavier at the rim, its middle lighter from light off the graphite, failed `STROKE`
+(p25 < 0.55 p90) and the lines path named it circled.
+
+1. **`block_thresholds`**: each printed block (`_blocks` of the printed sheet, not the fitted one, whose centres split
+   it) splits its own scores with the sheet's rule (Otsu; ghost/low/high at 0.15/0.35/0.65 of the gap) but without
+   the absolute floors. It uses them only if they are lower than the sheet's (`high`), the block is mostly answered
+   (marks in ≥ 0.5 of its rows, `BLOCK_SHARE`), the gap is ≥ 0.08 (`BLOCK_GAP`) and ≥ 10× the empties' MAD spread
+   (`BLOCK_SIGMAS`). On the 24 photos the gap is 0.144–0.153 on sheen blocks, ≥ 0.23 elsewhere, and gap/σ ≥ 15 on every
+   block (20–28 on sheen). A mostly blank block keeps the sheet's thresholds. `solid_marks` and `circled` run per set of
+   questions sharing thresholds, so a block's empties set its own circle bars.
+2. **Shining middle**: the `STROKE` clause skips a cell whose middle disc (`MIDDLE`, 0.25 of the radius) is lighter
+   than its inside's mean yet ≥ 0.5 × `low` (`MIDDLE_INK`): an X is darkest where it crosses. The `low` quarter and
+   `TICK` clauses are untouched. **Owner's call, 2026-12-09:** a shaded bubble with a light but inked middle (synthetic
+   donut, hole ≤ ~1 mm) reads as its mark (36 → 63 of 152 in the id-circled prototype); a paper-white middle (under the
+   0.5 ink floor) stays flagged.
+
+The "most marks unclear" refusal stays as the last guard. Numbers, before → after (0 silent errors besides the noted):
+
+| set | before | after |
+|---|---|---|
+| 24 Realme photos (gates on) | 14 read, 95 flags, ID read 10 of 14 | **20 read** (all 6 sheen), 144 flags, **ID 20 of 20**; silent: the faint q11 loop, 3 → 1 |
+| synthetic sheen (size_eval sets, 1080x1440 4:3, answer ink × 0.35–0.65, ID dark; 200) | 67 % read, 66 refused, 2 silent | **94.5 %** read, 11 refused, 1 silent (both engines: below) |
+| corpus subset, every 10th frame (363) | full 56.7 % / half 72.5 % / glare 43.2 %, 0 silent | 56.7 / **78.4** / 43.2 %, 0 silent |
+| size_eval 1080 4:3, n 50 | 96 % / 12.79 % flagged | 96 % / 12.75 % |
+
+Sheen photos read with 8–11 of 21 questions flagged: marks with a one-sided glint still fail `TICK` or the stroke test
+and are flagged, never read wrong. The half-sheet subset's missed flags rose 57 → 67: planted faint marks (0.19–0.26)
+that now read as the right answer, as the block's own bar has no 0.25 floor. Kit sheet 11 f002's very faint q15 is now
+flagged `ambiguous` (the mark seen) instead of `faded`. Open: the synthetic silent error is a planted *faint* mark further
+lightened by sheen (0.133) in a block whose other half is unlit, so its dark marks set a ghost bar of 0.147; the old
+engine misses it the same way. Separately, a thin pen X on a small True/False bubble in a 960x1280 photo (fixture
+seed 2500) reads as a sure mark in both engines, sheen or not (quarter 0.62 of the ink, sectors 0.60): not this change.

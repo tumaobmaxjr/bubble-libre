@@ -90,6 +90,21 @@
     ]
    ],
    "suggestion": null
+  },
+  {
+   "question": "q44",
+   "reason": "circled",
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "suggestion": "D"
   }
  ],
  "markers_found": 4,

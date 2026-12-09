@@ -1,7 +1,8 @@
 """Write the phone engine's photo parity fixtures: app/test/fixtures/photos/<name>.jpg + <name>.json.
 
 Run from engine/: .venv/bin/python tools/export_photo_fixtures.py FRAMES_DIR [LABELS_DIR]
-or --refresh (same photos, new reference results) or --real-scans (adds the 2026-12-08 cases).
+or --refresh (same photos, new reference results) or --real-scans (adds the 2026-12-08 cases) or --sheen (adds
+the pencil-sheen case, 2026-12-09).
 FRAMES_DIR holds real video frames (`bubblelibre frames corpus/*.mp4 <dir>`; not in git), named
 sNN-<phone>-<light>-fNNN.jpg; their labels are LABELS_DIR/sNN.json (default: FRAMES_DIR's parent).
 Each <name>.json is the reference engine's `ScanResult.to_dict()` or {"error": "<ScanError text>"}, plus
@@ -238,6 +239,38 @@ def real_scans(sheets: dict) -> None:
               {**ref, "template": name, "label": label, "field": field_numbers(jpeg, doc)})
 
 
+def sheen(sheets: dict) -> None:
+    """Pencil sheen (ADR-0005, 2026-12-09): the ID shaded dark, every answer shining under a lamp (its ink kept at
+    0.45, patchily), and an X. The reference used to refuse it ("most marks unclear"); it reads it now, per block."""
+    name = "sample-quiz"
+    t = from_dict(sheets[name])
+    rng = np.random.default_rng(2300)
+    img = render(t, SYNTH_DPI)
+    for c, d in enumerate([0, 0, 5, 2, 0, 2]):
+        draw_mark(img, t.question("student_id").centers[d, c], t, SYNTH_DPI, "pen", rng)
+    responses = {"student_id": "005202"}
+    for i in range(1, 21):
+        col = int(rng.integers(4))
+        before = img.copy()
+        draw_mark(img, t.question(f"q{i}").centers[0, col], t, SYNTH_DPI, "pencil", rng)
+        ink = before.astype(np.float32) - img.astype(np.float32)
+        keep = 0.45 * rng.uniform(0.6, 1.0, img.shape).astype(np.float32)
+        np.copyto(img, np.clip(before - ink * keep, 0, 255).astype(np.uint8), where=ink > 0)
+        responses[f"q{i}"] = "ABCD"[col]
+    ppm = SYNTH_DPI / 25.4
+    x, y = t.question("q21").centers[0, 0]
+    for a, b in (((x - 1.3, y - 1.3), (x + 1.3, y + 1.3)), ((x - 1.3, y + 1.3), (x + 1.3, y - 1.3))):
+        cv2.line(img, (round(a[0] * ppm), round(a[1] * ppm)), (round(b[0] * ppm), round(b[1] * ppm)), 40,
+                 max(1, round(0.6 * ppm)), cv2.LINE_AA)
+    photo = photograph(img, rng, size=SYNTH_SIZE, dpi=SYNTH_DPI, shadow=False)
+    jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), SYNTH_QUALITY)
+    ref = reference(jpeg, sheets[name])
+    assert "error" not in ref and ref["responses"]["student_id"] == "005202", ref
+    assert "q21" in {f["question"] for f in ref["flags"]}, ref
+    write("synth-2300-sheen", jpeg, {**ref, "template": name, "label": {
+        "responses": {**responses, "q21": None}, "expect_flags": ["q21"]}})
+
+
 def field_numbers(jpeg: bytes, template: dict) -> dict:
     """What the phone's locate and page field must reproduce: the located square, the block margin, the residuals."""
     t = from_dict(template)
@@ -351,6 +384,8 @@ def main() -> None:
         return refresh()
     if sys.argv[1:] == ["--real-scans"]:
         return real_scans(templates())
+    if sys.argv[1:] == ["--sheen"]:
+        return sheen(templates())
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
     frames = Path(sys.argv[1])
@@ -367,6 +402,7 @@ def main() -> None:
     strokes(sheets)
     full_sensor(sheets)
     real_scans(sheets)
+    sheen(sheets)
     total = sum(f.stat().st_size for f in OUT.iterdir())
     print(f"{total / 1e6:.2f} MB in {OUT}")
     if total > MAX_BYTES:

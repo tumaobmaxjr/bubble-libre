@@ -27,6 +27,11 @@ const double circledShare = 0.2; // scan.py CIRCLED: a ring this share of the em
 const double circledOutShare = 0.25; // scan.py CIRCLED_OUT: the same for the band outside the outline
 const double strokeShare = 0.55; // scan.py STROKE: a quarter of the inside under this share of the ink: lines
 const double tickShare = 0.35; // scan.py TICK: the inside's lightest sector under this share of its darkest
+const double middleShare = 0.25; // scan.py MIDDLE: the middle disc, in radii; an X crosses there
+const double middleInk = 0.5; // scan.py MIDDLE_INK: a lighter middle this share of `low`: pencil shine, not paper
+const double blockShare = 0.5; // scan.py BLOCK_SHARE: own thresholds only with marks in this share of the rows
+const double blockGap = 0.08; // scan.py BLOCK_GAP: ... marks at least this much darker than the empties
+const double blockSigmas = 10; // scan.py BLOCK_SIGMAS: ... and that gap this many times the empties' spread
 
 class Thresholds {
   Thresholds({required this.empty, required this.filled, required this.ghost, required this.low, required this.high});
@@ -48,14 +53,18 @@ bool needsRetake(List<Flag> flags, int nQuestions) {
 
 /// A bubble that scores as a mark while a quarter of its inside is still paper, or far lighter than its own ink
 /// ([tops]), or with a sector of its inside nearly paper ([sectors]), is a line, an X or a tick through it, not a
-/// shaded mark: score it unsure, so it is flagged, never read (scan.py `solid_marks`, ADR-0005).
+/// shaded mark: score it unsure, so it is flagged, never read (scan.py `solid_marks`, ADR-0005). The [tops] test
+/// skips a fill whose middle ([middles]) is its lightest part yet inked: pencil shine; an X is darkest there.
 Map<String, List<List<double>>> solidMarks(Map<String, List<List<double>>> scores,
     Map<String, List<List<double>>> quarters, Map<String, List<List<double>>> tops,
-    Map<String, List<List<List<double>>>> sectors, Thresholds th) {
+    Map<String, List<List<List<double>>>> sectors, Thresholds th,
+    [Map<String, List<List<double>>>? middles]) {
   final unsure = (th.low + th.high) / 2;
+  final mids = middles ?? scores;
   bool line(String qid, int r, int c) {
-    final q = quarters[qid]![r][c], sec = sectors[qid]![r][c];
-    return q < th.low || q < strokeShare * tops[qid]![r][c] || sec.first < tickShare * sec.last;
+    final q = quarters[qid]![r][c], sec = sectors[qid]![r][c], m = mids[qid]![r][c];
+    final shine = m < scores[qid]![r][c] && m >= middleInk * th.low;
+    return q < th.low || (q < strokeShare * tops[qid]![r][c] && !shine) || sec.first < tickShare * sec.last;
   }
 
   return {
@@ -112,28 +121,33 @@ double _median(List<double> sorted) {
   return n.isOdd ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
 }
 
+/// 1-D Otsu on sorted scores: the (lower, upper) cluster means of the split that maximises between-class variance.
+(double, double)? _otsu(List<double> s) {
+  var best = -1.0;
+  (double, double)? split;
+  final n = s.length;
+  final csum = <double>[];
+  for (final v in s) {
+    csum.add((csum.isEmpty ? 0.0 : csum.last) + v);
+  }
+  for (var i = 1; i < n; i++) {
+    final w0 = i / n, w1 = (n - i) / n;
+    final m0 = csum[i - 1] / i;
+    final m1 = (csum.last - csum[i - 1]) / (n - i);
+    final v = w0 * w1 * (m1 - m0) * (m1 - m0);
+    if (v > best) {
+      best = v;
+      split = (m0, m1);
+    }
+  }
+  return split;
+}
+
 Thresholds sheetThresholds(List<double> allScores) {
   final s = [...allScores]..sort();
   var empty = _median(s), filled = _median(s) + 0.6;
   if (s.length >= 2) {
-    // 1-D Otsu: split that maximises between-class variance
-    var best = -1.0;
-    (double, double)? split;
-    final n = s.length;
-    final csum = <double>[];
-    for (final v in s) {
-      csum.add((csum.isEmpty ? 0.0 : csum.last) + v);
-    }
-    for (var i = 1; i < n; i++) {
-      final w0 = i / n, w1 = (n - i) / n;
-      final m0 = csum[i - 1] / i;
-      final m1 = (csum.last - csum[i - 1]) / (n - i);
-      final v = w0 * w1 * (m1 - m0) * (m1 - m0);
-      if (v > best) {
-        best = v;
-        split = (m0, m1);
-      }
-    }
+    final split = _otsu(s);
     if (split != null && split.$2 - split.$1 >= 0.2) {
       // the "empty" cluster is the bulk of the sheet: use its median, robust to faint marks
       final mid = (split.$1 + split.$2) / 2;
@@ -149,6 +163,26 @@ Thresholds sheetThresholds(List<double> allScores) {
     low: math.max(empty + 0.35 * gap, 0.15),
     high: math.max(empty + 0.65 * gap, 0.25),
   );
+}
+
+/// The thresholds of one printed block: [th], or the block's own when its marks are lighter (pencil sheen under a
+/// darker ID), mostly answered ([expected] marks when full) and clear of its empties' noise (scan.py
+/// `block_thresholds`, ADR-0005 2026-12-09).
+Thresholds blockThresholds(List<double> scores, int expected, Thresholds th) {
+  final s = [...scores]..sort();
+  final split = s.length >= 2 ? _otsu(s) : null;
+  if (split == null || split.$2 <= split.$1) return th; // all alike: no marks' cluster
+  final mid = (split.$1 + split.$2) / 2;
+  final lower = [for (final v in s) if (v < mid) v];
+  final empty = _median(lower);
+  final sigma = 1.4826 * _median([for (final v in lower) (v - empty).abs()]..sort());
+  final gap = split.$2 - empty;
+  if (s.where((v) => v >= mid).length < blockShare * expected || gap < blockGap || gap < blockSigmas * sigma) {
+    return th;
+  }
+  final own = Thresholds(
+      empty: empty, filled: split.$2, ghost: empty + 0.15 * gap, low: empty + 0.35 * gap, high: empty + 0.65 * gap);
+  return own.high < th.high ? own : th;
 }
 
 /// First index of the largest score among [cols], like Python's `max(cols, key=...)`.
