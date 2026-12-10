@@ -7,8 +7,10 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Added
 
-- Pick a folder once in Settings: each time you leave the app with new sheets, it saves a backup and the gradebook
-  there, and keeps the last 10 backups. Restore offers those backups first.
+- Save your data to a folder on this phone, in the cloud (such as a Google Drive folder), or both. Pick each folder
+  once in Settings. The gradebook there is updated a few seconds after you scan or change something, and the backup
+  soon after; the last 10 backups are kept. The gradebook is for reading and copying: if you edit it, your copy is
+  kept under its own name, never overwritten. Restore offers those backups first.
 
 ## 1.0.0-beta.1 - 2026-12-10
 
