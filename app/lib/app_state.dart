@@ -165,6 +165,8 @@ class RestoreRollbackFailed implements Exception {
   const RestoreRollbackFailed();
 }
 
+const _folderPrefs = ['backup_folder_uri', 'backup_folder_name', 'backup_folder_lost'];
+
 /// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
 /// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;
 /// if even that fails, throws [RestoreRollbackFailed].
@@ -182,6 +184,15 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         try {
           memory = await ref.read(dbProvider).templateIdMemory();
         } catch (_) {} // a phone too damaged to say must still be able to restore: it is the way back
+        // The folder belongs to this phone, not to the backup: carry it across the swap.
+        final folderPrefs = <String, String?>{};
+        try {
+          for (final k in _folderPrefs) {
+            folderPrefs[k] = await ref.read(dbProvider).getPref(k);
+          }
+        } catch (_) {
+          folderPrefs.clear();
+        }
         await ref.read(dbProvider).close();
         await live.copy(old.path);
         await _flush(old);
@@ -191,6 +202,12 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         final restored = ref.read(dbProvider);
         // opening it runs the migrations
         await restored.keepTemplateIds(memory.$1, memory.$2);
+        try {
+          for (final e in folderPrefs.entries) {
+            final v = e.value;
+            v == null ? await restored.deletePref(e.key) : await restored.setPref(e.key, v);
+          }
+        } catch (_) {} // a folder that cannot be kept must not fail a good restore
       } catch (_) {
         if (swapped) {
           try {

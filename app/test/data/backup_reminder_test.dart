@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final now = DateTime(2026, 12, 20, 9);
   DateTime ago(int days) => DateTime(2026, 12, 20 - days, 23);
-  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false}) => (
+  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false, bool inFolder = true}) => (
         lastBackup: last == null ? null : ago(last),
         closedAt: closed == null ? null : ago(closed),
         sheetsSince: sheets,
@@ -15,12 +15,15 @@ void main() {
         hasData: hasData,
         folderSet: folderSet,
         folderLost: folderLost,
+        lastInFolder: inFolder,
       );
   bool shows(BackupState s) => showBackupCard(s, now);
 
   group('showBackupCard', () {
-    test('a working backup folder: never; a lost one: as without', () {
-      expect(shows(state(last: 30, folderSet: true)), false);
+    test('a folder set: shows once sheets stay unbacked 8+ days (a failing folder), hidden when none are unbacked', () {
+      expect(shows(state(last: 8, folderSet: true)), true);
+      expect(shows(state(last: 3, folderSet: true)), false);
+      expect(shows(state(last: 30, folderSet: true, sheets: 0)), false);
       expect(shows(state(last: 30, folderSet: true, folderLost: true)), true);
     });
     test('never backed up: once the oldest sheet is 7 days old', () {
@@ -71,6 +74,7 @@ void main() {
     expect(line(state(last: 3, folderSet: true)), 'Last backup: 3 days ago, on this phone');
     expect(line(state(last: 12, sheets: 3, folderSet: true)), 'Last backup: 12 days ago, on this phone · 3 sheets since');
     expect(line(state(last: 0, folderSet: true, folderLost: true)), 'Last backup: today');
+    expect(line(state(last: 0, folderSet: true, inFolder: false)), 'Last backup: today'); // shared by hand or restored
   });
 
   test('the card body', () {
@@ -110,5 +114,10 @@ void main() {
     s = await db.backupState();
     expect(s.lastBackup!.isBefore(before), isFalse);
     expect((s.closedAt, s.sheetsSince), (null, 0));
+
+    await db.markBackedUp(inFolder: true);
+    expect((await db.backupState()).lastInFolder, isTrue);
+    await db.markBackedUp();
+    expect((await db.backupState()).lastInFolder, isFalse);
   });
 }

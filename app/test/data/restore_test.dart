@@ -60,6 +60,15 @@ Future<void> backToV8(AppDb db) async {
   await db.customStatement('ALTER TABLE class_lists DROP COLUMN changed_at');
 }
 
+Future<void> _on(File f, Future<void> Function(AppDb db) change) async {
+  final db = AppDb.open(f);
+  try {
+    await change(db);
+  } finally {
+    await db.close();
+  }
+}
+
 class _CloseFails extends AppDb {
   _CloseFails(super.file) : super.open();
 
@@ -116,6 +125,30 @@ void main() {
       expect((await phone.read(dbProvider).allQuizzes()).single.name, 'From the old phone');
       expect(old.existsSync(), isFalse);
       expect(incoming.existsSync(), isFalse);
+    });
+
+    test('the phone keeps its backup folder; a phone with none keeps none', () async {
+      await _on(live, (db) async {
+        await db.setPref('backup_folder_uri', 'content://phone');
+        await db.setPref('backup_folder_name', 'Phone folder');
+        await db.setPref('backup_folder_lost', '1');
+      });
+      await _on(backup, (db) async {
+        await db.setPref('backup_folder_uri', 'content://other');
+        await db.setPref('backup_folder_name', 'Other');
+      });
+      var p = phoneWith();
+      await p.read(restoreDbProvider)(backup.path);
+      var db = p.read(dbProvider);
+      expect([for (final k in ['backup_folder_uri', 'backup_folder_name', 'backup_folder_lost']) await db.getPref(k)], ['content://phone', 'Phone folder', '1']);
+      p.dispose();
+
+      await File(live.path).delete();
+      await quizFile(live.path, 'On this phone');
+      p = phoneWith();
+      await p.read(restoreDbProvider)(backup.path);
+      db = p.read(dbProvider);
+      expect(await db.getPref('backup_folder_uri'), isNull); // the backup's folder is not this phone's
     });
 
     test('a v7 backup keeps the marks, retake_of and retake_rule', () async {

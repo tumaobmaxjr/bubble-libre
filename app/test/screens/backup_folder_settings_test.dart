@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:bubblelibre/data/backup_folder.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fake_backup_folder.dart';
@@ -58,10 +60,35 @@ void main() {
     folder.pickResult = (uri: 'content://x', name: 'Documents');
     final db = await open(tester, prefs: {'backup_folder_lost': '1'});
     await tester.tap(find.text('Backup folder'));
-    await settle(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2))); // the backup it starts does real file work
+    await untilIdle(tester);
     expect(find.text('Documents'), findsOneWidget);
     expect(await tester.runAsync(() => db.getPref('backup_folder_uri')), 'content://x');
     expect(find.text('Folder not found. Pick it again.'), findsNothing);
+  });
+
+  testWidgets('a folder that cannot be used says so and changes nothing', (tester) async {
+    final db = await open(tester, prefs: set);
+    for (final e in <Object>[const FolderLost(), PlatformException(code: 'io')]) {
+      folder.pickThrows = e;
+      await tester.tap(find.text('Backup folder'));
+      await settle(tester);
+      expect(find.text('Could not use that folder. Pick another.'), findsOneWidget);
+      expect(await tester.runAsync(() => db.getPref('backup_folder_uri')), 'content://x');
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+    }
+  });
+
+  testWidgets('changing folder releases the old one and backs up now, with no new sheets', (tester) async {
+    folder.pickResult = (uri: 'content://y', name: 'Other');
+    final db = await open(tester, prefs: set);
+    await tester.tap(find.text('Backup folder'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await untilIdle(tester);
+    expect(folder.released, ['content://x']);
+    expect(folder.files['Backups'], hasLength(1));
+    expect((await tester.runAsync(() => db.backupState()))!.lastInFolder, isTrue);
   });
 
   testWidgets('lost: says to pick it again', (tester) async {

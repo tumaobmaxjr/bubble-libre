@@ -62,6 +62,23 @@ void main() {
     expect(fake.files, isEmpty);
   });
 
+  test('force backs up without new sheets; no folder still nothing', () async {
+    expect(await runAutoBackup(db, fake, tmp, _day, force: true), isTrue);
+    expect(dated(), hasLength(1));
+    expect((await db.backupState()).lastInFolder, isTrue);
+    await db.markBackedUp();
+    expect((await db.backupState()).lastInFolder, isFalse);
+    await db.deletePref('backup_folder_uri');
+    expect(await runAutoBackup(db, fake, tmp, _day, force: true), isFalse);
+  });
+
+  test('leftover .old and .partial names are pruned, other .old names are not', () {
+    expect(
+      backupsToDelete(['BubbleLibre backup 2026-12-10.xlsx.old', 'BubbleLibre backup 2026-12-10.xlsx.partial', 'BubbleLibre backup 2026-12-10.xlsx', 'notes.xlsx.old']),
+      ['BubbleLibre backup 2026-12-10.xlsx.old', 'BubbleLibre backup 2026-12-10.xlsx.partial'],
+    );
+  });
+
   test('writes backup and gradebook', () async {
     await addSheet();
     // A sheet from the second the backup began still counts as new (see markBackedUp), so this one is older.

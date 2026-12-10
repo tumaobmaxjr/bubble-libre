@@ -11,6 +11,8 @@ class FakeBackupFolder extends BackupFolder {
   bool lost = false;
   bool ioError = false;
   ({String uri, String name})? pickResult;
+  Object? pickThrows;
+  final released = <String>[];
   final copyOuts = <({String uri, String sub, String name, String dest})>[];
 
   void _check() {
@@ -19,7 +21,13 @@ class FakeBackupFolder extends BackupFolder {
   }
 
   @override
-  Future<({String uri, String name})?> pick() async => pickResult;
+  Future<({String uri, String name})?> pick() async {
+    if (pickThrows != null) throw pickThrows!;
+    return pickResult;
+  }
+
+  @override
+  Future<void> release(String uri) async => released.add(uri);
 
   @override
   Future<void> write(String uri, String sub, String name, String srcPath) async {

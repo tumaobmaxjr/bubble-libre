@@ -76,10 +76,8 @@ class MainActivity : FlutterActivity() {
 
     private fun rename(uri: Uri, name: String): Uri? = try {
         DocumentsContract.renameDocument(contentResolver, uri, name)
-    } catch (e: UnsupportedOperationException) {
-        null
-    } catch (e: IllegalStateException) {
-        null
+    } catch (e: Exception) {
+        null // any failure: the caller puts the old copy back
     }
 
     private fun drop(tree: Uri, dir: String, name: String) {
@@ -89,6 +87,10 @@ class MainActivity : FlutterActivity() {
     private fun writeFile(tree: Uri, dir: String, name: String, src: File) {
         val partial = "$name.partial"
         val old = "$name.old"
+        // A kill or a failed rename can leave only <name>.old: it is the good copy, so bring it back before writing.
+        if (findFile(tree, dir, name) == null) findFile(tree, dir, old)?.let {
+            rename(docUri(tree, it), name) ?: throw IOException("cannot restore $old")
+        }
         drop(tree, dir, old)
         drop(tree, dir, partial)
         val p = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), "application/octet-stream", partial)
@@ -224,6 +226,11 @@ class MainActivity : FlutterActivity() {
                         pendingPick = null
                         result.error("pick", e.message, null)
                     }
+                } else if (call.method == "release") {
+                    try {
+                        contentResolver.releasePersistableUriPermission(Uri.parse((call.arguments as Map<*, *>)["uri"] as String), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    } catch (_: Exception) {}
+                    result.success(null)
                 } else if (call.method in listOf("write", "list", "delete", "copyOut")) {
                     val args = call.arguments as Map<*, *>
                     runFolder(result) { folderCall(call.method, args) }

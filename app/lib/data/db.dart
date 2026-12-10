@@ -486,6 +486,8 @@ class AppDb extends _$AppDb {
   Future<void> setPref(String key, String value) =>
       into(prefs).insertOnConflictUpdate(PrefsCompanion.insert(key: key, value: value));
 
+  Future<void> deletePref(String key) => (delete(prefs)..where((p) => p.key.equals(key))).go();
+
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
 
@@ -661,14 +663,21 @@ class AppDb extends _$AppDb {
       hasData: await _any(quizzes) || await _any(classLists),
       folderSet: await getPref('backup_folder_uri') != null,
       folderLost: await getPref('backup_folder_lost') == '1',
+      lastInFolder: await getPref('last_backup_where') == 'folder',
     );
   }
 
   /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
   /// [at] is when the backup began reading the database. Sheets are stamped to the second, so one saved in that
   /// second or later must still count as new: the stamp is a second earlier.
-  Future<void> markBackedUp({DateTime? at}) => transaction(() async {
+  /// [inFolder]: the automatic backup wrote it into the teacher's folder.
+  Future<void> markBackedUp({DateTime? at, bool inFolder = false}) => transaction(() async {
         await setPref('last_backup_at', (at?.subtract(const Duration(seconds: 1)) ?? DateTime.now()).toIso8601String());
+        if (inFolder) {
+          await setPref('last_backup_where', 'folder');
+        } else {
+          await deletePref('last_backup_where');
+        }
         await (delete(prefs)..where((p) => p.key.equals('backup_card_closed_at'))).go();
       });
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -47,7 +48,7 @@ class SettingsScreen extends ConsumerWidget {
           var names = <String>[];
           if (folderUri != null && await db.getPref('backup_folder_lost') != '1') {
             try {
-              names = (await folder.list(folderUri, backupsSub)).where(_dated.hasMatch).toList();
+              names = (await folder.list(folderUri, backupsSub)).where(datedBackupName.hasMatch).toList();
             } catch (_) {}
           }
           if (!context.mounted) return;
@@ -156,21 +157,26 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
     final db = ref.read(dbProvider), folder = ref.read(backupFolderProvider), tempDir = ref.read(tempDirProvider);
-    final navigator = Navigator.of(context, rootNavigator: true);
+    final navigator = Navigator.of(context, rootNavigator: true), messenger = ScaffoldMessenger.of(context);
+    void failed() => messenger.showSnackBar(const SnackBar(content: Text('Could not use that folder. Pick another.')));
     try {
       final picked = await folder.pick();
       if (picked == null) return;
+      final before = await db.getPref('backup_folder_uri');
       await db.setPref('backup_folder_uri', picked.uri);
       await db.setPref('backup_folder_name', picked.name);
       await db.setPref('backup_folder_lost', '');
-    } catch (_) {
-      return; // permission refused (FolderLost) or the picker failed: nothing changes
+      if (before != null && before != picked.uri) await folder.release(before);
+    } on FolderLost {
+      return failed();
+    } on PlatformException {
+      return failed();
     }
     if (!context.mounted) return;
     final temp = await tempDir();
     if (!context.mounted) return;
-    // Backs up now when sheets are not in a backup yet; runAutoBackup does nothing otherwise.
-    await withProgress(navigator, 'Making the backup…', () => runAutoBackup(db, folder, temp, DateTime.now()));
+    // Backs up now, new sheets or not: the new folder must not stay empty.
+    await withProgress(navigator, 'Making the backup…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
   }
 
   Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
@@ -396,7 +402,6 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-final _dated = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
 const _eyebrow = EdgeInsets.fromLTRB(gutter, 24, gutter, 8);
 
 /// Light, Dark or System: a soft pill with 48 high choices, 14/700 with an icon.

@@ -19,6 +19,13 @@ class BackupFolder {
     return r == null ? null : (uri: r['uri']! as String, name: r['name']! as String);
   }
 
+  /// Gives up the app's permission to a folder it no longer uses; errors are ignored.
+  Future<void> release(String uri) async {
+    try {
+      await channel.invokeMethod<void>('release', {'uri': uri});
+    } catch (_) {}
+  }
+
   /// [sub] is '' for the BubbleLibre folder itself, or 'Backups'.
   Future<void> write(String uri, String sub, String name, String srcPath) =>
       _call<void>('write', {'uri': uri, 'sub': sub, 'name': name, 'src': srcPath});

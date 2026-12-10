@@ -19,26 +19,28 @@ const gradebookFolderFileName = 'Gradebook.xlsx';
 String backupFileName(DateTime day) =>
     'BubbleLibre backup ${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}.xlsx';
 
-final _dated = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
-final _partial = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx\.partial$');
+/// Our dated backup names, and nothing else.
+final datedBackupName = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
+final _leftover = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx\.(partial|old)$');
 
-/// Our dated backups past the newest [keep], and our leftover .partial files; no other name.
+/// Our dated backups past the newest [keep], and our leftover .partial and .old files; no other name.
 List<String> backupsToDelete(List<String> names, {int keep = 10}) {
-  final dated = names.where(_dated.hasMatch).toList()..sort(); // ISO dates sort as text
-  return [...dated.take((dated.length - keep).clamp(0, dated.length)), ...names.where(_partial.hasMatch)];
+  final dated = names.where(datedBackupName.hasMatch).toList()..sort(); // ISO dates sort as text
+  return [...dated.take((dated.length - keep).clamp(0, dated.length)), ...names.where(_leftover.hasMatch)];
 }
 
 /// Writes today's backup and the gradebook into the teacher's folder and prunes old backups, when a folder is set
 /// and there are new sheets. True if it wrote a backup; false if it had nothing to do, was skipped because something
 /// else is running, or failed (a gone folder also sets `backup_folder_lost`).
-Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now) async {
+/// [force] backs up even without new sheets (a folder was just picked).
+Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now, {bool force = false}) async {
   if (exclusiveBusy) return false;
   var wrote = false;
   await runExclusive(() async {
     final dir = Directory('${temp.path}/auto-backup');
     try {
       final uri = await db.getPref('backup_folder_uri');
-      if (uri == null || (await db.backupState()).sheetsSince == 0) return;
+      if (uri == null || !force && (await db.backupState()).sheetsSince == 0) return;
       final began = DateTime.now();
       if (await dir.exists()) await dir.delete(recursive: true);
       await dir.create(recursive: true);
@@ -55,7 +57,7 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
         await folder.delete(uri, backupsSub, name);
       }
-      await db.markBackedUp(at: began);
+      await db.markBackedUp(at: began, inFolder: true);
       await db.setPref('backup_folder_lost', '');
       wrote = true;
     } on FolderLost {
