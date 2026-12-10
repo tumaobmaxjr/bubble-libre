@@ -1,0 +1,125 @@
+import 'dart:io';
+
+import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../fake_backup_folder.dart';
+import 'harness.dart';
+
+/// Frames until the progress dialog is gone.
+Future<void> untilIdle(WidgetTester tester) async {
+  for (var i = 0; i < 20 && (i == 0 || find.byType(CircularProgressIndicator).evaluate().isNotEmpty); i++) {
+    await frames(tester);
+  }
+  await settle(tester);
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  late Directory tmp;
+  late FakeBackupFolder folder;
+  late String? picked;
+  setUp(() {
+    tmp = Directory.systemTemp.createTempSync('backup_folder_settings');
+    folder = FakeBackupFolder();
+    picked = null;
+  });
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  Future<dynamic> open(WidgetTester tester, {Map<String, String> prefs = const {}}) async {
+    final db = testDb(tester);
+    await tester.runAsync(() async {
+      for (final e in prefs.entries) {
+        await db.setPref(e.key, e.value);
+      }
+    });
+    await pumpScreen(tester, db, const SettingsScreen(), height: 2000, overrides: [
+      backupFolderProvider.overrideWithValue(folder),
+      tempDirProvider.overrideWithValue(() async => tmp),
+      pickBackupProvider.overrideWithValue(() async => picked),
+    ]);
+    return db;
+  }
+
+  const set = {'backup_folder_uri': 'content://x', 'backup_folder_name': 'Documents'};
+  const names = ['BubbleLibre backup 2026-12-09.xlsx', 'BubbleLibre backup 2026-12-10.xlsx'];
+
+  testWidgets('not set: says so, with the note about the phone', (tester) async {
+    await open(tester);
+    expect(find.text('Backup folder'), findsOneWidget);
+    expect(find.text('Not set. Pick one and backups happen by themselves.'), findsOneWidget);
+    expect(find.text('A backup on this phone is lost with the phone. Copy it to a computer or Drive now and then.'), findsOneWidget);
+  });
+
+  testWidgets('picking saves the folder and shows its name', (tester) async {
+    folder.pickResult = (uri: 'content://x', name: 'Documents');
+    final db = await open(tester, prefs: {'backup_folder_lost': '1'});
+    await tester.tap(find.text('Backup folder'));
+    await settle(tester);
+    expect(find.text('Documents'), findsOneWidget);
+    expect(await tester.runAsync(() => db.getPref('backup_folder_uri')), 'content://x');
+    expect(find.text('Folder not found. Pick it again.'), findsNothing);
+  });
+
+  testWidgets('lost: says to pick it again', (tester) async {
+    await open(tester, prefs: {...set, 'backup_folder_lost': '1'});
+    expect(find.text('Folder not found. Pick it again.'), findsOneWidget);
+  });
+
+  testWidgets('the row reads as one label', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester, prefs: set);
+    expect(find.bySemanticsLabel(RegExp('Backup folder, Documents')), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('Restore offers the folder newest first, then Choose another file', (tester) async {
+    folder.files['Backups'] = {for (final n in [...names, 'BubbleLibre backup 2026-12-10.xlsx.partial', 'notes.xlsx']) n: [1, 2, 3]};
+    await open(tester, prefs: set);
+    await tester.tap(find.text('Restore from a file'));
+    await settle(tester);
+    expect(find.text('Dec 10, 2026'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Dec 10, 2026')).dy, lessThan(tester.getTopLeft(find.text('Dec 9, 2026')).dy));
+    expect(find.text('Choose another file'), findsOneWidget);
+    expect(find.textContaining('partial'), findsNothing);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/restore_sheet.png'));
+    await tester.tap(find.text('Dec 10, 2026'));
+    await untilIdle(tester);
+    expect(folder.copyOuts.single.name, names[1]);
+    expect(folder.copyOuts.single.dest, startsWith(tmp.path));
+    expect(find.text('That file is not a BubbleLibre backup. Nothing was changed.'), findsOneWidget);
+  });
+
+  testWidgets('a folder that is gone while copying is marked lost', (tester) async {
+    folder.files['Backups'] = {names[1]: [1]};
+    final db = await open(tester, prefs: set);
+    await tester.tap(find.text('Restore from a file'));
+    await settle(tester);
+    folder.lost = true;
+    await tester.tap(find.text('Dec 10, 2026'));
+    await untilIdle(tester);
+    expect(find.text('Folder not found. Pick it again.'), findsWidgets);
+    expect(await tester.runAsync(() => db.getPref('backup_folder_lost')), '1');
+  });
+
+  testWidgets('another copy error says to try again', (tester) async {
+    folder.files['Backups'] = {names[1]: [1]};
+    await open(tester, prefs: set);
+    await tester.tap(find.text('Restore from a file'));
+    await settle(tester);
+    folder.ioError = true;
+    await tester.tap(find.text('Dec 10, 2026'));
+    await untilIdle(tester);
+    expect(find.text('Could not open that backup. Try again.'), findsOneWidget);
+  });
+
+  testWidgets('no backups in the folder goes straight to the file picker', (tester) async {
+    await open(tester, prefs: set);
+    await tester.tap(find.text('Restore from a file'));
+    await settle(tester);
+    expect(find.text('Choose another file'), findsNothing); // picker returned null: nothing happens
+  });
+}

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
+import '../data/auto_backup.dart';
+import '../data/backup_folder.dart';
 import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
 import '../app_version.dart';
@@ -18,6 +20,7 @@ import '../widgets/brand_mark.dart';
 import '../widgets/gradebook_sheet.dart';
 import '../widgets/link_row.dart';
 import '../widgets/page.dart';
+import '../widgets/restore_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/paper_switch.dart';
 import '../widgets/app_bottom_bar.dart';
@@ -36,10 +39,44 @@ class SettingsScreen extends ConsumerWidget {
         final db = ref.read(dbProvider);
         final tempDir = ref.read(tempDirProvider);
         final freeSpace = ref.read(freeSpaceProvider);
-        Directory? unpacked;
+        final folder = ref.read(backupFolderProvider);
+        Directory? unpacked, copied;
         try {
-          final picked = await ref.read(pickBackupProvider)();
-          if (picked == null || !context.mounted) return;
+          // The folder's own backups come first; a lost folder, an empty one or a failure goes to the file picker.
+          final folderUri = await db.getPref('backup_folder_uri');
+          var names = <String>[];
+          if (folderUri != null && await db.getPref('backup_folder_lost') != '1') {
+            try {
+              names = (await folder.list(folderUri, 'Backups')).where(_dated.hasMatch).toList();
+            } catch (_) {}
+          }
+          if (!context.mounted) return;
+          final chosen = names.isEmpty ? '' : await showRestoreSheet(context, names);
+          if (chosen == null || !context.mounted) return;
+          final String? chosenPath;
+          if (chosen.isEmpty) {
+            chosenPath = await ref.read(pickBackupProvider)();
+          } else {
+            // Not in restoring-backup: unpacking clears that folder, and the copy is what gets unpacked.
+            final dir = copied = Directory('${(await tempDir()).path}/restoring-copy');
+            try {
+              chosenPath = await withProgress(navigator, 'Checking the file…', () async {
+                if (await dir.exists()) await dir.delete(recursive: true);
+                await dir.create(recursive: true);
+                await folder.copyOut(folderUri!, 'Backups', chosen, '${dir.path}/$chosen');
+                return '${dir.path}/$chosen';
+              });
+            } on FolderLost {
+              await db.setPref('backup_folder_lost', '1');
+              say('Folder not found. Pick it again.');
+              return;
+            } catch (_) {
+              say('Could not open that backup. Try again.');
+              return;
+            }
+          }
+          if (chosenPath == null || !context.mounted) return;
+          final picked = chosenPath;
           var path = picked;
           var noBackupInside = false;
           final ({int quizzes, int sheets})? held;
@@ -110,9 +147,29 @@ class SettingsScreen extends ConsumerWidget {
           } catch (_) {} // the next launch tries again
           try {
             await unpacked?.delete(recursive: true);
+            await copied?.delete(recursive: true);
           } catch (_) {} // the next launch clears it
         }
       });
+
+  Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
+    final db = ref.read(dbProvider), folder = ref.read(backupFolderProvider), tempDir = ref.read(tempDirProvider);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    try {
+      final picked = await folder.pick();
+      if (picked == null) return;
+      await db.setPref('backup_folder_uri', picked.uri);
+      await db.setPref('backup_folder_name', picked.name);
+      await db.setPref('backup_folder_lost', '');
+    } catch (_) {
+      return; // permission refused (FolderLost) or the picker failed: nothing changes
+    }
+    if (!context.mounted) return;
+    final temp = await tempDir();
+    if (!context.mounted) return;
+    // Backs up now when sheets are not in a backup yet; runAutoBackup does nothing otherwise.
+    await withProgress(navigator, 'Making the backup…', () => runAutoBackup(db, folder, temp, DateTime.now()));
+  }
 
   Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
     final paper = await showPaperSheet<String>(context, (context) {
@@ -147,9 +204,14 @@ class SettingsScreen extends ConsumerWidget {
       bottomBar: const AppBottomBar(),
       body: Live(
         load: (db) async =>
-            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty),
-        builder: (context, (FeedbackMode, String?, BackupState, bool) data) {
-          final (mode, chosenPaper, backup, hasClasses) = data;
+            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty, await db.getPref('backup_folder_name') ?? ''),
+        builder: (context, (FeedbackMode, String?, BackupState, bool, String) data) {
+          final (mode, chosenPaper, backup, hasClasses, folderName) = data;
+          final folderSays = backup.folderLost
+              ? 'Folder not found. Pick it again.'
+              : backup.folderSet
+                  ? folderName
+                  : 'Not set. Pick one and backups happen by themselves.';
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -215,6 +277,21 @@ class SettingsScreen extends ConsumerWidget {
                       style: sheetText(14, color: p.ink)),
                 ),
               ]),
+            ),
+            RuledList(rows: [
+              RuledRow(
+                gap: 14,
+                leading: IconTile(BoardIcons.folder),
+                title: title('Backup folder', say: 'Backup folder, $folderSays'),
+                subtitleGap: 2,
+                subtitle: ExcludeSemantics(child: small(folderSays)),
+                trailing: chevron(),
+                onTap: () => _pickFolder(context, ref),
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 12),
+              child: small('A backup on this phone is lost with the phone. Copy it to a computer or Drive now and then.'),
             ),
             RuledList(rows: [
               RuledRow(
@@ -317,6 +394,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
+final _dated = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
 const _eyebrow = EdgeInsets.fromLTRB(gutter, 24, gutter, 8);
 
 /// Light, Dark or System: a soft pill with 48 high choices, 14/700 with an icon.
