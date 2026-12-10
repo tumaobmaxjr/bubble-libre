@@ -67,3 +67,16 @@ BubbleLibre/
 
 ## Status
 Approved by the owner, 2026-12-10. Plan: `docs/superpowers/plans/2026-12-10-auto-backup.md`.
+
+## Addendum, 2026-12-10: "Save to a folder", read-only (owner, after the Realme test)
+- The owner found four look-alike backup rows confusing, and asked for "sync". We settled on one direction only: most
+  teachers keep their own Excel gradebooks and will read and copy from ours, or type. The file is not for editing, and
+  nothing in it comes back to the app. Two-way sync is out of scope.
+- Settings, "Your data": **Save to a folder** (the folder row), then **Restore**. A new "More ways" section below holds
+  **Share a backup file** (was "Back up everything") and **Export gradebook**.
+- The folder row's second line says `Last saved: today` (yesterday, N days ago) when the last mark came from the folder.
+- Note under the row: `The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.`
+- `Gradebook.xlsx` in the folder: every tab protected (cells can be selected and copied, not edited; no password: it
+  guards against accidents, not people), and a first line on each tab: `Made by BubbleLibre. To change a score,
+  change it in the app; this file is rewritten each time.`
+- To check on the Realme: whether Google Sheets keeps the protection.

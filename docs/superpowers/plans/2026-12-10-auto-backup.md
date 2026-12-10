@@ -259,3 +259,36 @@
   Also check whether Google Drive is offered in the folder picker, and write the answer in the spec.
 - [ ] **Step 3:** In `CHANGELOG.md` under Unreleased: `Pick a folder once in Settings: each time you leave the app with new sheets, it saves a backup and the gradebook there, and keeps the last 10 backups.`
 - [ ] **Step 4:** Publish an as-built board on the canvas. Open a bubblelibre-website issue (backups and Settings changed; list the goldens touched). Commit, merge into `dev` with the owner's OK, then push.
+
+### Task 6: "Save to a folder", and a read-only gradebook (addendum)
+
+**Files:**
+- Modify: `app/lib/data/xlsx_writer.dart` (`workbookParts` / tab XML: optional sheet protection)
+- Modify: `app/lib/data/gradebook_xlsx.dart` (`gradebookXlsx` gains `{bool locked = false}`: protection plus the first-line note)
+- Modify: `app/lib/data/auto_backup.dart` (the folder gradebook is written with `locked: true`; Export gradebook stays unlocked)
+- Modify: `app/lib/data/backup_reminder.dart` (`lastSavedLine`), `app/lib/screens/settings_screen.dart` (rows and sections)
+- Test: `app/test/data/gradebook_xlsx_test.dart`, `app/test/data/backup_reminder_test.dart`, `app/test/screens/backup_folder_settings_test.dart`, and the Settings goldens
+
+**Interfaces:**
+- `Future<List<int>> gradebookXlsx(List<ClassGradebook> books, {String? school, String? teacher, required DateTime now, bool locked = false})`
+- `String lastSavedLine(BackupState s, DateTime now)` gives `Last saved: today` / `yesterday` / `N days ago`.
+
+- [ ] **Step 1: Write the failing tests**
+  - Locked workbook:
+    - every `xl/worksheets/sheet*.xml` has `<sheetProtection sheet="1"` with no password attribute;
+    - edits are blocked;
+    - selecting locked and unlocked cells is allowed (`selectLockedCells`/`selectUnlockedCells` absent or "0");
+    - the first row of each tab contains `Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.`
+  - Unlocked: neither the protection nor the note appears, and the output is the same as today.
+  - `runAutoBackup` writes a locked gradebook.
+  - Settings:
+    - the rows read `Save to a folder` and `Restore`, then the eyebrow `More ways` with `Share a backup file` and `Export gradebook`;
+    - the folder row's second line is `Last saved: today` after a folder run;
+    - the note reads exactly as in the spec addendum.
+- [ ] **Step 2: Run them to see them fail**
+- [ ] **Step 3: Implement**
+  - Keep every existing behaviour of the rows: only titles, order and section change.
+  - The `Backup folder` title becomes `Save to a folder`, and its semantics label follows.
+  - The lost and not-set subtitles stay as they are.
+- [ ] **Step 4: Run the focused tests, regenerate the Settings goldens and look at them, then run `flutter test` and `flutter analyze`**
+- [ ] **Step 5: Commit** `feat(app): Save to a folder, with a gradebook that is for reading and copying`
