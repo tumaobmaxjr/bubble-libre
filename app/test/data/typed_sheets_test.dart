@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:bubblelibre/data/class_dashboard.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/stats.dart';
@@ -88,14 +89,57 @@ void main() {
       expect(await db.typedResultFor(quiz, ana), isNull);
       final id = await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, score: 18, reason: 'oral');
       await db.updateTypedSheet(id, score: 12);
-      final r = (await db.typedResultFor(quiz, ana))!;
-      expect((r.id, r.typedScore, r.typedReason), (id, 12, null));
+      var r = (await db.typedResultFor(quiz, ana))!;
+      expect((r.id, r.typedScore, r.typedReason), (id, 12, 'oral')); // the reason stays unless passed
+      await db.updateTypedSheet(id, reason: const Value(null));
+      r = (await db.typedResultFor(quiz, ana))!;
+      expect((r.typedScore, r.typedReason), (12, null));
       expect((await db.sheetsFor(quiz)).length, 1); // editing never makes a new try
     });
 
     test('exactly one of answers and score', () async {
       expect(() => db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana), throwsArgumentError);
       expect(() => db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, score: 1, responses: {}), throwsArgumentError);
+    });
+  });
+
+  test('one typed answer on a 20-question quiz scores out of 20; Edit answers keeps the reason and fills the rest', () async {
+    final id = await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, responses: {'q1': 'A'}, reason: 'lost');
+    var v = (await views(quiz)).single;
+    expect((v.score, v.grade!.maxScore, v.percent), (1, 20, 5));
+    await db.updateTypedSheet(id, responses: {'q1': 'A', 'q2': 'A'});
+    v = (await views(quiz)).single;
+    expect((v.score, v.grade!.maxScore, v.typedReason), (2, 20, 'lost'));
+  });
+
+  test('updateTypedSheet does not switch kinds', () async {
+    final scoreId = await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, score: 18);
+    await expectLater(db.updateTypedSheet(scoreId, responses: _answers(20, 3)), throwsArgumentError);
+    final ben = await db.addStudent(classListId: cls, studentId: '2', name: 'Ben');
+    final answersId = await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ben, responses: _answers(20, 3));
+    await expectLater(db.updateTypedSheet(answersId, score: 5), throwsArgumentError);
+  });
+
+  group('a class with a scan and a typed result for its two students', () {
+    setUp(() async {
+      final ben = await db.addStudent(classListId: cls, studentId: '2', name: 'Ben');
+      await db.setQuizClasses(quiz, [cls]);
+      await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ben, responsesJson: jsonEncode(_answers(20, 14)), flagsJson: '[]', resolvedJson: '{}');
+      await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, score: 18);
+    });
+
+    test('is finished: nothing still to scan, not on Home\'s go-on card, 1 scanned', () async {
+      final q = (await quizSummaries(db)).single;
+      final c = q.classes.single;
+      expect((c.scanned, c.total, c.left, c.unfinished), (1, 2, 0, false));
+      expect(classToGoOn(q), isNull);
+      expect(inProgress([q]), isNull);
+    });
+
+    test('the dashboard counts 1 scanned and is Done', () async {
+      final s = summarize(await views(quiz), 2, 70);
+      expect((s.scanned, s.notScanned, s.done(newerQuizExists: false)), (1, 0, true));
+      expect(s.scannedText(newerQuizExists: false), '1 of 2 scanned');
     });
   });
 
@@ -150,6 +194,14 @@ void main() {
   test('typedScoreStep is the smallest item weight', () {
     expect(typedScoreStep(_key(20)), 1);
     expect(typedScoreStep(_key(20, last: 0.5)), 0.5);
-    expect(typedScoreStep({'questions': {'q1': {'answer': 'A', 'points': 2}, 'q2': {'answer': 'B', 'points': 3}}}), 2);
+    expect(typedScoreStep({'questions': {'q1': {'answer': 'A', 'points': 2}, 'q2': {'answer': 'B', 'points': 3}}}), 1);
+    expect(typedScoreStep({'questions': {'q1': {'answer': 'A', 'points': 2}, 'q2': {'answer': 'B', 'points': 4}}}), 2);
+    expect(typedScoreStep({'questions': {'q1': {'answer': 'A', 'points': 0.5}, 'q2': {'answer': 'B', 'points': 0.5}}}), 0.5);
+  });
+
+  test('typedScoreStep is 0.01 with a partial-credit question', () {
+    for (final rule in ['partial', 'per_position']) {
+      expect(typedScoreStep({'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': ['A', 'B'], 'scoring': rule}}}), 0.01);
+    }
   });
 }

@@ -29,7 +29,7 @@ class DashboardData {
   static const hardTarget = 75;
 
   /// The newest quiz with a sheet, else the newest.
-  QuizEntry? get latest => quizzes.where((q) => q.summary.scanned + q.summary.toCheck > 0).lastOrNull ?? quizzes.lastOrNull;
+  QuizEntry? get latest => quizzes.where((q) => q.summary.withResult + q.summary.toCheck > 0).lastOrNull ?? quizzes.lastOrNull;
 }
 
 Future<DashboardData> loadDashboard(AppDb db, int classListId) async {

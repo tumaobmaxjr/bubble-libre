@@ -6,7 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:drift/native.dart';
 
-import '../sheet/template.dart' show markerBlock;
+import '../sheet/template.dart' show Template, markerBlock;
 import 'backup_reminder.dart' show BackupState, PlaceState;
 
 part 'db.g.dart';
@@ -811,21 +811,35 @@ class AppDb extends _$AppDb {
     return transaction(() async {
       final root = (await getQuiz(quizId))?.retakeOf ?? quizId;
       await (delete(studentMarks)..where((m) => m.quizId.equals(root) & m.studentRowId.equals(studentRowId))).go();
+      final all = responses == null ? <String, Object?>{} : await _everyQuestion(quizId, responses);
       final id = await addSheet(
-          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(responses ?? {}), flagsJson: '[]', resolvedJson: '{}');
+          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}');
       await (update(sheets)..where((s) => s.id.equals(id)))
           .write(SheetsCompanion(typed: const Value(true), typedScore: Value(score), typedReason: Value(reason)));
       return id;
     });
   }
 
-  /// Changes a typed result's answers or score, and sets its reason (null clears it). The same sheet: never a new try.
-  Future<void> updateTypedSheet(int sheetId, {Map<String, Object?>? responses, double? score, String? reason}) =>
-      (update(sheets)..where((s) => s.id.equals(sheetId) & s.typed.equals(true))).write(SheetsCompanion(
-        responsesJson: responses == null ? const Value.absent() : Value(jsonEncode(responses)),
-        typedScore: score == null ? const Value.absent() : Value(score),
-        typedReason: Value(reason),
-      ));
+  /// Changes a typed result's answers or score, and its reason when [reason] is given (`Value(null)` clears it). The same sheet:
+  /// never a new try. Throws [ArgumentError] on answers for a typed score or a score for typed answers.
+  Future<void> updateTypedSheet(int sheetId, {Map<String, Object?>? responses, double? score, Value<String?> reason = const Value.absent()}) =>
+      transaction(() async {
+        final row = await (select(sheets)..where((s) => s.id.equals(sheetId) & s.typed.equals(true))).getSingle();
+        final isScore = row.typedScore != null;
+        if ((responses != null && isScore) || (score != null && !isScore)) throw ArgumentError('a typed result keeps its kind');
+        await (update(sheets)..where((s) => s.id.equals(sheetId))).write(SheetsCompanion(
+          responsesJson: responses == null ? const Value.absent() : Value(jsonEncode(await _everyQuestion(row.quizId, responses))),
+          typedScore: score == null ? const Value.absent() : Value(score),
+          typedReason: reason,
+        ));
+      });
+
+  /// [responses] with every question of the quiz's sheet, blank (null) where none was given: grading only counts what is there.
+  Future<Map<String, Object?>> _everyQuestion(int quizId, Map<String, Object?> responses) async {
+    final quiz = (await getQuiz(quizId))!;
+    final t = Template.fromJson(jsonDecode(quiz.templateJson) as Map<String, dynamic>);
+    return {for (final q in t.questions) if (q.answerType != 'code') q.id: null, ...responses};
+  }
 
   /// The student's typed result on this quiz itself, the newest; null if none.
   Future<SheetRow?> typedResultFor(int quizId, int studentRowId) => (select(sheets)

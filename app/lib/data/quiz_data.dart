@@ -177,13 +177,16 @@ List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
 
-/// The step of a typed score: the smallest weight of a scored item, 1 with none.
+/// The step of a typed score: the greatest common divisor of the scored items' weights (1 with none), or 0.01 when a question
+/// gives partial credit, so any total to 2 decimals can be reached.
 double typedScoreStep(Map<String, dynamic> key) {
-  final weights = [
-    for (final q in ((key['questions'] ?? {}) as Map).values)
-      if ((q as Map)['scoring'] != 'record_only') ((q['points'] ?? 1) as num).toDouble()
+  final questions = ((key['questions'] ?? {}) as Map).values.cast<Map>();
+  if (questions.any((q) => q['scoring'] == 'partial' || q['scoring'] == 'per_position')) return 0.01;
+  final hundredths = [
+    for (final q in questions)
+      if (q['scoring'] != 'record_only') (((q['points'] ?? 1) as num) * 100).round()
   ];
-  return weights.isEmpty ? 1 : weights.reduce((a, b) => b < a ? b : a);
+  return hundredths.isEmpty ? 1 : hundredths.reduce((a, b) => a.gcd(b)) / 100;
 }
 
 /// The most a sheet can score on [key].
@@ -228,17 +231,21 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
 /// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
 /// sheets with something left to check.
 class ClassProgress {
-  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck, this.noStudents = false})
+  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck, int? withResult, this.noStudents = false})
       : id = list.id,
-        name = list.name;
+        name = list.name,
+        withResult = withResult ?? scanned;
   final ClassList list;
   final int id, scanned, total, toCheck;
+
+  /// Students on the list with a result, scanned or typed: what is left to scan is counted from it.
+  final int withResult;
 
   /// Nobody on the class list.
   final bool noStudents;
   final String name;
 
-  int get left => total > scanned ? total - scanned : 0;
+  int get left => total > withResult ? total - withResult : 0;
   bool get unfinished => left > 0 || toCheck > 0;
 }
 
@@ -345,6 +352,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
           ClassProgress(
             list: list,
             scanned: scannedStudents(sheets.where((s) => s.row.classListId == id)),
+            withResult: studentsWithResult(sheets.where((s) => s.row.classListId == id)),
             total: totalOf(id),
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
             noStudents: onList[id] == null,

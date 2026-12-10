@@ -91,6 +91,9 @@ List<SheetView> countedSheets(List<SheetView> sheets, String? rule) {
 /// How many students on the list have a scanned sheet: 2 tries are 1 scanned, and a typed result is not a scan.
 int scannedStudents(Iterable<SheetView> sheets) => {for (final s in sheets) if (s.onList && !s.typed) s.student!.id}.length;
 
+/// How many students on the list have a result, scanned or typed.
+int studentsWithResult(Iterable<SheetView> sheets) => {for (final s in sheets) if (s.onList) s.student!.id}.length;
+
 /// May this unmatched sheet be [s]'s: unread or read as their ID? The report then says "Sheet not matched", not "Missed" or marked.
 bool mayBeTheirs(Iterable<SheetView> classSheets, Student s) => classSheets.any((c) {
       final read = clearlyReadId(c.row);

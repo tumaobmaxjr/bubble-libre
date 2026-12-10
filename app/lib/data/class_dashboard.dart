@@ -124,6 +124,7 @@ class ClassQuizSummary {
   const ClassQuizSummary({
     required this.total,
     required this.scanned,
+    int? withResult,
     required this.toCheck,
     required this.counted,
     required this.passed,
@@ -132,7 +133,7 @@ class ClassQuizSummary {
     this.scoredAverage,
     this.marked = 0,
     this.retake = false,
-  });
+  }) : withResult = withResult ?? scanned;
 
   /// Students on the class list, less the [marked] ones.
   final int total;
@@ -140,8 +141,11 @@ class ClassQuizSummary {
   /// Students excused or exempt with no sheet: in neither [total] nor [scanned].
   final int marked;
 
-  /// Sheets matched to a student on the list.
+  /// Students on the list with a scanned sheet: the "N of M scanned" counter.
   final int scanned;
+
+  /// Students on the list with a result, scanned or typed: Not scanned, Done and absent count from it.
+  final int withResult;
 
   /// Sheets with something left to check, which have no score yet.
   final int toCheck;
@@ -175,12 +179,12 @@ class ClassQuizSummary {
 
   int get below => counted - passed;
 
-  int get notScanned => total > scanned ? total - scanned : 0;
+  int get notScanned => total > withResult ? total - withResult : 0;
 
   /// Done: nothing left to check, nothing waiting for a key, a sheet from someone, and either every student has
   /// a sheet or a newer quiz with a sheet from the class exists, so the rest are absent.
   bool done({required bool newerQuizExists}) =>
-      !onlyMoved && toCheck == 0 && unscored == 0 && scanned > 0 && (notScanned == 0 || newerQuizExists);
+      !onlyMoved && toCheck == 0 && unscored == 0 && withResult > 0 && (notScanned == 0 || newerQuizExists);
 
   /// "Absent" is only said of a Done quiz.
   int absent({required bool newerQuizExists}) => done(newerQuizExists: newerQuizExists) ? notScanned : 0;
@@ -204,7 +208,8 @@ ClassQuizSummary summarize(List<SheetView> sheets, int total, int passPercent, {
   return ClassQuizSummary(
     total: total - marked,
     marked: marked,
-    scanned: byStudent.length,
+    scanned: byStudent.values.where((t) => t.any((s) => !s.typed)).length,
+    withResult: byStudent.length,
     toCheck: sheets.where((s) => s.toCheck > 0).length,
     counted: st.counted,
     passed: st.passed,
