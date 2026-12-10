@@ -124,7 +124,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
         // a typed result is not a scan: it is said after the count, so a quiz everyone has a result for doesn't look unfinished
-        final typed = studentsWithResult(tries) - scannedStudents(tries);
+        final typed = typedOnly(studentsWithResult(tries), scannedStudents(tries));
         final q = foldName(_search.text.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
         final checking = [for (final r in v.rows) if (r.check != null) r]; // the To check filter's rows
@@ -173,7 +173,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                           excludeSemantics: true,
                           child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
                             BoardIcons.scan(size: 16, color: p.muted),
-                            Text('$matched/${students.length}${typed > 0 ? ' · $typed typed' : ''}', style: sheetText(14, color: p.muted)),
+                            Text('$matched/${students.length}${typedSuffix(typed)}', style: sheetText(14, color: p.muted)),
                           ]),
                         ),
                       ]),

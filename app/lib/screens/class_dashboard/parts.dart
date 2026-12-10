@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/tries.dart';
 
 import '../../data/class_dashboard.dart';
 import '../../data/db.dart';
@@ -29,7 +30,7 @@ class ProgressPill extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: 'Scanning, $scanned of $total${typed > 0 ? ', $typed typed' : ''}',
         excludeSemantics: true,
-        child: StatusPill('$scanned/$total${typed > 0 ? ' · $typed typed' : ''}', icon: BoardIcons.halfCircle),
+        child: StatusPill('$scanned/$total${typedSuffix(typed)}', icon: BoardIcons.halfCircle),
       );
 }
 
@@ -52,7 +53,7 @@ class QuizPills extends StatelessWidget {
       if (s.done(newerQuizExists: e.newerExists))
         const DonePill()
       else if (progress)
-        ProgressPill(s.scanned, s.total, typed: s.withResult - s.scanned),
+        ProgressPill(s.scanned, s.total, typed: s.typed),
       if (s.toCheck > 0) toCheckPill(s.toCheck),
     ]);
   }

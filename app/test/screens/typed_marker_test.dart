@@ -1,5 +1,7 @@
 import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
 import 'package:bubblelibre/screens/class_list_screen.dart';
+import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:flutter/material.dart' show Brightness;
@@ -35,6 +37,21 @@ void main() {
     expect(find.bySemanticsLabel('1 of 2 sheets scanned, 1 typed'), findsOneWidget);
     expect(find.text('1/2 · 1 typed'), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('the quiz screen strip says typed in words on screen, and the class row too', (tester) async {
+    final db = await setUp(tester);
+    await pumpScreen(tester, db, QuizScreen(quizId: quiz));
+    expect(find.text('Scanned · 1 typed'), findsOneWidget);
+    expect(find.text('1/2 · 1 typed'), findsOneWidget);
+  });
+
+  testWidgets('the dashboard Quizzes tab counter says typed', (tester) async {
+    final db = await setUp(tester);
+    await pumpScreen(tester, db, ClassListScreen(classListId: list));
+    await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text('Quizzes')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 of 2 scanned · 1 typed'), findsOneWidget);
   });
 
   testWidgets('the student report row says typed', (tester) async {

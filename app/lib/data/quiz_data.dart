@@ -258,7 +258,7 @@ class ClassProgress {
   final String name;
 
   /// Students with a typed result and no scan: a count shown after the scanned one.
-  int get typed => withResult - scanned;
+  int get typed => typedOnly(withResult, scanned);
 
   int get left => total > withResult ? total - withResult : 0;
   bool get unfinished => left > 0 || toCheck > 0;
@@ -359,7 +359,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         name: lists[last.classListId]?.name ?? '',
         scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
         total: totalOf(last.classListId),
-        typed: studentsWithResult(sheets.where((s) => s.row.classListId == last.classListId)) - scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
+        typed: typedOnly(studentsWithResult(sheets.where((s) => s.row.classListId == last.classListId)), scannedStudents(sheets.where((s) => s.row.classListId == last.classListId))),
       );
     }
     out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
@@ -382,7 +382,7 @@ String todo(QuizSummary q) {
   if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
   if (q.quiz.keyJson == null) return 'Answer key not set';
   final c = q.latestClass;
-  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned${c.typed > 0 ? ' · ${c.typed} typed' : ''}';
+  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned${typedSuffix(c.typed)}';
 }
 
 /// The class to go on with: the unfinished one scanned last, else the first with no sheets yet. Null if all are finished.

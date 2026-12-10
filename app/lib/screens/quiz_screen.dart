@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -225,7 +226,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
                       scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
-                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
+                      scannedLabel: 'Scanned${typedSuffix(typed)}',
+      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),
@@ -285,7 +287,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                   semanticsLabel: '${c.scanned} of ${c.total} scanned${c.typed > 0 ? ', ${c.typed} typed' : ''}${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
                                 ),
                               ),
-                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}${c.typed > 0 ? ' · ${c.typed} typed' : ''}', style: sheetText(12, color: p.muted))),
+                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}${typedSuffix(c.typed)}', style: sheetText(12, color: p.muted))),
                             ]),
                           ),
                           trailing: !has
@@ -431,12 +433,13 @@ class _Strip extends StatelessWidget {
     this.keyMissing = false,
     required this.scanned,
     required this.scannedSay,
+    required this.scannedLabel,
     required this.toCheck,
     required this.onKey,
     required this.onCheck,
   });
 
-  final String answerKey, scanned, scannedSay;
+  final String answerKey, scanned, scannedSay, scannedLabel;
   final bool keyMissing;
   final int toCheck;
   final VoidCallback onKey;
@@ -484,7 +487,7 @@ class _Strip extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true, color: keyMissing ? p.red : null)),
           line,
-          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
+          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, scannedLabel, scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
           line,
           Expanded(
               child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),

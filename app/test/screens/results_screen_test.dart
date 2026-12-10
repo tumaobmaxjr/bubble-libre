@@ -111,7 +111,7 @@ void main() {
     await tester.tap(find.byTooltip('Export results'));
     await settle(tester);
     expect(shared.single.$2, 'Math Quiz 3, Grade 8 Rizal.csv');
-    expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,try,counts,Typed,q1,'));
+    expect(shared.single.$1, startsWith('name,student_id,score,max_score,percent,status,try,counts,q1,'));
     expect(find.text('CSV shared'), findsOneWidget);
     handle.dispose();
   });

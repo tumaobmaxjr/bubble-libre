@@ -189,10 +189,13 @@ class ClassQuizSummary {
   /// "Absent" is only said of a Done quiz.
   int absent({required bool newerQuizExists}) => done(newerQuizExists: newerQuizExists) ? notScanned : 0;
 
+  /// Students with a typed result and no scan.
+  int get typed => typedOnly(withResult, scanned);
+
   /// "40 of 40 scanned", or "38 scanned, 2 absent" once Done.
   String scannedText({required bool newerQuizExists}) {
     final gone = absent(newerQuizExists: newerQuizExists);
-    return gone > 0 ? '$scanned scanned, $gone absent' : '$scanned of $total scanned';
+    return gone > 0 ? '$scanned scanned, $gone absent${typedSuffix(typed)}' : '$scanned of $total scanned${typedSuffix(typed)}';
   }
 }
 

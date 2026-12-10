@@ -139,7 +139,7 @@ void main() {
     test('the dashboard counts 1 scanned and is Done', () async {
       final s = summarize(await views(quiz), 2, 70);
       expect((s.scanned, s.notScanned, s.done(newerQuizExists: false)), (1, 0, true));
-      expect(s.scannedText(newerQuizExists: false), '1 of 2 scanned');
+      expect(s.scannedText(newerQuizExists: false), '1 of 2 scanned · 1 typed');
     });
   });
 

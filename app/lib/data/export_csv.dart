@@ -22,7 +22,7 @@ String resultsCsv(List<SheetView> sheets, Template t, {List<SheetView>? family, 
   final questions = [for (final q in t.questions) if (q.answerType != 'code') q.id];
   String cell(Object? r) => _text(switch (r) { null => '', List l => l.join('|'), _ => '$r' });
   return Csv().encode([
-    ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', 'Typed', ...questions],
+    ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', ...questions, 'Typed'],
     for (final s in byName(sheets))
       [
         _text(s.student == null ? '' : s.name),
@@ -33,8 +33,8 @@ String resultsCsv(List<SheetView> sheets, Template t, {List<SheetView>? family, 
         s.status,
         number[s.row.id] ?? 1,
         counted.contains(s.row.id) ? 'yes' : 'no',
-        s.typed ? 'yes' : '',
         for (final q in questions) s.openFlags.any((f) => f.questionId == q) ? 'REVIEW' : cell(s.responses[q]),
+        s.typed ? 'yes' : '',
       ]
   ]);
 }

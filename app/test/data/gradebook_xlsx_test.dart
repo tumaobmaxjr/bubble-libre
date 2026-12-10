@@ -294,4 +294,15 @@ print(json.dumps({"tabs": wb.sheetnames, "cols": ws.max_column, "frozen": ws.fre
     expect(all.last, ['\u270E Typed: Cruz, Ana (Quiz 3)']);
     expect(all.expand((r) => r).where((c) => c.contains('Typed')).length, 1); // none for Reyes's scan
   });
+
+  test('the locked folder workbook keeps its first-row note and also lists the typed cells below the table', () async {
+    final cls = await db.addClassList('Grade 8');
+    final ana = await student(db, cls, '004217', 'Cruz, Ana');
+    final q = await quiz(db, 'Quiz 3', cls, DateTime(2026, 11, 4));
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18);
+    final bytes = Uint8List.fromList(await gradebookXlsx(await gradebooks(db), now: _now, locked: true));
+    final all = rows(bytes);
+    expect(all.first, ['Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.']);
+    expect(all.last, ['\u270E Typed: Cruz, Ana (Quiz 3)']);
+  });
 }

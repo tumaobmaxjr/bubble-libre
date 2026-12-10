@@ -33,7 +33,7 @@ class ClassSummaryCard extends StatelessWidget {
             else
               Row(spacing: 8, children: [
                 Flexible(child: name(p)),
-                if (s.done(newerQuizExists: latest.newerExists)) const DonePill() else ProgressPill(s.scanned, s.total, typed: s.withResult - s.scanned),
+                if (s.done(newerQuizExists: latest.newerExists)) const DonePill() else ProgressPill(s.scanned, s.total, typed: s.typed),
                 const Spacer(),
                 if (s.toCheck > 0) toCheckPill(s.toCheck),
               ]),

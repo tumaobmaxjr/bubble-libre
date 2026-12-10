@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -394,7 +395,7 @@ class _InProgressCard extends StatelessWidget {
                       semanticsLabel: '${cls.scanned} of ${cls.total} sheets scanned${cls.typed > 0 ? ', ${cls.typed} typed' : ''}',
                     ),
                     ExcludeSemantics(
-                      child: Text('${cls.scanned} / ${cls.total} scanned${cls.typed > 0 ? ' · ${cls.typed} typed' : ''}', style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
+                      child: Text('${cls.scanned} / ${cls.total} scanned${typedSuffix(cls.typed)}', style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
                     ),
                   ]),
                 ),
