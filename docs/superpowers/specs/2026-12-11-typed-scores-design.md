@@ -42,7 +42,8 @@ Results › Ana Cruz  (no sheet)
   - Editing the answers regrades the same sheet and never makes a new try.
 - **Typed score.**
   - The value goes from 0 to the quiz's out-of, in steps of the smallest item weight (whole numbers on a
-    1-point-per-item quiz).
+    1-point-per-item quiz). (Ruling after review: the step is the greatest common divisor of the item weights; with a
+    partial-credit rule in the key, any value to 2 decimals.)
   - Passed or Below comes from the quiz's pass mark.
   - It counts in class averages and the score spread. Item analysis skips sheets with no answers.
   - It needs the key, because the out-of comes from it. With no key, Type a score says "Set the answer key first".
