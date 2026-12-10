@@ -1,0 +1,265 @@
+# Automatic backup and gradebook in a folder: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** The teacher picks a folder once. From then on, each time they leave the app with new sheets, the app writes that day's backup and the school year's gradebook into the folder, and keeps the newest 10 backups.
+
+**Architecture:**
+- Pure Dart rules (file names, which backups to prune, the school year) live in `lib/data/auto_backup.dart`.
+- The Android storage calls live in a new `bubblelibre/folder` channel in `MainActivity.kt`. Dart reaches it through a small `BackupFolder` class behind a provider, so tests use an in-memory fake.
+- `runAutoBackup` reuses `writeBackupXlsx` and `gradebookXlsx` unchanged. An `AppLifecycleListener` in `main.dart` runs it when the app is hidden.
+
+**Tech Stack:** Flutter/Dart, drift, Riverpod, Kotlin (`DocumentsContract`, no new dependency).
+
+**Spec:** `docs/superpowers/specs/2026-12-10-auto-backup-design.md`
+
+## Global Constraints
+- No INTERNET permission and no new pub or Gradle dependency.
+- Folder layout inside the picked folder:
+  - `BubbleLibre/Gradebook <YYYY>-<YYYY+1>.xlsx`;
+  - `BubbleLibre/Backups/BubbleLibre backup <YYYY-MM-DD>.xlsx`.
+- The school year starts on June 1. Dec 2026 is `2026-2027`; May 2027 is `2026-2027`; June 2027 is `2027-2028`.
+- Keep the newest 10 backups. Delete only names that match `^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$`.
+- A file is written as `<name>.partial` and renamed over `<name>` only when whole. A half-written file never replaces a good one.
+- It runs only when a folder is set and `sheetsSince > 0`. Afterwards it calls `markBackedUp()`.
+- School and teacher at the top of each tab come from the prefs `backup_school` and `backup_teacher` (blank if unset). The app never asks while leaving.
+- Prefs:
+  - `backup_folder_uri`: the tree URI;
+  - `backup_folder_name`: shown in Settings;
+  - `backup_folder_lost`: `'1'` when a write found no permission or no folder.
+- Copy, exact:
+  - Settings row title: `Backup folder`;
+  - subtitle when not set: `Not set. Pick one and backups happen by themselves.`;
+  - subtitle when set: the folder name;
+  - subtitle when lost: `Folder not found. Pick it again.`;
+  - the last-backup line with a folder: `Last backup: today, on this phone`, and so on for yesterday and `N days ago`;
+  - the note under the row: `A backup on this phone is lost with the phone. Copy it to a computer or Drive now and then.`
+- English UI, as in the rest of the app. Screen-reader labels on every new row.
+
+## Review Focus
+1. **The folder was deleted, or its permission was taken away in Android settings.**
+   - No crash and no error shown while leaving.
+   - `backup_folder_lost` = `'1'`; Settings shows `Folder not found. Pick it again.`; the Home card can show again.
+   - Test in Task 3.
+2. **Leaving the app while a manual backup, restore or export runs, or leaving twice fast.**
+   - The second run does nothing: it goes through `runExclusive`.
+   - Test in Task 3.
+3. **The teacher's own files in `Backups/`, a leftover `.partial` from a killed run, or more than 10 backups.**
+   - Only matching names are pruned, the newest first kept.
+   - `.partial` files of ours are deleted on the next run.
+   - Test in Task 1.
+4. **No classes yet but some sheets** (scan-anywhere sheets).
+   - The backup is written and the gradebook skipped, since a workbook with no tabs will not open.
+   - Test in Task 3.
+5. **The same day twice.**
+   - The second run replaces that day's file; there are never two files for one day.
+   - Test in Task 3.
+
+---
+
+### Task 1: The rules: names, pruning, school year, and what Home and Settings say
+
+**Files:**
+- Create: `app/lib/data/auto_backup.dart`
+- Modify: `app/lib/data/backup_reminder.dart` (BackupState, `showBackupCard`, `lastBackupLine`)
+- Modify: `app/lib/data/db.dart:650-663` (`backupState()` fills the new fields)
+- Test: `app/test/data/auto_backup_test.dart` (new), `app/test/data/backup_reminder_test.dart`
+
+**Interfaces:**
+- Produces:
+  - `String backupFileName(DateTime day)` returns `'BubbleLibre backup 2026-12-10.xlsx'`.
+  - `String schoolYear(DateTime day)` returns `'2026-2027'`.
+  - `String gradebookFolderFileName(DateTime day)` returns `'Gradebook 2026-2027.xlsx'`.
+  - `List<String> backupsToDelete(List<String> names, {int keep = 10})`: our dated names past the newest `keep`, plus our `.partial` names.
+  - BackupState gains `bool folderSet, bool folderLost`.
+
+- [ ] **Step 1: Write the failing tests**
+  - `auto_backup_test.dart` checks:
+    - `schoolYear(DateTime(2026,12,10))=='2026-2027'`;
+    - `schoolYear(DateTime(2027,5,31))=='2026-2027'`;
+    - `schoolYear(DateTime(2027,6,1))=='2027-2028'`;
+    - `backupFileName(DateTime(2026,1,5))=='BubbleLibre backup 2026-01-05.xlsx'`.
+  - The prune test takes 12 dated names, plus `'notes.xlsx'`, `'BubbleLibre backup copy.xlsx'` and `'BubbleLibre backup 2026-12-01.xlsx.partial'`. It expects the 2 oldest dated names and the `.partial` name, and nothing else.
+  - The prune order comes from the date in the name, not the list order.
+  - In `backup_reminder_test.dart`, `state()` gets `folderSet`/`folderLost` (default false). It checks:
+    - `shows(state(last: 30, folderSet: true))` is false;
+    - `shows(state(last: 30, folderSet: true, folderLost: true))` is true;
+    - `lastBackupLine(state(last: 0, folderSet: true), now)=='Last backup: today, on this phone'`.
+
+- [ ] **Step 2: Run them to see them fail**
+  - Run: `cd app && flutter test test/data/auto_backup_test.dart test/data/backup_reminder_test.dart`
+  - Expected: compile errors for the new names.
+
+- [ ] **Step 3: Implement the functions in `auto_backup.dart`, then the new fields in `backup_reminder.dart` and `db.dart`**
+  - `showBackupCard` returns false when `folderSet && !folderLost`.
+  - `lastBackupLine` adds `, on this phone` after the when-word if `folderSet && !folderLost`.
+  - `backupState()` reads `folderSet` as pref `backup_folder_uri != null`, and `folderLost` as pref `backup_folder_lost == '1'`.
+
+- [ ] **Step 4: Run them to see them pass, then run the whole suite**
+  - Run: `flutter test test/data` (pass), then `flutter test` (goldens unchanged).
+
+- [ ] **Step 5: Commit** `feat(app): the rules for automatic backups: file names, the newest 10, the school year`
+
+### Task 2: The folder on Android
+
+**Files:**
+- Modify: `app/android/app/src/main/kotlin/org/bubblelibre/bubblelibre/MainActivity.kt` (a new channel `bubblelibre/folder`, `onActivityResult`)
+- Create: `app/lib/data/backup_folder.dart`
+- Modify: `app/lib/app_state.dart` (`backupFolderProvider`)
+- Test: `app/test/data/backup_folder_test.dart`, `app/test/offline_test.dart`
+
+**Interfaces:**
+- Produces (Dart, `backup_folder.dart`):
+  ```dart
+  class FolderLost implements Exception { const FolderLost(); }
+  class BackupFolder {
+    const BackupFolder([this.channel = const MethodChannel('bubblelibre/folder')]);
+    Future<({String uri, String name})?> pick();
+    Future<void> write(String uri, String sub, String name, String srcPath);   // sub '' or 'Backups'
+    Future<List<String>> list(String uri, String sub);
+    Future<void> delete(String uri, String sub, String name);
+    Future<void> copyOut(String uri, String sub, String name, String destPath);
+  }
+  final backupFolderProvider = Provider<BackupFolder>((ref) => const BackupFolder());
+  ```
+- A `PlatformException` with code `'lost'` becomes `FolderLost`.
+- Channel methods and arguments match the Dart names:
+  - `pick`: no arguments; returns `{uri, name}` or null;
+  - the others take `{uri, sub, name, src|dest}`.
+
+- [ ] **Step 1: Write the failing tests**
+  - `backup_folder_test.dart` sets `TestDefaultBinaryMessengerBinding...setMockMethodCallHandler` on `bubblelibre/folder`. It checks:
+    - `write('content://t','Backups','a.xlsx','/tmp/a')` sends method `write` with exactly those four arguments;
+    - a handler throwing `PlatformException(code:'lost')` makes `write` throw `FolderLost`;
+    - `pick()` returning null gives null.
+  - `offline_test.dart` checks that MainActivity.kt has `"bubblelibre/folder"`, `takePersistableUriPermission` and `.partial`.
+
+- [ ] **Step 2: Run them to see them fail**
+  - Run: `flutter test test/data/backup_folder_test.dart test/offline_test.dart`
+
+- [ ] **Step 3: Implement**
+  - **`pick`:**
+    - opens `Intent.ACTION_OPEN_DOCUMENT_TREE` and keeps the pending `MethodChannel.Result` until `onActivityResult`;
+    - calls `takePersistableUriPermission` with read and write;
+    - finds or creates a `BubbleLibre` child, unless the picked folder is already named `BubbleLibre`;
+    - returns the tree URI and the picked folder's display name.
+  - **The other methods:**
+    - find `BubbleLibre`, and `Backups` when `sub` is `Backups`, creating them if missing;
+    - work through `DocumentsContract` (`buildChildDocumentsUriUsingTree`, `createDocument`, `renameDocument`, `deleteDocument`).
+  - **`write`:**
+    - copies `src` into `<name>.partial`, deleting a leftover one first;
+    - deletes the old `<name>`, then renames the partial to `<name>`.
+  - **Errors:**
+    - no persisted permission, or a `FileNotFoundException`/`SecurityException`, answers `result.error("lost", ...)`;
+    - IO runs off the main thread with a single-thread executor, and the result is posted back on the main looper.
+
+- [ ] **Step 4: Run the tests to see them pass**
+  - Run: `flutter test test/data/backup_folder_test.dart test/offline_test.dart`
+  - Run: `cd android && ./gradlew :app:compileDebugKotlin` (with the env from `docs/RELEASING.md`). Expected: BUILD SUCCESSFUL.
+
+- [ ] **Step 5: Commit** `feat(android): pick a folder once and write files into it safely`
+
+### Task 3: Back up on leaving the app
+
+**Files:**
+- Modify: `app/lib/data/auto_backup.dart` (`runAutoBackup`)
+- Modify: `app/lib/main.dart` (`AppLifecycleListener(onHide:)` in `BubbleLibreApp`, which becomes a `ConsumerStatefulWidget`)
+- Test: `app/test/data/auto_backup_test.dart` with a `FakeBackupFolder` (an in-memory `Map<String, Map<String, List<int>>>` by sub, which throws `FolderLost` when `lost` is set)
+
+**Interfaces:**
+- Consumes:
+  - from Task 1, the names, `backupsToDelete` and `backupState()`;
+  - from Task 2, `BackupFolder` and `FolderLost`;
+  - `writeBackupXlsx(db, path, school:, teacher:)`, `gradebooks(db)`, `gradebookXlsx(books, school:, teacher:, now:)`;
+  - `runExclusive` from `widgets/backup_sheet.dart`.
+- Produces: `Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now)`. It returns true if it wrote a backup. A run through `runExclusive` that was skipped also returns false.
+
+- [ ] **Step 1: Write the failing tests** (db made the way `test/data/backup_xlsx_test.dart` makes it)
+  - **`no folder: nothing written`:** without `backup_folder_uri` it returns false.
+  - **`no new sheets: nothing written`:** `sheetsSince == 0` returns false and the fake stays empty.
+  - **`writes backup and gradebook`:** with a class, a quiz and a sheet:
+    - the fake has `Backups/BubbleLibre backup 2026-12-10.xlsx` and `Gradebook 2026-2027.xlsx`;
+    - `backupState().sheetsSince == 0` afterwards.
+  - **`same day replaces`:** with a second sheet and a second run, there is still one dated file in `Backups`.
+  - **`prunes to 10`:** the fake holds 12 older dated backups plus `notes.xlsx`; after a run there are 10 dated files, and `notes.xlsx` is still there.
+  - **`sheets but no class: backup only`:** no gradebook file is written.
+  - **`folder lost`:**
+    - `fake.lost = true` gives false, no throw, and pref `backup_folder_lost == '1'`;
+    - `backupState().sheetsSince` is unchanged.
+  - **`busy: skipped`:** started inside `runExclusive(() => completer.future)`, it returns false.
+  - **Temp files:** none are left in `temp` after any run.
+
+- [ ] **Step 2: Run them to see them fail**
+  - Run: `flutter test test/data/auto_backup_test.dart`
+
+- [ ] **Step 3: Implement `runAutoBackup`**
+  - The order:
+    1. write the backup to `temp/auto-backup/`;
+    2. write it into the folder;
+    3. write the gradebook if `gradebooks(db)` is not empty;
+    4. list `Backups` and delete `backupsToDelete`;
+    5. `markBackedUp()`;
+    6. clear `backup_folder_lost`.
+  - `FolderLost` sets the pref and returns false. Any other error is caught, logged with `debugPrint` with no names, and returns false.
+  - The gradebook holds every class, as Export gradebook does, under the name of today's school year. Comment it in the code: `shortcut: last year's classes stay in the new year's file until deleted; filter columns by quiz date if teachers ask`.
+  - Add `auto-backup` to the temp folders that `recoverDbFiles` clears (`app_state.dart:221`).
+  - In `main.dart`:
+    - `onHide` calls `runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now())`;
+    - then invalidates nothing, since the screens reload on resume.
+
+- [ ] **Step 4: Run them to see them pass, then run `flutter test`**
+
+- [ ] **Step 5: Commit** `feat(app): leaving the app with new sheets backs up and writes the gradebook into the folder`
+
+### Task 4: Settings, Home and Restore
+
+**Files:**
+- Modify: `app/lib/screens/settings_screen.dart`:
+  - a `Backup folder` row as the first row under "Your data", with the note under it;
+  - `_restore` first offers the folder's backups.
+- Create: `app/lib/widgets/restore_sheet.dart`. It is a bottom sheet listing the folder's backups, newest first, as `Dec 10, 2026` labels, plus a last row `Choose another file`.
+- Test: `app/test/screens/backup_folder_settings_test.dart`, and the goldens `settings_screen`, `settings_backup` (+dark), plus a new `restore_sheet` golden.
+
+**Interfaces:**
+- Consumes:
+  - `backupFolderProvider`, the prefs, and `backupState()` from Tasks 1–2;
+  - `pickBackupProvider` stays for `Choose another file`.
+- Produces: `Future<String?> showRestoreSheet(BuildContext context, List<String> names)` returns the chosen name, `''` for Choose another file, or null on cancel.
+
+- [ ] **Step 1: Write the failing widget tests**, using `pumpScreen` and a `FakeBackupFolder` override
+  - The row reads `Not set. Pick one and backups happen by themselves.`
+  - A tap with the fake's `pick` returning `(uri:'content://x', name:'Documents')` saves both prefs and shows `Documents`.
+  - With `backup_folder_lost='1'`, it shows `Folder not found. Pick it again.`
+  - With a folder set and 2 backups in the fake, a tap on `Restore from a file`:
+    - shows `Dec 10, 2026` above `Dec 9, 2026` and `Choose another file`;
+    - choosing `Dec 10, 2026` calls `copyOut` into temp, then the usual check runs.
+  - The row's semantics label is `Backup folder, <subtitle>`.
+
+- [ ] **Step 2: Run them to see them fail**
+
+- [ ] **Step 3: Implement**
+  - Picking a folder:
+    - sets `backup_folder_uri` and `backup_folder_name`;
+    - deletes `backup_folder_lost`;
+    - then runs `runAutoBackup` at once if there are sheets not in a backup, behind `withProgress(..., 'Making the backup…')`.
+  - Restore from the folder copies the chosen file into `temp/restoring-backup/`. It then continues through the existing `isZipFile`/`extractBackupDb` path, using that copy as `picked`.
+  - The Home card needs no change beyond Task 1.
+
+- [ ] **Step 4: Run the tests, regenerate the touched goldens with `flutter test --update-goldens <files>`, look at each PNG, and run `flutter test` and `flutter analyze`**
+
+- [ ] **Step 5: Commit** `feat(app): Settings picks the backup folder, and Restore offers its backups first`
+
+### Task 5: On the Realme, then wrap up
+
+- [ ] **Step 1:** Build a split-per-abi release (with `key.properties` copied in, then removed) and install it on the Realme with `adb install -r`. Expected: `Success` and the data kept.
+- [ ] **Step 2:** With the owner, on the phone:
+  1. pick a folder;
+  2. scan one sheet;
+  3. press Home;
+  4. in the Files app, see `BubbleLibre/Backups/BubbleLibre backup <today>.xlsx` and `BubbleLibre/Gradebook 2026-2027.xlsx`;
+  5. open the gradebook in Sheets or Excel;
+  6. Restore from the folder.
+
+  Also check whether Google Drive is offered in the folder picker, and write the answer in the spec.
+- [ ] **Step 3:** In `CHANGELOG.md` under Unreleased: `Pick a folder once in Settings: each time you leave the app with new sheets, it saves a backup and the gradebook there, and keeps the last 10 backups.`
+- [ ] **Step 4:** Publish an as-built board on the canvas. Open a bubblelibre-website issue (backups and Settings changed; list the goldens touched). Commit, merge into `dev` with the owner's OK, then push.
