@@ -292,3 +292,47 @@
   - The lost and not-set subtitles stay as they are.
 - [ ] **Step 4: Run the focused tests, regenerate the Settings goldens and look at them, then run `flutter test` and `flutter analyze`**
 - [ ] **Step 5: Commit** `feat(app): Save to a folder, with a gradebook that is for reading and copying`
+
+### Task 7: Where it saves, the status, and keeping a teacher's edits (addendum 2)
+
+**Files:**
+- Modify: `MainActivity.kt` (`bubblelibre/folder`):
+  - `describe(uri)` returns `{where: String, cloud: Boolean}`. The where-text is the provider's app label (resolve the
+    authority via `packageManager.resolveContentProvider(...).loadLabel`) and the folder path. For
+    `com.android.externalstorage.documents` it is `Phone storage` and the path after `primary:`, split on `/`, with
+    `BubbleLibre` appended. `cloud` is false only for externalstorage.
+  - `stat(uri, sub, name)` returns `{size, modified}` or null.
+  - `rename(uri, sub, from, to)`.
+- Modify: `app/lib/data/backup_folder.dart` (the three methods; same lost/io mapping), `app/test/fake_backup_folder.dart`.
+- Modify: `app/lib/data/auto_backup.dart`:
+  - before writing the gradebook, `stat`; if it exists and differs from pref `gradebook_written` (`'<size>:<modified>'`), rename it to `gradebookEditsName(DateTime now, Set<String> taken)`;
+  - after the write, `stat` again and save the pref;
+  - prefs `backup_folder_error` (`'1'` on a non-lost failure, cleared on success) and `gradebook_edits_kept` (the kept name, or deleted when a run finds no edit);
+  - a `ValueNotifier<bool> autoSaving` that is true while a run is going.
+- Modify: `app/lib/data/backup_reminder.dart`: `String folderStatusLine(BackupState s, DateTime now, {required bool saving})` following the spec's order. BackupState gains `bool folderError` and `String? editsKept`.
+- Modify: `app/lib/screens/settings_screen.dart`:
+  - the folder row gets a ⟳ icon;
+  - the where-line comes from `describe` (☁ if cloud, else 📱), loaded with the screen; if `describe` fails, it shows the saved folder name;
+  - the status line rebuilds on `autoSaving`.
+- Test: `auto_backup_test.dart`, `backup_folder_test.dart`, `backup_reminder_test.dart`, `backup_folder_settings_test.dart`, the Settings goldens.
+
+**Interfaces:**
+- `Future<({String where, bool cloud})> describe(String uri)`
+- `Future<({int size, int modified})?> stat(String uri, String sub, String name)`
+- `Future<void> rename(String uri, String sub, String from, String to)`
+- `String gradebookEditsName(DateTime day, Set<String> taken)` gives `'Gradebook (your edits, Dec 10).xlsx'`, then `'... Dec 10 2).xlsx'`.
+
+- [ ] **Step 1: Write the failing tests**
+  - Edit detection:
+    - a gradebook changed in the fake after a run (different bytes, hence a different size or a bumped modified) is renamed to `Gradebook (your edits, Dec 10).xlsx`;
+    - a new `Gradebook.xlsx` is written;
+    - `editsKept` is set, and the next clean run clears it.
+  - An unchanged gradebook is simply replaced.
+  - No pref yet (the first run after updating): no rename.
+  - Each status line in the spec's order, with exact copy.
+  - The row shows `Phone storage › Documents › BubbleLibre` or `Google Drive › BubbleLibre` from the fake's `describe`.
+  - The Dart channel tests cover the three new methods' arguments and the lost/io mapping.
+- [ ] **Step 2: Run them to see them fail**
+- [ ] **Step 3: Implement.** The Kotlin `rename` keeps Task 2's rules: catch everything, so a failed rename answers `io` and loses nothing. If the edit rename fails, do not overwrite: skip the gradebook this run and set `backup_folder_error`.
+- [ ] **Step 4: Focused tests, Settings goldens regenerated and looked at, then `flutter test` and `flutter analyze`, and one Kotlin compile check**
+- [ ] **Step 5: Commit** `feat(app): Save to a folder shows where and how it is doing, and never overwrites a teacher's edit`

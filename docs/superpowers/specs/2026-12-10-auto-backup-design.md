@@ -80,3 +80,26 @@ Approved by the owner, 2026-12-10. Plan: `docs/superpowers/plans/2026-12-10-auto
   guards against accidents, not people), and a first line on each tab: `Made by BubbleLibre. To change a score,
   change it in the app; this file is rewritten each time.`
 - To check on the Realme: whether Google Sheets keeps the protection.
+
+## Addendum 2, 2026-12-10: where, status, and never losing a teacher's edit (owner, after the second Realme test)
+- The owner could not tell whether the folder was on the phone or on Drive, and wants a sync-like symbol, where it saves,
+  and a status. Approved look:
+  ```
+  ⟳  Save to a folder                          ›
+     ☁ Google Drive › BubbleLibre          (or 📱 Phone storage › Documents › BubbleLibre)
+     ✓ Saved today, 1:15 PM
+  ```
+- Status lines, one at a time, most urgent first:
+  - `⚠ Couldn't save. Folder not found. Tap to pick again.` (folder lost)
+  - `⚠ Couldn't save last time. It tries again when you leave the app.` (the last run failed with an ordinary error)
+  - `⟳ Saving…` (a run is going now)
+  - `• N new sheets. Saves when you leave the app.` (sheets not in the folder yet)
+  - `✓ Saved today, 1:15 PM` / `✓ Saved yesterday, 1:15 PM` / `✓ Saved Dec 3, 1:15 PM`
+- The owner found the gradebook still editable. No file format is read-only in every app, and Google Sheets drops
+  Excel's sheet protection (community reports; no Google documentation). Chosen (A + B):
+  - **A.** Keep the sheet protection: Microsoft Excel, LibreOffice and WPS honour it.
+  - **B.** Never overwrite a teacher's edit. Before writing `Gradebook.xlsx`, if the file there is not the one the app
+    last wrote (size or modified time differ), rename it to `Gradebook (your edits, Dec 10).xlsx` (adding ` 2`, ` 3`
+    if taken), then write the new one. The status then says
+    `⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "Gradebook (your edits, Dec 10)".` until the next
+    save that finds no edit.
