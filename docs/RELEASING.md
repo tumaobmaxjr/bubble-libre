@@ -55,6 +55,25 @@ Without `key.properties`, release builds fall back to the debug key. That is fin
    the APK to each tester (owner, 2026-12-10). The public site offers only Google Play.
 7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part.
 
+## How a version moves
+
+```
+dev                                             main
+1.0.0-beta.2 ──► Play closed test (testers; updates reach them by themselves)
+1.0.0-beta.3 ──► (a fix: a new beta to the same testers)
+     │  passes "Ready for stable"?
+     ▼
+PR dev → main ─────────────────────────────────► 1.0.0 (no "-beta") ──► Play production (everyone)
+```
+
+- A beta build says Beta on its icon and name, so production gets its own build: the same code with the plain
+  version (1.0.0). `main` always equals what is in production.
+- Google's 12 testers × 14 days is needed once, before the first production release. After that, each version still
+  gets a beta first, sized to the change: a small fix 0–2 days, a new feature about a week, anything touching how
+  sheets are read or saved 1–2 weeks with the full eval gate passing.
+- Claude judges "ready for stable" against the list below and says so with the evidence; the owner gives the go for
+  the merge, the tag and the Play upload.
+
 ## Ready for stable (1.0.0)
 
 A beta becomes the stable 1.0.0 only when every box is ticked. It is tracked in the GitHub milestone "1.0.0". Any
