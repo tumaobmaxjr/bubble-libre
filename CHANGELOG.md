@@ -17,6 +17,7 @@ The first build for testers.
 - Settings has an About section with How to use, About BubbleLibre, Privacy and Website. These open in your browser;
   the app itself still never goes online.
 - Settings shows the app's real version number.
+- A test build says Beta: on its home-screen icon and name, beside Quizzes, and in Settings.
 
 - The scanner takes the sheet by itself once it is flat and sharp, then waits for the next one.
 - After each saved sheet, it flies into the count at the bottom, so you see it was taken.
