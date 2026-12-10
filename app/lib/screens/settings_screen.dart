@@ -178,19 +178,21 @@ class SettingsScreen extends ConsumerWidget {
     await db.deletePref('${place}_gradebook_edits_kept');
     await db.deletePref('${place}_gradebook_edits_on');
     if (!context.mounted) return;
-    final choice = await showPaperSheet<bool>(context, (context) {
+    final choice = await showPaperSheet<String>(context, (context) {
       final p = context.palette;
       return Padding(
         padding: const EdgeInsets.only(bottom: 26),
         child: RuledList(rows: [
-          RuledRow(title: Text('Pick another folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, true)),
-          RuledRow(title: Text('Turn off', style: sheetText(17, color: p.red)), onTap: () => Navigator.pop(context, false)),
+          RuledRow(title: Text('Open folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, 'open')),
+          RuledRow(title: Text('Pick another folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, 'pick')),
+          RuledRow(title: Text('Turn off', style: sheetText(17, color: p.red)), onTap: () => Navigator.pop(context, 'off')),
         ]),
       );
     });
     if (choice == null || !context.mounted) return;
-    if (choice) return _pickFolder(context, ref, place);
+    if (choice == 'pick') return _pickFolder(context, ref, place);
     final folder = ref.read(backupFolderProvider);
+    if (choice == 'open') return _openFolder(context, db, folder, place);
     // A run in flight must not write this place's prefs back after they are gone: wait for it, then hold the lock.
     while (exclusiveBusy) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -202,6 +204,20 @@ class SettingsScreen extends ConsumerWidget {
       }
       if (uri != null) await releaseUnlessUsed(db, folder, uri);
     });
+  }
+
+  Future<void> _openFolder(BuildContext context, AppDb db, BackupFolder folder, String place) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final uri = await db.getPref('${place}_folder_uri');
+    if (uri == null) return;
+    try {
+      if (await folder.open(uri) != 'none') return;
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't open the folder. Look for BubbleLibre in your Files or Drive app.")));
+    } on FolderLost {
+      await db.setPref('${place}_folder_lost', '1');
+    } on PlatformException {
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't open the folder. Look for BubbleLibre in your Files or Drive app.")));
+    }
   }
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref, String place) async {

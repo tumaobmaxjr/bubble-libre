@@ -62,6 +62,18 @@ class FakeBackupFolder extends BackupFolder {
     return described;
   }
 
+  /// What [open] answers; the uris it was asked to open are in [opened].
+  String openResult = 'folder';
+  final opened = <String>[];
+
+  @override
+  Future<String> open(String uri) async {
+    if (others[uri] case final o?) return o.open(uri);
+    _check();
+    opened.add(uri);
+    return openResult;
+  }
+
   @override
   Future<void> rename(String uri, String sub, String from, String to) async {
     if (others[uri] case final o?) return o.rename(uri, sub, from, to);

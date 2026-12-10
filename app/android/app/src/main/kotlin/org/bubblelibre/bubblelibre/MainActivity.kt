@@ -189,11 +189,30 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun runFolder(result: MethodChannel.Result, work: () -> Any?) {
+    /** The BubbleLibre folder's document uri, found on the executor; [show] then runs on the main thread, as starting an activity needs. */
+    private fun openCall(tree: Uri): Uri {
+        if (contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) throw SecurityException("permission gone")
+        return try { docUri(tree, bubbleDir(tree)) } catch (e: IOException) { throw SecurityException(e.message) }
+    }
+
+    /** 'folder' when a files app shows the folder, 'app' when only the provider's own app opened, else 'none'. */
+    private fun show(dir: Uri): String {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            return "folder"
+        } catch (_: ActivityNotFoundException) {} catch (_: SecurityException) {} // runs on main: nothing may escape
+        try {
+            val launch = dir.authority?.let { packageManager.resolveContentProvider(it, 0)?.packageName }?.let { packageManager.getLaunchIntentForPackage(it) }
+            if (launch != null) { startActivity(launch); return "app" }
+        } catch (_: ActivityNotFoundException) {} catch (_: SecurityException) {}
+        return "none"
+    }
+
+    private fun runFolder(result: MethodChannel.Result, after: (Any?) -> Any? = { it }, work: () -> Any?) {
         io.execute {
             try {
                 val v = work()
-                handler.post { result.success(v) }
+                handler.post { result.success(after(v)) }
             } catch (e: SecurityException) {
                 handler.post { result.error("lost", e.message, null) }
             } catch (e: IOException) {
@@ -289,6 +308,9 @@ class MainActivity : FlutterActivity() {
                 } else if (call.method == "describe") {
                     val tree = Uri.parse((call.arguments as Map<*, *>)["uri"] as String)
                     runFolder(result) { describe(tree) }
+                } else if (call.method == "open") {
+                    val tree = Uri.parse((call.arguments as Map<*, *>)["uri"] as String)
+                    runFolder(result, after = { show(it as Uri) }) { openCall(tree) }
                 } else if (call.method in listOf("write", "list", "delete", "copyOut", "rename")) {
                     val args = call.arguments as Map<*, *>
                     runFolder(result) { folderCall(call.method, args) }

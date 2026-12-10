@@ -71,4 +71,18 @@ void main() {
     mock((_) async => throw PlatformException(code: 'io'));
     expect(f.rename('u', '', 'g', 'h'), throwsA(isA<PlatformException>()));
   });
+
+  test('open sends the uri and maps lost', () async {
+    final calls = <MethodCall>[];
+    mock((c) async {
+      calls.add(c);
+      return 'app';
+    });
+    const f = BackupFolder();
+    expect(await f.open('u'), 'app');
+    expect(calls.single.method, 'open');
+    expect(calls.single.arguments, {'uri': 'u'});
+    mock((_) async => throw PlatformException(code: 'lost'));
+    expect(f.open('u'), throwsA(isA<FolderLost>()));
+  });
 }

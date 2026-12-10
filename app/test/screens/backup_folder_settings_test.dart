@@ -226,6 +226,32 @@ void main() {
     expect((await tester.runAsync(() => db.backupState()))!.lastWhere, {'phone'});
   });
 
+  testWidgets('Open folder asks for the place\'s folder, and says so when nothing can show it', (tester) async {
+    await open(tester, prefs: set);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Open folder'));
+    await settle(tester);
+    expect(folder.opened, ['content://x']);
+    expect(find.textContaining("Couldn't open"), findsNothing);
+    folder.openResult = 'none';
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Open folder'));
+    await settle(tester);
+    expect(find.text("Couldn't open the folder. Look for BubbleLibre in your Files or Drive app."), findsOneWidget);
+  });
+
+  testWidgets('Open folder on a lost folder marks it lost', (tester) async {
+    folder.lost = true;
+    final db = await open(tester, prefs: set);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Open folder'));
+    await settle(tester);
+    expect(await tester.runAsync(() => db.getPref('phone_folder_lost')), '1');
+  });
+
   testWidgets('Turn off clears that place only and releases its folder', (tester) async {
     final drive = driveFolder();
     final db = await open(tester, prefs: {...set, ...cloudSet, 'cloud_last_saved_at': DateTime(2026, 12, 10).toIso8601String()});
