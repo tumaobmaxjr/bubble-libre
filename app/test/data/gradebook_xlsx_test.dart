@@ -59,13 +59,21 @@ void main() {
         expect(tag, isNot(contains('selectUnlockedCells="1"')));
         expect(xml.indexOf('<sheetProtection'), greaterThan(xml.indexOf('</sheetData>')));
       }
-      expect(rows(bytes).first, contains(note));
+      expect(rows(bytes).take(2), [[note], ['Grade 8 Rizal']]); // A1 the note, A2 the title, B1 and B2 empty
+    });
+
+    test('is the unlocked tab one row lower', () async {
+      final un = await book(locked: false), lo = await book(locked: true);
+      int split(Uint8List b) => int.parse(RegExp(r'ySplit="(\d+)"').firstMatch(part(b, 'xl/worksheets/sheet1.xml'))![1]!);
+      expect(split(lo), split(un) + 1);
+      expect(rows(lo).skip(1), rows(un));
     });
 
     test('unlocked has neither', () async {
       final bytes = await book(locked: false);
       expect(part(bytes, 'xl/worksheets/sheet1.xml'), isNot(contains('sheetProtection')));
       expect(rows(bytes).first, ['Grade 8 Rizal']);
+      expect(part(bytes, 'xl/worksheets/sheet1.xml'), contains('<row r="1"><c r="A1" s="2"'));
     });
   });
 

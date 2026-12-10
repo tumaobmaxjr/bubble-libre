@@ -89,7 +89,7 @@ class _Looks {
 XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now, bool locked) {
   final quizzes = b.columns.length;
   final top = <List<Object?>>[
-    [b.list.name, if (locked) const XCell(_lockedNote, xLabel)],
+    [b.list.name],
     ['School', school],
     ['Teacher', teacher],
     ['Exported on', '${monthName(now.month)} ${now.day}, ${now.year}'],
@@ -136,6 +136,7 @@ XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now, bo
     topHeight: 15,
     textColumn: 2,
     locked: locked,
+    note: locked ? _lockedNote : null,
   );
 }
 
