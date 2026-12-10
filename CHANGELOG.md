@@ -3,6 +3,13 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Pick a folder once in Settings: each time you leave the app with new sheets, it saves a backup and the gradebook
+  there, and keeps the last 10 backups. Restore offers those backups first.
+
 ## 1.0.0-beta.1 - 2026-12-10
 
 The first build for testers.
