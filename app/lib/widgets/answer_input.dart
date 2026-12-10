@@ -59,7 +59,7 @@ class RankingInput extends StatelessWidget {
   }
 }
 
-/// The kinds of answer input, as the check screen groups them.
+/// The kinds of answer input: single, multi, rank, digits or text.
 String answerKind(Question q) => switch (q.answerType) {
       'options' || 'true_false' || 'ordinal_scale' => 'single',
       'multi_select' => 'multi',
@@ -68,25 +68,47 @@ String answerKind(Question q) => switch (q.answerType) {
       _ => 'text',
     };
 
-/// One question answered as on the sheet: its bubbles, a ranking, or a box for a number or words. [value] is what the
-/// sheet would read (a label, a list of labels, a ranking, digits, or a list of words); null is blank.
+/// What a screen holding [v] from an [AnswerInput] saves for [q]: a ranking not fully placed, digits that do not fit the
+/// columns, empty words or an empty choice are blank (null). Text becomes a list of words.
+Object? settledAnswer(Question q, Object? v) => switch (answerKind(q)) {
+      'rank' => rankingOrder(q, v).contains(null) ? null : rankingOrder(q, v),
+      'digits' => v is String && fitsDigitColumns(q, v) ? v : null,
+      'text' => switch (v) {
+          final String t => [for (final x in t.split(',')) if (x.trim().isNotEmpty) x.trim()],
+          final List l => l,
+          _ => <Object?>[],
+        }.nullIfEmpty,
+      'multi' => v is List && v.isNotEmpty ? v : null,
+      _ => v,
+    };
+
+/// One question answered as on the sheet: its bubbles, a ranking, or a box for a number or words, the one input for the
+/// check screen and Type answers. [value] is what the screen holds: a label, a list of labels, a (partly placed) ranking, or
+/// the text typed so far; null is blank. [onChanged] gets that held value, to give to [settledAnswer] when saving.
+/// A text box uses [controller] if given.
 class AnswerInput extends StatefulWidget {
-  const AnswerInput({super.key, required this.question, required this.value, required this.onChanged});
+  const AnswerInput({super.key, required this.question, required this.value, required this.onChanged, this.controller, this.clearable = false});
 
   final Question question;
   final Object? value;
   final ValueChanged<Object?> onChanged;
+  final TextEditingController? controller;
+
+  /// A second tap on the chosen bubble clears it: for typing answers, where blank is allowed. Not for the check screen, whose
+  /// engine suggestion is confirmed by tapping it.
+  final bool clearable;
 
   @override
   State<AnswerInput> createState() => _AnswerInputState();
 }
 
 class _AnswerInputState extends State<AnswerInput> {
-  late final _text = TextEditingController(text: switch (widget.value) { final List l => l.join(', '), final v? => '$v', _ => '' });
+  late final _own = widget.controller == null ? TextEditingController(text: switch (widget.value) { final List l => l.join(', '), final v? => '$v', _ => '' }) : null;
+  TextEditingController get _text => widget.controller ?? _own!;
 
   @override
   void dispose() {
-    _text.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -95,19 +117,21 @@ class _AnswerInputState extends State<AnswerInput> {
     final q = widget.question, v = widget.value;
     switch (answerKind(q)) {
       case 'rank':
-        final order = rankingOrder(q, v);
-        // only a whole ranking is an answer
-        return RankingInput(question: q, order: order, onChanged: (o) => widget.onChanged(o.contains(null) ? null : o));
+        return Padding(
+          padding: const EdgeInsets.only(left: 2),
+          child: RankingInput(question: q, order: rankingOrder(q, v), onChanged: widget.onChanged),
+        );
       case 'digits' || 'text':
         final digits = answerKind(q) == 'digits';
-        return TextField(
-          controller: _text,
-          decoration: InputDecoration(labelText: 'Answer to ${q.label}', helperText: digits ? null : 'Separate with commas'),
-          keyboardType: digits && q.answerType == 'numerical' ? TextInputType.number : null,
-          inputFormatters: digits ? digitColumnsFormatters(q) : null,
-          onChanged: (t) => widget.onChanged(digits
-              ? (fitsDigitColumns(q, t) ? t : null)
-              : t.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList().nullIfEmpty),
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: TextField(
+            controller: _text,
+            decoration: InputDecoration(labelText: 'Answer', helperText: digits ? null : 'Separate with commas'),
+            keyboardType: digits && q.answerType == 'numerical' ? TextInputType.number : null,
+            inputFormatters: digits ? digitColumnsFormatters(q) : null,
+            onChanged: widget.onChanged,
+          ),
         );
       default:
         final multi = answerKind(q) == 'multi';
@@ -119,7 +143,7 @@ class _AnswerInputState extends State<AnswerInput> {
               size: 44,
               state: (v is List ? v.contains(label) : v == label) ? BubbleState.filled : BubbleState.empty,
               onTap: () {
-                if (!multi) return widget.onChanged(label);
+                if (!multi) return widget.onChanged(widget.clearable && v == label ? null : label);
                 final l = [...(v as List? ?? const [])];
                 l.contains(label) ? l.remove(label) : l.add(label);
                 widget.onChanged(l.isEmpty ? null : (l..sort()));
@@ -130,6 +154,6 @@ class _AnswerInputState extends State<AnswerInput> {
   }
 }
 
-extension on List<String> {
-  List<String>? get nullIfEmpty => isEmpty ? null : this;
+extension on List<Object?> {
+  List<Object?>? get nullIfEmpty => isEmpty ? null : this;
 }

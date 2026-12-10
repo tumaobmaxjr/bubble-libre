@@ -146,7 +146,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                         ),
                     ]),
                   ),
-                  s.typed ? _typedCard(context, quiz, s) : _photoCard(context, s, photo),
+                  s.typed ? _typedCard(context, quiz, s, pass) : _photoCard(context, s, photo),
                   if (crop != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -222,13 +222,13 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
   }
 
   /// A typed result's card, where a scan has its photo: when, why, the typed score, and how to change it.
-  Widget _typedCard(BuildContext context, Quiz quiz, SheetView s) {
+  Widget _typedCard(BuildContext context, Quiz quiz, SheetView s, int pass) {
     final p = context.palette;
     final student = s.student!, score = s.typedScore;
     final reason = typedReasons[s.typedReason];
-    final result = s.percent == null ? null : (s.percent! >= quiz.passPercent ? Status.passed : Status.below);
+    final result = s.percent == null ? null : (s.percent! >= pass ? Status.passed : Status.below);
     void change() => score == null
-        ? Navigator.push(context, MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, sheetId: s.row.id, initial: s.responses)))
+        ? Navigator.push(context, MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, sheetId: s.row.id, initial: s.responses, initialReason: s.typedReason)))
         : showTypeScoreSheet(context, ref.read(dbProvider), quiz: quiz, student: student, sheet: s.row);
     return Container(
       margin: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),

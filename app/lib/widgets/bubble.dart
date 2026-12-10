@@ -34,6 +34,7 @@ class Bubble extends StatelessWidget {
           ? null
           : Text(
               label!,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3), // the circle is fixed: its letter must not clip
               style: sheetText(size * 14 / 34,
                   weight: FontWeight.w700, color: state == BubbleState.filled ? p.paper : p.ink),
             ),

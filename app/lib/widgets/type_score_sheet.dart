@@ -38,6 +38,24 @@ Future<void> showTypeScoreSheet(BuildContext context, AppDb db, {required Quiz q
       ),
     );
 
+/// The optional reason a result was typed: tap one to choose it, tap it again to clear it.
+class ReasonChips extends StatelessWidget {
+  const ReasonChips(this.reason, this.onChanged, {super.key});
+  final String? reason;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: 'Reason, optional',
+        child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('Reason (optional)', style: sheetText(14, color: context.palette.muted)),
+          for (final e in typedReasons.entries)
+            ChoiceChip(label: Text(e.value), selected: reason == e.key, onSelected: (on) => onChanged(on ? e.key : null)),
+        ]),
+      );
+}
+
 class TypeScoreSheet extends StatefulWidget {
   const TypeScoreSheet(this.db, this.quiz, this.student, this.mark, this.sheet, {super.key});
 
@@ -75,10 +93,10 @@ class _TypeScoreSheetState extends State<TypeScoreSheet> {
   String? get _problem {
     if (_score.text.trim().isEmpty) return null;
     final v = _value;
-    if (v == null || v < 0) return 'Type a number from 0 to ${fmtNum(_max)}';
+    if (v == null || !v.isFinite || v < 0) return 'Type a number from 0 to ${fmtNum(_max)}';
     if (v > _max + 1e-9) return 'The most is ${fmtNum(_max)}';
     final n = v / _step;
-    if ((n - n.round()).abs() > 1e-6) return _step == 1 ? 'Use a whole number, like ${fmtNum(_max.floorToDouble())}' : 'Use steps of ${_shown(_step)}';
+    if ((n - n.round()).abs() > 1e-6) return _step == 1 ? 'Use a whole number, like ${v.floor()}' : 'Use steps of ${_shown(_step)}';
     return null;
   }
 
@@ -125,19 +143,7 @@ class _TypeScoreSheetState extends State<TypeScoreSheet> {
               onChanged: (_) => setState(() {}),
             ),
           ),
-          Semantics(
-            container: true,
-            label: 'Reason, optional',
-            child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('Reason (optional)', style: sheetText(14, color: p.muted)),
-              for (final e in typedReasons.entries)
-                ChoiceChip(
-                  label: Text(e.value),
-                  selected: _reason == e.key,
-                  onSelected: (on) => setState(() => _reason = on ? e.key : null),
-                ),
-            ]),
-          ),
+          ReasonChips(_reason, (r) => setState(() => _reason = r)),
         ],
         if (_key == null)
           OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))

@@ -14,7 +14,6 @@ import '../sheet/template.dart';
 import '../theme.dart';
 import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/answer_input.dart';
-import '../widgets/bubble.dart';
 import '../widgets/page.dart';
 import '../widgets/retake_rule_sheet.dart';
 import '../widgets/scan_cards.dart' show askKeepWhich;
@@ -219,13 +218,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       );
 
   Widget _flagPage(SheetView s, Flag f, Question q, String progress, int left) {
-    final kind = switch (q.answerType) {
-      'options' || 'true_false' || 'ordinal_scale' => 'single',
-      'multi_select' => 'multi',
-      'ranking' => 'rank',
-      _ when q.readRule == 'digit_columns' => 'digits',
-      _ => 'text',
-    };
+    final kind = answerKind(q);
     final order = rankingOrder(q, _choice);
     final canGoOn = switch (kind) {
       'single' => _choice != null,
@@ -255,46 +248,14 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16), // 16 + the bubble's 2 dp inset = 18
-            child: switch (kind) {
-              'rank' => Padding(
-                  padding: const EdgeInsets.only(left: 2),
-                  child: RankingInput(question: q, order: order, onChanged: (o) => setState(() => _choice = o)),
-                ),
-              'text' || 'digits' => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: TextField(
-                    controller: _text,
-                    decoration: InputDecoration(
-                      labelText: 'Answer',
-                      helperText: kind == 'digits' ? null : 'Separate with commas',
-                    ),
-                    keyboardType: kind == 'digits' && q.answerType == 'numerical' ? TextInputType.number : null,
-                    inputFormatters: kind == 'digits' ? digitColumnsFormatters(q) : null,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              _ => Wrap(
-                    children: [
-                      for (final label in q.colLabels)
-                        Bubble(
-                          label: label,
-                          size: 44,
-                          state: (_choice is List ? (_choice as List).contains(label) : _choice == label)
-                              ? BubbleState.filled
-                              : BubbleState.empty,
-                          onTap: () => setState(() {
-                            if (kind == 'multi') {
-                              final l = [...(_choice as List? ?? const [])];
-                              l.contains(label) ? l.remove(label) : l.add(label);
-                              _choice = l..sort();
-                            } else {
-                              _choice = label;
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-            },
+            child: AnswerInput(
+              question: q,
+              value: _choice,
+              controller: _text,
+              onChanged: (v) => setState(() {
+                if (kind != 'digits' && kind != 'text') _choice = v; // a text box keeps its own text
+              }),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),

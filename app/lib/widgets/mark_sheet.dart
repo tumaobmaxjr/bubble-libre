@@ -14,18 +14,20 @@ import 'type_score_sheet.dart';
 /// The mark sheet: Excused or Exempt for a student with no sheet on [quiz], or Clear mark when they have one ([mark]).
 /// It also types the student's answers or score, which saves a typed result.
 /// Saves its choice itself; the screens behind follow the database.
+/// [typeOnly] offers only the typed results: for a student who has a try on another quiz of the family, not on [quiz].
 /// [summary] adds See summary at its foot: left off where the summary is already the screen behind.
-Future<void> showMarkSheet(BuildContext context, AppDb db, {required Quiz quiz, required Student student, String? mark, bool summary = true}) =>
-    showPaperSheet<void>(context, (_) => _MarkSheet(db, quiz, student, mark, summary));
+Future<void> showMarkSheet(BuildContext context, AppDb db, {required Quiz quiz, required Student student, String? mark, bool summary = true, bool typeOnly = false}) =>
+    showPaperSheet<void>(context, (_) => _MarkSheet(db, quiz, student, mark, summary, typeOnly));
 
 class _MarkSheet extends StatelessWidget {
-  const _MarkSheet(this.db, this.quiz, this.student, this.mark, this.summary);
+  const _MarkSheet(this.db, this.quiz, this.student, this.mark, this.summary, this.typeOnly);
 
   final AppDb db;
   final Quiz quiz;
   final Student student;
   final String? mark;
   final bool summary;
+  final bool typeOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +82,7 @@ class _MarkSheet extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
               Eyebrow(day == null ? quiz.name : '${quiz.name} · ${months[day.month - 1]} ${day.day}', padding: EdgeInsets.zero),
               Semantics(header: true, child: Text(lastFirst(student.name), style: sheetText(23, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.23))),
-              mark == null ? Text('No sheet scanned', style: sheetText(14, color: p.muted)) : Align(alignment: Alignment.centerLeft, child: StatusChip(markStatus(mark!))),
+              typeOnly ? Text('No sheet on this quiz', style: sheetText(14, color: p.muted)) : mark == null ? Text('No sheet scanned', style: sheetText(14, color: p.muted)) : Align(alignment: Alignment.centerLeft, child: StatusChip(markStatus(mark!))),
             ]),
           ),
           IconButton(
@@ -94,7 +96,7 @@ class _MarkSheet extends StatelessWidget {
       Container(
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (mark == null) ...[
+          if (typeOnly) ...[] else if (mark == null) ...[
             row('Mark excused', excusedNote, 'excused'),
             row('Mark exempt', exemptNote, 'exempt'),
           ] else ...[
@@ -110,7 +112,7 @@ class _MarkSheet extends StatelessWidget {
             }),
         ]),
       ),
-      Padding(
+      if (!typeOnly) Padding(
         padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 26),
         child: Text('Excused and exempt students are not missing or absent, and are left out of the average. If a sheet is scanned later, it counts.',
             style: sheetText(13, color: p.muted).copyWith(height: 1.45)),

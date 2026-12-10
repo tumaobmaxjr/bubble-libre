@@ -214,11 +214,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       ),
                     ),
                     Builder(builder: (_) {
+                      final onHere = {for (final t in tries) if (t.row.quizId == quiz.id && t.student != null) t.student!.id}; // who has a try on this very quiz
                       _Listed scanned(ResultRow r) => (
                             name: r.shown.student?.name,
                             id: r.shown.studentId,
                             score: r.check == null && !r.noKey ? r.shown.percent : null,
-                            row: _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id]),
+                            row: _row(context, quiz, r, root, scores, sizes, numbers[r.shown.student?.id], onHere),
                           );
                       // Missed only once the class's quiz is Done, when it counts as 0; before that the sheet may still come
                       _Listed unscanned(Student s, String? mark) {
@@ -476,7 +477,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   }
 
   /// One student: the try that counts, To check if a try waits, and "N tries" when there are more. The row opens that sheet.
-  Widget _row(BuildContext context, Quiz viewed, ResultRow r, Quiz root, bool scores, Map<int, int> sizes, int? number) {
+  Widget _row(BuildContext context, Quiz viewed, ResultRow r, Quiz root, bool scores, Map<int, int> sizes, int? number, Set<int> onHere) {
     final passPercent = root.passPercent;
     final p = context.palette;
     final s = r.shown, check = r.check;
@@ -539,6 +540,13 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           if (moved) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
           result,
         ]),
+        // on a retake quiz, a student whose tries are on another quiz of the family can have a typed result on this one
+        if (viewed.retakeOf != null && student != null && !onHere.contains(student.id))
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48), textStyle: sheetText(13, weight: FontWeight.w700)),
+            onPressed: () => showMarkSheet(context, ref.read(dbProvider), quiz: viewed, student: student, summary: false, typeOnly: true),
+            child: Semantics(label: 'Type a result for ${lastFirst(student.name)} on ${viewed.name}', excludeSemantics: true, child: const Text('Type result')),
+          ),
         if (more) TriesMark(r.tries, size: 13, onTap: tries),
       ],
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudentSheetScreen(quizId: sheet.row.quizId, sheetId: sheet.row.id))),
