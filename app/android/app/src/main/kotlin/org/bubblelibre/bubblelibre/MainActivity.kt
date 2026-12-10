@@ -71,28 +71,45 @@ class MainActivity : FlutterActivity() {
     private fun findFile(tree: Uri, dir: String, name: String) = children(tree, dir).firstOrNull { it.second == name && it.third != DocumentsContract.Document.MIME_TYPE_DIR }?.first
 
     private fun copyIn(from: File, to: Uri) {
-        from.inputStream().use { i -> (contentResolver.openOutputStream(to, "wt") ?: throw FileNotFoundException("cannot open")).use { o -> i.copyTo(o) } }
+        from.inputStream().use { i -> (contentResolver.openOutputStream(to, "w") ?: throw IOException("cannot open")).use { o -> i.copyTo(o) } }
+    }
+
+    private fun rename(uri: Uri, name: String): Uri? = try {
+        DocumentsContract.renameDocument(contentResolver, uri, name)
+    } catch (e: UnsupportedOperationException) {
+        null
+    } catch (e: IllegalStateException) {
+        null
+    }
+
+    private fun drop(tree: Uri, dir: String, name: String) {
+        findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
     }
 
     private fun writeFile(tree: Uri, dir: String, name: String, src: File) {
         val partial = "$name.partial"
-        findFile(tree, dir, partial)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
+        val old = "$name.old"
+        drop(tree, dir, old)
+        drop(tree, dir, partial)
         val p = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), "application/octet-stream", partial)
-            ?: throw FileNotFoundException("cannot create $partial")
-        copyIn(src, p) // the old file stays untouched until this has finished
-        findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
-        val renamed = try {
-            DocumentsContract.renameDocument(contentResolver, p, name)
-        } catch (e: UnsupportedOperationException) {
-            null
-        } catch (e: IllegalStateException) {
-            null
-        }
-        if (renamed == null) {
-            // This provider cannot rename: copy the finished partial into the real name instead.
-            val n = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), xlsx, name) ?: throw FileNotFoundException("cannot create $name")
-            copyIn(src, n)
-            DocumentsContract.deleteDocument(contentResolver, p)
+            ?: throw IOException("cannot create $partial")
+        try {
+            copyIn(src, p)
+            // A kill mid-swap leaves a whole <name>.old or <name>.partial, never a truncated <name>; the next run writes again.
+            val cur = findFile(tree, dir, name)
+            if (cur != null) {
+                rename(docUri(tree, cur), old) ?: throw IOException("this folder cannot rename files")
+                if (rename(p, name) == null) {
+                    findFile(tree, dir, old)?.let { rename(docUri(tree, it), name) }
+                    throw IOException("this folder cannot rename files")
+                }
+                drop(tree, dir, old)
+            } else if (rename(p, name) == null) {
+                throw IOException("this folder cannot rename files")
+            }
+        } catch (e: Exception) {
+            try { drop(tree, dir, partial) } catch (_: Exception) {}
+            throw e
         }
     }
 
@@ -101,11 +118,11 @@ class MainActivity : FlutterActivity() {
         if (contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) throw SecurityException("permission gone")
         val sub = args["sub"] as String
         val name = args["name"] as String
-        val dir = dirFor(tree, sub)
+        val dir = try { dirFor(tree, sub) } catch (e: IOException) { throw SecurityException(e.message) } // the folder cannot be reached: lost
         return when (method) {
             "write" -> { writeFile(tree, dir, name, File(args["src"] as String)); null }
-            "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR && !it.second.endsWith(".partial") }.map { it.second }
-            "delete" -> { findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }; null }
+            "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR }.map { it.second }
+            "delete" -> { drop(tree, dir, name); null }
             "copyOut" -> {
                 val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
                 (contentResolver.openInputStream(docUri(tree, id)) ?: throw FileNotFoundException(name)).use { i -> File(args["dest"] as String).outputStream().use { i.copyTo(it) } }
@@ -120,8 +137,6 @@ class MainActivity : FlutterActivity() {
             try {
                 val v = work()
                 handler.post { result.success(v) }
-            } catch (e: FileNotFoundException) {
-                handler.post { result.error("lost", e.message, null) }
             } catch (e: SecurityException) {
                 handler.post { result.error("lost", e.message, null) }
             } catch (e: IOException) {
@@ -140,8 +155,12 @@ class MainActivity : FlutterActivity() {
         if (resultCode != RESULT_OK || tree == null) return result.success(null)
         runFolder(result) {
             contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            bubbleDir(tree)
-            mapOf("uri" to tree.toString(), "name" to displayName(tree, DocumentsContract.getTreeDocumentId(tree)))
+            try {
+                bubbleDir(tree)
+                mapOf("uri" to tree.toString(), "name" to displayName(tree, DocumentsContract.getTreeDocumentId(tree)))
+            } catch (e: IOException) {
+                throw SecurityException(e.message)
+            }
         }
     }
 

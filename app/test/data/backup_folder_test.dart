@@ -25,6 +25,11 @@ void main() {
     expect(const BackupFolder().write('u', '', 'a', '/x'), throwsA(isA<FolderLost>()));
   });
 
+  test('an ordinary file error stays a PlatformException', () async {
+    mock((_) async => throw PlatformException(code: 'io'));
+    expect(const BackupFolder().write('u', '', 'a', '/x'), throwsA(isA<PlatformException>()));
+  });
+
   test('pick returns null when cancelled, and uri and name otherwise', () async {
     mock((_) async => null);
     expect(await const BackupFolder().pick(), isNull);
