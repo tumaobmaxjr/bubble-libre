@@ -222,7 +222,7 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
 Future<void> recoverDbFiles(File live, Directory cache) async {
   // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
   // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
-  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup']) {
+  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup', 'auto-backup']) {
     await _deleteQuietly(Directory('${cache.path}/$name'));
   }
   await _deleteQuietly(File('${live.path}.restoring'));

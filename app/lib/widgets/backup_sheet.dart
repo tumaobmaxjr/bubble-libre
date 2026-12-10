@@ -8,23 +8,12 @@ import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import '../app_state.dart';
 import '../data/backup_xlsx.dart';
+import '../data/exclusive.dart';
 import '../theme.dart';
 import 'page.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 
-/// A backup, restore or export is running. Global: a restore rebuilds the screen that started it.
-bool _running = false;
-
-/// Runs [work] unless a backup, restore or gradebook export is already running, whose second tap does nothing.
-Future<void> runExclusive(Future<void> Function() work) async {
-  if (_running) return;
-  _running = true;
-  try {
-    await work();
-  } finally {
-    _running = false;
-  }
-}
+export '../data/exclusive.dart' show runExclusive;
 
 /// Runs [work] behind a dialog the teacher cannot dismiss, so nothing else can be reached meanwhile.
 Future<T> withProgress<T>(NavigatorState navigator, String label, Future<T> Function() work) async {

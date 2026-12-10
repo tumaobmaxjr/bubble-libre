@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_state.dart';
+import 'data/auto_backup.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
 
@@ -16,11 +17,33 @@ Future<void> main() async {
   runApp(UncontrolledProviderScope(container: container, child: const BubbleLibreApp()));
 }
 
-class BubbleLibreApp extends ConsumerWidget {
+class BubbleLibreApp extends ConsumerStatefulWidget {
   const BubbleLibreApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
+  ConsumerState<BubbleLibreApp> createState() => _BubbleLibreAppState();
+}
+
+class _BubbleLibreAppState extends ConsumerState<BubbleLibreApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Leaving the app is when new sheets are backed up into the teacher's folder; the screens reload on resume.
+    _lifecycle = AppLifecycleListener(
+      onHide: () async => runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
         title: 'BubbleLibre',
         theme: bubbleLibreTheme(),
         darkTheme: bubbleLibreTheme(Brightness.dark),
