@@ -702,7 +702,7 @@ class AppDb extends _$AppDb {
   /// Home's first-run steps: whether any class has a student, and whether any sheet was ever saved.
   Future<({bool student, bool sheet})> firstSteps() async {
     var sheet = await getPref('had_sheet') != null;
-    if (!sheet && await _any(sheets)) {
+    if (!sheet && await _any(sheets, sheets.typed.equals(false))) {
       sheet = true;
       await setPref('had_sheet', '1'); // saved by an older version, or restored from its backup
     }
@@ -784,9 +784,10 @@ class AppDb extends _$AppDb {
     Uint8List? nameCrop,
     Uint8List? photo,
     String? movedFrom,
+    bool typed = false,
   }) =>
       transaction(() async {
-        await setPref('had_sheet', '1'); // for [firstSteps]
+        if (!typed) await setPref('had_sheet', '1'); // for [firstSteps]; a typed result is not a scan
         final id = await into(sheets).insert(SheetsCompanion.insert(
           quizId: quizId,
           classListId: classListId,
@@ -813,7 +814,7 @@ class AppDb extends _$AppDb {
       await (delete(studentMarks)..where((m) => m.quizId.equals(root) & m.studentRowId.equals(studentRowId))).go();
       final all = responses == null ? <String, Object?>{} : await _everyQuestion(quizId, responses);
       final id = await addSheet(
-          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}');
+          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}', typed: true);
       await (update(sheets)..where((s) => s.id.equals(id)))
           .write(SheetsCompanion(typed: const Value(true), typedScore: Value(score), typedReason: Value(reason)));
       return id;
@@ -856,9 +857,10 @@ class AppDb extends _$AppDb {
   Future<Uint8List?> nameCrop(int sheetId) async =>
       (await (selectOnly(sheets)..addColumns([sheets.nameCrop])..where(sheets.id.equals(sheetId))).getSingleOrNull())?.read(sheets.nameCrop);
 
-  /// The class of the newest sheet on any quiz; null before the first scan.
+  /// The class of the newest scanned sheet on any quiz; null before the first scan.
   Future<int?> lastScannedClass() async => (await (selectOnly(sheets)
             ..addColumns([sheets.classListId])
+            ..where(sheets.typed.equals(false))
             ..orderBy([OrderingTerm.desc(sheets.createdAt), OrderingTerm.desc(sheets.id)])
             ..limit(1))
           .getSingleOrNull())

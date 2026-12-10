@@ -366,8 +366,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       label: say,
                       excludeSemantics: true,
                       child: InkWell(
-                        // the Check screen goes through one quiz's sheets: a try on a retake quiz is checked from its row
-                        onTap: checking.every((r) => r.check!.row.quizId == viewed.id)
+                        // the Check screen goes through one quiz's scans: a try on a retake quiz, or a typed score, is checked from its row
+                        onTap: checking.every((r) => r.check!.row.quizId == viewed.id && !r.check!.typed)
                             ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckScreen(quizId: widget.quizId, classListId: widget.classListId)))
                             : () => setState(() => _filter = StudentFilter.toCheck),
                         child: check,
@@ -503,8 +503,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       say = 'No key yet';
       result = const StatusPill('No key yet', strong: true, muted: true);
     } else if (!scores) {
-      say = 'Scanned';
-      result = Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+      say = s.typed ? 'Typed' : 'Scanned';
+      result = s.typed ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
         BoardIcons.check(size: 15, color: p.muted, stroke: 2.4),
         Text('Scanned', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
       ]);
@@ -535,7 +535,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       number: number,
       name: s.name,
       id: id,
-      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed) 'typed${reason == null ? '' : ', $reason'}', if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
+      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed) [if (say != 'Typed') 'typed', ?reason].join(', '), if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
       actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
       end: [
         // the pills wrap onto a second line at big text

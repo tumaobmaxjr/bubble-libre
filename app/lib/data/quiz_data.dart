@@ -320,13 +320,16 @@ class QuizSummary {
   bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }
 
-/// The most recent sheet (newest, then highest id), or null if there are none.
-SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
+/// The most recent scanned sheet (newest, then highest id), or null if there are none: a typed result is not a scan.
+SheetRow? latestSheet(List<SheetView> sheets) {
+  final scans = [for (final s in sheets) if (!s.typed) s];
+  return scans.isEmpty
     ? null
-    : sheets.map((s) => s.row).reduce((a, b) {
+    : scans.map((s) => s.row).reduce((a, b) {
         final c = a.createdAt.compareTo(b.createdAt);
         return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
       });
+}
 
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
@@ -353,8 +356,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
     }
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort(compareNames);
     ({String name, int scanned, int total, int typed})? latest;
-    if (sheets.isNotEmpty) {
-      final last = latestSheet(sheets)!;
+    if (latestSheet(sheets) case final last?) {
       latest = (
         name: lists[last.classListId]?.name ?? '',
         scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),

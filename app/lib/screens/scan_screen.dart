@@ -476,14 +476,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   /// The classes to pick from: the last-scanned one first (on this quiz, else on any), then A to Z, then those with nobody on them.
   /// Scanned counts students over the quiz and its retake quizzes, as the quiz's own "1 / 2" does.
-  Future<List<(ClassList, int, int)>> _classes(AppDb db) async {
+  Future<List<(ClassList, int, int, int)>> _classes(AppDb db) async {
     final sheets = await triesOfQuiz(db, (await db.getQuiz(widget.quizId!))!);
     final last = latestSheet(sheets)?.classListId ?? await db.lastScannedClass();
     final lists = [
       for (final c in await db.allClassLists())
-        (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id))),
+        (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id)),
+            typedOnly(studentsWithResult(sheets.where((s) => s.row.classListId == c.id)), scannedStudents(sheets.where((s) => s.row.classListId == c.id)))),
     ];
-    int rank((ClassList, int, int) l) => l.$2 == 0 ? 2 : (l.$1.id == last ? 0 : 1);
+    int rank((ClassList, int, int, int) l) => l.$2 == 0 ? 2 : (l.$1.id == last ? 0 : 1);
     return lists
       ..sort((a, b) {
         final byRank = rank(a) - rank(b);
@@ -493,14 +494,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Widget _pickClass() => Live(
         load: _classes,
-        builder: (context, List<(ClassList, int, int)> lists) => TitledPage(
+        builder: (context, List<(ClassList, int, int, int)> lists) => TitledPage(
           title: 'Scan',
           subtitle: 'Pick a class',
           body: lists.isEmpty
               ? const EmptyNote('Make a class list first, so each sheet is matched to a student.')
               : ListView(
                   padding: const EdgeInsets.only(top: 8, bottom: 18),
-                  children: [RuledList(rows: [for (final (c, students, scanned) in lists) _classRow(context, c, students, scanned)])],
+                  children: [RuledList(rows: [for (final (c, students, scanned, typed) in lists) _classRow(context, c, students, scanned, typed)])],
                 ),
           bottom: lists.isEmpty
               ? FilledButton(
@@ -512,7 +513,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       );
 
   /// A class with nobody on it has nothing to scan: it is muted and opens the class, to add them.
-  Widget _classRow(BuildContext context, ClassList c, int students, int scanned) {
+  Widget _classRow(BuildContext context, ClassList c, int students, int scanned, int typed) {
     final p = context.palette;
     final empty = students == 0;
     return ConstrainedBox(
@@ -524,7 +525,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         leading: ClassDot(c, size: 12),
         title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: empty ? p.muted : p.ink)),
         subtitle: Text(
-            empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}',
+            empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}${typedSuffix(typed)}',
             style: sheetText(13, color: p.muted)),
         trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
         tapHint: empty ? 'Open the class' : null,

@@ -9,6 +9,7 @@ import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
 import '../data/quiz_data.dart';
+import '../data/tries.dart' show sheetsOfStudent;
 import '../engine/engine.dart' show Flag;
 import '../sheet/template.dart';
 import '../theme.dart';
@@ -68,11 +69,16 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
   Future<void> _deleteTyped(SheetView s) async {
     final db = ref.read(dbProvider);
     final nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
+    final student = s.student;
+    final others = student == null ? 0 : (await sheetsOfStudent(db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this typed result?'),
-        content: const Text('The student goes back to Not scanned or Missed. You can type it again.'),
+        content: Text(others > 0
+            ? 'You can type it again. The other ${others == 1 ? 'try stays' : '$others tries stay'}.'
+            : 'The student goes back to Not scanned or Missed. You can type it again.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(

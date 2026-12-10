@@ -131,6 +131,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final hasKey = quiz.keyJson != null;
         final editable = specOf(quiz) != null;
         final sheets = q.own;
+        final scans = sheets.where((s) => !s.typed).length;
         final classes = q.classes;
 
         final scanned = classes.fold(0, (n, c) => n + c.scanned);
@@ -151,7 +152,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ? null
             : scored.any((s) => s.row.classListId == focus?.id)
                 ? focus!.id
-                : latestSheet(scored)!.classListId;
+                : (latestSheet(scored) ?? scored.first.row).classListId;
         // Empty when nothing is scored, as with only rating scales or grids.
         final closerItems = closerClass == null ? const <ItemStat>[] : itemAnalysis(ofClass(closerClass), templateOf(quiz));
 
@@ -225,9 +226,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       answerKey: hasKey ? 'Key set' : 'No key yet',
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
-                      scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
+                      scanned: quiz.retakeOf != null ? '$scans' : '$scanned/$total',
                       scannedLabel: 'Scanned${typedSuffix(typed)}',
-      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
+      scannedSay: quiz.retakeOf != null ? plural(scans, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),

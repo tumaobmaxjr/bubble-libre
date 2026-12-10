@@ -253,6 +253,8 @@ void main() {
     expect(tester.widget<Bubble>(find.byKey(const ValueKey('rank-q1-Math-1'))).state, BubbleState.filled);
     await tester.tap(find.text('Save'));
     await settle(tester);
+    await tester.tap(find.text('Save anyway'));
+    await settle(tester);
     expect((jsonDecode((await sheets(tester, db)).single.responsesJson) as Map)['q1'], isNull);
   });
 

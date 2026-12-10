@@ -40,6 +40,11 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
   Future<void> _save() async {
     if (_busy) return;
     final nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context), db = ref.read(dbProvider);
+    final half = [
+      for (final q in _questions)
+        if (answerKind(q) == 'rank' && rankingOrder(q, _answers[q.id]).contains(null) && rankingOrder(q, _answers[q.id]).any((x) => x != null)) q.id.toUpperCase()
+    ];
+    if (half.isNotEmpty && !await _confirmHalfRanked(half)) return;
     if (widget.mark != null && !await confirmReplaceMark(context, firstNameOf(widget.student.name), widget.mark!, 'typed answers')) return;
     _busy = true;
     try {
@@ -58,6 +63,21 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
     }
   }
 
+  Future<bool> _confirmHalfRanked(List<String> ids) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(ids.length == 1
+              ? "${ids.first} isn't fully ranked; it will be saved blank. Save anyway?"
+              : "${ids.join(', ')} aren't fully ranked; they will be saved blank. Save anyway?"),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save anyway')),
+          ],
+        ),
+      ) ==
+      true;
+
   late final _questions = [for (final q in templateOf(widget.quiz).questions) if (q.answerType != 'code') q];
 
   @override
@@ -75,12 +95,11 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
           final q = questions[i];
           return Semantics(
             container: true,
-            label: 'Question ${q.id.toUpperCase()}',
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 6, left: 2), child: Text(q.id.toUpperCase(), style: sheetText(14, weight: FontWeight.w700, color: p.muted, tabular: true))),
+                Padding(padding: const EdgeInsets.only(top: 6, left: 2), child: Text(q.id.toUpperCase(), semanticsLabel: 'Question ${q.id.toUpperCase()}', style: sheetText(14, weight: FontWeight.w700, color: p.muted, tabular: true))),
                 AnswerInput(question: q, clearable: true, value: _answers[q.id], onChanged: (v) => setState(() => _answers[q.id] = v)),
               ]),
             ),

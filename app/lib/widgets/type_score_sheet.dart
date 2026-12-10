@@ -70,7 +70,7 @@ class TypeScoreSheet extends StatefulWidget {
 }
 
 class _TypeScoreSheetState extends State<TypeScoreSheet> {
-  late final _score = TextEditingController(text: switch (widget.sheet?.typedScore) { final v? => fmtNum(v), _ => '' });
+  late final _score = TextEditingController(text: switch (widget.sheet?.typedScore) { final v? => _shown(v), _ => '' });
   late String? _reason = widget.sheet?.typedReason;
   late final Map<String, dynamic>? _key = keyOf(widget.quiz);
   var _busy = false;
@@ -84,7 +84,7 @@ class _TypeScoreSheetState extends State<TypeScoreSheet> {
   double get _max => maxScoreOf(_key!);
   double get _step => switch (typedScoreStep(_key!)) { 0 => 1, final x => x }; // a key of all 0-point items: treat as 1
 
-  String _shown(double v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  static String _shown(double v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
   /// The value typed, or null when empty or not a number.
   double? get _value => double.tryParse(_score.text.trim().replaceAll(',', '.'));

@@ -279,7 +279,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
 
   Widget _matchPage(SheetView s, ClassList list, List<Student> students, List<SheetView> sheets, String progress) {
     final read = s.responses['student_id'];
-    final scanned = {for (final v in sheets) ?v.student?.id};
+    final scanned = {for (final v in sheets) if (!v.typed) ?v.student?.id}, typed = {for (final v in sheets) if (v.typed) ?v.student?.id};
     final shown = students.where((st) => matchesStudent(st, _search.text));
     return TitledPage(
       title: 'Who is this?',
@@ -309,7 +309,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
               RuledRow(
                 icon: Icons.person_outline,
                 title: Text(lastFirst(st.name)),
-                subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : st.studentId),
+                subtitle: Text(scanned.contains(st.id) ? '${st.studentId}, already scanned' : typed.contains(st.id) ? '${st.studentId}, has a typed result' : st.studentId),
                 onTap: () => _pick(s, st),
               ),
           ]),

@@ -312,7 +312,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: latestSheet(finished)!.classListId))),
+                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId))),
                 child: const Text('Hard items'),
               ),
             const SizedBox(width: 12),
