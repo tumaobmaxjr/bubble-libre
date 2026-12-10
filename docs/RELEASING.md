@@ -53,3 +53,28 @@ Without `key.properties`, release builds fall back to the debug key. That is fin
 5. Upload the AAB in Play Console (the closed test track first).
 6. Attach the APKs to a GitHub release in the public releases repo, never in this private repo.
 7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part.
+
+## Ready for stable (1.0.0)
+
+A beta becomes the stable 1.0.0 only when every box is ticked. It is tracked in the GitHub milestone "1.0.0". Any
+issue labelled `blocker` stops it.
+
+1. **Google Play:** 12 testers opted in to the closed test for 14 days in a row.
+2. **Reads sheets right:**
+   - 0 silent errors on the full eval gate (the corpus of real photos).
+   - Real classroom use: 5 teachers × 2 quizzes each, with no wrong score that went unnoticed. A sheet that can't be
+     read goes to "To check", never to a wrong score.
+3. **No lost data:**
+   - Updating from the newest beta to the stable build installs over it and keeps the data.
+   - Backup and restore are tried on 2 or more phones, including a move to a new phone.
+   - No tester lost data during the 14 days.
+4. **No crashes, on many phones:**
+   - No crash reported in the last 7 days. The app has no crash reporting (it is offline), so this comes from testers'
+     reports through the website's contact form.
+   - Tried on 3 or more phone models, one of them cheap or old.
+5. **No open `blocker` issue.** A tester report of a wrong score or lost data gets the `blocker` label.
+
+When all pass:
+1. A PR from `dev` into `main`, approved by the owner.
+2. Version `1.0.0` with no `-beta`. The BETA mark leaves the icon, the name and Settings.
+3. The AAB goes to Play production; the APKs become a GitHub release (not a pre-release) and the website's Download.
