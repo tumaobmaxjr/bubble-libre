@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bubblelibre/data/backup_folder.dart';
+import 'package:flutter/services.dart';
 
 /// An in-memory folder: [files] by sub ('' or 'Backups'), then by name.
 class FakeBackupFolder extends BackupFolder {
@@ -8,11 +9,13 @@ class FakeBackupFolder extends BackupFolder {
 
   final files = <String, Map<String, List<int>>>{};
   bool lost = false;
+  bool ioError = false;
   ({String uri, String name})? pickResult;
   final copyOuts = <({String uri, String sub, String name, String dest})>[];
 
   void _check() {
     if (lost) throw const FolderLost();
+    if (ioError) throw PlatformException(code: 'io');
   }
 
   @override

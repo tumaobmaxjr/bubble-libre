@@ -50,6 +50,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
       if (asked == null) return;
       Directory? dir;
       var keep = false;
+      DateTime? began;
       try {
         await db.setPref('backup_school', asked.school);
         await db.setPref('backup_teacher', asked.teacher);
@@ -59,6 +60,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
           if (await dir!.exists()) await dir!.delete(recursive: true);
           await dir!.create(recursive: true);
           final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
+          began = DateTime.now();
           await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
           final status = await share(path);
           // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
@@ -67,7 +69,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
           // "unavailable": the phone cannot tell what the teacher did
           if (status != ShareResultStatus.dismissed) {
             try {
-              await db.markBackedUp();
+              await db.markBackedUp(at: began);
             } catch (_) {} // the file was handed off: a date that cannot be saved is not a failed backup
           }
           return status;

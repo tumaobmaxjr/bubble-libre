@@ -32,7 +32,13 @@ class _BubbleLibreAppState extends ConsumerState<BubbleLibreApp> {
     super.initState();
     // Leaving the app is when new sheets are backed up into the teacher's folder; the screens reload on resume.
     _lifecycle = AppLifecycleListener(
-      onHide: () async => runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now()),
+      onHide: () async {
+        try {
+          await runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now());
+        } catch (e) {
+          debugPrint('automatic backup failed: ${e.runtimeType}');
+        }
+      },
     );
   }
 

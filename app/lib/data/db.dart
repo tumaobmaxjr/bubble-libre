@@ -665,8 +665,10 @@ class AppDb extends _$AppDb {
   }
 
   /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
-  Future<void> markBackedUp() => transaction(() async {
-        await setPref('last_backup_at', DateTime.now().toIso8601String());
+  /// [at] is when the backup began reading the database. Sheets are stamped to the second, so one saved in that
+  /// second or later must still count as new: the stamp is a second earlier.
+  Future<void> markBackedUp({DateTime? at}) => transaction(() async {
+        await setPref('last_backup_at', (at?.subtract(const Duration(seconds: 1)) ?? DateTime.now()).toIso8601String());
         await (delete(prefs)..where((p) => p.key.equals('backup_card_closed_at'))).go();
       });
 

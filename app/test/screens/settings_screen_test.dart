@@ -375,7 +375,8 @@ void main() {
         await settle(tester);
         final now = (await tester.runAsync(() => db.getPref('last_backup_at')))!;
         if (status == ShareResultStatus.success || status == ShareResultStatus.unavailable) {
-          expect(DateTime.parse(now).isBefore(before), isFalse);
+          // stamped a second before the backup began, so a sheet saved in that second still counts as new
+          expect(DateTime.parse(now).isBefore(before.subtract(const Duration(seconds: 1))), isFalse);
           expect(find.text('Last backup: today'), findsOneWidget);
         } else {
           expect(now, old);

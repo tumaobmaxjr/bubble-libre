@@ -51,9 +51,9 @@ void main() {
   });
 
   test('no folder: nothing written', () async {
-    final other = AppDb.open(File('${tmp.path}/other.sqlite'));
-    expect(await runAutoBackup(other, fake, tmp, _day), isFalse);
-    await other.close();
+    await addSheet();
+    await (db.delete(db.prefs)..where((p) => p.key.equals('backup_folder_uri'))).go();
+    expect(await run(), isFalse);
     expect(fake.files, isEmpty);
   });
 
@@ -64,6 +64,8 @@ void main() {
 
   test('writes backup and gradebook', () async {
     await addSheet();
+    // A sheet from the second the backup began still counts as new (see markBackedUp), so this one is older.
+    await db.customStatement('UPDATE sheets SET created_at = created_at - 60');
     expect(await run(), isTrue);
     expect(fake.files['Backups']!.keys, ['BubbleLibre backup 2026-12-10.xlsx']);
     expect(fake.files[''], contains('Gradebook.xlsx'));
@@ -73,7 +75,6 @@ void main() {
   test('same day replaces', () async {
     await addSheet();
     await run();
-    await db.setPref('last_backup_at', DateTime(2020).toIso8601String()); // sheets are stamped to the second
     await addSheet();
     expect(await run(), isTrue);
     expect(dated(), hasLength(1));
@@ -104,6 +105,21 @@ void main() {
     fake.lost = true;
     expect(await run(), isFalse);
     expect(await db.getPref('backup_folder_lost'), '1');
+    expect((await db.backupState()).sheetsSince, 1);
+  });
+
+  test('a sheet saved right after a run still counts as new', () async {
+    await addSheet();
+    await run();
+    await addSheet();
+    expect((await db.backupState()).sheetsSince, greaterThanOrEqualTo(1));
+  });
+
+  test('another failure: false, and the folder is not marked lost', () async {
+    await addSheet();
+    fake.ioError = true;
+    expect(await run(), isFalse);
+    expect(await db.getPref('backup_folder_lost'), isNot('1'));
     expect((await db.backupState()).sheetsSince, 1);
   });
 

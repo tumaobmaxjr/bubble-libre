@@ -33,10 +33,11 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
   if (exclusiveBusy) return false;
   var wrote = false;
   await runExclusive(() async {
-    final uri = await db.getPref('backup_folder_uri');
-    if (uri == null || (await db.backupState()).sheetsSince == 0) return;
     final dir = Directory('${temp.path}/auto-backup');
     try {
+      final uri = await db.getPref('backup_folder_uri');
+      if (uri == null || (await db.backupState()).sheetsSince == 0) return;
+      final began = DateTime.now();
       if (await dir.exists()) await dir.delete(recursive: true);
       await dir.create(recursive: true);
       final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
@@ -52,7 +53,7 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       for (final name in backupsToDelete(await folder.list(uri, 'Backups'))) {
         await folder.delete(uri, 'Backups', name);
       }
-      await db.markBackedUp();
+      await db.markBackedUp(at: began);
       await db.setPref('backup_folder_lost', '');
       wrote = true;
     } on FolderLost {
