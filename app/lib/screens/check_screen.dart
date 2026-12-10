@@ -17,6 +17,7 @@ import '../widgets/answer_input.dart';
 import '../widgets/bubble.dart';
 import '../widgets/page.dart';
 import '../widgets/retake_rule_sheet.dart';
+import '../widgets/scan_cards.dart' show askKeepWhich;
 import '../widgets/ruled.dart';
 import 'scan_flow.dart' show ScanAnswer;
 import 'scan_screen.dart';
@@ -111,7 +112,18 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
     // the tries are the student's across the original and its retake quizzes; the question is about this quiz only
     final others = [for (final r in await sheetsOfStudent(_db, widget.quizId, student.id)) if (r.id != s.row.id) r];
     final here = [for (final r in others) if (r.quizId == widget.quizId) r];
-    if (here.isNotEmpty) {
+    final typed = await _db.typedResultFor(widget.quizId, student.id);
+    if (typed != null) {
+      // a scan never replaces or hides a typed result unasked; Keep the typed leaves the sheet unmatched
+      final quiz = await _db.getQuiz(widget.quizId);
+      if (quiz == null || !mounted) return;
+      final keepScan = await askKeepWhich(context, firstName: firstNameOf(student.name), typed: typed, quiz: quiz);
+      if (keepScan != true) return;
+      await _db.transaction(() async {
+        await _db.deleteSheet(typed.id);
+        await _db.setSheetStudent(s.row.id, student.id);
+      });
+    } else if (here.isNotEmpty) {
       if (!mounted) return;
       final choice = await askReplace(context, lastFirst(student.name),
           firstAt: others.first.createdAt, lastAt: others.last.createdAt, newAt: s.row.createdAt, tries: others.length, replaceNo: others.indexOf(here.last) + 1);

@@ -78,6 +78,18 @@ String joinNames(List<String> names) =>
 /// 46.0 -> "46", 2.5 -> "2.5"
 String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
+/// The student's first name as the cards show it: "Reyes, Ana" and "Ana Reyes" both give "Ana".
+String firstNameOf(String name) {
+  final l = lastFirst(name), i = l.indexOf(',');
+  return i < 0 ? l : l.substring(i + 1).trim();
+}
+
+/// What a typed result is called in the keep-which question: "a typed score (18/20)" or "typed answers".
+String typedPhrase(Quiz quiz, SheetRow typed) {
+  final score = typed.typedScore, key = keyOf(quiz);
+  return score == null ? 'typed answers' : 'a typed score (${fmtNum(score)}${key == null ? '' : '/${fmtNum(maxScoreOf(key))}'})';
+}
+
 List<Flag> flagsFromJson(String s) => [
       for (final f in (jsonDecode(s) as List).cast<Map<String, dynamic>>())
         Flag(

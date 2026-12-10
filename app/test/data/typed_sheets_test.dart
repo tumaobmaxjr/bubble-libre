@@ -204,4 +204,12 @@ void main() {
       expect(typedScoreStep({'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': ['A', 'B'], 'scoring': rule}}}), 0.01);
     }
   });
+
+  test('an unmatched sheet that reads the ID of a student with a typed result stays unmatched', () async {
+    await db.addTypedSheet(quizId: quiz, classListId: cls, studentRowId: ana, score: 18);
+    final id = await db.addSheet(
+        quizId: quiz, classListId: cls, responsesJson: jsonEncode({'student_id': '1', 'q1': 'A'}), flagsJson: '[]', resolvedJson: '{}');
+    await db.updateStudent(ana, name: 'Ana Cruz', studentId: '1'); // runs the relink for Ana
+    expect((await db.sheetsFor(quiz)).firstWhere((s) => s.id == id).studentRowId, isNull);
+  });
 }
