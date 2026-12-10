@@ -337,16 +337,17 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
-            ValueListenableBuilder<bool>(
-              valueListenable: autoSaving,
-              builder: (context, saving, _) {
+            ListenableBuilder(
+              listenable: Listenable.merge([autoSaving, autoPending]),
+              builder: (context, _) {
+                final saving = autoSaving.value, pending = autoPending.value;
                 return RuledList(rows: [
                   for (final (place, label, glyph, state, empty) in [
                     ('phone', 'On this phone', '📱', backup.phone, 'Not set. Tap to pick a folder.'),
                     ('cloud', 'In the cloud', '☁️', backup.cloud, 'Not set. Tap to pick a folder in Google Drive.'),
                   ])
                     () {
-                      final status = folderStatusLine(backup, state, DateTime.now(), saving: saving);
+                      final status = folderStatusLine(backup, state, DateTime.now(), saving: saving, pending: pending);
                       final says = state.set ? where[place]! : empty;
                       return RuledRow(
                         gap: 14,

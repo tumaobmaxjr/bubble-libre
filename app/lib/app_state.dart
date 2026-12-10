@@ -36,6 +36,13 @@ final dbProvider = Provider<AppDb>((ref) {
   return db;
 });
 
+/// Saves the gradebook soon after each change and the backup soon after each sheet; lives as long as the database.
+final autoSaverProvider = Provider<AutoSaver>((ref) {
+  final saver = AutoSaver(ref.watch(dbProvider), ref.watch(backupFolderProvider), ref.watch(tempDirProvider));
+  ref.onDispose(saver.dispose);
+  return saver;
+});
+
 /// Light, Dark or System, in pref `theme`. New installs start on Light.
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   /// Done when the stored choice is in [state]: the app waits for it, so a Dark phone never flashes Light.

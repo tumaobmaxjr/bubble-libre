@@ -58,13 +58,15 @@ void main() {
   });
 
   test('the Save to a folder status, most urgent first, with exact copy', () {
-    String? line(BackupState s, {bool saving = false}) => folderStatusLine(s, s.phone, now, saving: saving);
+    String? line(BackupState s, {bool saving = false, bool pending = false}) => folderStatusLine(s, s.phone, now, saving: saving, pending: pending);
     final every = state(last: 0, sheets: 3, folderSet: true, folderLost: true, error: true, kept: 'Gradebook (your edits, Dec 10).xlsx');
     expect(line(every, saving: true), "⚠ Couldn't save. Folder not found. Tap to pick again.");
     expect(line(state(last: 0, sheets: 3, folderSet: true, kept: 'Gradebook (your edits, Dec 10).xlsx'), saving: true),
         '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "Gradebook (your edits, Dec 10)".');
     expect(line(state(last: 0, sheets: 3, folderSet: true, error: true), saving: true), "⚠ Couldn't save last time. It tries again when you leave the app.");
     expect(line(state(last: 0, sheets: 3, folderSet: true), saving: true), '↻ Saving…');
+    expect(line(state(last: 0, sheets: 3, folderSet: true), pending: true), '• Saving soon…');
+    expect(line(state(last: 0, sheets: 3, folderSet: true), saving: true, pending: true), '↻ Saving…');
     expect(line(state(last: 0, sheets: 3, folderSet: true)), '• 3 new sheets. Saves when you leave the app.');
     expect(line(state(last: 0, sheets: 1, folderSet: true)), '• 1 new sheet. Saves when you leave the app.');
     expect(line(state(last: 0, sheets: 0, folderSet: true)), '✓ Saved today, 11:00 PM');

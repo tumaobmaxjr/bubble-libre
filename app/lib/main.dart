@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_state.dart';
-import 'data/auto_backup.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
 
@@ -34,7 +33,7 @@ class _BubbleLibreAppState extends ConsumerState<BubbleLibreApp> {
     _lifecycle = AppLifecycleListener(
       onHide: () async {
         try {
-          await runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now());
+          await ref.read(autoSaverProvider).hide();
         } catch (e) {
           debugPrint('automatic backup failed: ${e.runtimeType}');
         }
@@ -49,12 +48,15 @@ class _BubbleLibreAppState extends ConsumerState<BubbleLibreApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'BubbleLibre',
-        theme: bubbleLibreTheme(),
-        darkTheme: bubbleLibreTheme(Brightness.dark),
-        themeMode: ref.watch(themeModeProvider),
-        // A restored backup is a new database: every screen starts again on it.
-        home: HomeShell(key: ValueKey(ref.watch(dbProvider))),
-      );
+  Widget build(BuildContext context) {
+    ref.watch(autoSaverProvider); // keeps it alive; a restored database makes a new one
+    return MaterialApp(
+      title: 'BubbleLibre',
+      theme: bubbleLibreTheme(),
+      darkTheme: bubbleLibreTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
+      // A restored backup is a new database: every screen starts again on it.
+      home: HomeShell(key: ValueKey(ref.watch(dbProvider))),
+    );
+  }
 }

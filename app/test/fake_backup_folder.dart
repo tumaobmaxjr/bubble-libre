@@ -24,6 +24,8 @@ class FakeBackupFolder extends BackupFolder {
   /// Runs as a write starts, before the file is touched; may throw to stop it.
   Future<void> Function(String sub, String name)? onWrite;
   bool listFails = false;
+  /// Names of the files written, in order.
+  final writes = <String>[];
 
   void _check() {
     if (lost) throw const FolderLost();
@@ -44,6 +46,7 @@ class FakeBackupFolder extends BackupFolder {
     if (others[uri] case final o?) return o.write(uri, sub, name, srcPath);
     _check();
     await onWrite?.call(sub, name);
+    writes.add(name);
     (files[sub] ??= {})[name] = await File(srcPath).readAsBytes();
   }
 

@@ -1,9 +1,11 @@
 /// The rules for automatic backups to a folder: file names and which old backups to delete.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:archive/archive.dart' show getCrc32;
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
@@ -36,6 +38,9 @@ String _fingerprint(List<int> b) => '${b.length}:${getCrc32(b)}';
 
 /// True while an automatic run is going; Settings shows "Saving…".
 final autoSaving = ValueNotifier<bool>(false);
+
+/// True while an [AutoSaver] timer is waiting; Settings shows "Saving soon…".
+final autoPending = ValueNotifier<bool>(false);
 
 /// Our dated backup names, and nothing else.
 final datedBackupName = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
@@ -111,7 +116,15 @@ Future<void> _flag(AppDb db, String place, String what) async {
 /// got the backup; false if it had nothing to do, was skipped because something else is running, or all failed
 /// (a gone folder also sets that place's `_folder_lost`).
 /// [force] backs up even without new sheets (a folder was just picked).
-Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now, {bool force = false}) async {
+Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now, {bool force = false}) =>
+    _run(db, folder, temp, now, full: true, force: force);
+
+/// Writes only the gradebook into every place that is set: no backup file, no pruning, no reminder reset, and no
+/// new sheets needed. Same results as [runAutoBackup].
+Future<bool> runAutoGradebook(AppDb db, BackupFolder folder, Directory temp, DateTime now) =>
+    _run(db, folder, temp, now, full: false, force: true);
+
+Future<bool> _run(AppDb db, BackupFolder folder, Directory temp, DateTime now, {required bool full, required bool force}) async {
   if (exclusiveBusy) return false;
   var wrote = false;
   await runExclusive(() async {
@@ -135,8 +148,11 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       if (await dir.exists()) await dir.delete(recursive: true);
       await dir.create(recursive: true);
       final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
-      final backup = '${dir.path}/${backupFileName(now)}';
-      await writeBackupXlsx(db, backup, school: school, teacher: teacher);
+      String? backup;
+      if (full) {
+        backup = '${dir.path}/${backupFileName(now)}';
+        await writeBackupXlsx(db, backup, school: school, teacher: teacher);
+      }
       final books = await gradebooks(db);
       File? book;
       if (books.isNotEmpty) {
@@ -147,7 +163,7 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       for (final MapEntry(key: place, value: uri) in todo.entries) {
         try {
           final failed = await _savePlace(db, folder, place, uri, dir, backup, book, now);
-          await db.setPref('${place}_last_saved_at', began.toIso8601String());
+          if (full) await db.setPref('${place}_last_saved_at', began.toIso8601String());
           await db.setPref('${place}_folder_lost', '');
           await db.setPref('${place}_folder_error', failed ? '1' : '');
           saved.add(place);
@@ -162,7 +178,9 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
         }
       }
       if (saved.isNotEmpty) {
-        if (all) {
+        if (!full) {
+          wrote = true; // a gradebook is not a backup: the reminder and its dates stand
+        } else if (all) {
           await db.markBackedUp(at: began, where: saved);
         } else {
           // a retry only: the date stands, the place joins where the last backup went
@@ -195,9 +213,9 @@ Future<void> _writeGradebook(AppDb db, BackupFolder folder, String place, String
 }
 
 /// Saves into one place. True if the gradebook there was left alone because it could not be checked.
-Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri, Directory dir, String backup, File? book, DateTime now) async {
+Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri, Directory dir, String? backup, File? book, DateTime now) async {
   var failed = false;
-  await folder.write(uri, backupsSub, backupFileName(now), backup);
+  if (backup != null) await folder.write(uri, backupsSub, backupFileName(now), backup);
   final writtenKey = '${place}_gradebook_written', keptKey = '${place}_gradebook_edits_kept';
   if (book != null) {
     // A file whose bytes are not the ones we last wrote was edited in another app (Sheets ignores the protection): keep it.
@@ -229,8 +247,86 @@ Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri,
   } else {
     await db.deletePref(keptKey);
   }
-  for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
-    await folder.delete(uri, backupsSub, name);
+  if (backup != null) {
+    for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
+      await folder.delete(uri, backupsSub, name);
+    }
   }
   return failed;
+}
+
+/// Keeps the folders up to date while the app is open: the gradebook [gradebookDelay] after the last change to the
+/// data it shows, the full backup [fullDelay] after the last sheet, and everything when the app is hidden.
+/// Scanning is never slowed: nothing is written while changes keep arriving faster than the delay.
+class AutoSaver {
+  AutoSaver(this.db, this.folder, this.temp,
+      {this.gradebookDelay = const Duration(seconds: 5), this.fullDelay = const Duration(seconds: 60), DateTime Function()? now})
+      : _now = now ?? DateTime.now {
+    // Not prefs: the saver's own writes there must not wake it.
+    _subs = [
+      db.tableUpdates(TableUpdateQuery.onAllTables([db.sheets])).listen((_) {
+        _arm(gradebook: true, full: true);
+      }),
+      db.tableUpdates(TableUpdateQuery.onAllTables([db.quizzes, db.quizClasses, db.students, db.classLists, db.studentMarks])).listen((_) {
+        _arm(gradebook: true, full: false);
+      }),
+    ];
+  }
+
+  final AppDb db;
+  final BackupFolder folder;
+  final Future<Directory> Function() temp;
+  final Duration gradebookDelay, fullDelay;
+  final DateTime Function() _now;
+  late final List<StreamSubscription<Object?>> _subs;
+  Timer? _gradebookTimer, _fullTimer;
+  bool _disposed = false;
+
+  void _arm({required bool gradebook, required bool full}) {
+    if (_disposed) return;
+    if (gradebook) (_gradebookTimer?..cancel(), _gradebookTimer = Timer(gradebookDelay, _gradebook));
+    if (full) (_fullTimer?..cancel(), _fullTimer = Timer(fullDelay, _full));
+    _pending();
+  }
+
+  void _pending() => autoPending.value = !_disposed && ((_gradebookTimer?.isActive ?? false) || (_fullTimer?.isActive ?? false));
+
+  Future<void> _gradebook() async {
+    _pending();
+    if (exclusiveBusy) return _arm(gradebook: true, full: false); // retried when the lock is free, never dropped
+    await _guard(() async => runAutoGradebook(db, folder, await temp(), _now()));
+  }
+
+  Future<void> _full() async {
+    _gradebookTimer?.cancel(); // the full run writes the gradebook too
+    _pending();
+    if (exclusiveBusy) return _arm(gradebook: false, full: true);
+    await _guard(() async => runAutoBackup(db, folder, await temp(), _now()));
+  }
+
+  /// The app left the screen: save everything now.
+  Future<void> hide() async {
+    _gradebookTimer?.cancel();
+    _fullTimer?.cancel();
+    _pending();
+    await _guard(() async => runAutoBackup(db, folder, await temp(), _now()));
+  }
+
+  Future<void> _guard(Future<Object?> Function() work) async {
+    try {
+      await work();
+    } catch (e) {
+      debugPrint('automatic backup failed: ${e.runtimeType}');
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _gradebookTimer?.cancel();
+    _fullTimer?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    autoPending.value = false;
+  }
 }

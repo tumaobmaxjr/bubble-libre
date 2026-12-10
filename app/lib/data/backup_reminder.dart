@@ -50,7 +50,7 @@ String lastBackupLine(BackupState s, DateTime now) {
 }
 
 /// The status line of one place's row in Settings, most urgent first; null when there is nothing to say.
-String? folderStatusLine(BackupState s, PlaceState p, DateTime now, {required bool saving}) {
+String? folderStatusLine(BackupState s, PlaceState p, DateTime now, {required bool saving, bool pending = false}) {
   if (!p.set) return null;
   if (p.lost) return "⚠ Couldn't save. Folder not found. Tap to pick again.";
   if (p.error) return "⚠ Couldn't save last time. It tries again when you leave the app.";
@@ -58,6 +58,7 @@ String? folderStatusLine(BackupState s, PlaceState p, DateTime now, {required bo
     return '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "${kept.replaceFirst(RegExp(r'\.xlsx$'), '')}".';
   }
   if (saving) return '↻ Saving…';
+  if (pending) return '• Saving soon…';
   if (s.sheetsSince > 0) return '• ${plural(s.sheetsSince, 'new sheet')}. Saves when you leave the app.';
   final last = p.savedAt;
   if (last == null) return null;
