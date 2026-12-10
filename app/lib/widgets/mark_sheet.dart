@@ -4,12 +4,15 @@ import '../data/dates.dart' show months;
 import '../data/db.dart';
 import '../data/quiz_data.dart' show quizDay;
 import '../screens/student_report_screen.dart';
+import '../screens/type_answers_screen.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 import 'page.dart';
 import 'status_pill.dart';
+import 'type_score_sheet.dart';
 
 /// The mark sheet: Excused or Exempt for a student with no sheet on [quiz], or Clear mark when they have one ([mark]).
+/// It also types the student's answers or score, which saves a typed result.
 /// Saves its choice itself; the screens behind follow the database.
 /// [summary] adds See summary at its foot: left off where the summary is already the screen behind.
 Future<void> showMarkSheet(BuildContext context, AppDb db, {required Quiz quiz, required Student student, String? mark, bool summary = true}) =>
@@ -60,6 +63,13 @@ class _MarkSheet extends StatelessWidget {
               messenger.showSnackBar(const SnackBar(content: Text("Couldn't do that. Try again.")));
             }
           });
+    // closes first: the pushed screen and the sheet go on the navigator, which outlives this sheet
+    void type(bool answers) {
+      final nav = Navigator.of(context)..pop();
+      answers
+          ? nav.push(MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, mark: mark)))
+          : showTypeScoreSheet(nav.context, db, quiz: quiz, student: student, mark: mark);
+    }
     final given = lastFirst(student.name).split(',').last.trim();
     const excusedNote = 'Missed it for a good reason. May still hand in a make-up.', exemptNote = "Doesn't have to take this quiz.";
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
@@ -91,6 +101,8 @@ class _MarkSheet extends StatelessWidget {
             row('Clear mark', 'Back to Missed: counts as 0 once the quiz is Done.', null),
             mark == 'excused' ? row('Mark exempt instead', exemptNote, 'exempt') : row('Mark excused instead', excusedNote, 'excused'),
           ],
+          line('Type answers', 'Fill in their bubbles from the paper.', null, () => type(true)),
+          line('Type a score', 'Only the total, e.g. 18 out of 20.', null, () => type(false)),
           if (summary)
             line('See summary', "All of $given's quizzes", BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2), () {
               final nav = Navigator.of(context)..pop();

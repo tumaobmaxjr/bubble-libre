@@ -58,3 +58,78 @@ class RankingInput extends StatelessWidget {
     );
   }
 }
+
+/// The kinds of answer input, as the check screen groups them.
+String answerKind(Question q) => switch (q.answerType) {
+      'options' || 'true_false' || 'ordinal_scale' => 'single',
+      'multi_select' => 'multi',
+      'ranking' => 'rank',
+      _ when q.readRule == 'digit_columns' => 'digits',
+      _ => 'text',
+    };
+
+/// One question answered as on the sheet: its bubbles, a ranking, or a box for a number or words. [value] is what the
+/// sheet would read (a label, a list of labels, a ranking, digits, or a list of words); null is blank.
+class AnswerInput extends StatefulWidget {
+  const AnswerInput({super.key, required this.question, required this.value, required this.onChanged});
+
+  final Question question;
+  final Object? value;
+  final ValueChanged<Object?> onChanged;
+
+  @override
+  State<AnswerInput> createState() => _AnswerInputState();
+}
+
+class _AnswerInputState extends State<AnswerInput> {
+  late final _text = TextEditingController(text: switch (widget.value) { final List l => l.join(', '), final v? => '$v', _ => '' });
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = widget.question, v = widget.value;
+    switch (answerKind(q)) {
+      case 'rank':
+        final order = rankingOrder(q, v);
+        // only a whole ranking is an answer
+        return RankingInput(question: q, order: order, onChanged: (o) => widget.onChanged(o.contains(null) ? null : o));
+      case 'digits' || 'text':
+        final digits = answerKind(q) == 'digits';
+        return TextField(
+          controller: _text,
+          decoration: InputDecoration(labelText: 'Answer to ${q.label}', helperText: digits ? null : 'Separate with commas'),
+          keyboardType: digits && q.answerType == 'numerical' ? TextInputType.number : null,
+          inputFormatters: digits ? digitColumnsFormatters(q) : null,
+          onChanged: (t) => widget.onChanged(digits
+              ? (fitsDigitColumns(q, t) ? t : null)
+              : t.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList().nullIfEmpty),
+        );
+      default:
+        final multi = answerKind(q) == 'multi';
+        return Wrap(children: [
+          for (final label in q.colLabels)
+            Bubble(
+              key: ValueKey('ans-${q.id}-$label'),
+              label: label,
+              size: 44,
+              state: (v is List ? v.contains(label) : v == label) ? BubbleState.filled : BubbleState.empty,
+              onTap: () {
+                if (!multi) return widget.onChanged(label);
+                final l = [...(v as List? ?? const [])];
+                l.contains(label) ? l.remove(label) : l.add(label);
+                widget.onChanged(l.isEmpty ? null : (l..sort()));
+              },
+            ),
+        ]);
+    }
+  }
+}
+
+extension on List<String> {
+  List<String>? get nullIfEmpty => isEmpty ? null : this;
+}
