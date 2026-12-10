@@ -27,8 +27,6 @@ import java.util.concurrent.Executors
 
 private const val pickRequest = 4711
 
-private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
 class MainActivity : FlutterActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -73,13 +71,9 @@ class MainActivity : FlutterActivity() {
 
     private fun findFile(tree: Uri, dir: String, name: String) = children(tree, dir).firstOrNull { it.second == name && it.third != DocumentsContract.Document.MIME_TYPE_DIR }?.first
 
-    private fun copyIn(from: File, to: Uri, mode: String = "w") {
-        from.inputStream().use { i -> (contentResolver.openOutputStream(to, mode) ?: throw IOException("cannot open")).use { o -> i.copyTo(o) } }
+    private fun copyIn(from: File, to: Uri) {
+        from.inputStream().use { i -> (contentResolver.openOutputStream(to, "w") ?: throw IOException("cannot open")).use { o -> i.copyTo(o) } }
     }
-
-    /** The provider refused the open mode itself; nothing was written. */
-    private fun modeRefused(e: Exception) = e is IllegalArgumentException || e is UnsupportedOperationException ||
-        (e is FileNotFoundException && e.message?.contains("mode", ignoreCase = true) == true)
 
     private fun rename(uri: Uri, name: String): Uri? = try {
         DocumentsContract.renameDocument(contentResolver, uri, name)
@@ -105,19 +99,23 @@ class MainActivity : FlutterActivity() {
         drop(tree, dir, "$name.partial")
         val cur = findFile(tree, dir, name)
         if (cur == null) {
-            val made = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), XLSX, name) ?: throw IOException("cannot create file")
+            val made = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), xlsx, name) ?: throw IOException("cannot create file")
             copyIn(src, made)
             return
         }
         // Never plain "w" on an existing file: some providers do not truncate, and stale trailing bytes break an xlsx.
+        // A refused open writes nothing, so any refusal moves on; once open, copy failures are real (io).
         for (mode in listOf("wt", "rwt")) {
-            try {
-                copyIn(src, docUri(tree, cur), mode)
-                return
+            val out = try {
+                contentResolver.openOutputStream(docUri(tree, cur), mode)
+            } catch (e: SecurityException) {
+                throw e
             } catch (e: Exception) {
-                if (!modeRefused(e)) throw e
                 Log.i("BubbleLibre", "folder refused mode $mode: ${e.javaClass.simpleName}")
-            }
+                null
+            } ?: continue
+            src.inputStream().use { i -> out.use { i.copyTo(it) } }
+            return
         }
         swapIn(tree, dir, name, src)
     }

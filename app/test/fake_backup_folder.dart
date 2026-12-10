@@ -23,6 +23,7 @@ class FakeBackupFolder extends BackupFolder {
   final copyOuts = <({String uri, String sub, String name, String dest})>[];
   /// Runs as a write starts, before the file is touched; may throw to stop it.
   Future<void> Function(String sub, String name)? onWrite;
+  bool listFails = false;
 
   void _check() {
     if (lost) throw const FolderLost();
@@ -70,6 +71,7 @@ class FakeBackupFolder extends BackupFolder {
   Future<List<String>> list(String uri, String sub) async {
     if (others[uri] case final o?) return o.list(uri, sub);
     _check();
+    if (listFails) throw PlatformException(code: 'io');
     return [...?files[sub]?.keys];
   }
 

@@ -186,25 +186,18 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
   return wrote;
 }
 
-/// Writes into the existing file; `<place>_writing` names it until the write returns, so a file a kill left half-written
-/// is known to be ours, not a teacher's edit.
-Future<void> _write(AppDb db, BackupFolder folder, String place, String uri, String sub, String name, String src) async {
-  await db.setPref('${place}_writing', name);
-  await folder.write(uri, sub, name, src);
+/// Writes the gradebook into the existing file; `<place>_writing` names it until the write returns, so a gradebook a
+/// kill left half-written is known to be ours, not a teacher's edit. A backup has no edit check, so it needs no note.
+Future<void> _writeGradebook(AppDb db, BackupFolder folder, String place, String uri, String src) async {
+  await db.setPref('${place}_writing', gradebookFolderFileName);
+  await folder.write(uri, '', gradebookFolderFileName, src);
   await db.deletePref('${place}_writing');
 }
 
 /// Saves into one place. True if the gradebook there was left alone because it could not be checked.
 Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri, Directory dir, String backup, File? book, DateTime now) async {
   var failed = false;
-  // Read before writing the backup, which would overwrite the note.
-  final halfWritten = await db.getPref('${place}_writing') == gradebookFolderFileName;
-  try {
-    await _write(db, folder, place, uri, backupsSub, backupFileName(now), backup);
-  } catch (_) {
-    if (halfWritten) await db.setPref('${place}_writing', gradebookFolderFileName); // still broken: keep the note
-    rethrow;
-  }
+  await folder.write(uri, backupsSub, backupFileName(now), backup);
   final writtenKey = '${place}_gradebook_written', keptKey = '${place}_gradebook_edits_kept';
   if (book != null) {
     // A file whose bytes are not the ones we last wrote was edited in another app (Sheets ignores the protection): keep it.
@@ -213,6 +206,7 @@ Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri,
     final names = (await folder.list(uri, '')).toSet();
     var skip = false, kept = false;
     try {
+      final halfWritten = await db.getPref('${place}_writing') == gradebookFolderFileName;
       if (names.contains(gradebookFolderFileName) && written != null && !halfWritten) {
         final there = File('${dir.path}/there.xlsx');
         await folder.copyOut(uri, '', gradebookFolderFileName, there.path);
@@ -229,7 +223,7 @@ Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri,
     }
     if (!kept && !skip) await db.deletePref(keptKey);
     if (!skip) {
-      await _write(db, folder, place, uri, '', gradebookFolderFileName, book.path);
+      await _writeGradebook(db, folder, place, uri, book.path);
       await db.setPref(writtenKey, _fingerprint(bytes));
     }
   } else {

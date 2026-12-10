@@ -232,12 +232,12 @@ void main() {
       expect(gradebookEditsName(_day, {kept, 'Gradebook (your edits, Dec 10 2).xlsx'}), 'Gradebook (your edits, Dec 10 3).xlsx');
     });
 
-    test('the file being written is remembered while it is written, and forgotten after', () async {
+    test('the gradebook is remembered while it is written, and forgotten after', () async {
       final seen = <String, String?>{};
       fake.onWrite = (sub, name) async => seen[name] = await db.getPref('phone_writing');
       await addSheet();
       await run();
-      expect(seen, {backupFileName(_day): backupFileName(_day), 'Gradebook.xlsx': 'Gradebook.xlsx'});
+      expect(seen, {backupFileName(_day): null, 'Gradebook.xlsx': 'Gradebook.xlsx'}); // a backup has no edit check
       expect(await db.getPref('phone_writing'), isNull);
     });
 
@@ -261,18 +261,24 @@ void main() {
       expect(await db.getPref('phone_writing'), isNull);
     });
 
-    test('a half-written gradebook stays remembered when the next run fails on the backup', () async {
+    test('a half-written gradebook stays remembered when the next run fails before rewriting it', () async {
       await addSheet();
       await run();
       fake.edit('', 'Gradebook.xlsx', [1, 2]);
       await db.setPref('phone_writing', 'Gradebook.xlsx');
-      fake.onWrite = (sub, name) async => throw PlatformException(code: 'io');
+      fake.listFails = true; // after the backup is written, before the gradebook is
       await addSheet();
       await run();
       expect(await db.getPref('phone_writing'), 'Gradebook.xlsx');
+      fake.listFails = false;
+      await addSheet();
+      await run();
+      expect(fake.files['']!.keys, ['Gradebook.xlsx']);
+      expect(fake.files['']!['Gradebook.xlsx']!.length, greaterThan(2));
+      expect(await db.getPref('phone_writing'), isNull);
     });
 
-    test('a half-written backup does not stop the gradebook edit check', () async {
+    test('a note naming another file does not stop the gradebook edit check', () async {
       await addSheet();
       await run();
       fake.edit('', 'Gradebook.xlsx', [9, 9, 9]);
