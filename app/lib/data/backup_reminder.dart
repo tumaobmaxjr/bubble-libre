@@ -30,6 +30,12 @@ String lastBackupLine(BackupState s, DateTime now) {
   return 'Last backup: $when${s.lastInFolder && s.folderSet && !s.folderLost ? ', on this phone' : ''}${days > 7 && s.sheetsSince > 0 ? ' · ${plural(s.sheetsSince, 'sheet')} since' : ''}';
 }
 
+/// The second line of Settings' Save to a folder row, once the last backup was written there.
+String lastSavedLine(BackupState s, DateTime now) {
+  final days = daysAgo(s.lastBackup!, now);
+  return 'Last saved: ${switch (days) { 0 => 'today', 1 => 'yesterday', _ => '$days days ago' }}';
+}
+
 String backupCardBody(BackupState s, DateTime now) {
   final n = s.sheetsSince;
   final last = s.lastBackup;

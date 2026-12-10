@@ -40,6 +40,35 @@ void main() {
 
   List<String> line(List<List<String>> all, String label) => all.singleWhere((r) => r.isNotEmpty && r.first == label);
 
+  group('locked', () {
+    setUp(() => boardFixture(db));
+    const note = 'Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.';
+    Future<Uint8List> book({required bool locked}) async =>
+        Uint8List.fromList(await gradebookXlsx(await gradebooks(db), now: _now, locked: locked));
+
+    test('every tab is protected without a password, and starts with the note', () async {
+      final bytes = await book(locked: true);
+      final sheets = ZipDecoder().decodeBytes(bytes).files.where((f) => RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(f.name)).toList();
+      expect(sheets, isNotEmpty);
+      for (final f in sheets) {
+        final xml = utf8.decode(f.readBytes()!);
+        final tag = RegExp('<sheetProtection[^>]*>').firstMatch(xml)![0]!;
+        expect(tag, startsWith('<sheetProtection sheet="1"'));
+        expect(tag, isNot(contains('password')));
+        expect(tag, isNot(contains('selectLockedCells="1"')));
+        expect(tag, isNot(contains('selectUnlockedCells="1"')));
+        expect(xml.indexOf('<sheetProtection'), greaterThan(xml.indexOf('</sheetData>')));
+      }
+      expect(rows(bytes).first, contains(note));
+    });
+
+    test('unlocked has neither', () async {
+      final bytes = await book(locked: false);
+      expect(part(bytes, 'xl/worksheets/sheet1.xml'), isNot(contains('sheetProtection')));
+      expect(rows(bytes).first, ['Grade 8 Rizal']);
+    });
+  });
+
   group('the board fixture', () {
     setUp(() => boardFixture(db));
 

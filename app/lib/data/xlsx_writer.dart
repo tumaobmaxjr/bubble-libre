@@ -85,10 +85,12 @@ const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
 /// replace the measured ones; [headHeight] and [topHeight] (the rows between the title and the heading) are in points.
 /// [textColumn] holds numbers kept as text, which Excel is told not to warn about.
 class XlsxTab {
-  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight, this.topHeight, this.textColumn});
+  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight, this.topHeight, this.textColumn, this.locked = false});
   final List<List<Object?>> rows;
   final int? head, percent, textColumn;
   final int freezeCols;
+  /// No password: guards against accidents. Cells can still be selected and copied.
+  final bool locked;
   final List<double>? widths;
   final double? headHeight, topHeight;
 }
@@ -171,6 +173,7 @@ String sheetXml(XlsxTab tab) {
     out.write('</row>');
   }
   out.write('</sheetData>');
+  if (tab.locked) out.write('<sheetProtection sheet="1" objects="1" scenarios="1"/>'); // right after sheetData, before ignoredErrors
   if (tab.textColumn case final c?) {
     out.write('<ignoredErrors><ignoredError sqref="${columnName(c)}1:${columnName(c)}1048576" numberStoredAsText="1"/></ignoredErrors>');
   }

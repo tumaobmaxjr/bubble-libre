@@ -12,6 +12,7 @@ import 'xlsx_writer.dart';
 const _legend = "Each score is the try that counts. Missed counts as 0 once the class's quiz is Done. "
     'Excused, Exempt and Not on the list yet are left out of the average. '
     'A cell that is To check or No key yet has no score, and that student has no average yet.';
+const _lockedNote = 'Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.';
 const _removed = 'Removed from the class: only quizzes with their sheet are shown';
 
 String _day(DateTime d) => '${monthName(d.month).substring(0, 3)} ${d.day}, ${d.year}';
@@ -85,10 +86,10 @@ class _Looks {
       ];
 }
 
-XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now) {
+XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now, bool locked) {
   final quizzes = b.columns.length;
   final top = <List<Object?>>[
-    [b.list.name],
+    [b.list.name, if (locked) const XCell(_lockedNote, xLabel)],
     ['School', school],
     ['Teacher', teacher],
     ['Exported on', '${monthName(now.month)} ${now.day}, ${now.year}'],
@@ -134,6 +135,7 @@ XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now) {
     // the whole block above the students is frozen: Excel's own row height keeps it short
     topHeight: 15,
     textColumn: 2,
+    locked: locked,
   );
 }
 
@@ -176,9 +178,9 @@ Future<List<int>> _zip(Map<String, XlsxTab> tabs) => Isolate.run(() {
       return ZipEncoder().encodeBytes(archive);
     });
 
-/// The workbook's bytes. [school] and [teacher] go at the top of each tab; blank is left empty. [books] must not be empty.
-Future<List<int>> gradebookXlsx(List<ClassGradebook> books, {String? school, String? teacher, required DateTime now}) {
+/// The workbook's bytes. [locked]: every tab is protected and says where to change a score. [school] and [teacher] go at the top of each tab; blank is left empty. [books] must not be empty.
+Future<List<int>> gradebookXlsx(List<ClassGradebook> books, {String? school, String? teacher, required DateTime now, bool locked = false}) {
   String? blank(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
   final names = tabNames([for (final b in books) b.list.name]);
-  return _zip({for (final (i, b) in books.indexed) names[i]: _tab(b, blank(school), blank(teacher), now)});
+  return _zip({for (final (i, b) in books.indexed) names[i]: _tab(b, blank(school), blank(teacher), now, locked)});
 }

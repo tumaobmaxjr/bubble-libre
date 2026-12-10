@@ -220,6 +220,9 @@ class SettingsScreen extends ConsumerWidget {
               : backup.folderSet
                   ? folderName
                   : 'Not set. Pick one and backups happen by themselves.';
+          final saved = backup.lastBackup != null && backup.lastInFolder && backup.folderSet && !backup.folderLost
+              ? lastSavedLine(backup, DateTime.now())
+              : null;
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -290,22 +293,28 @@ class SettingsScreen extends ConsumerWidget {
               RuledRow(
                 gap: 14,
                 leading: IconTile(BoardIcons.folder),
-                title: title('Backup folder', say: 'Backup folder, $folderSays'),
+                title: title('Save to a folder', say: 'Save to a folder, $folderSays${saved == null ? '' : ', $saved'}'),
                 subtitleGap: 2,
-                subtitle: ExcludeSemantics(child: small(folderSays)),
+                subtitle: ExcludeSemantics(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(folderSays), if (saved != null) small(saved)]),
+                ),
                 trailing: chevron(),
                 onTap: () => _pickFolder(context, ref),
               ),
             ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 12),
-              child: small('A backup on this phone is lost with the phone. Copy it to a computer or Drive now and then.'),
+              child: small("The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app."),
             ),
+            RuledList(rows: [
+              RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore'), trailing: chevron(), onTap: () => _restore(context, ref)),
+            ]),
+            const Eyebrow('More ways', padding: _eyebrow),
             RuledList(rows: [
               RuledRow(
                 gap: 14,
                 leading: IconTile(BoardIcons.export),
-                title: title('Back up everything'),
+                title: title('Share a backup file'),
                 subtitleGap: 2,
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   small('To restore on a new phone. Includes sheet photos.'),
@@ -314,10 +323,6 @@ class SettingsScreen extends ConsumerWidget {
                 trailing: chevron(),
                 onTap: () => backUpToFile(context, ref),
               ),
-              RuledRow(gap: 14, leading: IconTile(BoardIcons.restore), title: title('Restore from a file'), trailing: chevron(), onTap: () => _restore(context, ref)),
-            ]),
-            const Eyebrow('Reports', padding: _eyebrow),
-            RuledList(rows: [
               // off until there is a class: muted, no chevron, nothing to tap
               RuledRow(
                 gap: 14,

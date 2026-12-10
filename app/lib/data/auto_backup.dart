@@ -51,7 +51,7 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       final books = await gradebooks(db);
       if (books.isNotEmpty) {
         final book = File('${dir.path}/$gradebookFolderFileName');
-        await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now));
+        await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now, locked: true));
         await folder.write(uri, '', gradebookFolderFileName, book.path);
       }
       for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {

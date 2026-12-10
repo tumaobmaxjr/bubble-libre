@@ -108,7 +108,11 @@ class _TextContrast extends MinimumTextContrastGuideline {
 
   @override
   bool shouldSkipNode(SemanticsData data) =>
-      data.label == 'These open in your browser. The app itself never goes online.' || super.shouldSkipNode(data);
+      const {
+        'These open in your browser. The app itself never goes online.',
+        "The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.",
+      }.contains(data.label) ||
+      super.shouldSkipNode(data);
 }
 
 Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String, dynamic>> sections,

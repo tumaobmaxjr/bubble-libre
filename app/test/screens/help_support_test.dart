@@ -70,15 +70,18 @@ void main() {
   /// The Settings row, not the About eyebrow or the Privacy one above it.
   Finder row(String said) => find.bySemanticsLabel(said);
 
-  testWidgets('the foot of Settings: Your data, Reports, Help and support, About', (tester) async {
+  testWidgets('the foot of Settings: Your data, More ways, Help and support, About', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpSettings(tester);
     final order = [
       'YOUR DATA',
-      'Back up everything',
+      'Save to a folder',
+      'Not set. Pick one and backups happen by themselves.',
+      "The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.",
+      'Restore',
+      'MORE WAYS',
+      'Share a backup file',
       'To restore on a new phone. Includes sheet photos.',
-      'Restore from a file',
-      'REPORTS',
       'Export gradebook',
       'Exports show names and IDs. Staff only.',
       'HELP AND SUPPORT',

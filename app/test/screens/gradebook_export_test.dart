@@ -248,7 +248,7 @@ void main() {
       final shares = Shares();
       await pumpSettings(tester, db, shares);
       expect(find.text('Scores for school forms. Can\'t be restored.'), findsOneWidget);
-      expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(find.text('Back up everything')).dy));
+      expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(find.text('Share a backup file')).dy));
       await openSheet(tester, row);
       expect(find.text('ALL CLASSES · 2'), findsOneWidget);
       expect(find.textContaining('one tab for each class'), findsOneWidget);

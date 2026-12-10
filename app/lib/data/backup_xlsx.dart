@@ -17,7 +17,7 @@ const backupPart = 'bubblelibre/backup.sqlite';
 
 const _readMe = [
   'Keep this file as it is. To restore your data later, use the file exactly as the app made it. To edit or print, save a copy first.',
-  'To bring this data back, choose Restore from a file in the app\'s Settings.',
+  'To bring this data back, choose Restore in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
   'Classes, Students and Quizzes list what is on the phone. Scores has a row for each student on each quiz their class list uses, with the columns Class, Last name, First name, Student ID, Quiz, Quiz date, Score, Out of, Percent and Result.',
   'Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. Missed means no sheet once the class\'s quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz\'s numbers. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score.',

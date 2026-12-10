@@ -57,6 +57,12 @@ void main() {
     });
   });
 
+  test('the Save to a folder line', () {
+    expect(lastSavedLine(state(last: 0), now), 'Last saved: today');
+    expect(lastSavedLine(state(last: 1), now), 'Last saved: yesterday');
+    expect(lastSavedLine(state(last: 4), now), 'Last saved: 4 days ago');
+  });
+
   test('the Settings line', () {
     String line(BackupState s) => lastBackupLine(s, now);
     expect(line(state(sheets: 0, hasData: false)), 'Last backup: never');

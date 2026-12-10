@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/exclusive.dart';
@@ -86,6 +87,7 @@ void main() {
     expect(await run(), isTrue);
     expect(fake.files['Backups']!.keys, ['BubbleLibre backup 2026-12-10.xlsx']);
     expect(fake.files[''], contains('Gradebook.xlsx'));
+    expect(utf8.decode(ZipDecoder().decodeBytes(fake.files['']!['Gradebook.xlsx']!).findFile('xl/worksheets/sheet1.xml')!.readBytes()!), contains('<sheetProtection sheet="1"'));
     expect((await db.backupState()).sheetsSince, 0);
   });
 
