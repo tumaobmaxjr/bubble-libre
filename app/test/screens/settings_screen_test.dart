@@ -849,6 +849,9 @@ void main() {
       'ALTER TABLE students DROP COLUMN back_at',
       'ALTER TABLE students DROP COLUMN removed_at',
       'ALTER TABLE sheets DROP COLUMN moved_from',
+      'ALTER TABLE sheets DROP COLUMN typed',
+      'ALTER TABLE sheets DROP COLUMN typed_score',
+      'ALTER TABLE sheets DROP COLUMN typed_reason',
       'DROP TABLE sheet_photos',
       'PRAGMA user_version = 2',
     ]);

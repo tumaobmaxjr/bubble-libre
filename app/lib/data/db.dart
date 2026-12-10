@@ -76,6 +76,10 @@ class Sheets extends Table {
   TextColumn get movedFrom => text().nullable()(); // 'quiz' or 'class': scanned in another quiz or class than the one selected
   BlobColumn get nameCrop => blob().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  // typed by the teacher, no photo: answers in responsesJson, or only a total in typedScore
+  BoolColumn get typed => boolean().withDefault(const Constant(false))();
+  RealColumn get typedScore => real().nullable()();
+  TextColumn get typedReason => text().nullable()(); // 'lost' | 'oral' | 'other'
 }
 
 /// One sheet's evidence photo (grayscale WebP), deleted with the sheet by the database itself so no
@@ -203,7 +207,7 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   /// Keep `changed_at` on classes and quizzes (what "Changed" sorts by). In SQL, not in the write methods: about 20
   /// of them write these tables, and the next one added cannot forget. `now` is drift's own storage for a DateTime.
@@ -299,6 +303,11 @@ class AppDb extends _$AppDb {
                   await customStatement(t);
                 }
               }
+              if (from < 10) {
+                await m.addColumn(sheets, sheets.typed);
+                await m.addColumn(sheets, sheets.typedScore);
+                await m.addColumn(sheets, sheets.typedReason);
+              }
               await customStatement('PRAGMA user_version = $to');
             }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -343,6 +352,7 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT changed_at FROM backup.quizzes LIMIT 0').get();
         await customSelect('SELECT changed_at FROM backup.class_lists LIMIT 0').get();
       }
+      if (version >= 10) await customSelect('SELECT typed, typed_score, typed_reason FROM backup.sheets LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -794,6 +804,36 @@ class AppDb extends _$AppDb {
         return id;
       });
 
+  /// Saves a typed result: the student's [responses], or only a [score], never both. Deletes the student's Excused or Exempt mark
+  /// on the quiz (marks live on the original of a retake quiz).
+  Future<int> addTypedSheet({required int quizId, required int classListId, required int studentRowId, Map<String, Object?>? responses, double? score, String? reason}) {
+    if ((responses == null) == (score == null)) throw ArgumentError('give either responses or a score');
+    return transaction(() async {
+      final root = (await getQuiz(quizId))?.retakeOf ?? quizId;
+      await (delete(studentMarks)..where((m) => m.quizId.equals(root) & m.studentRowId.equals(studentRowId))).go();
+      final id = await addSheet(
+          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(responses ?? {}), flagsJson: '[]', resolvedJson: '{}');
+      await (update(sheets)..where((s) => s.id.equals(id)))
+          .write(SheetsCompanion(typed: const Value(true), typedScore: Value(score), typedReason: Value(reason)));
+      return id;
+    });
+  }
+
+  /// Changes a typed result's answers or score, and sets its reason (null clears it). The same sheet: never a new try.
+  Future<void> updateTypedSheet(int sheetId, {Map<String, Object?>? responses, double? score, String? reason}) =>
+      (update(sheets)..where((s) => s.id.equals(sheetId) & s.typed.equals(true))).write(SheetsCompanion(
+        responsesJson: responses == null ? const Value.absent() : Value(jsonEncode(responses)),
+        typedScore: score == null ? const Value.absent() : Value(score),
+        typedReason: Value(reason),
+      ));
+
+  /// The student's typed result on this quiz itself, the newest; null if none.
+  Future<SheetRow?> typedResultFor(int quizId, int studentRowId) => (select(sheets)
+        ..where((s) => s.quizId.equals(quizId) & s.studentRowId.equals(studentRowId) & s.typed.equals(true))
+        ..orderBy([(s) => OrderingTerm.desc(s.createdAt), (s) => OrderingTerm.desc(s.id)])
+        ..limit(1))
+      .getSingleOrNull();
+
   /// The sheet's evidence photo; null for a sheet scanned before photos were kept.
   Future<Uint8List?> sheetPhoto(int sheetId) async =>
       (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
@@ -819,7 +859,7 @@ class AppDb extends _$AppDb {
     final q = selectOnly(sheets)
       ..addColumns([
         sheets.id, sheets.quizId, sheets.classListId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson,
-        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt,
+        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt, sheets.typed, sheets.typedScore, sheets.typedReason,
         if (withCrop) sheets.nameCrop,
       ])
       ..where(where)
@@ -836,6 +876,9 @@ class AppDb extends _$AppDb {
               nameCrop: withCrop ? r.read(sheets.nameCrop) : null,
               movedFrom: r.read(sheets.movedFrom),
               createdAt: r.read(sheets.createdAt)!,
+              typed: r.read(sheets.typed)!,
+              typedScore: r.read(sheets.typedScore),
+              typedReason: r.read(sheets.typedReason),
             ))
         .get();
   }

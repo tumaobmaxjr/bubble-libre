@@ -52,7 +52,15 @@ void setWritable(Directory dir, {required bool writable}) =>
     Process.runSync('chmod', [writable ? 'u+w' : 'u-w', dir.path]);
 
 /// Takes [db] back to what version 8 wrote: no triggers, no changed_at.
+/// The file as version 9 left it: sheets without typed results.
+Future<void> backToV9(AppDb db) async {
+  for (final c in ['typed', 'typed_score', 'typed_reason']) {
+    await db.customStatement('ALTER TABLE sheets DROP COLUMN $c');
+  }
+}
+
 Future<void> backToV8(AppDb db) async {
+  await backToV9(db);
   for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'").get()) {
     await db.customStatement('DROP TRIGGER ${r.read<String>('name')}');
   }
@@ -203,7 +211,7 @@ void main() {
 
       Future<void> expectKept(ProviderContainer phone) async {
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
         expect((await db.allQuizzes()).single.name, 'Old');
         final students = await db.allStudents(includeRemoved: true);
         expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);
@@ -260,7 +268,7 @@ void main() {
         expect(await phone.read(dbProvider).backupContents(v8.path), (quizzes: 1, sheets: 1));
         await phone.read(restoreDbProvider)(v8.path);
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
         expect((await db.customSelect("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'").getSingle()).read<int>('n'), AppDb.triggers.length);
         expect((await db.customSelect('SELECT changed_at FROM quizzes').getSingle()).read<int>('changed_at'), 1700000000);
         expect((await db.customSelect('SELECT changed_at FROM class_lists').getSingle()).read<int>('changed_at'), 1700000000);
@@ -278,6 +286,36 @@ void main() {
         await db.customStatement('ALTER TABLE class_lists ADD COLUMN changed_at INTEGER'); // only the quizzes lack it
         await db.close();
         expect(await phone.read(dbProvider).backupContents(bad.path), isNull);
+      });
+    });
+
+    group('schema 10: typed results', () {
+      test('a v9 backup restores with every sheet scanned, not typed', () async {
+        final path = '${tmp.path}/v9.sqlite';
+        final old = AppDb.open(File(path));
+        final cls = await old.addClassList('A');
+        final ana = await old.addStudent(classListId: cls, studentId: '1', name: 'Ana');
+        final quiz = await createQuiz(old, {'name': 'Old', 'paper': 'a4', 'student_id_digits': 6, 'sections': [_abcd]});
+        await old.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
+        await backToV9(old);
+        await old.customStatement('PRAGMA user_version = 9');
+        await old.close();
+
+        final phone = phoneWith();
+        expect(await phone.read(dbProvider).backupContents(path), (quizzes: 1, sheets: 1));
+        await phone.read(restoreDbProvider)(path);
+        final db = phone.read(dbProvider);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+        final sheet = (await db.sheetsFor((await db.allQuizzes()).single.id)).single;
+        expect((sheet.typed, sheet.typedScore, sheet.typedReason), (false, null, null));
+      });
+
+      test('backupContents refuses a v10 file whose sheets lack the typed columns', () async {
+        final bad = await quizFile('${tmp.path}/v10-bad.sqlite', 'Torn');
+        final db = AppDb.open(bad);
+        await backToV9(db);
+        await db.close();
+        expect(await phoneWith().read(dbProvider).backupContents(bad.path), isNull);
       });
     });
 

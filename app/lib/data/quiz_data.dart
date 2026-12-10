@@ -110,8 +110,20 @@ class SheetView {
       for (final f in flagsFromJson(row.flagsJson))
         if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
     ];
-    grade = key == null ? null : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
+    final typed = row.typedScore;
+    grade = key == null
+        ? null
+        : typed != null
+            ? Grade(typed, maxScoreOf(key), const []) // no answers: item analysis finds no questions on it
+            : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
   }
+
+  bool get typed => row.typed;
+  double? get typedScore => row.typedScore;
+  String? get typedReason => row.typedReason;
+
+  /// A typed score above the key's total, after the key changed: to check, never shown as a score.
+  bool get typedOverTotal => typedScore != null && grade != null && typedScore! > grade!.maxScore + 1e-9;
 
   final SheetRow row;
   final Student? student; // null until the sheet is matched to the class list
@@ -128,7 +140,7 @@ class SheetView {
   /// Matched to a student still on the class list: what the scanned count counts.
   bool get onList => student != null && student!.removedAt == null;
 
-  int get toCheck => openFlags.length + (student == null ? 1 : 0);
+  int get toCheck => openFlags.length + (student == null ? 1 : 0) + (typedOverTotal ? 1 : 0);
 
   /// Null while anything is left to check or there is no key: never a score that may be wrong.
   double? get score => toCheck > 0 ? null : grade?.score;
@@ -164,6 +176,15 @@ List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
+
+/// The step of a typed score: the smallest weight of a scored item, 1 with none.
+double typedScoreStep(Map<String, dynamic> key) {
+  final weights = [
+    for (final q in ((key['questions'] ?? {}) as Map).values)
+      if ((q as Map)['scoring'] != 'record_only') ((q['points'] ?? 1) as num).toDouble()
+  ];
+  return weights.isEmpty ? 1 : weights.reduce((a, b) => b < a ? b : a);
+}
 
 /// The most a sheet can score on [key].
 double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore;

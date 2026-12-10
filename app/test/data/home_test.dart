@@ -12,7 +12,7 @@ void main() {
   final today = DateTime(2026, 11, 4);
 
   SheetView sheet(int quizId) => SheetView(
-      SheetRow(id: quizId, quizId: quizId, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', createdAt: today), null, null);
+      SheetRow(id: quizId, quizId: quizId, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', createdAt: today, typed: false), null, null);
 
   test('homeSections: a quiz with a sheet is Marked, one with none is Coming up, whatever the date', () {
     final scannedToday = q(1, date: today, sheets: [sheet(1)]);
