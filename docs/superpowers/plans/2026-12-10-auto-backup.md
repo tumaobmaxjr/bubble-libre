@@ -363,3 +363,14 @@
 - Nothing runs while no place is set.
 - Status lines: `↻ Saving…` while running; the not-yet-saved line becomes `• Saving soon…` while a timer is pending.
 - Tests use `fakeAsync`: a burst of 5 sheets gives one gradebook write; a key edit updates the gradebook; 60 s idle gives one backup; with no place set nothing is written.
+
+### Task 11: Open folder (owner, fourth Realme test)
+- Kotlin `bubblelibre/folder` `open(uri)`:
+  - builds the BubbleLibre folder's document uri (via the same lookup `bubbleDir` uses), then starts `ACTION_VIEW` with type `DocumentsContract.Document.MIME_TYPE_DIR` and `FLAG_GRANT_READ_URI_PERMISSION`;
+  - if no app handles it, launches the provider's own app (`packageManager.getLaunchIntentForPackage` of the package that owns the tree's authority);
+  - returns `"folder"`, `"app"` or `"none"`;
+  - follows the usual lost/io rules.
+- Dart: `Future<String> open(String uri)` on BackupFolder and the fake.
+- Settings: the set row's sheet gets `Open folder` as its first item. On `"none"` it shows the snackbar `Couldn't open the folder. Look for BubbleLibre in your Files or Drive app.`, and on FolderLost the usual lost handling.
+- Tests: the channel arguments; the sheet item calls `open` with the place's uri; the snackbar on `"none"`.
+- One Kotlin compile check.
