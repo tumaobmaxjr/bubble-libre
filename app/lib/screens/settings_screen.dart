@@ -10,6 +10,7 @@ import '../data/backup_folder.dart';
 import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
 import '../data/db.dart';
+import '../data/exclusive.dart' show exclusiveBusy;
 import '../app_version.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
@@ -172,6 +173,11 @@ class SettingsScreen extends ConsumerWidget {
 
   /// A set place: pick another folder, or stop saving there.
   Future<void> _placeMenu(BuildContext context, WidgetRef ref, String place) async {
+    final db = ref.read(dbProvider);
+    // the teacher has seen the "your edits" note
+    await db.deletePref('${place}_gradebook_edits_kept');
+    await db.deletePref('${place}_gradebook_edits_on');
+    if (!context.mounted) return;
     final choice = await showPaperSheet<bool>(context, (context) {
       final p = context.palette;
       return Padding(
@@ -184,12 +190,18 @@ class SettingsScreen extends ConsumerWidget {
     });
     if (choice == null || !context.mounted) return;
     if (choice) return _pickFolder(context, ref, place);
-    final db = ref.read(dbProvider);
-    final uri = await db.getPref('${place}_folder_uri');
-    for (final k in placePrefs(place)) {
-      await db.deletePref(k);
+    final folder = ref.read(backupFolderProvider);
+    // A run in flight must not write this place's prefs back after they are gone: wait for it, then hold the lock.
+    while (exclusiveBusy) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    if (uri != null) await releaseUnlessUsed(db, ref.read(backupFolderProvider), uri);
+    await runExclusive(() async {
+      final uri = await db.getPref('${place}_folder_uri');
+      for (final k in placePrefs(place)) {
+        await db.deletePref(k);
+      }
+      if (uri != null) await releaseUnlessUsed(db, folder, uri);
+    });
   }
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref, String place) async {
@@ -210,9 +222,10 @@ class SettingsScreen extends ConsumerWidget {
       await db.setPref('${place}_folder_lost', '');
       await db.setPref('${place}_folder_error', '');
       if (before != picked.uri) {
-        // The new folder's Gradebook.xlsx is not one this app wrote yet: nothing to compare against.
-        await db.deletePref('${place}_gradebook_written');
-        await db.deletePref('${place}_gradebook_edits_kept');
+        // The new folder's Gradebook.xlsx is not one this app wrote: the first save keeps it as the teacher's own.
+        for (final s in ['gradebook_written', 'gradebook_edits_kept', 'gradebook_edits_on', 'writing']) {
+          await db.deletePref('${place}_$s');
+        }
       }
       if (before != null && before != picked.uri) await releaseUnlessUsed(db, folder, before);
     } on FolderLost {
@@ -224,7 +237,9 @@ class SettingsScreen extends ConsumerWidget {
     final temp = await tempDir();
     if (!context.mounted) return;
     // Backs up now, new sheets or not: the new folder must not stay empty.
-    await withProgress(navigator, 'Making the backup…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
+    final saved = await withProgress(navigator, 'Making the backup…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
+    // e.g. the lock was busy: the next run or leaving the app tries again
+    if (!saved) await db.setPref('${place}_folder_error', '1');
   }
 
   Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
@@ -260,7 +275,6 @@ class SettingsScreen extends ConsumerWidget {
       bottomBar: const AppBottomBar(),
       body: Live(
         load: (db) async {
-          await migrateSingleFolder(db, ref.read(backupFolderProvider));
           return (
             await ref.read(scanFeedbackProvider).mode(),
             await db.getPref('paper'),

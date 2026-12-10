@@ -5,11 +5,11 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:bubblelibre/data/auto_backup.dart';
-import 'package:bubblelibre/data/backup_folder.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/exclusive.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fake_backup_folder.dart';
@@ -38,7 +38,7 @@ void main() {
 
   setUp(() async {
     tmp = Directory.systemTemp.createTempSync('auto_backup');
-    db = AppDb.open(File('${tmp.path}/db.sqlite'));
+    db = _HookDb(NativeDatabase(File('${tmp.path}/db.sqlite')));
     fake = FakeBackupFolder();
     await db.setPref('phone_folder_uri', 'content://x');
     cls = await db.addClassList('Grade 8');
@@ -146,12 +146,24 @@ void main() {
 
   group('a teacher edit of the gradebook', () {
     const kept = 'Gradebook (your edits, Dec 10).xlsx';
-    test('the first run after updating (nothing recorded) renames nothing', () async {
-      await addSheet();
+    test("a teacher's own Gradebook.xlsx in a folder with nothing recorded (just picked) is kept, and ours is written", () async {
       fake.files[''] = {'Gradebook.xlsx': [1, 2, 3]};
-      await run();
-      expect(fake.files[''], isNot(contains(kept)));
+      await runAutoBackup(db, fake, tmp, _day, force: true);
+      expect(fake.files['']![kept], [1, 2, 3]);
+      expect(fake.files['']!['Gradebook.xlsx']!.length, greaterThan(3));
+      expect((await db.backupState()).phone.editsKept, kept);
       expect(await db.getPref('phone_gradebook_written'), isNotNull);
+    });
+
+    test('the fingerprint is stored before the writing note goes: a kill between them leaves no false edit', () async {
+      final atNoteGone = <String?>[];
+      (db as _HookDb).beforeDelete = (k) async {
+        if (k == 'phone_writing') atNoteGone.add(await db.getPref('phone_gradebook_written'));
+      };
+      await addSheet();
+      await run();
+      final ours = fake.files['']!['Gradebook.xlsx']!;
+      expect(atNoteGone, ['${ours.length}:${getCrc32(ours)}']);
     });
 
     test('same bytes with a newer modified time (Drive syncing) are not an edit', () async {
@@ -185,8 +197,9 @@ void main() {
       expect((await db.backupState()).phone.error, isTrue);
     });
 
-    test('a successful run with no gradebook clears the note', () async {
+    test('a successful run with no gradebook clears a note from an earlier day', () async {
       await db.setPref('phone_gradebook_edits_kept', 'x.xlsx');
+      await db.setPref('phone_gradebook_edits_on', _day.subtract(const Duration(days: 1)).toIso8601String());
       await db.customStatement('PRAGMA foreign_keys = OFF');
       await db.customStatement('DELETE FROM class_lists');
       await addSheet();
@@ -203,7 +216,7 @@ void main() {
       expect(await db.getPref('phone_gradebook_edits_kept'), isNull);
     });
 
-    test('an edited one is kept under a new name, a new one is written, and a clean run clears the note', () async {
+    test('an edited one is kept under a new name, a new one is written, and a clean run clears the note on a later day', () async {
       await addSheet();
       await run();
       fake.edit('', 'Gradebook.xlsx', [9, 9, 9]);
@@ -214,7 +227,11 @@ void main() {
       expect((await db.backupState()).phone.editsKept, kept);
       await addSheet();
       await run();
+      expect((await db.backupState()).phone.editsKept, kept, reason: 'runs come seconds apart: the note stays all day');
+      await addSheet();
+      await runAutoBackup(db, fake, tmp, _day.add(const Duration(days: 1)));
       expect((await db.backupState()).phone.editsKept, isNull);
+      expect(await db.getPref('phone_gradebook_edits_on'), isNull);
       expect(fake.files['']!.keys, containsAll(['Gradebook.xlsx', kept]));
     });
 
@@ -429,71 +446,15 @@ void main() {
       expect(await run(), isFalse);
     });
   });
+}
 
-  group('migrating the single folder of an earlier version', () {
-    Future<void> legacy() async {
-      await db.deletePref('phone_folder_uri');
-      await db.setPref('backup_folder_uri', 'content://old');
-      await db.setPref('backup_folder_name', 'Old');
-      await db.setPref('backup_folder_error', '1');
-      await db.setPref('gradebook_written', '3:4');
-      await db.setPref('gradebook_edits_kept', 'k.xlsx');
-      await db.setPref('last_backup_at', '2026-12-09T10:00:00.000');
-      await db.setPref('last_backup_where', 'folder');
-    }
-
-    for (final cloud in [false, true]) {
-      test('goes to the ${cloud ? 'cloud' : 'phone'} place', () async {
-        await legacy();
-        fake.described = (where: 'x', cloud: cloud);
-        await migrateSingleFolder(db, fake);
-        final to = cloud ? 'cloud' : 'phone', other = cloud ? 'phone' : 'cloud';
-        expect([for (final s in ['folder_uri', 'folder_name', 'folder_error', 'gradebook_written', 'gradebook_edits_kept', 'last_saved_at']) await db.getPref('${to}_$s')],
-            ['content://old', 'Old', '1', '3:4', 'k.xlsx', '2026-12-09T10:00:00.000']);
-        expect(await db.getPref('${other}_folder_uri'), isNull);
-        expect(await db.getPref('last_backup_where'), to);
-        for (final k in legacyFolderPrefs) {
-          expect(await db.getPref(k), isNull, reason: k);
-        }
-      });
-    }
-
-    test('a lost folder that cannot be described goes to the phone place', () async {
-      await legacy();
-      fake.describeThrows = const FolderLost();
-      await migrateSingleFolder(db, fake);
-      expect(await db.getPref('phone_folder_uri'), 'content://old');
-      expect(await db.getPref('backup_folder_uri'), isNull);
-    });
-
-    test('when the target place is already set the legacy folder is dropped and released, unless in use', () async {
-      await legacy();
-      await db.setPref('phone_folder_uri', 'content://other');
-      await migrateSingleFolder(db, fake);
-      expect(fake.released, ['content://old']);
-      expect(await db.getPref('phone_folder_uri'), 'content://other');
-      expect(await db.getPref('backup_folder_uri'), isNull);
-      await legacy();
-      await db.setPref('phone_folder_uri', 'content://old'); // the same uri is the target's own
-      fake.released.clear();
-      await migrateSingleFolder(db, fake);
-      expect(fake.released, isEmpty);
-    });
-
-    test('an undescribable folder stays for next time', () async {
-      await legacy();
-      fake.describeThrows = PlatformException(code: 'io');
-      await migrateSingleFolder(db, fake);
-      expect(await db.getPref('backup_folder_uri'), 'content://old');
-      expect(await db.getPref('phone_folder_uri'), isNull);
-    });
-
-    test('runAutoBackup migrates first', () async {
-      await legacy();
-      fake.described = (where: 'x', cloud: true);
-      await runAutoBackup(db, fake, tmp, _day, force: true);
-      expect(await db.getPref('cloud_folder_uri'), 'content://old');
-      expect(fake.files['Backups'], hasLength(1));
-    });
-  });
+/// Runs [beforeDelete] before each pref is deleted.
+class _HookDb extends AppDb {
+  _HookDb(super.e);
+  Future<void> Function(String key)? beforeDelete;
+  @override
+  Future<void> deletePref(String key) async {
+    await beforeDelete?.call(key);
+    return super.deletePref(key);
+  }
 }

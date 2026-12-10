@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/exclusive.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fake_backup_folder.dart';
@@ -93,6 +94,18 @@ void main() {
     await fire(book);
     expect(gradebookWrites(), 1);
     expect(backupWrites(), 0);
+  });
+
+  test('a key edit just before leaving is written by hide, though there are no new sheets', () async {
+    await db.setPref('phone_folder_uri', 'content://x');
+    await (db.update(db.quizzes)..where((q) => q.id.equals(quiz))).write(const QuizzesCompanion(name: Value('Q2')));
+    await pump();
+    expect(live(book), hasLength(1));
+    await saver.hide(); // within the 5 s: the gradebook timer is cancelled
+    expect(gradebookWrites(), 1);
+    expect(backupWrites(), 0);
+    await saver.hide();
+    expect(gradebookWrites(), 1, reason: 'owed no longer');
   });
 
   test('the saver writing its own prefs does not wake it', () async {

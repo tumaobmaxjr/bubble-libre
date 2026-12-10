@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/data/backup_folder.dart';
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/exclusive.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,8 +36,8 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  Future<dynamic> open(WidgetTester tester, {Map<String, String> prefs = const {}}) async {
-    final db = testDb(tester);
+  Future<dynamic> open(WidgetTester tester, {Map<String, String> prefs = const {}, AppDb? onDb}) async {
+    final db = onDb ?? testDb(tester);
     await tester.runAsync(() async {
       for (final e in prefs.entries) {
         await db.setPref(e.key, e.value);
@@ -241,12 +245,72 @@ void main() {
     expect(find.text("⚠ Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
   });
 
-  testWidgets('an earlier version\'s single folder moves to the row that matches', (tester) async {
-    folder.described = (where: 'Google Drive › BubbleLibre', cloud: true);
-    await open(tester, prefs: {'backup_folder_uri': 'content://x', 'backup_folder_name': 'Drive'});
-    expect(find.text('Google Drive › BubbleLibre'), findsOneWidget);
-    expect(find.text('Not set. Tap to pick a folder in Google Drive.'), findsNothing);
-    expect(find.text('Not set. Tap to pick a folder.'), findsOneWidget);
+  testWidgets("picking a folder that already has the teacher's own Gradebook.xlsx keeps it, then writes ours", (tester) async {
+    folder.pickResult = (uri: 'content://x', name: 'Documents');
+    folder.files[''] = {'Gradebook.xlsx': [1, 2, 3]};
+    final db = testDb(tester);
+    await tester.runAsync(() async {
+      final cls = await db.addClassList('Grade 8');
+      await db.addStudent(classListId: cls, studentId: '1', name: 'Ana Reyes');
+      final quiz = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 10}]});
+      await db.setQuizClasses(quiz, [cls]);
+    });
+    // left over from a folder used before: none of it belongs to the new one
+    await open(tester, onDb: db, prefs: {'phone_writing': 'Gradebook.xlsx', 'phone_gradebook_written': '3:1'});
+    await tester.tap(find.text('📱 On this phone'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await untilIdle(tester);
+    final kept = folder.files['']!.keys.where((n) => n.startsWith('Gradebook (your edits, ')).single;
+    expect(folder.files['']![kept], [1, 2, 3]);
+    expect(folder.files['']!['Gradebook.xlsx']!.length, greaterThan(3));
+    expect(await tester.runAsync(() => db.getPref('phone_writing')), isNull);
+    expect(find.textContaining('was edited outside the app'), findsOneWidget);
+  });
+
+  testWidgets('opening a place clears its "your edits" note', (tester) async {
+    final db = await open(tester, prefs: {
+      ...set,
+      'phone_gradebook_edits_kept': 'Gradebook (your edits, Dec 10).xlsx',
+      'phone_gradebook_edits_on': DateTime.now().toIso8601String(),
+    });
+    expect(find.textContaining('was edited outside the app'), findsOneWidget);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    expect(await tester.runAsync(() => db.getPref('phone_gradebook_edits_kept')), isNull);
+    expect(await tester.runAsync(() => db.getPref('phone_gradebook_edits_on')), isNull);
+    await tester.tap(find.text('Pick another folder')); // the picker returns nothing
+    await settle(tester);
+    expect(find.textContaining('was edited outside the app'), findsNothing);
+  });
+
+  testWidgets('a save after picking that finds the lock busy is marked for a retry', (tester) async {
+    folder.pickResult = (uri: 'content://x', name: 'Documents');
+    final db = await open(tester);
+    final held = Completer<void>();
+    unawaited(runExclusive(() => held.future));
+    await tester.tap(find.text('📱 On this phone'));
+    await untilIdle(tester);
+    expect(folder.files, isEmpty);
+    expect(await tester.runAsync(() => db.getPref('phone_folder_error')), '1');
+    held.complete();
+    await settle(tester);
+  });
+
+  testWidgets('Turn off waits for a run holding the lock', (tester) async {
+    final db = await open(tester, prefs: set);
+    final held = Completer<void>();
+    unawaited(runExclusive(() => held.future));
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Turn off'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(await tester.runAsync(() => db.getPref('phone_folder_uri')), 'content://x', reason: 'not while the run goes');
+    held.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(await tester.runAsync(() => db.getPref('phone_folder_uri')), isNull);
+    expect(folder.released, ['content://x']);
   });
 
   testWidgets('each row reads as one label', (tester) async {

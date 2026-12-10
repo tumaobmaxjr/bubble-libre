@@ -173,7 +173,7 @@ class RestoreRollbackFailed implements Exception {
   const RestoreRollbackFailed();
 }
 
-final _folderPrefs = [...legacyFolderPrefs, for (final p in places) ...placePrefs(p)];
+final _folderPrefs = [for (final p in places) ...placePrefs(p)];
 
 /// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
 /// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;
