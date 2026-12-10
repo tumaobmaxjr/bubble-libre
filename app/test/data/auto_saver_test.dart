@@ -19,6 +19,7 @@ void main() {
   late FakeBackupFolder fake;
   late int quiz, cls, ana;
   late AutoSaver saver;
+  final timers = <_FakeTimer>[];
 
   Future<void> addSheet() => db.addSheet(
         quizId: quiz,
@@ -30,21 +31,29 @@ void main() {
         photo: Uint8List(64),
       );
 
-  // Real time, short delays: file work does not run under fakeAsync.
-  const book = Duration(milliseconds: 500), full = Duration(milliseconds: 2000);
-  Future<void> wait(Duration d) => Future.delayed(d);
-  int gradebookWrites() => fake.writes.where((w) => w == 'Gradebook.xlsx').length;
-  int backupWrites() => fake.writes.where((w) => w.startsWith('BubbleLibre backup')).length;
+  Future<void> pump() => pumpEventQueue();
+  Iterable<_FakeTimer> live(Duration d) => timers.where((t) => t.duration == d && t.isActive);
+  final book = const Duration(seconds: 5), full = const Duration(seconds: 60);
+  int gradebookWrites([FakeBackupFolder? f]) => (f ?? fake).writes.where((w) => w == 'Gradebook.xlsx').length;
+  int backupWrites([FakeBackupFolder? f]) => (f ?? fake).writes.where((w) => w.startsWith('BubbleLibre backup')).length;
+  /// Fires the newest live timer of [d] and waits for the run it starts.
+  Future<void> fire(Duration d) async {
+    live(d).single.fire();
+    await saver.inFlight;
+  }
 
   setUp(() async {
     tmp = Directory.systemTemp.createTempSync('auto_saver');
     db = AppDb.open(File('${tmp.path}/db.sqlite'));
     fake = FakeBackupFolder();
+    timers.clear();
+    autoPending.value = false;
     cls = await db.addClassList('Grade 8');
     ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana Reyes');
     quiz = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections});
     await db.setQuizClasses(quiz, [cls]);
-    saver = AutoSaver(db, fake, () async => tmp, gradebookDelay: book, fullDelay: full);
+    await pump();
+    saver = AutoSaver(db, fake, () async => tmp, timer: (d, cb) => _FakeTimer(d, cb)..also(timers.add));
   });
   tearDown(() async {
     saver.dispose();
@@ -52,70 +61,131 @@ void main() {
     tmp.deleteSync(recursive: true);
   });
 
-  test('a burst of sheets gives one gradebook write, then one backup after the quiet minute', () async {
+  test('a burst of sheets restarts both timers, then gives one gradebook write and, later, one backup', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     for (var i = 0; i < 5; i++) {
       await addSheet();
-      await wait(const Duration(milliseconds: 30));
+      await pump();
     }
+    expect(timers.where((t) => t.duration == book), hasLength(greaterThanOrEqualTo(5))); // a sheet also touches other tables
+    expect(timers.where((t) => t.duration == full), hasLength(5));
+    expect(live(book), hasLength(1), reason: 'each change cancels the earlier timer');
+    expect(live(full), hasLength(1));
     expect(autoPending.value, isTrue);
-    expect(gradebookWrites(), 0, reason: 'nothing is written while sheets keep coming');
-    await wait(book + const Duration(milliseconds: 250));
+    expect(fake.writes, isEmpty, reason: 'nothing is written while sheets keep coming');
+    await fire(book);
     expect(gradebookWrites(), 1);
     expect(backupWrites(), 0, reason: 'the gradebook alone leaves the backup file be');
     expect((await db.backupState()).sheetsSince, 5, reason: 'a gradebook is not a backup');
-    await wait(full);
+    expect(autoPending.value, isTrue, reason: 'the backup is still to come');
+    await fire(full);
     expect(backupWrites(), 1);
-    expect((await db.backupState()).sheetsSince, 0);
+    expect((await db.backupState()).lastWhere, {'phone'}); // marked as backed up (sheetsSince keeps a 1 s margin)
     expect(autoPending.value, isFalse);
   });
 
-  test('a key or student edit updates the gradebook only', () async {
+  test('a student edit arms only the gradebook timer and updates the gradebook only', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     await db.addStudent(classListId: cls, studentId: '2', name: 'Ben Cruz');
-    await wait(book + const Duration(milliseconds: 300));
+    await pump();
+    expect(live(full), isEmpty);
+    await fire(book);
     expect(gradebookWrites(), 1);
-    await db.addStudent(classListId: cls, studentId: '3', name: 'Cy Lim');
-    await wait(book + const Duration(milliseconds: 300));
-    expect(gradebookWrites(), 2);
     expect(backupWrites(), 0);
   });
 
   test('the saver writing its own prefs does not wake it', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     await db.setPref('anything', '1');
-    await wait(book + const Duration(milliseconds: 300));
+    await pump();
+    expect(timers, isEmpty);
     expect(autoPending.value, isFalse);
-    expect(fake.writes, isEmpty);
   });
 
   test('no place set: nothing is written', () async {
     await addSheet();
-    await wait(full + const Duration(milliseconds: 300));
+    await pump();
+    await fire(book);
+    await fire(full);
     expect(fake.files, isEmpty);
   });
 
-  test('a run that finds the lock busy tries again when its timer next fires', () async {
+  test('a run that finds the lock busy arms its timer again and runs when it is free', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     final held = Completer<void>();
     unawaited(runExclusive(() => held.future));
     await db.addStudent(classListId: cls, studentId: '2', name: 'Ben Cruz');
-    await wait(book * 2 + const Duration(milliseconds: 100));
+    await pump();
+    await fire(book);
     expect(gradebookWrites(), 0);
+    expect(live(book), hasLength(1), reason: 're-armed');
     expect(autoPending.value, isTrue);
     held.complete();
-    await wait(book + const Duration(milliseconds: 300));
+    await pump();
+    await fire(book);
     expect(gradebookWrites(), 1);
   });
 
-  test('hide cancels the timers and runs the full backup', () async {
+  test('hide while a gradebook run is in flight still makes the full backup', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     await addSheet();
-    await saver.hide();
+    await pump();
+    final inWrite = Completer<void>(), go = Completer<void>();
+    fake.onWrite = (sub, name) async {
+      if (name == 'Gradebook.xlsx' && !inWrite.isCompleted) {
+        inWrite.complete();
+        await go.future;
+      }
+    };
+    live(book).single.fire();
+    await inWrite.future;
+    final hid = saver.hide();
+    await pump();
+    expect(backupWrites(), 0, reason: 'waits for the run holding the lock');
+    go.complete();
+    await hid;
+    expect(backupWrites(), 1);
+    expect(live(book), isEmpty);
+    expect(live(full), isEmpty);
     expect(autoPending.value, isFalse);
-    expect(backupWrites(), 1);
-    await wait(full + const Duration(milliseconds: 300));
-    expect(backupWrites(), 1);
-    expect(gradebookWrites(), 1);
   });
+
+  test('a gradebook run never clears the retry of a failed backup', () async {
+    final cloud = FakeBackupFolder()..described = (where: 'Google Drive', cloud: true);
+    fake.others['content://cloud'] = cloud;
+    await db.setPref('cloud_folder_uri', 'content://cloud');
+    await addSheet();
+    await pump();
+    cloud.ioError = true;
+    await saver.hide();
+    expect(await db.getPref('cloud_folder_error'), '1');
+    cloud.ioError = false;
+    await db.addStudent(classListId: cls, studentId: '2', name: 'Ben Cruz');
+    await pump();
+    await fire(book);
+    expect(gradebookWrites(cloud), 1);
+    expect(await db.getPref('cloud_folder_error'), '1', reason: 'the backup is still owed');
+    await saver.hide();
+    expect(backupWrites(cloud), 1);
+    expect(await db.getPref('cloud_folder_error'), '');
+  });
+}
+
+class _FakeTimer implements Timer {
+  _FakeTimer(this.duration, this.callback);
+  final Duration duration;
+  final void Function() callback;
+  bool _done = false;
+  void also(void Function(_FakeTimer) f) => f(this);
+  void fire() {
+    _done = true;
+    callback();
+  }
+
+  @override
+  void cancel() => _done = true;
+  @override
+  bool get isActive => !_done;
+  @override
+  int get tick => 0;
 }

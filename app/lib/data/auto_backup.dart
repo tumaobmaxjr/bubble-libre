@@ -165,7 +165,8 @@ Future<bool> _run(AppDb db, BackupFolder folder, Directory temp, DateTime now, {
           final failed = await _savePlace(db, folder, place, uri, dir, backup, book, now);
           if (full) await db.setPref('${place}_last_saved_at', began.toIso8601String());
           await db.setPref('${place}_folder_lost', '');
-          await db.setPref('${place}_folder_error', failed ? '1' : '');
+          // a gradebook run never clears the flag: the place's backup may be what failed
+          if (full || failed) await db.setPref('${place}_folder_error', failed ? '1' : '');
           saved.add(place);
         } on FolderLost {
           await _flag(db, place, 'lost');
@@ -178,8 +179,8 @@ Future<bool> _run(AppDb db, BackupFolder folder, Directory temp, DateTime now, {
         }
       }
       if (saved.isNotEmpty) {
+        // a gradebook is not a backup: its run leaves the reminder and its dates alone
         if (!full) {
-          wrote = true; // a gradebook is not a backup: the reminder and its dates stand
         } else if (all) {
           await db.markBackedUp(at: began, where: saved);
         } else {
@@ -260,8 +261,7 @@ Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri,
 /// Scanning is never slowed: nothing is written while changes keep arriving faster than the delay.
 class AutoSaver {
   AutoSaver(this.db, this.folder, this.temp,
-      {this.gradebookDelay = const Duration(seconds: 5), this.fullDelay = const Duration(seconds: 60), DateTime Function()? now})
-      : _now = now ?? DateTime.now {
+      {this.gradebookDelay = const Duration(seconds: 5), this.fullDelay = const Duration(seconds: 60), this.timer = Timer.new}) {
     // Not prefs: the saver's own writes there must not wake it.
     _subs = [
       db.tableUpdates(TableUpdateQuery.onAllTables([db.sheets])).listen((_) {
@@ -277,44 +277,60 @@ class AutoSaver {
   final BackupFolder folder;
   final Future<Directory> Function() temp;
   final Duration gradebookDelay, fullDelay;
-  final DateTime Function() _now;
+  /// Made by [Timer.new]; tests pass a fake that records the delays.
+  final Timer Function(Duration, void Function()) timer;
   late final List<StreamSubscription<Object?>> _subs;
   Timer? _gradebookTimer, _fullTimer;
+  Future<void>? _inFlight;
   bool _disposed = false;
+
+  /// The run now going, if any.
+  @visibleForTesting
+  Future<void>? get inFlight => _inFlight;
 
   void _arm({required bool gradebook, required bool full}) {
     if (_disposed) return;
-    if (gradebook) (_gradebookTimer?..cancel(), _gradebookTimer = Timer(gradebookDelay, _gradebook));
-    if (full) (_fullTimer?..cancel(), _fullTimer = Timer(fullDelay, _full));
+    if (gradebook) {
+      _gradebookTimer?.cancel();
+      _gradebookTimer = timer(gradebookDelay, () => _fire(full: false));
+    }
+    if (full) {
+      _fullTimer?.cancel();
+      _fullTimer = timer(fullDelay, () => _fire(full: true));
+    }
     _pending();
   }
 
   void _pending() => autoPending.value = !_disposed && ((_gradebookTimer?.isActive ?? false) || (_fullTimer?.isActive ?? false));
 
-  Future<void> _gradebook() async {
+  /// A timer fired: run, or wait for the lock by arming the same timer again, never dropping the run.
+  void _fire({required bool full}) {
+    if (_disposed) return;
+    if (full) _gradebookTimer?.cancel(); // the full run writes the gradebook too
     _pending();
-    if (exclusiveBusy) return _arm(gradebook: true, full: false); // retried when the lock is free, never dropped
-    await _guard(() async => runAutoGradebook(db, folder, await temp(), _now()));
+    _inFlight = _attempt(full: full);
   }
 
-  Future<void> _full() async {
-    _gradebookTimer?.cancel(); // the full run writes the gradebook too
-    _pending();
-    if (exclusiveBusy) return _arm(gradebook: false, full: true);
-    await _guard(() async => runAutoBackup(db, folder, await temp(), _now()));
+  Future<void> _attempt({required bool full}) async {
+    try {
+      final dir = await temp();
+      if (exclusiveBusy) return _arm(gradebook: !full, full: full);
+      // no await between the check above and the run taking the lock
+      final run = full ? runAutoBackup(db, folder, dir, DateTime.now()) : runAutoGradebook(db, folder, dir, DateTime.now());
+      await run;
+    } catch (e) {
+      debugPrint('automatic backup failed: ${e.runtimeType}');
+    }
   }
 
-  /// The app left the screen: save everything now.
+  /// The app left the screen: save everything now, after a run already going has finished and freed the lock.
   Future<void> hide() async {
     _gradebookTimer?.cancel();
     _fullTimer?.cancel();
     _pending();
-    await _guard(() async => runAutoBackup(db, folder, await temp(), _now()));
-  }
-
-  Future<void> _guard(Future<Object?> Function() work) async {
+    await _inFlight;
     try {
-      await work();
+      await runAutoBackup(db, folder, await temp(), DateTime.now());
     } catch (e) {
       debugPrint('automatic backup failed: ${e.runtimeType}');
     }
