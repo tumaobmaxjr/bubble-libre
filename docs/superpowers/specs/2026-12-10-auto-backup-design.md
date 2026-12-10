@@ -124,3 +124,11 @@ Approved by the owner, 2026-12-10. Plan: `docs/superpowers/plans/2026-12-10-auto
 - **Update right after scanning, not only on leaving.** The gradebook is updated a few seconds after the last change
   (a saved sheet, an edited key, students or quizzes), waiting while sheets keep coming. The full backup (with photos)
   is updated after one minute with no new sheet, and when the teacher leaves the app.
+
+## Rulings after the second whole-branch review, 2026-12-10
+- The single-folder migration is removed (never released); the owner re-picks once.
+- The "your edits" notice stays until a later day, or until the teacher taps that place's row.
+- A folder picked with a `Gradebook.xlsx` already in it: that file is kept as "Gradebook (your edits, …)" before ours is
+  written. The app never overwrites a gradebook it did not write.
+- Known on-phone providers (external storage, Downloads, media) count as phone; any other provider counts as cloud.
+- The gradebook delay stays 5 s, to be checked on the Realme during a real scanning session.
