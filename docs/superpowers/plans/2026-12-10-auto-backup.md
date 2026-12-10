@@ -336,3 +336,30 @@
 - [ ] **Step 3: Implement.** The Kotlin `rename` keeps Task 2's rules: catch everything, so a failed rename answers `io` and loses nothing. If the edit rename fails, do not overwrite: skip the gradebook this run and set `backup_folder_error`.
 - [ ] **Step 4: Focused tests, Settings goldens regenerated and looked at, then `flutter test` and `flutter analyze`, and one Kotlin compile check**
 - [ ] **Step 5: Commit** `feat(app): Save to a folder shows where and how it is doing, and never overwrites a teacher's edit`
+
+### Task 8: Two places, phone and cloud (addendum 3)
+- Prefs per place, prefix `phone_` / `cloud_` (`*_folder_uri`, `*_folder_name`, `*_folder_lost`, `*_folder_error`, `*_gradebook_written`, `*_gradebook_edits_kept`, `*_last_saved_at`), with a one-time migration of the single-folder prefs to the place `describe(uri).cloud` says.
+- `runAutoBackup` saves to every set place. A failure in one place never stops the other. `markBackedUp` happens when at least one place got the backup.
+- Settings shows two rows under `Save your data`: `📱 On this phone` and `☁️ In the cloud`, each with where, status, Pick/Change, and `Turn off`.
+- A pick whose `describe().cloud` does not match the row is refused with a snackbar: `That folder is on this phone. Pick one in Google Drive or another cloud.` or `That folder is in the cloud. Pick one on this phone.`, and the prefs stay unchanged.
+- The restore sheet lists the backups of both places, newest first, each tagged 📱/☁️.
+- Restore carry-over covers the new prefs.
+- Tests cover: the migration (cloud and phone), saving to both, one place lost while the other saves, the mismatch refusal, turning off, the restore list from both places, and the Settings goldens.
+
+### Task 9: Write into the existing file (addendum 3)
+- Kotlin `write`:
+  - when `<name>` exists, open it with mode `"wt"` (falling back to `"rwt"`) and copy `src` in;
+  - if neither mode is supported, fall back to the current `.partial` swap;
+  - when `<name>` is missing, create it and copy.
+- Dart sets pref `<place>_writing=<name>` before a write and clears it after. When the next run finds it set, it skips the edit check for that name.
+- Leftover `.partial`/`.old` files from older builds are still pruned.
+- Tests cover the `writing` flag. The Kotlin side is covered by a compile check plus the device check.
+
+### Task 10: Update right after scanning (addendum 3)
+- An `AutoSaver` listens to drift `tableUpdates` for sheets, quizzes, keys, students and class lists:
+  - the gradebook is updated 5 s after the last change, the timer restarting on each change;
+  - the full backup runs 60 s after the last saved sheet, and on hide;
+  - all of it goes through `runExclusive`.
+- Nothing runs while no place is set.
+- Status lines: `↻ Saving…` while running; the not-yet-saved line becomes `• Saving soon…` while a timer is pending.
+- Tests use `fakeAsync`: a burst of 5 sheets gives one gradebook write; a key edit updates the gradebook; 60 s idle gives one backup; with no place set nothing is written.

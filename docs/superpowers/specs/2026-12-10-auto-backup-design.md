@@ -103,3 +103,24 @@ Approved by the owner, 2026-12-10. Plan: `docs/superpowers/plans/2026-12-10-auto
     if taken), then write the new one. The status then says
     `⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "Gradebook (your edits, Dec 10)".` until the next
     save that finds no edit.
+
+## Addendum 3, 2026-12-10: phone and cloud, update in place, update right after scanning (owner, third Realme test)
+- **No Drive sign-in, no Drive lock.** The owner weighed the Drive API lock (needs INTERNET and Google sign-in) and
+  chose to stay offline: the cloud folder is picked with the same folder picker (the Drive app uploads). A cloud copy
+  can be edited in Sheets; that is accepted, since teachers copy and paste from it. The "your edits" rule stays.
+- **Two places, both optional, saved together:**
+  ```
+  Save your data
+  📱 On this phone    Documents › BubbleLibre       ✓ Saved 1:15 PM   ›
+  ☁️ In the cloud     Google Drive › BubbleLibre    ✓ Saved 1:15 PM   ›
+  ```
+  Each row picks its own folder, can be changed or turned off, and has its own status. Picking a folder on this phone
+  for the cloud row (or a cloud folder for the phone row) is refused with a one-line reason. An existing single folder
+  moves to the row that matches where it is.
+- **Update the file, don't replace it.** The app writes the new content into the existing `Gradebook.xlsx` and the day's
+  backup (same document, so Drive keeps the file, its link and its version history). The new content is first made whole
+  on the phone, then copied in. No more `.partial`/`.old` files in the folder. A kill mid-copy can leave a broken file
+  until the next save rewrites it; the app remembers it was writing, so that file is not mistaken for a teacher's edit.
+- **Update right after scanning, not only on leaving.** The gradebook is updated a few seconds after the last change
+  (a saved sheet, an edited key, students or quizzes), waiting while sheets keep coming. The full backup (with photos)
+  is updated after one minute with no new sheet, and when the teacher leaves the app.
