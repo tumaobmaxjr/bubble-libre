@@ -200,11 +200,11 @@ class MainActivity : FlutterActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             return "folder"
-        } catch (_: ActivityNotFoundException) {} catch (_: SecurityException) {} // runs on main: nothing may escape
+        } catch (_: RuntimeException) {} // runs on main outside runFolder: nothing may escape, any failure falls through
         try {
             val launch = dir.authority?.let { packageManager.resolveContentProvider(it, 0)?.packageName }?.let { packageManager.getLaunchIntentForPackage(it) }
             if (launch != null) { startActivity(launch); return "app" }
-        } catch (_: ActivityNotFoundException) {} catch (_: SecurityException) {}
+        } catch (_: RuntimeException) {}
         return "none"
     }
 
