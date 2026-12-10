@@ -152,6 +152,46 @@ void main() {
       expect(await db.getPref('gradebook_written'), isNotNull);
     });
 
+    test('same bytes with a newer modified time (Drive syncing) are not an edit', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [...fake.files['']!['Gradebook.xlsx']!]);
+      await addSheet();
+      await run();
+      expect(fake.files['']!.keys, ['Gradebook.xlsx']);
+    });
+
+    test('different bytes of the same size are an edit', () async {
+      await addSheet();
+      await run();
+      final same = [...fake.files['']!['Gradebook.xlsx']!];
+      same[same.length ~/ 2] ^= 1;
+      fake.edit('', 'Gradebook.xlsx', same);
+      await addSheet();
+      await run();
+      expect(fake.files['']![kept], same);
+    });
+
+    test('if the file cannot be read to check it, it is not overwritten', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [9]);
+      fake.copyOutFails = true;
+      await addSheet();
+      await run();
+      expect(fake.files['']!['Gradebook.xlsx'], [9]);
+      expect((await db.backupState()).folderError, isTrue);
+    });
+
+    test('a successful run with no gradebook clears the note', () async {
+      await db.setPref('gradebook_edits_kept', 'x.xlsx');
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      await db.customStatement('DELETE FROM class_lists');
+      await addSheet();
+      await run();
+      expect((await db.backupState()).editsKept, isNull);
+    });
+
     test('an unchanged gradebook is simply replaced', () async {
       await addSheet();
       await run();

@@ -142,12 +142,6 @@ class MainActivity : FlutterActivity() {
             "write" -> { writeFile(tree, dir, name, File(args["src"] as String)); null }
             "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR }.map { it.second }
             "delete" -> { drop(tree, dir, name); null }
-            "stat" -> findFile(tree, dir, name)?.let { id ->
-                val cols = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                contentResolver.query(docUri(tree, id), cols, null, null, null)?.use {
-                    if (it.moveToFirst()) mapOf("size" to (if (it.isNull(0)) 0L else it.getLong(0)), "modified" to (if (it.isNull(1)) 0L else it.getLong(1))) else null
-                }
-            }
             "rename" -> {
                 val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
                 rename(docUri(tree, id), args["to"] as String) ?: throw IOException("cannot rename")
@@ -262,7 +256,7 @@ class MainActivity : FlutterActivity() {
                 } else if (call.method == "describe") {
                     val tree = Uri.parse((call.arguments as Map<*, *>)["uri"] as String)
                     runFolder(result) { describe(tree) }
-                } else if (call.method in listOf("write", "list", "delete", "copyOut", "stat", "rename")) {
+                } else if (call.method in listOf("write", "list", "delete", "copyOut", "rename")) {
                     val args = call.arguments as Map<*, *>
                     runFolder(result) { folderCall(call.method, args) }
                 } else {

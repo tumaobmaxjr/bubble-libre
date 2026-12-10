@@ -162,7 +162,7 @@ class SettingsScreen extends ConsumerWidget {
     if (uri == null || await db.getPref('backup_folder_lost') == '1') return name;
     try {
       final d = await ref.read(backupFolderProvider).describe(uri);
-      return '${d.cloud ? '☁' : '📱'} ${d.where}';
+      return '${d.cloud ? '☁️' : '📱'} ${d.where}';
     } catch (_) {
       return name;
     }
@@ -309,7 +309,7 @@ class SettingsScreen extends ConsumerWidget {
                   RuledRow(
                     gap: 14,
                     leading: IconTile(BoardIcons.sync),
-                    title: title('Save to a folder', say: 'Save to a folder, ${folderSays.replaceFirst(RegExp(r'^(☁|📱) '), '')}${status == null ? '' : ', ${status.substring(2)}'}'),
+                    title: title('Save to a folder', say: 'Save to a folder, ${folderSays.replaceFirst(RegExp(r'^(☁️|📱) '), '')}${status == null ? '' : ', ${status.replaceFirst(RegExp(r'^\S+\s'), '')}'}'),
                     subtitleGap: 2,
                     subtitle: ExcludeSemantics(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(folderSays), if (status != null) small(status)]),

@@ -51,7 +51,7 @@ String? folderStatusLine(BackupState s, DateTime now, {required bool saving}) {
   if (s.editsKept case final kept?) {
     return '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "${kept.replaceFirst(RegExp(r'\.xlsx$'), '')}".';
   }
-  if (saving) return '⟳ Saving…';
+  if (saving) return '↻ Saving…';
   if (s.sheetsSince > 0) return '• ${plural(s.sheetsSince, 'new sheet')}. Saves when you leave the app.';
   final last = s.lastBackup;
   if (last == null || !s.lastInFolder) return null;

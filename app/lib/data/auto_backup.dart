@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:archive/archive.dart' show getCrc32;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
@@ -29,6 +30,9 @@ String gradebookEditsName(DateTime day, Set<String> taken) {
     if (!taken.contains(name)) return name;
   }
 }
+
+/// 'length:crc32' of a file's bytes.
+String _fingerprint(List<int> b) => '${b.length}:${getCrc32(b)}';
 
 /// True while an automatic run is going; Settings shows "Saving…".
 final autoSaving = ValueNotifier<bool>(false);
@@ -68,29 +72,33 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       if (books.isNotEmpty) {
         final book = File('${dir.path}/$gradebookFolderFileName');
         await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now, locked: true));
-        // A file that is not the one we last wrote was edited in another app (Sheets ignores the protection): keep it.
-        final there = await folder.stat(uri, '', gradebookFolderFileName), written = await db.getPref('gradebook_written');
-        var skip = false;
-        if (there != null && written != null && written != '${there.size}:${there.modified}') {
-          final kept = gradebookEditsName(now, (await folder.list(uri, '')).toSet());
-          try {
-            await folder.rename(uri, '', gradebookFolderFileName, kept);
-            await db.setPref('gradebook_edits_kept', kept);
-          } on PlatformException {
-            skip = failed = true; // never overwrite the edit
+        // A file whose bytes are not the ones we last wrote was edited in another app (Sheets ignores the protection): keep it.
+        final bytes = await book.readAsBytes();
+        final written = await db.getPref('gradebook_written');
+        final names = (await folder.list(uri, '')).toSet();
+        var skip = false, kept = false;
+        try {
+          if (names.contains(gradebookFolderFileName) && written != null) {
+            final there = File('${dir.path}/there.xlsx');
+            await folder.copyOut(uri, '', gradebookFolderFileName, there.path);
+            final theirs = await there.readAsBytes();
+            if (written != _fingerprint(theirs)) {
+              final keptName = gradebookEditsName(now, names);
+              await folder.rename(uri, '', gradebookFolderFileName, keptName);
+              await db.setPref('gradebook_edits_kept', keptName);
+              kept = true;
+            }
           }
-        } else {
-          await db.deletePref('gradebook_edits_kept');
+        } on PlatformException {
+          skip = failed = true; // never overwrite what could not be checked or kept
         }
+        if (!kept && !skip) await db.deletePref('gradebook_edits_kept');
         if (!skip) {
           await folder.write(uri, '', gradebookFolderFileName, book.path);
-          final after = await folder.stat(uri, '', gradebookFolderFileName);
-          if (after == null) {
-            await db.deletePref('gradebook_written');
-          } else {
-            await db.setPref('gradebook_written', '${after.size}:${after.modified}');
-          }
+          await db.setPref('gradebook_written', _fingerprint(bytes));
         }
+      } else {
+        await db.deletePref('gradebook_edits_kept');
       }
       for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
         await folder.delete(uri, backupsSub, name);

@@ -91,7 +91,7 @@ void main() {
   testWidgets('a Drive folder shows the cloud and its name', (tester) async {
     folder.described = (where: 'Google Drive › BubbleLibre', cloud: true);
     await open(tester, prefs: set);
-    expect(find.text('☁ Google Drive › BubbleLibre'), findsOneWidget);
+    expect(find.text('☁️ Google Drive › BubbleLibre'), findsOneWidget);
   });
 
   testWidgets('when describe fails the row shows the saved folder name', (tester) async {
@@ -104,10 +104,10 @@ void main() {
     await open(tester, prefs: set);
     autoSaving.value = true;
     await tester.pump();
-    expect(find.text('⟳ Saving…'), findsOneWidget);
+    expect(find.text('↻ Saving…'), findsOneWidget);
     autoSaving.value = false;
     await tester.pump();
-    expect(find.text('⟳ Saving…'), findsNothing);
+    expect(find.text('↻ Saving…'), findsNothing);
   });
 
   testWidgets('picking saves the folder and shows its name', (tester) async {

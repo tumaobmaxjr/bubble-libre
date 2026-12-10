@@ -44,12 +44,6 @@ class BackupFolder {
     return (where: r['where']! as String, cloud: r['cloud']! as bool);
   }
 
-  /// Null when there is no such file.
-  Future<({int size, int modified})?> stat(String uri, String sub, String name) async {
-    final r = await _call<Map<Object?, Object?>>('stat', {'uri': uri, 'sub': sub, 'name': name});
-    return r == null ? null : (size: (r['size']! as num).toInt(), modified: (r['modified']! as num).toInt());
-  }
-
   Future<void> rename(String uri, String sub, String from, String to) => _call<void>('rename', {'uri': uri, 'sub': sub, 'name': from, 'to': to});
 
   Future<T?> _call<T>(String method, Object? args) async {
