@@ -659,6 +659,8 @@ class AppDb extends _$AppDb {
       sheetsSince: since.read(n)!,
       oldestSince: since.read(oldest),
       hasData: await _any(quizzes) || await _any(classLists),
+      folderSet: await getPref('backup_folder_uri') != null,
+      folderLost: await getPref('backup_folder_lost') == '1',
     );
   }
 

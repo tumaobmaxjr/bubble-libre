@@ -7,16 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final now = DateTime(2026, 12, 20, 9);
   DateTime ago(int days) => DateTime(2026, 12, 20 - days, 23);
-  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true}) => (
+  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false}) => (
         lastBackup: last == null ? null : ago(last),
         closedAt: closed == null ? null : ago(closed),
         sheetsSince: sheets,
         oldestSince: sheets == 0 || oldest == null ? null : ago(oldest),
         hasData: hasData,
+        folderSet: folderSet,
+        folderLost: folderLost,
       );
   bool shows(BackupState s) => showBackupCard(s, now);
 
   group('showBackupCard', () {
+    test('a working backup folder: never; a lost one: as without', () {
+      expect(shows(state(last: 30, folderSet: true)), false);
+      expect(shows(state(last: 30, folderSet: true, folderLost: true)), true);
+    });
     test('never backed up: once the oldest sheet is 7 days old', () {
       expect(shows(state(oldest: 0)), isFalse);
       expect(shows(state(oldest: 6)), isFalse);
@@ -60,6 +66,11 @@ void main() {
     expect(line(state(last: 12, sheets: 85)), 'Last backup: 12 days ago · 85 sheets since');
     expect(line(state(last: 12, sheets: 1)), 'Last backup: 12 days ago · 1 sheet since');
     expect(line(state(last: 12, sheets: 0)), 'Last backup: 12 days ago');
+    expect(line(state(last: 0, folderSet: true)), 'Last backup: today, on this phone');
+    expect(line(state(last: 1, folderSet: true)), 'Last backup: yesterday, on this phone');
+    expect(line(state(last: 3, folderSet: true)), 'Last backup: 3 days ago, on this phone');
+    expect(line(state(last: 12, sheets: 3, folderSet: true)), 'Last backup: 12 days ago, on this phone · 3 sheets since');
+    expect(line(state(last: 0, folderSet: true, folderLost: true)), 'Last backup: today');
   });
 
   test('the card body', () {

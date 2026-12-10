@@ -5,13 +5,13 @@ import 'dates.dart';
 import 'quiz_data.dart' show plural;
 
 /// [sheetsSince] and [oldestSince] are the sheets saved after [lastBackup] (all of them without one).
-/// [hasData]: some quiz or class list exists.
-typedef BackupState = ({DateTime? lastBackup, DateTime? closedAt, int sheetsSince, DateTime? oldestSince, bool hasData});
+/// [hasData]: some quiz or class list exists. [folderSet]: a backup folder is chosen; [folderLost]: the app can no longer use it.
+typedef BackupState = ({DateTime? lastBackup, DateTime? closedAt, int sheetsSince, DateTime? oldestSince, bool hasData, bool folderSet, bool folderLost});
 
 /// Sheets not in a backup, a backup over 7 days old (before the first one: a sheet 7 days old), and
 /// Not now not tapped in the last 7 days.
 bool showBackupCard(BackupState s, DateTime now) {
-  if (s.sheetsSince == 0) return false;
+  if (s.sheetsSince == 0 || s.folderSet && !s.folderLost) return false;
   if (s.closedAt case final closed? when daysAgo(closed, now) <= 7) return false;
   return switch (s.lastBackup) {
     final last? => daysAgo(last, now) > 7,
@@ -26,7 +26,7 @@ String lastBackupLine(BackupState s, DateTime now) {
   if (last == null) return 'Last backup: ${s.hasData ? 'not recorded yet' : 'never'}';
   final days = daysAgo(last, now);
   final when = switch (days) { 0 => 'today', 1 => 'yesterday', _ => '$days days ago' };
-  return 'Last backup: $when${days > 7 && s.sheetsSince > 0 ? ' · ${plural(s.sheetsSince, 'sheet')} since' : ''}';
+  return 'Last backup: $when${s.folderSet && !s.folderLost ? ', on this phone' : ''}${days > 7 && s.sheetsSince > 0 ? ' · ${plural(s.sheetsSince, 'sheet')} since' : ''}';
 }
 
 String backupCardBody(BackupState s, DateTime now) {
