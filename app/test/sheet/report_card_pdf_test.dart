@@ -195,4 +195,17 @@ void main() {
     final info = await Process.run('pdfinfo', ['build/test-report-card-long.pdf']);
     expect(info.stdout as String, matches(RegExp(r'Pages:\s+2\b')));
   });
+
+  test('a typed result says Typed and its reason on the card', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final cls = await db.addClassList('Grade 8');
+    final ana = await db.addStudent(classListId: cls, studentId: '004217', name: 'Ana Reyes');
+    final q = await createQuiz(db, {'name': 'Math Quiz 3', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 20}]}, quizDate: DateTime(2026, 11, 4));
+    await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var n = 1; n <= 20; n++) 'q$n': {'answer': 'A'}}}));
+    await db.setQuizClasses(q, [cls]);
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18, reason: 'oral');
+    final text = await textOf(await reportCardPdf(await studentReport(db, ana), paper: 'a4', issued: DateTime(2026, 11, 4)), 'test-report-card-typed');
+    expect(text, allOf(contains('18 / 20'), contains('Typed'), contains('Oral or make-up')));
+  });
 }

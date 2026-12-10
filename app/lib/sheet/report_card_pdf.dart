@@ -13,6 +13,7 @@ import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../data/report.dart';
 import '../widgets/charts.dart' show shownPercent;
+import '../widgets/type_score_sheet.dart' show typedReasons;
 
 const _ink = PdfColor.fromInt(0xFF1B1E21);
 
@@ -90,8 +91,11 @@ Future<Uint8List> reportCardPdf(StudentReport r, {required String paper, DateTim
             text(shortDate(q.date)),
             text(q.right == null ? '—' : '${fmtNum(q.right!)} / ${fmtNum(q.total!)}', align: pw.TextAlign.right),
             text(q.percent == null ? '—' : '${shownPercent(q.percent!, q.quiz.passPercent)}%', align: pw.TextAlign.right),
-            text(r.resultLabel(q),
-                align: pw.TextAlign.right, bold: q.result == ReportResult.below || q.countsAsZero),
+            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+              text(r.resultLabel(q), align: pw.TextAlign.right, bold: q.result == ReportResult.below || q.countsAsZero),
+              // the font has no pencil, so the word alone, and the reason small under it
+              if (q.typed) pw.Text(['Typed', ?typedReasons[q.typedReason]].join(' · '), style: style(9.75), textAlign: pw.TextAlign.right),
+            ]),
           ], last: i == r.rows.length - 1),
       ]),
       pw.SizedBox(height: 6),

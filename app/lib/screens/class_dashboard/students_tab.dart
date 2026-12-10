@@ -9,6 +9,7 @@ import '../../widgets/board_icons.dart';
 import '../../widgets/charts.dart' show shownPercent;
 import '../../widgets/page.dart' show EmptyNote, InfoNote, largeText, missedZeroNote;
 import '../../widgets/status_pill.dart';
+import '../../widgets/type_score_sheet.dart' show typedReasons;
 import '../../widgets/student_filter.dart';
 import 'parts.dart';
 
@@ -244,6 +245,7 @@ class StudentCell extends StatelessWidget {
           Cell.exempt => _word('Exempt', p.muted),
         },
         if (row.tries > 1) TriesMark(row.tries, compact: true),
+        if (row.typed) const TypedTag(compact: true),
         ]),
       ),
     );
@@ -268,7 +270,7 @@ class StudentCell extends StatelessWidget {
       Cell.excused => 'excused',
       Cell.exempt => 'exempt',
     };
-    return '${row.quiz.name}, $what${row.tries > 1 ? ', ${row.tries} tries' : ''}';
+    return '${row.quiz.name}, $what${row.typed ? ', typed${typedReasons[row.typedReason] == null ? '' : ', ${typedReasons[row.typedReason]}'}' : ''}${row.tries > 1 ? ', ${row.tries} tries' : ''}';
   }
 }
 
@@ -360,6 +362,8 @@ class StudentLegend extends StatelessWidget {
           if (any((x) => x.countsAsZero)) named('Missed: no sheet', p.missed),
           if (any((x) => x.result == ReportResult.excused)) named('Excused', p.excused),
           if (any((x) => x.result == ReportResult.exempt)) named('Exempt', p.muted),
+          if (any((x) => x.typed))
+            Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [BoardIcons.pencil(size: 12, color: p.muted, stroke: 2.4), Text('Typed: no sheet', style: style)]),
           if (zeros)
             Text.rich(TextSpan(children: [TextSpan(text: '0', style: sheetText(12, weight: FontWeight.w700, color: p.missed)), const TextSpan(text: ' Missed: counts as 0')]), style: style),
           if (tries > 1)

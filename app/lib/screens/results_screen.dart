@@ -23,6 +23,7 @@ import 'key_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/type_score_sheet.dart' show typedReasons;
 import '../widgets/student_filter.dart';
 import '../widgets/tries_sheet.dart';
 
@@ -122,6 +123,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
         final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
+        // a typed result is not a scan: it is said after the count, so a quiz everyone has a result for doesn't look unfinished
+        final typed = studentsWithResult(tries) - scannedStudents(tries);
         final q = foldName(_search.text.trim());
         bool found(String name, String id) => foldName(name).contains(q) || id.contains(q);
         final checking = [for (final r in v.rows) if (r.check != null) r]; // the To check filter's rows
@@ -166,11 +169,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                           ]),
                         ),
                         Semantics(
-                          label: '$matched of ${students.length} sheets scanned',
+                          label: '$matched of ${students.length} sheets scanned${typed > 0 ? ', $typed typed' : ''}',
                           excludeSemantics: true,
                           child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
                             BoardIcons.scan(size: 16, color: p.muted),
-                            Text('$matched/${students.length}', style: sheetText(14, color: p.muted)),
+                            Text('$matched/${students.length}${typed > 0 ? ' · $typed typed' : ''}', style: sheetText(14, color: p.muted)),
                           ]),
                         ),
                       ]),
@@ -489,6 +492,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final removed = student?.removedAt != null, moved = s.row.movedFrom != null;
     final shown = percent == null ? null : shownPercent(percent, passPercent);
     final word = below ? 'Below' : 'Passed';
+    final reason = typedReasons[s.typedReason];
 
     final String say;
     final Widget result;
@@ -531,7 +535,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       number: number,
       name: s.name,
       id: id,
-      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
+      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed) 'typed${reason == null ? '' : ', $reason'}', if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
       actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
       end: [
         // the pills wrap onto a second line at big text
@@ -540,6 +544,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           if (moved) StatusPill('Moved here', icon: BoardIcons.arrowRight, strong: true),
           result,
         ]),
+        if (s.typed) TypedTag(reason: reason),
         // on a retake quiz, a student whose tries are on another quiz of the family can have a typed result on this one
         if (viewed.retakeOf != null && student != null && !onHere.contains(student.id))
           TextButton(

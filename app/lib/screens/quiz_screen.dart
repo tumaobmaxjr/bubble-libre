@@ -135,6 +135,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final scanned = classes.fold(0, (n, c) => n + c.scanned);
         final total = classes.fold(0, (n, c) => n + c.total);
         final left = classes.fold(0, (n, c) => n + c.left);
+        final typed = classes.fold(0, (n, c) => n + c.typed);
         final toCheck = classes.fold(0, (n, c) => n + c.toCheck);
 
         final latestClass = latestSheet(sheets)?.classListId;
@@ -224,7 +225,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
                       scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
-                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned, $left still to scan',
+                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),
@@ -281,10 +282,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                   borderRadius: BorderRadius.circular(3),
                                   color: classColor(c.list),
                                   backgroundColor: p.hairline,
-                                  semanticsLabel: '${c.scanned} of ${c.total} scanned${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
+                                  semanticsLabel: '${c.scanned} of ${c.total} scanned${c.typed > 0 ? ', ${c.typed} typed' : ''}${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
                                 ),
                               ),
-                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}', style: sheetText(12, color: p.muted))),
+                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}${c.typed > 0 ? ' · ${c.typed} typed' : ''}', style: sheetText(12, color: p.muted))),
                             ]),
                           ),
                           trailing: !has

@@ -235,8 +235,9 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+        Align(alignment: Alignment.centerLeft, child: TypedTag(reason: reason)),
         Text('No photo: typed by the teacher', style: sheetText(15, weight: FontWeight.w700)),
-        Text([?reason, 'Typed ${scannedLabel(s.row.createdAt)}'].join(' · '), style: sheetText(12, color: p.muted)),
+        Text('Typed ${scannedLabel(s.row.createdAt)}', style: sheetText(12, color: p.muted)),
         if (score != null)
           MergeSemantics(
             child: Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [

@@ -16,6 +16,7 @@ import '../widgets/charts.dart';
 import '../widgets/highlight.dart';
 import '../widgets/mark_sheet.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/type_score_sheet.dart' show typedReasons;
 import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
@@ -206,6 +207,7 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
               ? Highlight(child: Text(label, style: sheetText(12, weight: FontWeight.w800)))
               : Text((scored || zero) && percent != null ? '${shownPercent(percent, q.quiz.passPercent)}% · $label' : label,
                   style: sheetText(12, weight: FontWeight.w700, color: zero ? p.missed : below ? p.red : scored ? p.passed : p.muted)),
+          if (q.typed) TypedTag(reason: typedReasons[q.typedReason]),
         ]),
         if (sheetId != null) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2) else if (marked || q.result == ReportResult.missed || waiting) const SizedBox(width: 17),
       ]);

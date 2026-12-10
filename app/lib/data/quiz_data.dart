@@ -257,6 +257,9 @@ class ClassProgress {
   final bool noStudents;
   final String name;
 
+  /// Students with a typed result and no scan: a count shown after the scanned one.
+  int get typed => withResult - scanned;
+
   int get left => total > withResult ? total - withResult : 0;
   bool get unfinished => left > 0 || toCheck > 0;
 }
@@ -301,7 +304,7 @@ class QuizSummary {
   final List<SheetView> sheets;
 
   /// The class of the most recent sheet: how many of its students have a sheet matched.
-  final ({String name, int scanned, int total})? latestClass;
+  final ({String name, int scanned, int total, int typed})? latestClass;
 
   /// Every class taking the quiz, scanned yet or not.
   final List<ClassProgress> classes;
@@ -349,13 +352,14 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       return there.length - markedStudents(marks, there, mine);
     }
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort(compareNames);
-    ({String name, int scanned, int total})? latest;
+    ({String name, int scanned, int total, int typed})? latest;
     if (sheets.isNotEmpty) {
       final last = latestSheet(sheets)!;
       latest = (
         name: lists[last.classListId]?.name ?? '',
         scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
         total: totalOf(last.classListId),
+        typed: studentsWithResult(sheets.where((s) => s.row.classListId == last.classListId)) - scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
       );
     }
     out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
@@ -378,7 +382,7 @@ String todo(QuizSummary q) {
   if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
   if (q.quiz.keyJson == null) return 'Answer key not set';
   final c = q.latestClass;
-  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
+  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned${c.typed > 0 ? ' · ${c.typed} typed' : ''}';
 }
 
 /// The class to go on with: the unfinished one scanned last, else the first with no sheets yet. Null if all are finished.

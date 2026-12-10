@@ -277,4 +277,21 @@ print(json.dumps({"tabs": wb.sheetnames, "cols": ws.max_column, "frozen": ws.fre
     expect(out.exitCode, 0, reason: '${out.stderr}');
     expect(File('${dir.path}/g.csv').readAsStringSync(), contains('Last name'));
   }, skip: _soffice == null ? 'LibreOffice not found' : null);
+
+  test('a typed score stays a number, and each tab lists the typed cells under the table', () async {
+    final cls = await db.addClassList('Grade 8');
+    final ana = await student(db, cls, '004217', 'Cruz, Ana');
+    final ben = await student(db, cls, '004218', 'Reyes, Ben');
+    final q = await quiz(db, 'Quiz 3', cls, DateTime(2026, 11, 4));
+    await sheet(db, q, cls, ben, 15);
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18);
+    final bytes = await file();
+    final all = rows(bytes);
+    final i = all.indexWhere((r) => r.isNotEmpty && r.first == 'Cruz');
+    expect(all[i].sublist(0, 4), ['Cruz', 'Ana', '004217', '18']);
+    final at = 'D${i + 1}'; // the first quiz column of Cruz's row
+    expect(cell(bytes, at), allOf(isNot(contains('t="s"')), isNot(contains('inlineStr')), contains('<v>18</v>')));
+    expect(all.last, ['\u270E Typed: Cruz, Ana (Quiz 3)']);
+    expect(all.expand((r) => r).where((c) => c.contains('Typed')).length, 1); // none for Reyes's scan
+  });
 }

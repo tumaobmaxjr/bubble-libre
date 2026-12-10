@@ -111,12 +111,19 @@ XlsxTab _tab(ClassGradebook b, String? school, String? teacher, DateTime now, bo
         for (final (i, r) in b.rows.where((r) => r.removed == removed).indexed) _Looks(i.isOdd).row(r, quizzes > 0),
       ];
   final gone = table(true);
+  final typed = [
+    for (final r in b.rows)
+      for (final (i, c) in r.cells.indexed)
+        if (c.typed) '${r.first.isEmpty ? r.last : '${r.last}, ${r.first}'} (${b.columns[i].quiz.name})'
+  ];
   double fit(Iterable<String> names) => names.fold(12, (w, n) => n.length > w ? n.length : w).clamp(12, 30).toDouble();
   return XlsxTab(
     [
       ...top,
       header,
       ...table(false),
+      // the cells stay plain numbers, so a typed one is named here
+      if (typed.isNotEmpty) ...[[], [XCell('\u270E Typed: ${typed.join(', ')}', xLabel)]],
       if (gone.isNotEmpty) ...[
         [],
         [const XCell(_removed, xLabel)],
