@@ -51,7 +51,8 @@ Without `key.properties`, release builds fall back to the debug key. That is fin
    - `bubblelibre-<version>.aab` for Google Play;
    - `bubblelibre-<version>-arm64-v8a.apk` for most phones, and `-armeabi-v7a.apk` for old ones, for testers.
 5. Upload the AAB in Play Console (the closed test track first).
-6. Attach the APKs to a GitHub release in the public releases repo, never in this private repo.
+6. Attach the APKs and the AAB to a GitHub release in this private repo. Testers don't download them: the owner sends
+   the APK to each tester (owner, 2026-12-10). The public site offers only Google Play.
 7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part.
 
 ## Ready for stable (1.0.0)

@@ -146,7 +146,7 @@ void main() {
       'Exports show names and IDs. Staff only.',
       'BubbleLibre',
       'MORE WAYS',
-      'Version 1.0.0-beta.1 (1)',
+      'Version 1.0.0-beta.2 (1)',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }

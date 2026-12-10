@@ -3,14 +3,15 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0-beta.2 - 2026-12-10
 
 ### Added
 
+- A test build says Beta: on its home-screen icon and name, beside Quizzes, and in Settings.
 - Save your data to a folder on this phone, in the cloud (such as a Google Drive folder), or both. Pick each folder
   once in Settings. The gradebook there is updated a few seconds after you scan or change something, and the backup
   soon after; the last 10 backups are kept. The gradebook is for reading and copying: if you edit it, your copy is
-  kept under its own name, never overwritten. Restore offers those backups first.
+  kept under its own name, never overwritten. Open folder shows the folder, and Restore offers those backups first.
 
 ## 1.0.0-beta.1 - 2026-12-10
 
@@ -26,7 +27,6 @@ The first build for testers.
 - Settings has an About section with How to use, About BubbleLibre, Privacy and Website. These open in your browser;
   the app itself still never goes online.
 - Settings shows the app's real version number.
-- A test build says Beta: on its home-screen icon and name, beside Quizzes, and in Settings.
 
 - The scanner takes the sheet by itself once it is flat and sharp, then waits for the next one.
 - After each saved sheet, it flies into the count at the bottom, so you see it was taken.
