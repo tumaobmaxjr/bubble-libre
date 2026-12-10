@@ -70,13 +70,15 @@ void main() {
   /// The Settings row, not the About eyebrow or the Privacy one above it.
   Finder row(String said) => find.bySemanticsLabel(said);
 
-  testWidgets('the foot of Settings: Your data, More ways, Help and support, About', (tester) async {
+  testWidgets('the foot of Settings: Save your data, More ways, Help and support, About', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpSettings(tester);
     final order = [
-      'YOUR DATA',
-      'Save to a folder',
-      'Not set. Pick one and backups happen by themselves.',
+      'SAVE YOUR DATA',
+      '📱 On this phone',
+      'Not set. Tap to pick a folder.',
+      '☁️ In the cloud',
+      'Not set. Tap to pick a folder in Google Drive.',
       "The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.",
       'Restore',
       'MORE WAYS',
@@ -257,7 +259,7 @@ void main() {
   for (final dark in [false, true]) {
     testWidgets('Support screen golden${dark ? ', dark' : ''}', (tester) async {
       // pushed from Settings, so the golden has the back arrow
-      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1340, width: 390, overrides: faked, brightness: dark ? Brightness.dark : Brightness.light);
+      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1600, width: 390, overrides: faked, brightness: dark ? Brightness.dark : Brightness.light);
       await tap(tester, find.text('Support BubbleLibre'));
       await settleImages(tester);
       await expectGuidelines(tester);

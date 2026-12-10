@@ -44,19 +44,22 @@ class SettingsScreen extends ConsumerWidget {
         final folder = ref.read(backupFolderProvider);
         Directory? unpacked, copied;
         try {
-          // The folder's own backups come first; a lost folder, an empty one or a failure goes to the file picker.
-          final folderUri = await db.getPref('backup_folder_uri');
-          var names = <String>[];
-          if (folderUri != null && await db.getPref('backup_folder_lost') != '1') {
+          // The places' own backups come first; a lost folder, an empty one or a failure goes to the file picker.
+          final backups = <({String place, String name})>[];
+          final uris = <String, String>{};
+          for (final place in places) {
+            final uri = await db.getPref('${place}_folder_uri');
+            if (uri == null || await db.getPref('${place}_folder_lost') == '1') continue;
+            uris[place] = uri;
             try {
-              names = (await folder.list(folderUri, backupsSub)).where(datedBackupName.hasMatch).toList();
+              backups.addAll([for (final n in await folder.list(uri, backupsSub)) if (datedBackupName.hasMatch(n)) (place: place, name: n)]);
             } catch (_) {}
           }
           if (!context.mounted) return;
-          final chosen = names.isEmpty ? '' : await showRestoreSheet(context, names);
+          final chosen = backups.isEmpty ? (place: '', name: '') : await showRestoreSheet(context, backups);
           if (chosen == null || !context.mounted) return;
           final String? chosenPath;
-          if (chosen.isEmpty) {
+          if (chosen.name.isEmpty) {
             chosenPath = await ref.read(pickBackupProvider)();
           } else {
             // Not in restoring-backup: unpacking clears that folder, and the copy is what gets unpacked.
@@ -65,11 +68,11 @@ class SettingsScreen extends ConsumerWidget {
               chosenPath = await withProgress(navigator, 'Checking the file…', () async {
                 if (await dir.exists()) await dir.delete(recursive: true);
                 await dir.create(recursive: true);
-                await folder.copyOut(folderUri!, backupsSub, chosen, '${dir.path}/$chosen');
-                return '${dir.path}/$chosen';
+                await folder.copyOut(uris[chosen.place]!, backupsSub, chosen.name, '${dir.path}/${chosen.name}');
+                return '${dir.path}/${chosen.name}';
               });
             } on FolderLost {
-              await db.setPref('backup_folder_lost', '1');
+              await db.setPref('${chosen.place}_folder_lost', '1');
               say('Folder not found. Pick it again.');
               return;
             } catch (_) {
@@ -156,40 +159,66 @@ class SettingsScreen extends ConsumerWidget {
         }
       });
 
-  /// '☁ Google Drive › BubbleLibre' or '📱 Phone storage › Documents › BubbleLibre'; the saved folder name if it cannot be asked.
-  static Future<String> _folderWhere(WidgetRef ref, AppDb db) async {
-    final uri = await db.getPref('backup_folder_uri'), name = await db.getPref('backup_folder_name') ?? '';
-    if (uri == null || await db.getPref('backup_folder_lost') == '1') return name;
+  /// 'Google Drive › BubbleLibre' or 'Phone storage › Documents › BubbleLibre'; the saved folder name if it cannot be asked.
+  static Future<String> _placeWhere(WidgetRef ref, AppDb db, String place) async {
+    final uri = await db.getPref('${place}_folder_uri'), name = await db.getPref('${place}_folder_name') ?? '';
+    if (uri == null || await db.getPref('${place}_folder_lost') == '1') return name;
     try {
-      final d = await ref.read(backupFolderProvider).describe(uri);
-      return '${d.cloud ? '☁️' : '📱'} ${d.where}';
+      return (await ref.read(backupFolderProvider).describe(uri)).where;
     } catch (_) {
       return name;
     }
   }
 
-  Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
+  /// A set place: pick another folder, or stop saving there.
+  Future<void> _placeMenu(BuildContext context, WidgetRef ref, String place) async {
+    final choice = await showPaperSheet<bool>(context, (context) {
+      final p = context.palette;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 26),
+        child: RuledList(rows: [
+          RuledRow(title: Text('Pick another folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, true)),
+          RuledRow(title: Text('Turn off', style: sheetText(17, color: p.red)), onTap: () => Navigator.pop(context, false)),
+        ]),
+      );
+    });
+    if (choice == null || !context.mounted) return;
+    if (choice) return _pickFolder(context, ref, place);
+    final db = ref.read(dbProvider);
+    final uri = await db.getPref('${place}_folder_uri');
+    for (final k in placePrefs(place)) {
+      await db.deletePref(k);
+    }
+    if (uri != null) await ref.read(backupFolderProvider).release(uri);
+  }
+
+  Future<void> _pickFolder(BuildContext context, WidgetRef ref, String place) async {
     final db = ref.read(dbProvider), folder = ref.read(backupFolderProvider), tempDir = ref.read(tempDirProvider);
     final navigator = Navigator.of(context, rootNavigator: true), messenger = ScaffoldMessenger.of(context);
-    void failed() => messenger.showSnackBar(const SnackBar(content: Text('Could not use that folder. Pick another.')));
+    void say(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
+    final cloud = place == 'cloud';
     try {
       final picked = await folder.pick();
       if (picked == null) return;
-      final before = await db.getPref('backup_folder_uri');
-      await db.setPref('backup_folder_uri', picked.uri);
-      await db.setPref('backup_folder_name', picked.name);
-      await db.setPref('backup_folder_lost', '');
-      await db.setPref('backup_folder_error', '');
+      final before = await db.getPref('${place}_folder_uri');
+      if ((await folder.describe(picked.uri)).cloud != cloud) {
+        if (picked.uri != before) await folder.release(picked.uri);
+        return say(cloud ? 'That folder is on this phone. Pick one in Google Drive or another cloud.' : 'That folder is in the cloud. Pick one on this phone.');
+      }
+      await db.setPref('${place}_folder_uri', picked.uri);
+      await db.setPref('${place}_folder_name', picked.name);
+      await db.setPref('${place}_folder_lost', '');
+      await db.setPref('${place}_folder_error', '');
       if (before != picked.uri) {
         // The new folder's Gradebook.xlsx is not one this app wrote yet: nothing to compare against.
-        await db.deletePref('gradebook_written');
-        await db.deletePref('gradebook_edits_kept');
+        await db.deletePref('${place}_gradebook_written');
+        await db.deletePref('${place}_gradebook_edits_kept');
       }
       if (before != null && before != picked.uri) await folder.release(before);
     } on FolderLost {
-      return failed();
+      return say('Could not use that folder. Pick another.');
     } on PlatformException {
-      return failed();
+      return say('Could not use that folder. Pick another.');
     }
     if (!context.mounted) return;
     final temp = await tempDir();
@@ -230,11 +259,18 @@ class SettingsScreen extends ConsumerWidget {
       title: 'Settings',
       bottomBar: const AppBottomBar(),
       body: Live(
-        load: (db) async =>
-            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty, await _folderWhere(ref, db)),
-        builder: (context, (FeedbackMode, String?, BackupState, bool, String) data) {
-          final (mode, chosenPaper, backup, hasClasses, folderWhere) = data;
-          final folderSays = backup.folderSet ? folderWhere : 'Not set. Pick one and backups happen by themselves.';
+        load: (db) async {
+          await migrateSingleFolder(db, ref.read(backupFolderProvider));
+          return (
+            await ref.read(scanFeedbackProvider).mode(),
+            await db.getPref('paper'),
+            await db.backupState(),
+            (await db.allClassLists()).isNotEmpty,
+            {for (final p in places) p: await _placeWhere(ref, db, p)},
+          );
+        },
+        builder: (context, (FeedbackMode, String?, BackupState, bool, Map<String, String>) data) {
+          final (mode, chosenPaper, backup, hasClasses, where) = data;
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -287,7 +323,7 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => _pickPaper(context, ref),
               ),
             ]),
-            const Eyebrow('Your data', padding: _eyebrow),
+            const Eyebrow('Save your data', padding: _eyebrow),
             Container(
               margin: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -304,19 +340,26 @@ class SettingsScreen extends ConsumerWidget {
             ValueListenableBuilder<bool>(
               valueListenable: autoSaving,
               builder: (context, saving, _) {
-                final status = folderStatusLine(backup, DateTime.now(), saving: saving);
                 return RuledList(rows: [
-                  RuledRow(
-                    gap: 14,
-                    leading: IconTile(BoardIcons.sync),
-                    title: title('Save to a folder', say: 'Save to a folder, ${folderSays.replaceFirst(RegExp(r'^(☁️|📱) '), '')}${status == null ? '' : ', ${status.replaceFirst(RegExp(r'^\S+\s'), '')}'}'),
-                    subtitleGap: 2,
-                    subtitle: ExcludeSemantics(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(folderSays), if (status != null) small(status)]),
-                    ),
-                    trailing: chevron(),
-                    onTap: () => _pickFolder(context, ref),
-                  ),
+                  for (final (place, label, glyph, state, empty) in [
+                    ('phone', 'On this phone', '📱', backup.phone, 'Not set. Tap to pick a folder.'),
+                    ('cloud', 'In the cloud', '☁️', backup.cloud, 'Not set. Tap to pick a folder in Google Drive.'),
+                  ])
+                    () {
+                      final status = folderStatusLine(backup, state, DateTime.now(), saving: saving);
+                      final says = state.set ? where[place]! : empty;
+                      return RuledRow(
+                        gap: 14,
+                        title: Text('$glyph $label',
+                            semanticsLabel: '$label, $says${status == null ? '' : ', ${status.replaceFirst(RegExp(r'^\S+\s'), '')}'}', style: sheetText(17, color: p.ink)),
+                        subtitleGap: 2,
+                        subtitle: ExcludeSemantics(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(says), if (status != null) small(status)]),
+                        ),
+                        trailing: chevron(),
+                        onTap: () => state.set ? _placeMenu(context, ref, place) : _pickFolder(context, ref, place),
+                      );
+                    }(),
                 ]);
               },
             ),

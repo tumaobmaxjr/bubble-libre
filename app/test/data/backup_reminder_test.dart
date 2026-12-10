@@ -7,17 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final now = DateTime(2026, 12, 20, 9);
   DateTime ago(int days) => DateTime(2026, 12, 20 - days, 23);
-  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false, bool inFolder = true, bool error = false, String? kept}) => (
+  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false, bool inFolder = true, bool error = false, String? kept, bool cloud = false}) => (
         lastBackup: last == null ? null : ago(last),
         closedAt: closed == null ? null : ago(closed),
         sheetsSince: sheets,
         oldestSince: sheets == 0 || oldest == null ? null : ago(oldest),
         hasData: hasData,
-        folderSet: folderSet,
-        folderLost: folderLost,
-        lastInFolder: inFolder,
-        folderError: error,
-        editsKept: kept,
+        phone: (set: folderSet, lost: folderLost, error: error, editsKept: kept, savedAt: inFolder && last != null ? ago(last) : null),
+        cloud: (set: cloud, lost: false, error: false, editsKept: null, savedAt: cloud && last != null ? ago(last) : null),
+        lastWhere: {if (inFolder) 'phone', if (cloud) 'cloud'},
       );
   bool shows(BackupState s) => showBackupCard(s, now);
 
@@ -60,7 +58,7 @@ void main() {
   });
 
   test('the Save to a folder status, most urgent first, with exact copy', () {
-    String? line(BackupState s, {bool saving = false}) => folderStatusLine(s, now, saving: saving);
+    String? line(BackupState s, {bool saving = false}) => folderStatusLine(s, s.phone, now, saving: saving);
     final every = state(last: 0, sheets: 3, folderSet: true, folderLost: true, error: true, kept: 'Gradebook (your edits, Dec 10).xlsx');
     expect(line(every, saving: true), "⚠ Couldn't save. Folder not found. Tap to pick again.");
     expect(line(state(last: 0, sheets: 3, folderSet: true, kept: 'Gradebook (your edits, Dec 10).xlsx'), saving: true),
@@ -94,6 +92,8 @@ void main() {
     expect(line(state(last: 12, sheets: 3, folderSet: true)), 'Last backup: 12 days ago, on this phone · 3 sheets since');
     expect(line(state(last: 0, folderSet: true, folderLost: true)), 'Last backup: today');
     expect(line(state(last: 0, folderSet: true, inFolder: false)), 'Last backup: today'); // shared by hand or restored
+    expect(line(state(last: 0, folderSet: true, cloud: true)), 'Last backup: today, on this phone and in the cloud');
+    expect(line(state(last: 0, cloud: true, inFolder: false)), 'Last backup: today, in the cloud');
   });
 
   test('the card body', () {
@@ -134,9 +134,9 @@ void main() {
     expect(s.lastBackup!.isBefore(before), isFalse);
     expect((s.closedAt, s.sheetsSince), (null, 0));
 
-    await db.markBackedUp(inFolder: true);
-    expect((await db.backupState()).lastInFolder, isTrue);
+    await db.markBackedUp(where: ['phone', 'cloud']);
+    expect((await db.backupState()).lastWhere, {'phone', 'cloud'});
     await db.markBackedUp();
-    expect((await db.backupState()).lastInFolder, isFalse);
+    expect((await db.backupState()).lastWhere, isEmpty);
   });
 }

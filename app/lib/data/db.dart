@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:drift/native.dart';
 
 import '../sheet/template.dart' show markerBlock;
-import 'backup_reminder.dart' show BackupState;
+import 'backup_reminder.dart' show BackupState, PlaceState;
 
 part 'db.g.dart';
 
@@ -661,22 +661,28 @@ class AppDb extends _$AppDb {
       sheetsSince: since.read(n)!,
       oldestSince: since.read(oldest),
       hasData: await _any(quizzes) || await _any(classLists),
-      folderSet: await getPref('backup_folder_uri') != null,
-      folderLost: await getPref('backup_folder_lost') == '1',
-      lastInFolder: await getPref('last_backup_where') == 'folder',
-      folderError: await getPref('backup_folder_error') == '1',
-      editsKept: await getPref('gradebook_edits_kept'),
+      phone: await _place('phone'),
+      cloud: await _place('cloud'),
+      lastWhere: (await getPref('last_backup_where') ?? '').split(',').where((w) => w.isNotEmpty).toSet(),
     );
   }
+
+  Future<PlaceState> _place(String place) async => (
+        set: await getPref('${place}_folder_uri') != null,
+        lost: await getPref('${place}_folder_lost') == '1',
+        error: await getPref('${place}_folder_error') == '1',
+        editsKept: await getPref('${place}_gradebook_edits_kept'),
+        savedAt: DateTime.tryParse(await getPref('${place}_last_saved_at') ?? ''),
+      );
 
   /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
   /// [at] is when the backup began reading the database. Sheets are stamped to the second, so one saved in that
   /// second or later must still count as new: the stamp is a second earlier.
-  /// [inFolder]: the automatic backup wrote it into the teacher's folder.
-  Future<void> markBackedUp({DateTime? at, bool inFolder = false}) => transaction(() async {
+  /// [where]: the places ('phone', 'cloud') the automatic backup wrote it into; none for a file shared by hand.
+  Future<void> markBackedUp({DateTime? at, Iterable<String> where = const []}) => transaction(() async {
         await setPref('last_backup_at', (at?.subtract(const Duration(seconds: 1)) ?? DateTime.now()).toIso8601String());
-        if (inFolder) {
-          await setPref('last_backup_where', 'folder');
+        if (where.isNotEmpty) {
+          await setPref('last_backup_where', where.join(','));
         } else {
           await deletePref('last_backup_where');
         }

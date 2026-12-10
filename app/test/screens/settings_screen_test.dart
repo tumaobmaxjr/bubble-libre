@@ -141,7 +141,7 @@ void main() {
       'APPEARANCE',
       'AFTER EACH SCAN',
       'PRINTING',
-      'YOUR DATA',
+      'SAVE YOUR DATA',
       'Stays on this phone. Works offline.',
       'Exports show names and IDs. Staff only.',
       'BubbleLibre',

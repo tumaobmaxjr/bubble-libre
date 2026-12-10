@@ -18,6 +18,8 @@ class FakeBackupFolder extends BackupFolder {
   Object? describeThrows;
   bool renameFails = false;
   bool copyOutFails = false;
+  /// A second folder with its own files and failures, for the uri it is filed under (the cloud place in tests).
+  final others = <String, FakeBackupFolder>{};
   final copyOuts = <({String uri, String sub, String name, String dest})>[];
 
   void _check() {
@@ -32,10 +34,11 @@ class FakeBackupFolder extends BackupFolder {
   }
 
   @override
-  Future<void> release(String uri) async => released.add(uri);
+  Future<void> release(String uri) async => others[uri] != null ? others[uri]!.release(uri) : released.add(uri);
 
   @override
   Future<void> write(String uri, String sub, String name, String srcPath) async {
+    if (others[uri] case final o?) return o.write(uri, sub, name, srcPath);
     _check();
     (files[sub] ??= {})[name] = await File(srcPath).readAsBytes();
   }
@@ -47,12 +50,14 @@ class FakeBackupFolder extends BackupFolder {
 
   @override
   Future<({String where, bool cloud})> describe(String uri) async {
+    if (others[uri] case final o?) return o.describe(uri);
     if (describeThrows != null) throw describeThrows!;
     return described;
   }
 
   @override
   Future<void> rename(String uri, String sub, String from, String to) async {
+    if (others[uri] case final o?) return o.rename(uri, sub, from, to);
     _check();
     if (renameFails) throw PlatformException(code: 'io');
     files[sub]![to] = files[sub]!.remove(from)!;
@@ -60,18 +65,21 @@ class FakeBackupFolder extends BackupFolder {
 
   @override
   Future<List<String>> list(String uri, String sub) async {
+    if (others[uri] case final o?) return o.list(uri, sub);
     _check();
     return [...?files[sub]?.keys];
   }
 
   @override
   Future<void> delete(String uri, String sub, String name) async {
+    if (others[uri] case final o?) return o.delete(uri, sub, name);
     _check();
     files[sub]?.remove(name);
   }
 
   @override
   Future<void> copyOut(String uri, String sub, String name, String destPath) async {
+    if (others[uri] case final o?) return o.copyOut(uri, sub, name, destPath);
     _check();
     if (copyOutFails) throw PlatformException(code: 'io');
     copyOuts.add((uri: uri, sub: sub, name: name, dest: destPath));

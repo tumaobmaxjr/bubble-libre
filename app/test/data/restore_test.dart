@@ -129,18 +129,24 @@ void main() {
 
     test('the phone keeps its backup folder; a phone with none keeps none', () async {
       await _on(live, (db) async {
-        await db.setPref('backup_folder_uri', 'content://phone');
-        await db.setPref('backup_folder_name', 'Phone folder');
-        await db.setPref('backup_folder_lost', '1');
+        await db.setPref('phone_folder_uri', 'content://phone');
+        await db.setPref('phone_folder_name', 'Phone folder');
+        await db.setPref('phone_folder_lost', '1');
+        await db.setPref('cloud_folder_uri', 'content://cloud');
+        await db.setPref('cloud_last_saved_at', '2026-12-10T10:00:00.000');
       });
       await _on(backup, (db) async {
-        await db.setPref('backup_folder_uri', 'content://other');
-        await db.setPref('backup_folder_name', 'Other');
+        await db.setPref('phone_folder_uri', 'content://other');
+        await db.setPref('phone_folder_name', 'Other');
+        await db.setPref('cloud_folder_uri', 'content://othercloud');
+        await db.setPref('backup_folder_uri', 'content://legacy');
       });
       var p = phoneWith();
       await p.read(restoreDbProvider)(backup.path);
       var db = p.read(dbProvider);
-      expect([for (final k in ['backup_folder_uri', 'backup_folder_name', 'backup_folder_lost']) await db.getPref(k)], ['content://phone', 'Phone folder', '1']);
+      expect([for (final k in ['phone_folder_uri', 'phone_folder_name', 'phone_folder_lost', 'cloud_folder_uri', 'cloud_last_saved_at']) await db.getPref(k)],
+          ['content://phone', 'Phone folder', '1', 'content://cloud', '2026-12-10T10:00:00.000']);
+      expect(await db.getPref('backup_folder_uri'), isNull); // the backup's old single folder is not this phone's either
       p.dispose();
 
       await File(live.path).delete();
@@ -148,7 +154,7 @@ void main() {
       p = phoneWith();
       await p.read(restoreDbProvider)(backup.path);
       db = p.read(dbProvider);
-      expect(await db.getPref('backup_folder_uri'), isNull); // the backup's folder is not this phone's
+      expect([await db.getPref('phone_folder_uri'), await db.getPref('cloud_folder_uri'), await db.getPref('backup_folder_uri')], [null, null, null]); // the backup's folders are not this phone's
     });
 
     test('a v7 backup keeps the marks, retake_of and retake_rule', () async {

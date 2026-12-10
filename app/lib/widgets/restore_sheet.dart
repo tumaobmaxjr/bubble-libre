@@ -11,19 +11,20 @@ String backupDateLabel(String name) {
   return '${monthName(int.parse(m[2]!)).substring(0, 3)} ${int.parse(m[3]!)}, ${m[1]}';
 }
 
-/// The folder's backups, newest first, then 'Choose another file'. Pops the chosen name, '' for another file, null on cancel.
-Future<String?> showRestoreSheet(BuildContext context, List<String> names) {
-  final sorted = [...names]..sort((a, b) => b.compareTo(a)); // ISO dates sort as text
-  return showPaperSheet<String>(context, (context) {
+/// The backups of both places, newest first, then 'Choose another file'. Pops the chosen one, an empty name for
+/// another file, null on cancel.
+Future<({String place, String name})?> showRestoreSheet(BuildContext context, List<({String place, String name})> backups) {
+  final sorted = [...backups]..sort((a, b) => b.name.compareTo(a.name)); // ISO dates sort as text
+  return showPaperSheet<({String place, String name})>(context, (context) {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.only(bottom: 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12), child: Text('Restore from a backup', style: sheetTitle(p.ink))),
         RuledList(rows: [
-          for (final name in sorted)
-            RuledRow(title: Text(backupDateLabel(name), style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, name)),
-          RuledRow(title: Text('Choose another file', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, '')),
+          for (final b in sorted)
+            RuledRow(title: Text('${b.place == 'cloud' ? '☁️' : '📱'} ${backupDateLabel(b.name)}', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, b)),
+          RuledRow(title: Text('Choose another file', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, (place: '', name: ''))),
         ]),
       ]),
     );

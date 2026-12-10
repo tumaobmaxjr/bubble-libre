@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'data/auto_backup.dart';
 import 'data/backup_folder.dart';
 import 'data/db.dart';
 import 'engine/capture.dart';
@@ -165,7 +166,7 @@ class RestoreRollbackFailed implements Exception {
   const RestoreRollbackFailed();
 }
 
-const _folderPrefs = ['backup_folder_uri', 'backup_folder_name', 'backup_folder_lost', 'backup_folder_error', 'gradebook_written', 'gradebook_edits_kept'];
+final _folderPrefs = [...legacyFolderPrefs, for (final p in places) ...placePrefs(p)];
 
 /// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
 /// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;

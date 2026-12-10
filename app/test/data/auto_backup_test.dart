@@ -8,6 +8,7 @@ import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/exclusive.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fake_backup_folder.dart';
@@ -38,7 +39,7 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('auto_backup');
     db = AppDb.open(File('${tmp.path}/db.sqlite'));
     fake = FakeBackupFolder();
-    await db.setPref('backup_folder_uri', 'content://x');
+    await db.setPref('phone_folder_uri', 'content://x');
     cls = await db.addClassList('Grade 8');
     ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana Reyes');
     quiz = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections});
@@ -53,7 +54,7 @@ void main() {
 
   test('no folder: nothing written', () async {
     await addSheet();
-    await (db.delete(db.prefs)..where((p) => p.key.equals('backup_folder_uri'))).go();
+    await (db.delete(db.prefs)..where((p) => p.key.equals('phone_folder_uri'))).go();
     expect(await run(), isFalse);
     expect(fake.files, isEmpty);
   });
@@ -66,10 +67,10 @@ void main() {
   test('force backs up without new sheets; no folder still nothing', () async {
     expect(await runAutoBackup(db, fake, tmp, _day, force: true), isTrue);
     expect(dated(), hasLength(1));
-    expect((await db.backupState()).lastInFolder, isTrue);
+    expect((await db.backupState()).lastWhere, {'phone'});
     await db.markBackedUp();
-    expect((await db.backupState()).lastInFolder, isFalse);
-    await db.deletePref('backup_folder_uri');
+    expect((await db.backupState()).lastWhere, isEmpty);
+    await db.deletePref('phone_folder_uri');
     expect(await runAutoBackup(db, fake, tmp, _day, force: true), isFalse);
   });
 
@@ -123,7 +124,7 @@ void main() {
     await addSheet();
     fake.lost = true;
     expect(await run(), isFalse);
-    expect(await db.getPref('backup_folder_lost'), '1');
+    expect(await db.getPref('phone_folder_lost'), '1');
     expect((await db.backupState()).sheetsSince, 1);
   });
 
@@ -138,7 +139,7 @@ void main() {
     await addSheet();
     fake.ioError = true;
     expect(await run(), isFalse);
-    expect(await db.getPref('backup_folder_lost'), isNot('1'));
+    expect(await db.getPref('phone_folder_lost'), isNot('1'));
     expect((await db.backupState()).sheetsSince, 1);
   });
 
@@ -149,7 +150,7 @@ void main() {
       fake.files[''] = {'Gradebook.xlsx': [1, 2, 3]};
       await run();
       expect(fake.files[''], isNot(contains(kept)));
-      expect(await db.getPref('gradebook_written'), isNotNull);
+      expect(await db.getPref('phone_gradebook_written'), isNotNull);
     });
 
     test('same bytes with a newer modified time (Drive syncing) are not an edit', () async {
@@ -180,16 +181,16 @@ void main() {
       await addSheet();
       await run();
       expect(fake.files['']!['Gradebook.xlsx'], [9]);
-      expect((await db.backupState()).folderError, isTrue);
+      expect((await db.backupState()).phone.error, isTrue);
     });
 
     test('a successful run with no gradebook clears the note', () async {
-      await db.setPref('gradebook_edits_kept', 'x.xlsx');
+      await db.setPref('phone_gradebook_edits_kept', 'x.xlsx');
       await db.customStatement('PRAGMA foreign_keys = OFF');
       await db.customStatement('DELETE FROM class_lists');
       await addSheet();
       await run();
-      expect((await db.backupState()).editsKept, isNull);
+      expect((await db.backupState()).phone.editsKept, isNull);
     });
 
     test('an unchanged gradebook is simply replaced', () async {
@@ -198,7 +199,7 @@ void main() {
       await addSheet();
       await run();
       expect(fake.files['']!.keys, ['Gradebook.xlsx']);
-      expect(await db.getPref('gradebook_edits_kept'), isNull);
+      expect(await db.getPref('phone_gradebook_edits_kept'), isNull);
     });
 
     test('an edited one is kept under a new name, a new one is written, and a clean run clears the note', () async {
@@ -209,10 +210,10 @@ void main() {
       await run();
       expect(fake.files['']![kept], [9, 9, 9]);
       expect(fake.files['']!['Gradebook.xlsx']!.length, greaterThan(3));
-      expect((await db.backupState()).editsKept, kept);
+      expect((await db.backupState()).phone.editsKept, kept);
       await addSheet();
       await run();
-      expect((await db.backupState()).editsKept, isNull);
+      expect((await db.backupState()).phone.editsKept, isNull);
       expect(fake.files['']!.keys, containsAll(['Gradebook.xlsx', kept]));
     });
 
@@ -238,7 +239,7 @@ void main() {
       await addSheet();
       await run();
       expect(fake.files['']!['Gradebook.xlsx'], [9, 9, 9]);
-      expect((await db.backupState()).folderError, isTrue);
+      expect((await db.backupState()).phone.error, isTrue);
     });
   });
 
@@ -246,10 +247,10 @@ void main() {
     await addSheet();
     fake.ioError = true;
     await run();
-    expect((await db.backupState()).folderError, isTrue);
+    expect((await db.backupState()).phone.error, isTrue);
     fake.ioError = false;
     await run();
-    expect((await db.backupState()).folderError, isFalse);
+    expect((await db.backupState()).phone.error, isFalse);
   });
 
   test('autoSaving is true while a run goes and false after', () async {
@@ -268,5 +269,122 @@ void main() {
     gate.complete();
     await held;
     expect(fake.files, isEmpty);
+  });
+
+  group('two places', () {
+    late FakeBackupFolder cloud;
+    setUp(() async {
+      cloud = FakeBackupFolder()..described = (where: 'Google Drive › BubbleLibre', cloud: true);
+      fake.others['content://cloud'] = cloud;
+      await db.setPref('cloud_folder_uri', 'content://cloud');
+    });
+
+    test('saves to both, and records where', () async {
+      await addSheet();
+      expect(await run(), isTrue);
+      expect(dated(), hasLength(1));
+      expect(cloud.files['Backups'], hasLength(1));
+      expect(cloud.files[''], contains('Gradebook.xlsx'));
+      final s = await db.backupState();
+      expect(s.lastWhere, {'phone', 'cloud'});
+      expect([s.phone.savedAt, s.cloud.savedAt], everyElement(isNotNull));
+    });
+
+    test('one place lost: the other still saves, and only the lost one is marked', () async {
+      await addSheet();
+      await db.customStatement('UPDATE sheets SET created_at = created_at - 60'); // see markBackedUp
+      fake.lost = true;
+      expect(await run(), isTrue);
+      expect(cloud.files['Backups'], hasLength(1));
+      final s = await db.backupState();
+      expect((s.phone.lost, s.cloud.lost), (true, false));
+      expect(s.lastWhere, {'cloud'});
+      expect(s.sheetsSince, 0);
+    });
+
+    test('one place failing is retried on the next run even with no new sheets', () async {
+      await addSheet();
+      cloud.ioError = true;
+      expect(await run(), isTrue);
+      expect((await db.backupState()).cloud.error, isTrue);
+      expect((await db.backupState()).phone.error, isFalse);
+      cloud.ioError = false;
+      expect(await run(), isTrue);
+      expect(cloud.files['Backups'], hasLength(1));
+      expect((await db.backupState()).cloud.error, isFalse);
+    });
+
+    test('both failing: false, both marked', () async {
+      await addSheet();
+      fake.ioError = cloud.ioError = true;
+      expect(await run(), isFalse);
+      final s = await db.backupState();
+      expect((s.phone.error, s.cloud.error), (true, true));
+    });
+
+    test("an edit in one place's gradebook is kept there only", () async {
+      await addSheet();
+      await run();
+      cloud.edit('', 'Gradebook.xlsx', [9, 9, 9]);
+      await addSheet();
+      await run();
+      expect(cloud.files[''], contains('Gradebook (your edits, Dec 10).xlsx'));
+      expect(fake.files['']!.keys, ['Gradebook.xlsx']);
+      final s = await db.backupState();
+      expect(s.cloud.editsKept, 'Gradebook (your edits, Dec 10).xlsx');
+      expect(s.phone.editsKept, isNull);
+    });
+
+    test('no places set: nothing happens', () async {
+      await db.deletePref('phone_folder_uri');
+      await db.deletePref('cloud_folder_uri');
+      await addSheet();
+      expect(await run(), isFalse);
+    });
+  });
+
+  group('migrating the single folder of an earlier version', () {
+    Future<void> legacy() async {
+      await db.deletePref('phone_folder_uri');
+      await db.setPref('backup_folder_uri', 'content://old');
+      await db.setPref('backup_folder_name', 'Old');
+      await db.setPref('backup_folder_error', '1');
+      await db.setPref('gradebook_written', '3:4');
+      await db.setPref('gradebook_edits_kept', 'k.xlsx');
+      await db.setPref('last_backup_at', '2026-12-09T10:00:00.000');
+      await db.setPref('last_backup_where', 'folder');
+    }
+
+    for (final cloud in [false, true]) {
+      test('goes to the ${cloud ? 'cloud' : 'phone'} place', () async {
+        await legacy();
+        fake.described = (where: 'x', cloud: cloud);
+        await migrateSingleFolder(db, fake);
+        final to = cloud ? 'cloud' : 'phone', other = cloud ? 'phone' : 'cloud';
+        expect([for (final s in ['folder_uri', 'folder_name', 'folder_error', 'gradebook_written', 'gradebook_edits_kept', 'last_saved_at']) await db.getPref('${to}_$s')],
+            ['content://old', 'Old', '1', '3:4', 'k.xlsx', '2026-12-09T10:00:00.000']);
+        expect(await db.getPref('${other}_folder_uri'), isNull);
+        expect(await db.getPref('last_backup_where'), to);
+        for (final k in legacyFolderPrefs) {
+          expect(await db.getPref(k), isNull, reason: k);
+        }
+      });
+    }
+
+    test('an undescribable folder stays for next time', () async {
+      await legacy();
+      fake.describeThrows = PlatformException(code: 'io');
+      await migrateSingleFolder(db, fake);
+      expect(await db.getPref('backup_folder_uri'), 'content://old');
+      expect(await db.getPref('phone_folder_uri'), isNull);
+    });
+
+    test('runAutoBackup migrates first', () async {
+      await legacy();
+      fake.described = (where: 'x', cloud: true);
+      await runAutoBackup(db, fake, tmp, _day, force: true);
+      expect(await db.getPref('cloud_folder_uri'), 'content://old');
+      expect(fake.files['Backups'], hasLength(1));
+    });
   });
 }

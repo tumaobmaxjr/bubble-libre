@@ -47,73 +47,115 @@ List<String> backupsToDelete(List<String> names, {int keep = 10}) {
   return [...dated.take((dated.length - keep).clamp(0, dated.length)), ...names.where(_leftover.hasMatch)];
 }
 
-/// Writes today's backup and the gradebook into the teacher's folder and prunes old backups, when a folder is set
-/// and there are new sheets. True if it wrote a backup; false if it had nothing to do, was skipped because something
-/// else is running, or failed (a gone folder also sets `backup_folder_lost`).
+/// The two places a backup is saved to; each has its own prefs, named `<place>_<suffix>`.
+const places = ['phone', 'cloud'];
+const placeSuffixes = ['folder_uri', 'folder_name', 'folder_lost', 'folder_error', 'gradebook_written', 'gradebook_edits_kept', 'last_saved_at'];
+
+/// The prefs of one place, for turning it off or carrying them across a restore.
+List<String> placePrefs(String place) => [for (final s in placeSuffixes) '${place}_$s'];
+
+/// The single-folder prefs of earlier versions, which a restored backup may bring back.
+const legacyFolderPrefs = [
+  'backup_folder_uri', 'backup_folder_name', 'backup_folder_lost', 'backup_folder_error', 'gradebook_written', 'gradebook_edits_kept',
+];
+
+/// Moves an earlier version's one folder to the place that matches where it is; left alone if it cannot be asked.
+Future<void> migrateSingleFolder(AppDb db, BackupFolder folder) async {
+  final uri = await db.getPref('backup_folder_uri');
+  if (uri == null) return;
+  bool cloud;
+  try {
+    cloud = (await folder.describe(uri)).cloud;
+  } on FolderLost {
+    cloud = false; // cannot be told apart: the phone row lets the teacher pick again
+  } on PlatformException {
+    return; // try again next time
+  }
+  final to = cloud ? 'cloud' : 'phone';
+  if (await db.getPref('${to}_folder_uri') == null) {
+    for (final s in ['folder_uri', 'folder_name', 'folder_lost', 'folder_error']) {
+      final v = await db.getPref('backup_$s');
+      if (v != null) await db.setPref('${to}_$s', v);
+    }
+    for (final s in ['gradebook_written', 'gradebook_edits_kept']) {
+      final v = await db.getPref(s);
+      if (v != null) await db.setPref('${to}_$s', v);
+    }
+    if (await db.getPref('last_backup_where') == 'folder') {
+      await db.setPref('last_backup_where', to);
+      if (await db.getPref('last_backup_at') case final at?) await db.setPref('${to}_last_saved_at', at);
+    }
+  }
+  for (final k in legacyFolderPrefs) {
+    await db.deletePref(k);
+  }
+}
+
+Future<void> _flag(AppDb db, String place, String what) async {
+  try {
+    await db.setPref('${place}_folder_$what', '1');
+  } catch (_) {}
+}
+
+/// Writes today's backup and the gradebook into every place that is set and prunes old backups, when there are new
+/// sheets (or a place failed last time). A failure in one place never stops the other. True if at least one place
+/// got the backup; false if it had nothing to do, was skipped because something else is running, or all failed
+/// (a gone folder also sets that place's `_folder_lost`).
 /// [force] backs up even without new sheets (a folder was just picked).
 Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTime now, {bool force = false}) async {
   if (exclusiveBusy) return false;
   var wrote = false;
   await runExclusive(() async {
     final dir = Directory('${temp.path}/auto-backup');
+    final uris = <String, String>{};
     try {
-      final uri = await db.getPref('backup_folder_uri');
-      if (uri == null || !force && (await db.backupState()).sheetsSince == 0) return;
+      await migrateSingleFolder(db, folder);
+      for (final p in places) {
+        if (await db.getPref('${p}_folder_uri') case final u?) uris[p] = u;
+      }
+      if (uris.isEmpty) return;
+      var retry = false;
+      for (final p in uris.keys) {
+        retry |= await db.getPref('${p}_folder_error') == '1';
+      }
+      if (!force && !retry && (await db.backupState()).sheetsSince == 0) return;
       autoSaving.value = true;
-      var failed = false;
       final began = DateTime.now();
       if (await dir.exists()) await dir.delete(recursive: true);
       await dir.create(recursive: true);
       final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
       final backup = '${dir.path}/${backupFileName(now)}';
       await writeBackupXlsx(db, backup, school: school, teacher: teacher);
-      await folder.write(uri, backupsSub, backupFileName(now), backup);
       final books = await gradebooks(db);
+      File? book;
       if (books.isNotEmpty) {
-        final book = File('${dir.path}/$gradebookFolderFileName');
+        book = File('${dir.path}/$gradebookFolderFileName');
         await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now, locked: true));
-        // A file whose bytes are not the ones we last wrote was edited in another app (Sheets ignores the protection): keep it.
-        final bytes = await book.readAsBytes();
-        final written = await db.getPref('gradebook_written');
-        final names = (await folder.list(uri, '')).toSet();
-        var skip = false, kept = false;
+      }
+      final saved = <String>[];
+      for (final MapEntry(key: place, value: uri) in uris.entries) {
         try {
-          if (names.contains(gradebookFolderFileName) && written != null) {
-            final there = File('${dir.path}/there.xlsx');
-            await folder.copyOut(uri, '', gradebookFolderFileName, there.path);
-            final theirs = await there.readAsBytes();
-            if (written != _fingerprint(theirs)) {
-              final keptName = gradebookEditsName(now, names);
-              await folder.rename(uri, '', gradebookFolderFileName, keptName);
-              await db.setPref('gradebook_edits_kept', keptName);
-              kept = true;
-            }
-          }
-        } on PlatformException {
-          skip = failed = true; // never overwrite what could not be checked or kept
+          final failed = await _savePlace(db, folder, place, uri, dir, backup, book, now);
+          await db.setPref('${place}_last_saved_at', began.toIso8601String());
+          await db.setPref('${place}_folder_lost', '');
+          await db.setPref('${place}_folder_error', failed ? '1' : '');
+          saved.add(place);
+        } on FolderLost {
+          await _flag(db, place, 'lost');
+        } catch (e) {
+          debugPrint('automatic backup failed: ${e.runtimeType}'); // no message: it could carry a path or name
+          await _flag(db, place, 'error');
         }
-        if (!kept && !skip) await db.deletePref('gradebook_edits_kept');
-        if (!skip) {
-          await folder.write(uri, '', gradebookFolderFileName, book.path);
-          await db.setPref('gradebook_written', _fingerprint(bytes));
-        }
-      } else {
-        await db.deletePref('gradebook_edits_kept');
       }
-      for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
-        await folder.delete(uri, backupsSub, name);
+      if (saved.isNotEmpty) {
+        await db.markBackedUp(at: began, where: saved);
+        wrote = true;
       }
-      await db.markBackedUp(at: began, inFolder: true);
-      await db.setPref('backup_folder_lost', '');
-      await db.setPref('backup_folder_error', failed ? '1' : '');
-      wrote = true;
-    } on FolderLost {
-      await db.setPref('backup_folder_lost', '1');
     } catch (e) {
-      debugPrint('automatic backup failed: ${e.runtimeType}'); // no message: it could carry a path or name
-      try {
-        await db.setPref('backup_folder_error', '1');
-      } catch (_) {}
+      debugPrint('automatic backup failed: ${e.runtimeType}');
+      for (final p in uris.keys) {
+        await _flag(db, p, 'error');
+      }
     } finally {
       autoSaving.value = false;
       try {
@@ -122,4 +164,44 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
     }
   });
   return wrote;
+}
+
+/// Saves into one place. True if the gradebook there was left alone because it could not be checked.
+Future<bool> _savePlace(AppDb db, BackupFolder folder, String place, String uri, Directory dir, String backup, File? book, DateTime now) async {
+  var failed = false;
+  await folder.write(uri, backupsSub, backupFileName(now), backup);
+  final writtenKey = '${place}_gradebook_written', keptKey = '${place}_gradebook_edits_kept';
+  if (book != null) {
+    // A file whose bytes are not the ones we last wrote was edited in another app (Sheets ignores the protection): keep it.
+    final bytes = await book.readAsBytes();
+    final written = await db.getPref(writtenKey);
+    final names = (await folder.list(uri, '')).toSet();
+    var skip = false, kept = false;
+    try {
+      if (names.contains(gradebookFolderFileName) && written != null) {
+        final there = File('${dir.path}/there.xlsx');
+        await folder.copyOut(uri, '', gradebookFolderFileName, there.path);
+        final theirs = await there.readAsBytes();
+        if (written != _fingerprint(theirs)) {
+          final keptName = gradebookEditsName(now, names);
+          await folder.rename(uri, '', gradebookFolderFileName, keptName);
+          await db.setPref(keptKey, keptName);
+          kept = true;
+        }
+      }
+    } on PlatformException {
+      skip = failed = true; // never overwrite what could not be checked or kept
+    }
+    if (!kept && !skip) await db.deletePref(keptKey);
+    if (!skip) {
+      await folder.write(uri, '', gradebookFolderFileName, book.path);
+      await db.setPref(writtenKey, _fingerprint(bytes));
+    }
+  } else {
+    await db.deletePref(keptKey);
+  }
+  for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
+    await folder.delete(uri, backupsSub, name);
+  }
+  return failed;
 }
