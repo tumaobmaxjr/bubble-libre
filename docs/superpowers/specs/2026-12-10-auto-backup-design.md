@@ -14,21 +14,21 @@ The teacher picks it once, with Android's folder picker.
 
 ```
 BubbleLibre/
-  Gradebook 2026-2027.xlsx              one file per school year
+  Gradebook.xlsx                        one file, every class
   Backups/
     BubbleLibre backup 2026-12-10.xlsx  one per day, the newest 10 kept
     BubbleLibre backup 2026-12-09.xlsx
     ...
 ```
 
-### Gradebook 2026-2027.xlsx
+### Gradebook.xlsx
 - One tab per class.
 - Students are rows and quizzes are columns. It is the same file as today's Export gradebook (`lib/data/gradebook_xlsx.dart`).
 - A sheet not yet checked says "To check", never a wrong score.
 - A new quiz becomes a new column. There is no new file per quiz.
 - Item analysis stays in the app and is not in the file.
-- The school year is June to May. The file takes today's school year in its name, so a new school year starts a new
-  file. It holds every class on the phone; last year's classes stay in it until the teacher deletes them.
+- One file for every class on the phone. No school year in the name: schools start their year in different months
+  (owner, 2026-12-10). Last year's classes stay in it until the teacher deletes them.
 
 ### Backups/
 - The whole backup: classes, students, quizzes, keys, every scanned sheet with its photo. Restore brings everything back.

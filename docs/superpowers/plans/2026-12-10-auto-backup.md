@@ -2,10 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The teacher picks a folder once. From then on, each time they leave the app with new sheets, the app writes that day's backup and the school year's gradebook into the folder, and keeps the newest 10 backups.
+**Goal:** The teacher picks a folder once. From then on, each time they leave the app with new sheets, the app writes that day's backup and the gradebook into the folder, and keeps the newest 10 backups.
 
 **Architecture:**
-- Pure Dart rules (file names, which backups to prune, the school year) live in `lib/data/auto_backup.dart`.
+- Pure Dart rules (file names, which backups to prune) live in `lib/data/auto_backup.dart`.
 - The Android storage calls live in a new `bubblelibre/folder` channel in `MainActivity.kt`. Dart reaches it through a small `BackupFolder` class behind a provider, so tests use an in-memory fake.
 - `runAutoBackup` reuses `writeBackupXlsx` and `gradebookXlsx` unchanged. An `AppLifecycleListener` in `main.dart` runs it when the app is hidden.
 
@@ -16,9 +16,9 @@
 ## Global Constraints
 - No INTERNET permission and no new pub or Gradle dependency.
 - Folder layout inside the picked folder:
-  - `BubbleLibre/Gradebook <YYYY>-<YYYY+1>.xlsx`;
+  - `BubbleLibre/Gradebook.xlsx`;
   - `BubbleLibre/Backups/BubbleLibre backup <YYYY-MM-DD>.xlsx`.
-- The school year starts on June 1. Dec 2026 is `2026-2027`; May 2027 is `2026-2027`; June 2027 is `2027-2028`.
+- No school year anywhere: schools start their year in different months.
 - Keep the newest 10 backups. Delete only names that match `^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$`.
 - A file is written as `<name>.partial` and renamed over `<name>` only when whole. A half-written file never replaces a good one.
 - It runs only when a folder is set and `sheetsSince > 0`. Afterwards it calls `markBackedUp()`.
@@ -57,7 +57,7 @@
 
 ---
 
-### Task 1: The rules: names, pruning, school year, and what Home and Settings say
+### Task 1: The rules: names, pruning, and what Home and Settings say
 
 **Files:**
 - Create: `app/lib/data/auto_backup.dart`
@@ -68,16 +68,12 @@
 **Interfaces:**
 - Produces:
   - `String backupFileName(DateTime day)` returns `'BubbleLibre backup 2026-12-10.xlsx'`.
-  - `String schoolYear(DateTime day)` returns `'2026-2027'`.
-  - `String gradebookFolderFileName(DateTime day)` returns `'Gradebook 2026-2027.xlsx'`.
+  - `const gradebookFolderFileName = 'Gradebook.xlsx';`
   - `List<String> backupsToDelete(List<String> names, {int keep = 10})`: our dated names past the newest `keep`, plus our `.partial` names.
   - BackupState gains `bool folderSet, bool folderLost`.
 
 - [ ] **Step 1: Write the failing tests**
   - `auto_backup_test.dart` checks:
-    - `schoolYear(DateTime(2026,12,10))=='2026-2027'`;
-    - `schoolYear(DateTime(2027,5,31))=='2026-2027'`;
-    - `schoolYear(DateTime(2027,6,1))=='2027-2028'`;
     - `backupFileName(DateTime(2026,1,5))=='BubbleLibre backup 2026-01-05.xlsx'`.
   - The prune test takes 12 dated names, plus `'notes.xlsx'`, `'BubbleLibre backup copy.xlsx'` and `'BubbleLibre backup 2026-12-01.xlsx.partial'`. It expects the 2 oldest dated names and the `.partial` name, and nothing else.
   - The prune order comes from the date in the name, not the list order.
@@ -98,7 +94,7 @@
 - [ ] **Step 4: Run them to see them pass, then run the whole suite**
   - Run: `flutter test test/data` (pass), then `flutter test` (goldens unchanged).
 
-- [ ] **Step 5: Commit** `feat(app): the rules for automatic backups: file names, the newest 10, the school year`
+- [ ] **Step 5: Commit** `feat(app): the rules for automatic backups: file names and the newest 10`
 
 ### Task 2: The folder on Android
 
@@ -178,7 +174,7 @@
   - **`no folder: nothing written`:** without `backup_folder_uri` it returns false.
   - **`no new sheets: nothing written`:** `sheetsSince == 0` returns false and the fake stays empty.
   - **`writes backup and gradebook`:** with a class, a quiz and a sheet:
-    - the fake has `Backups/BubbleLibre backup 2026-12-10.xlsx` and `Gradebook 2026-2027.xlsx`;
+    - the fake has `Backups/BubbleLibre backup 2026-12-10.xlsx` and `Gradebook.xlsx`;
     - `backupState().sheetsSince == 0` afterwards.
   - **`same day replaces`:** with a second sheet and a second run, there is still one dated file in `Backups`.
   - **`prunes to 10`:** the fake holds 12 older dated backups plus `notes.xlsx`; after a run there are 10 dated files, and `notes.xlsx` is still there.
@@ -201,7 +197,7 @@
     5. `markBackedUp()`;
     6. clear `backup_folder_lost`.
   - `FolderLost` sets the pref and returns false. Any other error is caught, logged with `debugPrint` with no names, and returns false.
-  - The gradebook holds every class, as Export gradebook does, under the name of today's school year. Comment it in the code: `shortcut: last year's classes stay in the new year's file until deleted; filter columns by quiz date if teachers ask`.
+  - The gradebook holds every class, as Export gradebook does.
   - Add `auto-backup` to the temp folders that `recoverDbFiles` clears (`app_state.dart:221`).
   - In `main.dart`:
     - `onHide` calls `runAutoBackup(ref.read(dbProvider), ref.read(backupFolderProvider), await ref.read(tempDirProvider)(), DateTime.now())`;
@@ -256,7 +252,7 @@
   1. pick a folder;
   2. scan one sheet;
   3. press Home;
-  4. in the Files app, see `BubbleLibre/Backups/BubbleLibre backup <today>.xlsx` and `BubbleLibre/Gradebook 2026-2027.xlsx`;
+  4. in the Files app, see `BubbleLibre/Backups/BubbleLibre backup <today>.xlsx` and `BubbleLibre/Gradebook.xlsx`;
   5. open the gradebook in Sheets or Excel;
   6. Restore from the folder.
 
