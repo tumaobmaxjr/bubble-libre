@@ -160,7 +160,9 @@ class MainActivity : FlutterActivity() {
             parts.add(displayName(tree, root))
         }
         if (parts.last() != "BubbleLibre") parts.add("BubbleLibre")
-        return mapOf("where" to parts.joinToString(" › "), "cloud" to !local)
+        // the phone's own providers; any other app's folder (Drive, OneDrive, ...) counts as the cloud
+        val onPhone = local || tree.authority in setOf("com.android.providers.downloads.documents", "com.android.providers.media.documents")
+        return mapOf("where" to parts.joinToString(" › "), "cloud" to !onPhone)
     }
 
     private fun folderCall(method: String, args: Map<*, *>): Any? {
