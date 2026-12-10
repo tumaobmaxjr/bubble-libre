@@ -45,6 +45,7 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
         if (answerKind(q) == 'rank' && rankingOrder(q, _answers[q.id]).contains(null) && rankingOrder(q, _answers[q.id]).any((x) => x != null)) q.id.toUpperCase()
     ];
     if (half.isNotEmpty && !await _confirmHalfRanked(half)) return;
+    if (!mounted) return;
     if (widget.mark != null && !await confirmReplaceMark(context, firstNameOf(widget.student.name), widget.mark!, 'typed answers')) return;
     _busy = true;
     try {
