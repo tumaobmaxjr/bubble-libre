@@ -259,7 +259,9 @@ void main() {
   for (final dark in [false, true]) {
     testWidgets('Support screen golden${dark ? ', dark' : ''}', (tester) async {
       // pushed from Settings, so the golden has the back arrow
-      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1600, width: 390, overrides: faked, brightness: dark ? Brightness.dark : Brightness.light);
+      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1340, width: 390, overrides: faked, brightness: dark ? Brightness.dark : Brightness.light);
+      // the list builds rows lazily, and Settings is longer than the screen: scroll the row clear of the bottom bar
+      await tester.scrollUntilVisible(find.text('Support BubbleLibre'), 200, scrollable: find.byType(Scrollable).first);
       await tap(tester, find.text('Support BubbleLibre'));
       await settleImages(tester);
       await expectGuidelines(tester);

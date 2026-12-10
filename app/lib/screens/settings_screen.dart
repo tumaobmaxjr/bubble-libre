@@ -189,7 +189,7 @@ class SettingsScreen extends ConsumerWidget {
     for (final k in placePrefs(place)) {
       await db.deletePref(k);
     }
-    if (uri != null) await ref.read(backupFolderProvider).release(uri);
+    if (uri != null) await releaseUnlessUsed(db, ref.read(backupFolderProvider), uri);
   }
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref, String place) async {
@@ -202,7 +202,7 @@ class SettingsScreen extends ConsumerWidget {
       if (picked == null) return;
       final before = await db.getPref('${place}_folder_uri');
       if ((await folder.describe(picked.uri)).cloud != cloud) {
-        if (picked.uri != before) await folder.release(picked.uri);
+        await releaseUnlessUsed(db, folder, picked.uri);
         return say(cloud ? 'That folder is on this phone. Pick one in Google Drive or another cloud.' : 'That folder is in the cloud. Pick one on this phone.');
       }
       await db.setPref('${place}_folder_uri', picked.uri);
@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
         await db.deletePref('${place}_gradebook_written');
         await db.deletePref('${place}_gradebook_edits_kept');
       }
-      if (before != null && before != picked.uri) await folder.release(before);
+      if (before != null && before != picked.uri) await releaseUnlessUsed(db, folder, before);
     } on FolderLost {
       return say('Could not use that folder. Pick another.');
     } on PlatformException {
@@ -331,8 +331,8 @@ class SettingsScreen extends ConsumerWidget {
               child: Row(spacing: 10, children: [
                 BoardIcons.lock(size: 18, color: p.ink),
                 Expanded(
-                  child: Text('Stays on this phone. Works offline.',
-                      semanticsLabel: 'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
+                  child: Text('Works offline. Copies go only to the folders you pick.',
+                      semanticsLabel: 'The app works with no signal. Your data is copied only to the folders you pick.',
                       style: sheetText(14, color: p.ink)),
                 ),
               ]),

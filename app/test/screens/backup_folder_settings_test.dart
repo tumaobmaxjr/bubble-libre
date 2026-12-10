@@ -167,7 +167,20 @@ void main() {
     expect(find.text(phoneOnly), findsOneWidget);
     expect(await tester.runAsync(() => db.getPref('cloud_folder_uri')), 'content://c');
     expect(await tester.runAsync(() => db.getPref('phone_folder_uri')), isNull);
-    expect(folder.released, ['content://p2']);
+    expect(folder.released, ['content://p2']); // not used by any row: its permission goes
+  });
+
+  testWidgets("a refused pick of the other row's folder does not release it, and that row still works", (tester) async {
+    folder.pickResult = (uri: 'content://c', name: 'BubbleLibre'); // the cloud row's own folder, picked for the phone row
+    final drive = driveFolder();
+    final db = await open(tester, prefs: cloudSet);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    expect(find.text(cloudOnly), findsOneWidget);
+    expect(drive.released, isEmpty);
+    expect(folder.released, isEmpty);
+    expect(await tester.runAsync(() => db.getPref('cloud_folder_uri')), 'content://c');
+    expect(find.text('Google Drive › BubbleLibre'), findsOneWidget);
   });
 
   testWidgets('a cloud folder on the phone row is refused, and nothing changes', (tester) async {
@@ -263,6 +276,17 @@ void main() {
     expect(drive.copyOuts.single.dest, startsWith(tmp.path));
     expect(folder.copyOuts, isEmpty);
     expect(find.text('That file is not a BubbleLibre backup. Nothing was changed.'), findsOneWidget);
+  });
+
+  testWidgets('the same day in both places: phone first', (tester) async {
+    folder.files['Backups'] = {names[1]: [1]};
+    driveFolder().files['Backups'] = {names[1]: [1]};
+    await open(tester, prefs: {...set, ...cloudSet});
+    await tester.tap(find.text('Restore'));
+    await settle(tester);
+    expect(tester.getTopLeft(find.text('📱 Dec 10, 2026')).dy, lessThan(tester.getTopLeft(find.text('☁️ Dec 10, 2026')).dy));
+    await tester.tap(find.text('Choose another file'));
+    await untilIdle(tester);
   });
 
   testWidgets('a lost place is left out of the restore list', (tester) async {

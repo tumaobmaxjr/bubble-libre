@@ -142,7 +142,7 @@ void main() {
       'AFTER EACH SCAN',
       'PRINTING',
       'SAVE YOUR DATA',
-      'Stays on this phone. Works offline.',
+      'Works offline. Copies go only to the folders you pick.',
       'Exports show names and IDs. Staff only.',
       'BubbleLibre',
       'MORE WAYS',
@@ -155,7 +155,7 @@ void main() {
       'Beep, a short tone confirms a saved sheet',
       'Vibrate, useful in a noisy classroom',
       'Paper size, used for answer sheets and student summaries',
-      'Everything stays on this phone. Nothing is uploaded, and the app works with no signal.',
+      'The app works with no signal. Your data is copied only to the folders you pick.',
       'Exports include full student names and IDs. Share them only with school staff.',
     ]) {
       expect(find.bySemanticsLabel(RegExp(said)), findsOneWidget, reason: said);

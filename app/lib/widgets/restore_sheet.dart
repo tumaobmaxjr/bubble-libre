@@ -14,7 +14,10 @@ String backupDateLabel(String name) {
 /// The backups of both places, newest first, then 'Choose another file'. Pops the chosen one, an empty name for
 /// another file, null on cancel.
 Future<({String place, String name})?> showRestoreSheet(BuildContext context, List<({String place, String name})> backups) {
-  final sorted = [...backups]..sort((a, b) => b.name.compareTo(a.name)); // ISO dates sort as text
+  final sorted = [...backups]..sort((a, b) {
+      final byDate = b.name.compareTo(a.name); // ISO dates sort as text
+      return byDate != 0 ? byDate : b.place.compareTo(a.place); // phone first
+    });
   return showPaperSheet<({String place, String name})>(context, (context) {
     final p = context.palette;
     return Padding(

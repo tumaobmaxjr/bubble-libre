@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:bubblelibre/data/auto_backup.dart';
+import 'package:bubblelibre/data/backup_folder.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/exclusive.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -314,6 +315,36 @@ void main() {
       expect((await db.backupState()).cloud.error, isFalse);
     });
 
+    test('a retry writes only the failed place, leaves the date, and keeps both in where', () async {
+      await addSheet();
+      await db.customStatement('UPDATE sheets SET created_at = created_at - 60');
+      cloud.ioError = true;
+      await run();
+      final at = await db.getPref('last_backup_at');
+      fake.files.clear();
+      cloud.ioError = false;
+      expect(await run(), isTrue);
+      expect(fake.files, isEmpty); // the healthy phone place was not rewritten
+      expect(cloud.files['Backups'], hasLength(1));
+      expect(await db.getPref('last_backup_at'), at);
+      expect((await db.backupState()).lastWhere, {'phone', 'cloud'});
+    });
+
+    test('a lost place clears its error and is not retried', () async {
+      await addSheet();
+      await db.customStatement('UPDATE sheets SET created_at = created_at - 60');
+      cloud.ioError = true;
+      await run();
+      cloud.ioError = false;
+      cloud.lost = true;
+      await run();
+      var s = await db.backupState();
+      expect((s.cloud.lost, s.cloud.error), (true, false));
+      cloud.lost = false;
+      expect(await run(), isFalse); // nothing new, nothing to retry
+      expect(cloud.files['Backups'] ?? {}, isEmpty);
+    });
+
     test('both failing: false, both marked', () async {
       await addSheet();
       fake.ioError = cloud.ioError = true;
@@ -370,6 +401,28 @@ void main() {
         }
       });
     }
+
+    test('a lost folder that cannot be described goes to the phone place', () async {
+      await legacy();
+      fake.describeThrows = const FolderLost();
+      await migrateSingleFolder(db, fake);
+      expect(await db.getPref('phone_folder_uri'), 'content://old');
+      expect(await db.getPref('backup_folder_uri'), isNull);
+    });
+
+    test('when the target place is already set the legacy folder is dropped and released, unless in use', () async {
+      await legacy();
+      await db.setPref('phone_folder_uri', 'content://other');
+      await migrateSingleFolder(db, fake);
+      expect(fake.released, ['content://old']);
+      expect(await db.getPref('phone_folder_uri'), 'content://other');
+      expect(await db.getPref('backup_folder_uri'), isNull);
+      await legacy();
+      await db.setPref('phone_folder_uri', 'content://old'); // the same uri is the target's own
+      fake.released.clear();
+      await migrateSingleFolder(db, fake);
+      expect(fake.released, isEmpty);
+    });
 
     test('an undescribable folder stays for next time', () async {
       await legacy();

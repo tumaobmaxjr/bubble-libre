@@ -89,6 +89,15 @@ Future<void> migrateSingleFolder(AppDb db, BackupFolder folder) async {
   for (final k in legacyFolderPrefs) {
     await db.deletePref(k);
   }
+  await releaseUnlessUsed(db, folder, uri);
+}
+
+/// Gives up the app's permission to [uri], unless the other place still uses it (the permission belongs to the uri).
+Future<void> releaseUnlessUsed(AppDb db, BackupFolder folder, String uri) async {
+  for (final p in places) {
+    if (await db.getPref('${p}_folder_uri') == uri) return;
+  }
+  await folder.release(uri);
 }
 
 Future<void> _flag(AppDb db, String place, String what) async {
@@ -114,11 +123,13 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
         if (await db.getPref('${p}_folder_uri') case final u?) uris[p] = u;
       }
       if (uris.isEmpty) return;
-      var retry = false;
-      for (final p in uris.keys) {
-        retry |= await db.getPref('${p}_folder_error') == '1';
-      }
-      if (!force && !retry && (await db.backupState()).sheetsSince == 0) return;
+      // Nothing new: only the places that failed last time are tried again.
+      final all = force || (await db.backupState()).sheetsSince > 0;
+      final todo = {
+        for (final e in uris.entries)
+          if (all || await db.getPref('${e.key}_folder_error') == '1') e.key: e.value,
+      };
+      if (todo.isEmpty) return;
       autoSaving.value = true;
       final began = DateTime.now();
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -133,7 +144,7 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
         await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now, locked: true));
       }
       final saved = <String>[];
-      for (final MapEntry(key: place, value: uri) in uris.entries) {
+      for (final MapEntry(key: place, value: uri) in todo.entries) {
         try {
           final failed = await _savePlace(db, folder, place, uri, dir, backup, book, now);
           await db.setPref('${place}_last_saved_at', began.toIso8601String());
@@ -142,13 +153,22 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
           saved.add(place);
         } on FolderLost {
           await _flag(db, place, 'lost');
+          try {
+            await db.setPref('${place}_folder_error', ''); // a lost place waits for a re-pick, not for retries
+          } catch (_) {}
         } catch (e) {
           debugPrint('automatic backup failed: ${e.runtimeType}'); // no message: it could carry a path or name
           await _flag(db, place, 'error');
         }
       }
       if (saved.isNotEmpty) {
-        await db.markBackedUp(at: began, where: saved);
+        if (all) {
+          await db.markBackedUp(at: began, where: saved);
+        } else {
+          // a retry only: the date stands, the place joins where the last backup went
+          final was = (await db.getPref('last_backup_where') ?? '').split(',').where((w) => w.isNotEmpty);
+          await db.setPref('last_backup_where', {...was, ...saved}.join(','));
+        }
         wrote = true;
       }
     } catch (e) {
