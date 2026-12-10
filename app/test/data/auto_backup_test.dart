@@ -232,6 +232,56 @@ void main() {
       expect(gradebookEditsName(_day, {kept, 'Gradebook (your edits, Dec 10 2).xlsx'}), 'Gradebook (your edits, Dec 10 3).xlsx');
     });
 
+    test('the file being written is remembered while it is written, and forgotten after', () async {
+      final seen = <String, String?>{};
+      fake.onWrite = (sub, name) async => seen[name] = await db.getPref('phone_writing');
+      await addSheet();
+      await run();
+      expect(seen, {backupFileName(_day): backupFileName(_day), 'Gradebook.xlsx': 'Gradebook.xlsx'});
+      expect(await db.getPref('phone_writing'), isNull);
+    });
+
+    test('a gradebook left half-written is not mistaken for an edit, and is written again', () async {
+      await addSheet();
+      await run();
+      fake.onWrite = (sub, name) async {
+        if (name != 'Gradebook.xlsx') return;
+        fake.edit('', name, [1, 2]); // the copy stopped part way
+        throw PlatformException(code: 'io');
+      };
+      await addSheet();
+      await run();
+      expect(await db.getPref('phone_writing'), 'Gradebook.xlsx');
+      fake.onWrite = null;
+      await addSheet();
+      await run();
+      expect(fake.files['']!.keys, ['Gradebook.xlsx']);
+      expect(fake.files['']!['Gradebook.xlsx']!.length, greaterThan(2));
+      expect((await db.backupState()).phone.editsKept, isNull);
+      expect(await db.getPref('phone_writing'), isNull);
+    });
+
+    test('a half-written gradebook stays remembered when the next run fails on the backup', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [1, 2]);
+      await db.setPref('phone_writing', 'Gradebook.xlsx');
+      fake.onWrite = (sub, name) async => throw PlatformException(code: 'io');
+      await addSheet();
+      await run();
+      expect(await db.getPref('phone_writing'), 'Gradebook.xlsx');
+    });
+
+    test('a half-written backup does not stop the gradebook edit check', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [9, 9, 9]);
+      await db.setPref('phone_writing', backupFileName(_day));
+      await addSheet();
+      await run();
+      expect(fake.files['']![kept], [9, 9, 9]);
+    });
+
     test('if the edit cannot be renamed it is not overwritten, and the error is recorded', () async {
       await addSheet();
       await run();

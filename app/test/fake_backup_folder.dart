@@ -21,6 +21,8 @@ class FakeBackupFolder extends BackupFolder {
   /// A second folder with its own files and failures, for the uri it is filed under (the cloud place in tests).
   final others = <String, FakeBackupFolder>{};
   final copyOuts = <({String uri, String sub, String name, String dest})>[];
+  /// Runs as a write starts, before the file is touched; may throw to stop it.
+  Future<void> Function(String sub, String name)? onWrite;
 
   void _check() {
     if (lost) throw const FolderLost();
@@ -40,6 +42,7 @@ class FakeBackupFolder extends BackupFolder {
   Future<void> write(String uri, String sub, String name, String srcPath) async {
     if (others[uri] case final o?) return o.write(uri, sub, name, srcPath);
     _check();
+    await onWrite?.call(sub, name);
     (files[sub] ??= {})[name] = await File(srcPath).readAsBytes();
   }
 

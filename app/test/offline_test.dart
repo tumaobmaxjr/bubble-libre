@@ -11,11 +11,13 @@ void main() {
     expect(manifest.replaceAll(remove, ''), isNot(contains('android.permission.INTERNET')));
   });
 
-  // The backup folder: a picked folder kept across restarts, and a file only replaced once it is whole.
-  test('MainActivity writes into the picked folder through a .partial file', () {
+  // The backup folder: a picked folder kept across restarts, and an existing file updated in place (truncated, never
+  // plain "w"), with a .partial swap only for a provider that refuses both truncating modes.
+  test('MainActivity updates the file in the picked folder in place', () {
     final kt = File('android/app/src/main/kotlin/org/bubblelibre/bubblelibre/MainActivity.kt').readAsStringSync();
     expect(kt, contains('"bubblelibre/folder"'));
     expect(kt, contains('takePersistableUriPermission'));
+    expect(kt, contains('listOf("wt", "rwt")'));
     expect(kt, contains('.partial'));
   });
 

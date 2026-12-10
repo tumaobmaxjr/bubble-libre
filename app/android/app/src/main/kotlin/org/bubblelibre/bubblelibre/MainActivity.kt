@@ -16,6 +16,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,6 +26,8 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 private const val pickRequest = 4711
+
+private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 class MainActivity : FlutterActivity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -70,9 +73,13 @@ class MainActivity : FlutterActivity() {
 
     private fun findFile(tree: Uri, dir: String, name: String) = children(tree, dir).firstOrNull { it.second == name && it.third != DocumentsContract.Document.MIME_TYPE_DIR }?.first
 
-    private fun copyIn(from: File, to: Uri) {
-        from.inputStream().use { i -> (contentResolver.openOutputStream(to, "w") ?: throw IOException("cannot open")).use { o -> i.copyTo(o) } }
+    private fun copyIn(from: File, to: Uri, mode: String = "w") {
+        from.inputStream().use { i -> (contentResolver.openOutputStream(to, mode) ?: throw IOException("cannot open")).use { o -> i.copyTo(o) } }
     }
+
+    /** The provider refused the open mode itself; nothing was written. */
+    private fun modeRefused(e: Exception) = e is IllegalArgumentException || e is UnsupportedOperationException ||
+        (e is FileNotFoundException && e.message?.contains("mode", ignoreCase = true) == true)
 
     private fun rename(uri: Uri, name: String): Uri? = try {
         DocumentsContract.renameDocument(contentResolver, uri, name)
@@ -84,15 +91,41 @@ class MainActivity : FlutterActivity() {
         findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
     }
 
+    /**
+     * Writes [src] (already whole on the phone) into the existing <name>, so the provider keeps the same document (Drive:
+     * same link and version history). A kill mid-copy can leave it broken until the next write; Dart remembers that.
+     */
     private fun writeFile(tree: Uri, dir: String, name: String, src: File) {
-        val partial = "$name.partial"
         val old = "$name.old"
-        // A kill or a failed rename can leave only <name>.old: it is the good copy, so bring it back before writing.
+        // An older build's kill or failed rename can leave only <name>.old: it is the good copy, so bring it back first.
         if (findFile(tree, dir, name) == null) findFile(tree, dir, old)?.let {
             rename(docUri(tree, it), name) ?: throw IOException("cannot restore $old")
         }
         drop(tree, dir, old)
-        drop(tree, dir, partial)
+        drop(tree, dir, "$name.partial")
+        val cur = findFile(tree, dir, name)
+        if (cur == null) {
+            val made = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), XLSX, name) ?: throw IOException("cannot create file")
+            copyIn(src, made)
+            return
+        }
+        // Never plain "w" on an existing file: some providers do not truncate, and stale trailing bytes break an xlsx.
+        for (mode in listOf("wt", "rwt")) {
+            try {
+                copyIn(src, docUri(tree, cur), mode)
+                return
+            } catch (e: Exception) {
+                if (!modeRefused(e)) throw e
+                Log.i("BubbleLibre", "folder refused mode $mode: ${e.javaClass.simpleName}")
+            }
+        }
+        swapIn(tree, dir, name, src)
+    }
+
+    /** For a provider that refuses both truncating modes: write <name>.partial whole, then swap it in through <name>.old. */
+    private fun swapIn(tree: Uri, dir: String, name: String, src: File) {
+        val partial = "$name.partial"
+        val old = "$name.old"
         val p = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), "application/octet-stream", partial)
             ?: throw IOException("cannot create $partial")
         try {
