@@ -14,13 +14,136 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.Executors
+
+private const val pickRequest = 4711
 
 class MainActivity : FlutterActivity() {
     private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private var pendingPick: MethodChannel.Result? = null
+
+    // The backup folder: the picked tree URI, with BubbleLibre/ (and BubbleLibre/Backups/) inside it.
+    private val xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    private fun children(tree: Uri, parentId: String): List<Triple<String, String, String>> {
+        val out = ArrayList<Triple<String, String, String>>()
+        val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId), cols, null, null, null)?.use {
+            while (it.moveToNext()) out.add(Triple(it.getString(0), it.getString(1), it.getString(2)))
+        } ?: throw FileNotFoundException("no listing")
+        return out
+    }
+
+    private fun displayName(tree: Uri, docId: String): String =
+        contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, docId), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: throw FileNotFoundException("folder is gone")
+
+    private fun docUri(tree: Uri, docId: String) = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+
+    private fun ensureDir(tree: Uri, parentId: String, name: String): String {
+        children(tree, parentId).firstOrNull { it.second == name && it.third == DocumentsContract.Document.MIME_TYPE_DIR }?.let { return it.first }
+        val made = DocumentsContract.createDocument(contentResolver, docUri(tree, parentId), DocumentsContract.Document.MIME_TYPE_DIR, name)
+            ?: throw FileNotFoundException("cannot create $name")
+        return DocumentsContract.getDocumentId(made)
+    }
+
+    /** The BubbleLibre folder's document id, unless the picked folder is itself called BubbleLibre. */
+    private fun bubbleDir(tree: Uri): String {
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        return if (displayName(tree, root) == "BubbleLibre") root else ensureDir(tree, root, "BubbleLibre")
+    }
+
+    private fun dirFor(tree: Uri, sub: String): String {
+        val b = bubbleDir(tree)
+        return if (sub == "Backups") ensureDir(tree, b, "Backups") else b
+    }
+
+    private fun findFile(tree: Uri, dir: String, name: String) = children(tree, dir).firstOrNull { it.second == name && it.third != DocumentsContract.Document.MIME_TYPE_DIR }?.first
+
+    private fun copyIn(from: File, to: Uri) {
+        from.inputStream().use { i -> (contentResolver.openOutputStream(to, "wt") ?: throw FileNotFoundException("cannot open")).use { o -> i.copyTo(o) } }
+    }
+
+    private fun writeFile(tree: Uri, dir: String, name: String, src: File) {
+        val partial = "$name.partial"
+        findFile(tree, dir, partial)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
+        val p = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), "application/octet-stream", partial)
+            ?: throw FileNotFoundException("cannot create $partial")
+        copyIn(src, p) // the old file stays untouched until this has finished
+        findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }
+        val renamed = try {
+            DocumentsContract.renameDocument(contentResolver, p, name)
+        } catch (e: UnsupportedOperationException) {
+            null
+        } catch (e: IllegalStateException) {
+            null
+        }
+        if (renamed == null) {
+            // This provider cannot rename: copy the finished partial into the real name instead.
+            val n = DocumentsContract.createDocument(contentResolver, docUri(tree, dir), xlsx, name) ?: throw FileNotFoundException("cannot create $name")
+            copyIn(src, n)
+            DocumentsContract.deleteDocument(contentResolver, p)
+        }
+    }
+
+    private fun folderCall(method: String, args: Map<*, *>): Any? {
+        val tree = Uri.parse(args["uri"] as String)
+        if (contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) throw SecurityException("permission gone")
+        val sub = args["sub"] as String
+        val name = args["name"] as String
+        val dir = dirFor(tree, sub)
+        return when (method) {
+            "write" -> { writeFile(tree, dir, name, File(args["src"] as String)); null }
+            "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR && !it.second.endsWith(".partial") }.map { it.second }
+            "delete" -> { findFile(tree, dir, name)?.let { DocumentsContract.deleteDocument(contentResolver, docUri(tree, it)) }; null }
+            "copyOut" -> {
+                val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
+                (contentResolver.openInputStream(docUri(tree, id)) ?: throw FileNotFoundException(name)).use { i -> File(args["dest"] as String).outputStream().use { i.copyTo(it) } }
+                null
+            }
+            else -> throw IllegalArgumentException(method)
+        }
+    }
+
+    private fun runFolder(result: MethodChannel.Result, work: () -> Any?) {
+        io.execute {
+            try {
+                val v = work()
+                handler.post { result.success(v) }
+            } catch (e: FileNotFoundException) {
+                handler.post { result.error("lost", e.message, null) }
+            } catch (e: SecurityException) {
+                handler.post { result.error("lost", e.message, null) }
+            } catch (e: IOException) {
+                handler.post { result.error("io", e.message, null) }
+            } catch (e: RuntimeException) {
+                handler.post { result.error("io", e.message, null) }
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != pickRequest) return super.onActivityResult(requestCode, resultCode, data)
+        val result = pendingPick ?: return
+        pendingPick = null
+        val tree = data?.data
+        if (resultCode != RESULT_OK || tree == null) return result.success(null)
+        runFolder(result) {
+            contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            bubbleDir(tree)
+            mapOf("uri" to tree.toString(), "name" to displayName(tree, DocumentsContract.getTreeDocumentId(tree)))
+        }
+    }
 
     private fun vibrate(pattern: LongArray) {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -64,6 +187,29 @@ class MainActivity : FlutterActivity() {
                         result.error("openSettings", e.message, null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/folder")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "pick") {
+                    if (pendingPick != null) return@setMethodCallHandler result.error("busy", "already picking", null)
+                    try {
+                        pendingPick = result
+                        startActivityForResult(
+                            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                            ),
+                            pickRequest,
+                        )
+                    } catch (e: ActivityNotFoundException) {
+                        pendingPick = null
+                        result.error("pick", e.message, null)
+                    }
+                } else if (call.method in listOf("write", "list", "delete", "copyOut")) {
+                    val args = call.arguments as Map<*, *>
+                    runFolder(result) { folderCall(call.method, args) }
+                } else {
+                    result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bubblelibre/feedback")

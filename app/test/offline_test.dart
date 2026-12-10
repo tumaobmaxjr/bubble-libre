@@ -11,6 +11,14 @@ void main() {
     expect(manifest.replaceAll(remove, ''), isNot(contains('android.permission.INTERNET')));
   });
 
+  // The backup folder: a picked folder kept across restarts, and a file only replaced once it is whole.
+  test('MainActivity writes into the picked folder through a .partial file', () {
+    final kt = File('android/app/src/main/kotlin/org/bubblelibre/bubblelibre/MainActivity.kt').readAsStringSync();
+    expect(kt, contains('"bubblelibre/folder"'));
+    expect(kt, contains('takePersistableUriPermission'));
+    expect(kt, contains('.partial'));
+  });
+
   // Auto Backup runs outside the app, so it would copy the database, photos included, to the cloud.
   test('main AndroidManifest.xml turns Android Auto Backup off', () {
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android:allowBackup="false"'));

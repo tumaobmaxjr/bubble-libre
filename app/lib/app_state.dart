@@ -13,11 +13,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'data/backup_folder.dart';
 import 'data/db.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
 import 'feedback.dart';
+
+/// The folder the teacher picked for automatic backup.
+final backupFolderProvider = Provider<BackupFolder>((ref) => const BackupFolder());
 
 /// The phone's database file.
 final dbFileProvider = Provider<Future<File> Function()>(
