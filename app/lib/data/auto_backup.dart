@@ -180,13 +180,14 @@ Future<bool> _run(AppDb db, BackupFolder folder, Directory temp, DateTime now, {
       }
       if (saved.isNotEmpty) {
         // a gradebook is not a backup: its run leaves the reminder and its dates alone
-        if (!full) {
-        } else if (all) {
-          await db.markBackedUp(at: began, where: saved);
-        } else {
-          // a retry only: the date stands, the place joins where the last backup went
-          final was = (await db.getPref('last_backup_where') ?? '').split(',').where((w) => w.isNotEmpty);
-          await db.setPref('last_backup_where', {...was, ...saved}.join(','));
+        if (full) {
+          if (all) {
+            await db.markBackedUp(at: began, where: saved);
+          } else {
+            // a retry only: the date stands, the place joins where the last backup went
+            final was = (await db.getPref('last_backup_where') ?? '').split(',').where((w) => w.isNotEmpty);
+            await db.setPref('last_backup_where', {...was, ...saved}.join(','));
+          }
         }
         wrote = true;
       }
@@ -281,12 +282,12 @@ class AutoSaver {
   final Timer Function(Duration, void Function()) timer;
   late final List<StreamSubscription<Object?>> _subs;
   Timer? _gradebookTimer, _fullTimer;
-  Future<void>? _inFlight;
+  Future<Object?>? _inFlight;
   bool _disposed = false;
 
   /// The run now going, if any.
   @visibleForTesting
-  Future<void>? get inFlight => _inFlight;
+  Future<Object?>? get inFlight => _inFlight;
 
   void _arm({required bool gradebook, required bool full}) {
     if (_disposed) return;
@@ -308,7 +309,7 @@ class AutoSaver {
     if (_disposed) return;
     if (full) _gradebookTimer?.cancel(); // the full run writes the gradebook too
     _pending();
-    _inFlight = _attempt(full: full);
+    unawaited(_attempt(full: full)); // _inFlight is set by the run itself, not by an attempt that may find the lock busy
   }
 
   Future<void> _attempt({required bool full}) async {
@@ -316,7 +317,9 @@ class AutoSaver {
       final dir = await temp();
       if (exclusiveBusy) return _arm(gradebook: !full, full: full);
       // no await between the check above and the run taking the lock
+      // both take the lock synchronously when called; only a run that really started is kept for hide() to wait for
       final run = full ? runAutoBackup(db, folder, dir, DateTime.now()) : runAutoGradebook(db, folder, dir, DateTime.now());
+      _inFlight = run;
       await run;
     } catch (e) {
       debugPrint('automatic backup failed: ${e.runtimeType}');
@@ -328,9 +331,13 @@ class AutoSaver {
     _gradebookTimer?.cancel();
     _fullTimer?.cancel();
     _pending();
-    await _inFlight;
     try {
-      await runAutoBackup(db, folder, await temp(), DateTime.now());
+      await _inFlight;
+    } catch (_) {} // already logged by its own attempt
+    try {
+      final dir = await temp();
+      if (exclusiveBusy) return _arm(gradebook: false, full: true); // e.g. a manual backup: try again soon, never drop it
+      await runAutoBackup(db, folder, dir, DateTime.now());
     } catch (e) {
       debugPrint('automatic backup failed: ${e.runtimeType}');
     }

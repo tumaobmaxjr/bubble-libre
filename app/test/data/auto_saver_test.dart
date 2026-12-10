@@ -39,6 +39,7 @@ void main() {
   /// Fires the newest live timer of [d] and waits for the run it starts.
   Future<void> fire(Duration d) async {
     live(d).single.fire();
+    await pump(); // the attempt starts after it has the temp folder
     await saver.inFlight;
   }
 
@@ -148,6 +149,47 @@ void main() {
     expect(live(book), isEmpty);
     expect(live(full), isEmpty);
     expect(autoPending.value, isFalse);
+  });
+
+  test('hide waits for a slow gradebook run even when a later timer found the lock busy', () async {
+    await db.setPref('phone_folder_uri', 'content://x');
+    await addSheet();
+    await pump();
+    final inWrite = Completer<void>(), go = Completer<void>();
+    fake.onWrite = (sub, name) async {
+      if (name == 'Gradebook.xlsx' && !inWrite.isCompleted) {
+        inWrite.complete();
+        await go.future;
+      }
+    };
+    live(book).single.fire();
+    await inWrite.future;
+    await db.addStudent(classListId: cls, studentId: '2', name: 'Ben Cruz');
+    await pump();
+    live(book).single.fire(); // busy: re-arms and finishes at once
+    await pump();
+    expect(live(book), hasLength(1));
+    final hid = saver.hide();
+    await pump();
+    expect(backupWrites(), 0);
+    go.complete();
+    await hid;
+    expect(backupWrites(), 1);
+  });
+
+  test('hide with the lock held elsewhere re-arms the full timer', () async {
+    await db.setPref('phone_folder_uri', 'content://x');
+    await addSheet();
+    await pump();
+    final held = Completer<void>();
+    unawaited(runExclusive(() => held.future));
+    await saver.hide();
+    expect(backupWrites(), 0);
+    expect(live(full), hasLength(1));
+    held.complete();
+    await pump();
+    await fire(full);
+    expect(backupWrites(), 1);
   });
 
   test('a gradebook run never clears the retry of a failed backup', () async {
