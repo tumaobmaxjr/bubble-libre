@@ -47,7 +47,7 @@ class SettingsScreen extends ConsumerWidget {
           var names = <String>[];
           if (folderUri != null && await db.getPref('backup_folder_lost') != '1') {
             try {
-              names = (await folder.list(folderUri, 'Backups')).where(_dated.hasMatch).toList();
+              names = (await folder.list(folderUri, backupsSub)).where(_dated.hasMatch).toList();
             } catch (_) {}
           }
           if (!context.mounted) return;
@@ -63,7 +63,7 @@ class SettingsScreen extends ConsumerWidget {
               chosenPath = await withProgress(navigator, 'Checking the file…', () async {
                 if (await dir.exists()) await dir.delete(recursive: true);
                 await dir.create(recursive: true);
-                await folder.copyOut(folderUri!, 'Backups', chosen, '${dir.path}/$chosen');
+                await folder.copyOut(folderUri!, backupsSub, chosen, '${dir.path}/$chosen');
                 return '${dir.path}/$chosen';
               });
             } on FolderLost {
@@ -147,6 +147,8 @@ class SettingsScreen extends ConsumerWidget {
           } catch (_) {} // the next launch tries again
           try {
             await unpacked?.delete(recursive: true);
+          } catch (_) {} // the next launch clears it
+          try {
             await copied?.delete(recursive: true);
           } catch (_) {} // the next launch clears it
         }

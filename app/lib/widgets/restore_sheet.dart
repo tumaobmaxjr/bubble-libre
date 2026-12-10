@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../data/xlsx_writer.dart' show monthName;
 import '../theme.dart';
 import 'page.dart';
 import 'ruled.dart';
 
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /// 'BubbleLibre backup 2026-12-10.xlsx' as 'Dec 10, 2026'.
 String backupDateLabel(String name) {
   final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(name)!;
-  return '${_months[int.parse(m[2]!) - 1]} ${int.parse(m[3]!)}, ${m[1]}';
+  return '${monthName(int.parse(m[2]!)).substring(0, 3)} ${int.parse(m[3]!)}, ${m[1]}';
 }
 
 /// The folder's backups, newest first, then 'Choose another file'. Pops the chosen name, '' for another file, null on cancel.

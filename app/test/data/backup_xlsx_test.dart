@@ -626,8 +626,10 @@ print(json.dumps({
   test('startup clears an extraction a killed restore left in the cache', () async {
     final cache = Directory('${tmp.path}/cache');
     final left = File('${cache.path}/restoring-backup/backup.sqlite')..createSync(recursive: true);
+    final copy = File('${cache.path}/restoring-copy/BubbleLibre backup 2026-12-10.xlsx')..createSync(recursive: true);
     await recoverDbFiles(File('${tmp.path}/none.sqlite'), cache);
     expect(left.existsSync(), isFalse);
+    expect(copy.existsSync(), isFalse);
   });
 }
 

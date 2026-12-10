@@ -12,6 +12,8 @@ import 'exclusive.dart';
 import 'gradebook.dart';
 import 'gradebook_xlsx.dart';
 
+/// The folder's sub-folder holding the dated backups.
+const backupsSub = 'Backups';
 const gradebookFolderFileName = 'Gradebook.xlsx';
 
 String backupFileName(DateTime day) =>
@@ -43,15 +45,15 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       final school = await db.getPref('backup_school') ?? '', teacher = await db.getPref('backup_teacher') ?? '';
       final backup = '${dir.path}/${backupFileName(now)}';
       await writeBackupXlsx(db, backup, school: school, teacher: teacher);
-      await folder.write(uri, 'Backups', backupFileName(now), backup);
+      await folder.write(uri, backupsSub, backupFileName(now), backup);
       final books = await gradebooks(db);
       if (books.isNotEmpty) {
         final book = File('${dir.path}/$gradebookFolderFileName');
         await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now));
         await folder.write(uri, '', gradebookFolderFileName, book.path);
       }
-      for (final name in backupsToDelete(await folder.list(uri, 'Backups'))) {
-        await folder.delete(uri, 'Backups', name);
+      for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
+        await folder.delete(uri, backupsSub, name);
       }
       await db.markBackedUp(at: began);
       await db.setPref('backup_folder_lost', '');
