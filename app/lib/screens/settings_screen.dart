@@ -9,6 +9,7 @@ import '../data/auto_backup.dart';
 import '../data/backup_folder.dart';
 import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
+import '../data/db.dart';
 import '../app_version.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
@@ -155,6 +156,18 @@ class SettingsScreen extends ConsumerWidget {
         }
       });
 
+  /// '☁ Google Drive › BubbleLibre' or '📱 Phone storage › Documents › BubbleLibre'; the saved folder name if it cannot be asked.
+  static Future<String> _folderWhere(WidgetRef ref, AppDb db) async {
+    final uri = await db.getPref('backup_folder_uri'), name = await db.getPref('backup_folder_name') ?? '';
+    if (uri == null || await db.getPref('backup_folder_lost') == '1') return name;
+    try {
+      final d = await ref.read(backupFolderProvider).describe(uri);
+      return '${d.cloud ? '☁' : '📱'} ${d.where}';
+    } catch (_) {
+      return name;
+    }
+  }
+
   Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
     final db = ref.read(dbProvider), folder = ref.read(backupFolderProvider), tempDir = ref.read(tempDirProvider);
     final navigator = Navigator.of(context, rootNavigator: true), messenger = ScaffoldMessenger.of(context);
@@ -166,6 +179,12 @@ class SettingsScreen extends ConsumerWidget {
       await db.setPref('backup_folder_uri', picked.uri);
       await db.setPref('backup_folder_name', picked.name);
       await db.setPref('backup_folder_lost', '');
+      await db.setPref('backup_folder_error', '');
+      if (before != picked.uri) {
+        // The new folder's Gradebook.xlsx is not one this app wrote yet: nothing to compare against.
+        await db.deletePref('gradebook_written');
+        await db.deletePref('gradebook_edits_kept');
+      }
       if (before != null && before != picked.uri) await folder.release(before);
     } on FolderLost {
       return failed();
@@ -212,17 +231,10 @@ class SettingsScreen extends ConsumerWidget {
       bottomBar: const AppBottomBar(),
       body: Live(
         load: (db) async =>
-            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty, await db.getPref('backup_folder_name') ?? ''),
+            (await ref.read(scanFeedbackProvider).mode(), await db.getPref('paper'), await db.backupState(), (await db.allClassLists()).isNotEmpty, await _folderWhere(ref, db)),
         builder: (context, (FeedbackMode, String?, BackupState, bool, String) data) {
-          final (mode, chosenPaper, backup, hasClasses, folderName) = data;
-          final folderSays = backup.folderLost
-              ? 'Folder not found. Pick it again.'
-              : backup.folderSet
-                  ? folderName
-                  : 'Not set. Pick one and backups happen by themselves.';
-          final saved = backup.lastBackup != null && backup.lastInFolder && backup.folderSet && !backup.folderLost
-              ? lastSavedLine(backup, DateTime.now())
-              : null;
+          final (mode, chosenPaper, backup, hasClasses, folderWhere) = data;
+          final folderSays = backup.folderSet ? folderWhere : 'Not set. Pick one and backups happen by themselves.';
           final paper = chosenPaper ?? defaultPaper(View.of(context).platformDispatcher.locale);
           Future<void> setMode(FeedbackMode m) => ref.read(scanFeedbackProvider).setMode(m);
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
@@ -289,19 +301,25 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
-            RuledList(rows: [
-              RuledRow(
-                gap: 14,
-                leading: IconTile(BoardIcons.folder),
-                title: title('Save to a folder', say: 'Save to a folder, $folderSays${saved == null ? '' : ', $saved'}'),
-                subtitleGap: 2,
-                subtitle: ExcludeSemantics(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(folderSays), if (saved != null) small(saved)]),
-                ),
-                trailing: chevron(),
-                onTap: () => _pickFolder(context, ref),
-              ),
-            ]),
+            ValueListenableBuilder<bool>(
+              valueListenable: autoSaving,
+              builder: (context, saving, _) {
+                final status = folderStatusLine(backup, DateTime.now(), saving: saving);
+                return RuledList(rows: [
+                  RuledRow(
+                    gap: 14,
+                    leading: IconTile(BoardIcons.sync),
+                    title: title('Save to a folder', say: 'Save to a folder, ${folderSays.replaceFirst(RegExp(r'^(☁|📱) '), '')}${status == null ? '' : ', ${status.substring(2)}'}'),
+                    subtitleGap: 2,
+                    subtitle: ExcludeSemantics(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(folderSays), if (status != null) small(status)]),
+                    ),
+                    trailing: chevron(),
+                    onTap: () => _pickFolder(context, ref),
+                  ),
+                ]);
+              },
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(gutter, 10, gutter, 12),
               child: small("The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app."),

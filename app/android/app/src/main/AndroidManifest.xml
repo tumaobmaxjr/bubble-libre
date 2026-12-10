@@ -55,5 +55,9 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- Save to a folder: the name of the app that holds the folder (Google Drive, Files). -->
+        <intent>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
+        </intent>
     </queries>
 </manifest>

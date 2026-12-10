@@ -4,9 +4,11 @@ library;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'backup_folder.dart';
 import 'backup_xlsx.dart';
+import 'dates.dart' show months;
 import 'db.dart';
 import 'exclusive.dart';
 import 'gradebook.dart';
@@ -18,6 +20,18 @@ const gradebookFolderFileName = 'Gradebook.xlsx';
 
 String backupFileName(DateTime day) =>
     'BubbleLibre backup ${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}.xlsx';
+
+/// 'Gradebook (your edits, Dec 10).xlsx', then '... Dec 10 2).xlsx': where a teacher's edited gradebook is kept.
+String gradebookEditsName(DateTime day, Set<String> taken) {
+  final base = 'Gradebook (your edits, ${months[day.month - 1]} ${day.day}';
+  for (var n = 1;; n++) {
+    final name = '$base${n == 1 ? '' : ' $n'}).xlsx';
+    if (!taken.contains(name)) return name;
+  }
+}
+
+/// True while an automatic run is going; Settings shows "Saving…".
+final autoSaving = ValueNotifier<bool>(false);
 
 /// Our dated backup names, and nothing else.
 final datedBackupName = RegExp(r'^BubbleLibre backup \d{4}-\d{2}-\d{2}\.xlsx$');
@@ -41,6 +55,8 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
     try {
       final uri = await db.getPref('backup_folder_uri');
       if (uri == null || !force && (await db.backupState()).sheetsSince == 0) return;
+      autoSaving.value = true;
+      var failed = false;
       final began = DateTime.now();
       if (await dir.exists()) await dir.delete(recursive: true);
       await dir.create(recursive: true);
@@ -52,19 +68,46 @@ Future<bool> runAutoBackup(AppDb db, BackupFolder folder, Directory temp, DateTi
       if (books.isNotEmpty) {
         final book = File('${dir.path}/$gradebookFolderFileName');
         await book.writeAsBytes(await gradebookXlsx(books, school: school, teacher: teacher, now: now, locked: true));
-        await folder.write(uri, '', gradebookFolderFileName, book.path);
+        // A file that is not the one we last wrote was edited in another app (Sheets ignores the protection): keep it.
+        final there = await folder.stat(uri, '', gradebookFolderFileName), written = await db.getPref('gradebook_written');
+        var skip = false;
+        if (there != null && written != null && written != '${there.size}:${there.modified}') {
+          final kept = gradebookEditsName(now, (await folder.list(uri, '')).toSet());
+          try {
+            await folder.rename(uri, '', gradebookFolderFileName, kept);
+            await db.setPref('gradebook_edits_kept', kept);
+          } on PlatformException {
+            skip = failed = true; // never overwrite the edit
+          }
+        } else {
+          await db.deletePref('gradebook_edits_kept');
+        }
+        if (!skip) {
+          await folder.write(uri, '', gradebookFolderFileName, book.path);
+          final after = await folder.stat(uri, '', gradebookFolderFileName);
+          if (after == null) {
+            await db.deletePref('gradebook_written');
+          } else {
+            await db.setPref('gradebook_written', '${after.size}:${after.modified}');
+          }
+        }
       }
       for (final name in backupsToDelete(await folder.list(uri, backupsSub))) {
         await folder.delete(uri, backupsSub, name);
       }
       await db.markBackedUp(at: began, inFolder: true);
       await db.setPref('backup_folder_lost', '');
+      await db.setPref('backup_folder_error', failed ? '1' : '');
       wrote = true;
     } on FolderLost {
       await db.setPref('backup_folder_lost', '1');
     } catch (e) {
       debugPrint('automatic backup failed: ${e.runtimeType}'); // no message: it could carry a path or name
+      try {
+        await db.setPref('backup_folder_error', '1');
+      } catch (_) {}
     } finally {
+      autoSaving.value = false;
       try {
         if (await dir.exists()) await dir.delete(recursive: true);
       } catch (_) {}

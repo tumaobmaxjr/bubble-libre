@@ -3,10 +3,10 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 String dayLabel(DateTime d) => '${weekdays[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
 
 /// 'Dec 9, 4:31 PM': when a sheet was scanned.
-String scannedLabel(DateTime at) {
-  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-  return '${months[at.month - 1]} ${at.day}, $hour:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
-}
+String scannedLabel(DateTime at) => '${months[at.month - 1]} ${at.day}, ${timeLabel(at)}';
+
+/// '1:15 PM'.
+String timeLabel(DateTime at) => '${at.hour % 12 == 0 ? 12 : at.hour % 12}:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
 
 bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 

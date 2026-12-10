@@ -664,6 +664,8 @@ class AppDb extends _$AppDb {
       folderSet: await getPref('backup_folder_uri') != null,
       folderLost: await getPref('backup_folder_lost') == '1',
       lastInFolder: await getPref('last_backup_where') == 'folder',
+      folderError: await getPref('backup_folder_error') == '1',
+      editsKept: await getPref('gradebook_edits_kept'),
     );
   }
 

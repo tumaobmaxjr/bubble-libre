@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   // ux-batch Task 10: links open in the browser, so the only manifest addition is the query that lets Android see it.
-  test('the manifest gains only the VIEW https query', () {
+  test('the manifest gains only the VIEW https and DOCUMENTS_PROVIDER queries', () {
     final manifest = XmlDocument.parse(File('android/app/src/main/AndroidManifest.xml').readAsStringSync()).rootElement;
     expect(manifest.childElements.map((e) => e.name.local),
         ['uses-permission', 'uses-permission', 'uses-permission', 'application', 'queries']);
@@ -19,6 +19,7 @@ void main() {
     expect(manifest.getElement('queries')!.childElements.map(intent), [
       'action android.intent.action.PROCESS_TEXT, data text/plain',
       'action android.intent.action.VIEW, data https',
+      'action android.content.action.DOCUMENTS_PROVIDER', // the app name Save to a folder shows
     ]);
   });
 

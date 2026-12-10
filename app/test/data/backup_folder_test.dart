@@ -50,4 +50,31 @@ void main() {
     expect(calls.map((c) => c.method), ['list', 'delete', 'copyOut']);
     expect(calls[2].arguments, {'uri': 'u', 'sub': '', 'name': 'g.xlsx', 'dest': '/d'});
   });
+
+  test('describe, stat and rename use the channel and map lost and io', () async {
+    final calls = <MethodCall>[];
+    mock((c) async {
+      calls.add(c);
+      return switch (c.method) {
+        'describe' => {'where': 'Google Drive › BubbleLibre', 'cloud': true},
+        'stat' => {'size': 5, 'modified': 99},
+        _ => null,
+      };
+    });
+    const f = BackupFolder();
+    expect(await f.describe('u'), (where: 'Google Drive › BubbleLibre', cloud: true));
+    expect(await f.stat('u', '', 'g.xlsx'), (size: 5, modified: 99));
+    await f.rename('u', '', 'g.xlsx', 'h.xlsx');
+    expect(calls[0].arguments, {'uri': 'u'});
+    expect(calls[1].arguments, {'uri': 'u', 'sub': '', 'name': 'g.xlsx'});
+    expect(calls[2].arguments, {'uri': 'u', 'sub': '', 'name': 'g.xlsx', 'to': 'h.xlsx'});
+    mock((_) async => null);
+    expect(await f.stat('u', '', 'g.xlsx'), isNull);
+    mock((_) async => throw PlatformException(code: 'lost'));
+    expect(f.describe('u'), throwsA(isA<FolderLost>()));
+    expect(f.stat('u', '', 'g'), throwsA(isA<FolderLost>()));
+    expect(f.rename('u', '', 'g', 'h'), throwsA(isA<FolderLost>()));
+    mock((_) async => throw PlatformException(code: 'io'));
+    expect(f.rename('u', '', 'g', 'h'), throwsA(isA<PlatformException>()));
+  });
 }

@@ -115,6 +115,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** 'Phone storage › Documents › BubbleLibre' or '<provider app> › <picked folder> › BubbleLibre'. */
+    private fun describe(tree: Uri): Map<String, Any> {
+        if (contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) throw SecurityException("permission gone")
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val local = tree.authority == "com.android.externalstorage.documents"
+        val parts = ArrayList<String>()
+        if (local) {
+            parts.add("Phone storage")
+            parts.addAll(root.substringAfter(':', "").split('/').filter { it.isNotEmpty() })
+        } else {
+            parts.add(tree.authority?.let { packageManager.resolveContentProvider(it, 0)?.loadLabel(packageManager)?.toString() } ?: tree.authority ?: "Another app")
+            parts.add(displayName(tree, root))
+        }
+        if (parts.last() != "BubbleLibre") parts.add("BubbleLibre")
+        return mapOf("where" to parts.joinToString(" › "), "cloud" to !local)
+    }
+
     private fun folderCall(method: String, args: Map<*, *>): Any? {
         val tree = Uri.parse(args["uri"] as String)
         if (contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) throw SecurityException("permission gone")
@@ -125,6 +142,17 @@ class MainActivity : FlutterActivity() {
             "write" -> { writeFile(tree, dir, name, File(args["src"] as String)); null }
             "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR }.map { it.second }
             "delete" -> { drop(tree, dir, name); null }
+            "stat" -> findFile(tree, dir, name)?.let { id ->
+                val cols = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                contentResolver.query(docUri(tree, id), cols, null, null, null)?.use {
+                    if (it.moveToFirst()) mapOf("size" to (if (it.isNull(0)) 0L else it.getLong(0)), "modified" to (if (it.isNull(1)) 0L else it.getLong(1))) else null
+                }
+            }
+            "rename" -> {
+                val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
+                rename(docUri(tree, id), args["to"] as String) ?: throw IOException("cannot rename")
+                null
+            }
             "copyOut" -> {
                 val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
                 (contentResolver.openInputStream(docUri(tree, id)) ?: throw FileNotFoundException(name)).use { i -> File(args["dest"] as String).outputStream().use { i.copyTo(it) } }
@@ -231,7 +259,10 @@ class MainActivity : FlutterActivity() {
                         contentResolver.releasePersistableUriPermission(Uri.parse((call.arguments as Map<*, *>)["uri"] as String), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     } catch (_: Exception) {}
                     result.success(null)
-                } else if (call.method in listOf("write", "list", "delete", "copyOut")) {
+                } else if (call.method == "describe") {
+                    val tree = Uri.parse((call.arguments as Map<*, *>)["uri"] as String)
+                    runFolder(result) { describe(tree) }
+                } else if (call.method in listOf("write", "list", "delete", "copyOut", "stat", "rename")) {
                     val args = call.arguments as Map<*, *>
                     runFolder(result) { folderCall(call.method, args) }
                 } else {

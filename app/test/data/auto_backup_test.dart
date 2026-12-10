@@ -142,6 +142,84 @@ void main() {
     expect((await db.backupState()).sheetsSince, 1);
   });
 
+  group('a teacher edit of the gradebook', () {
+    const kept = 'Gradebook (your edits, Dec 10).xlsx';
+    test('the first run after updating (nothing recorded) renames nothing', () async {
+      await addSheet();
+      fake.files[''] = {'Gradebook.xlsx': [1, 2, 3]};
+      await run();
+      expect(fake.files[''], isNot(contains(kept)));
+      expect(await db.getPref('gradebook_written'), isNotNull);
+    });
+
+    test('an unchanged gradebook is simply replaced', () async {
+      await addSheet();
+      await run();
+      await addSheet();
+      await run();
+      expect(fake.files['']!.keys, ['Gradebook.xlsx']);
+      expect(await db.getPref('gradebook_edits_kept'), isNull);
+    });
+
+    test('an edited one is kept under a new name, a new one is written, and a clean run clears the note', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [9, 9, 9]);
+      await addSheet();
+      await run();
+      expect(fake.files['']![kept], [9, 9, 9]);
+      expect(fake.files['']!['Gradebook.xlsx']!.length, greaterThan(3));
+      expect((await db.backupState()).editsKept, kept);
+      await addSheet();
+      await run();
+      expect((await db.backupState()).editsKept, isNull);
+      expect(fake.files['']!.keys, containsAll(['Gradebook.xlsx', kept]));
+    });
+
+    test('a second edit the same day gets 2', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [9]);
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [8]);
+      await addSheet();
+      await run();
+      expect(fake.files['']!['Gradebook (your edits, Dec 10 2).xlsx'], [8]);
+      expect(gradebookEditsName(_day, {kept}), 'Gradebook (your edits, Dec 10 2).xlsx');
+      expect(gradebookEditsName(_day, {kept, 'Gradebook (your edits, Dec 10 2).xlsx'}), 'Gradebook (your edits, Dec 10 3).xlsx');
+    });
+
+    test('if the edit cannot be renamed it is not overwritten, and the error is recorded', () async {
+      await addSheet();
+      await run();
+      fake.edit('', 'Gradebook.xlsx', [9, 9, 9]);
+      fake.renameFails = true;
+      await addSheet();
+      await run();
+      expect(fake.files['']!['Gradebook.xlsx'], [9, 9, 9]);
+      expect((await db.backupState()).folderError, isTrue);
+    });
+  });
+
+  test('an ordinary failure sets the error, and the next good run clears it', () async {
+    await addSheet();
+    fake.ioError = true;
+    await run();
+    expect((await db.backupState()).folderError, isTrue);
+    fake.ioError = false;
+    await run();
+    expect((await db.backupState()).folderError, isFalse);
+  });
+
+  test('autoSaving is true while a run goes and false after', () async {
+    await addSheet();
+    final seen = <bool>[];
+    autoSaving.addListener(() => seen.add(autoSaving.value));
+    await run();
+    expect(seen, [true, false]);
+  });
+
   test('busy: skipped', () async {
     await addSheet();
     final gate = Completer<void>();

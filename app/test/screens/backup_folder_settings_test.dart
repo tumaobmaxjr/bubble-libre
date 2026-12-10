@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/data/backup_folder.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +55,7 @@ void main() {
     expect(find.text('Save to a folder'), findsOneWidget);
     expect(find.text('Not set. Pick one and backups happen by themselves.'), findsOneWidget);
     expect(find.text("The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app."), findsOneWidget);
-    expect(find.text('Last saved: today'), findsNothing);
+    expect(find.textContaining('Saved'), findsNothing);
   });
 
   testWidgets('rows: Save to a folder, Restore, then More ways with Share a backup file and Export gradebook', (tester) async {
@@ -67,9 +68,46 @@ void main() {
     expect(find.text('REPORTS'), findsNothing);
   });
 
-  testWidgets('after a folder backup the row says Last saved: today', (tester) async {
-    await open(tester, prefs: {...set, 'last_backup_at': DateTime.now().toIso8601String(), 'last_backup_where': 'folder'});
-    expect(find.text('Last saved: today'), findsOneWidget);
+  testWidgets('after a folder backup the row says where, and Saved today', (tester) async {
+    await open(tester, prefs: {...set, 'last_backup_at': DateTime(2026, 12, 10, 13, 15).toIso8601String(), 'last_backup_where': 'folder'});
+    expect(find.text('📱 Phone storage › Documents › BubbleLibre'), findsOneWidget);
+    expect(find.textContaining('✓ Saved '), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('the folder row with where and status${dark ? ' (dark)' : ''}', (tester) async {
+      folder.described = (where: 'Google Drive › BubbleLibre', cloud: true);
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        for (final e in {...set, 'last_backup_at': DateTime(2026, 12, 3, 13, 15).toIso8601String(), 'last_backup_where': 'folder'}.entries) {
+          await db.setPref(e.key, e.value);
+        }
+      });
+      await pumpScreen(tester, db, const SettingsScreen(), height: 1000, width: 390, brightness: dark ? Brightness.dark : Brightness.light, overrides: [backupFolderProvider.overrideWithValue(folder)]);
+      await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_folder${dark ? '_dark' : ''}.png'));
+    });
+  }
+
+  testWidgets('a Drive folder shows the cloud and its name', (tester) async {
+    folder.described = (where: 'Google Drive › BubbleLibre', cloud: true);
+    await open(tester, prefs: set);
+    expect(find.text('☁ Google Drive › BubbleLibre'), findsOneWidget);
+  });
+
+  testWidgets('when describe fails the row shows the saved folder name', (tester) async {
+    folder.describeThrows = PlatformException(code: 'io');
+    await open(tester, prefs: set);
+    expect(find.text('Documents'), findsOneWidget);
+  });
+
+  testWidgets('a run going now shows Saving…, and it goes away after', (tester) async {
+    await open(tester, prefs: set);
+    autoSaving.value = true;
+    await tester.pump();
+    expect(find.text('⟳ Saving…'), findsOneWidget);
+    autoSaving.value = false;
+    await tester.pump();
+    expect(find.text('⟳ Saving…'), findsNothing);
   });
 
   testWidgets('picking saves the folder and shows its name', (tester) async {
@@ -78,9 +116,9 @@ void main() {
     await tester.tap(find.text('Save to a folder'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2))); // the backup it starts does real file work
     await untilIdle(tester);
-    expect(find.text('Documents'), findsOneWidget);
+    expect(find.textContaining('Documents'), findsOneWidget);
     expect(await tester.runAsync(() => db.getPref('backup_folder_uri')), 'content://x');
-    expect(find.text('Folder not found. Pick it again.'), findsNothing);
+    expect(find.textContaining('Folder not found'), findsNothing);
   });
 
   testWidgets('a folder that cannot be used says so and changes nothing', (tester) async {
@@ -109,13 +147,13 @@ void main() {
 
   testWidgets('lost: says to pick it again', (tester) async {
     await open(tester, prefs: {...set, 'backup_folder_lost': '1'});
-    expect(find.text('Folder not found. Pick it again.'), findsOneWidget);
+    expect(find.text("⚠ Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
   });
 
   testWidgets('the row reads as one label', (tester) async {
     final handle = tester.ensureSemantics();
     await open(tester, prefs: set);
-    expect(find.bySemanticsLabel(RegExp('Save to a folder, Documents')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Save to a folder, Phone storage › Documents › BubbleLibre')), findsOneWidget);
     handle.dispose();
   });
 
@@ -144,7 +182,7 @@ void main() {
     folder.lost = true;
     await tester.tap(find.text('Dec 10, 2026'));
     await untilIdle(tester);
-    expect(find.text('Folder not found. Pick it again.'), findsWidgets);
+    expect(find.textContaining('Folder not found'), findsWidgets);
     expect(await tester.runAsync(() => db.getPref('backup_folder_lost')), '1');
   });
 

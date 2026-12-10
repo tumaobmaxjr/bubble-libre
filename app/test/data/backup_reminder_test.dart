@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final now = DateTime(2026, 12, 20, 9);
   DateTime ago(int days) => DateTime(2026, 12, 20 - days, 23);
-  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false, bool inFolder = true}) => (
+  BackupState state({int? last, int? closed, int sheets = 5, int? oldest = 30, bool hasData = true, bool folderSet = false, bool folderLost = false, bool inFolder = true, bool error = false, String? kept}) => (
         lastBackup: last == null ? null : ago(last),
         closedAt: closed == null ? null : ago(closed),
         sheetsSince: sheets,
@@ -16,6 +16,8 @@ void main() {
         folderSet: folderSet,
         folderLost: folderLost,
         lastInFolder: inFolder,
+        folderError: error,
+        editsKept: kept,
       );
   bool shows(BackupState s) => showBackupCard(s, now);
 
@@ -57,10 +59,21 @@ void main() {
     });
   });
 
-  test('the Save to a folder line', () {
-    expect(lastSavedLine(state(last: 0), now), 'Last saved: today');
-    expect(lastSavedLine(state(last: 1), now), 'Last saved: yesterday');
-    expect(lastSavedLine(state(last: 4), now), 'Last saved: 4 days ago');
+  test('the Save to a folder status, most urgent first, with exact copy', () {
+    String? line(BackupState s, {bool saving = false}) => folderStatusLine(s, now, saving: saving);
+    final every = state(last: 0, sheets: 3, folderSet: true, folderLost: true, error: true, kept: 'Gradebook (your edits, Dec 10).xlsx');
+    expect(line(every, saving: true), "⚠ Couldn't save. Folder not found. Tap to pick again.");
+    expect(line(state(last: 0, sheets: 3, folderSet: true, kept: 'Gradebook (your edits, Dec 10).xlsx'), saving: true),
+        '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "Gradebook (your edits, Dec 10)".');
+    expect(line(state(last: 0, sheets: 3, folderSet: true, error: true), saving: true), "⚠ Couldn't save last time. It tries again when you leave the app.");
+    expect(line(state(last: 0, sheets: 3, folderSet: true), saving: true), '⟳ Saving…');
+    expect(line(state(last: 0, sheets: 3, folderSet: true)), '• 3 new sheets. Saves when you leave the app.');
+    expect(line(state(last: 0, sheets: 1, folderSet: true)), '• 1 new sheet. Saves when you leave the app.');
+    expect(line(state(last: 0, sheets: 0, folderSet: true)), '✓ Saved today, 11:00 PM');
+    expect(line(state(last: 1, sheets: 0, folderSet: true)), '✓ Saved yesterday, 11:00 PM');
+    expect(line(state(last: 17, sheets: 0, folderSet: true)), '✓ Saved Dec 3, 11:00 PM');
+    expect(line(state(last: 0, sheets: 0, folderSet: true, inFolder: false)), isNull);
+    expect(line(state(last: 0, sheets: 0)), isNull);
   });
 
   test('the Settings line', () {

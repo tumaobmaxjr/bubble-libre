@@ -38,6 +38,20 @@ class BackupFolder {
   Future<void> copyOut(String uri, String sub, String name, String destPath) =>
       _call<void>('copyOut', {'uri': uri, 'sub': sub, 'name': name, 'dest': destPath});
 
+  /// Where the folder is, for the Settings row: 'Phone storage › Documents › BubbleLibre' or 'Google Drive › BubbleLibre'.
+  Future<({String where, bool cloud})> describe(String uri) async {
+    final r = (await _call<Map<Object?, Object?>>('describe', {'uri': uri}))!;
+    return (where: r['where']! as String, cloud: r['cloud']! as bool);
+  }
+
+  /// Null when there is no such file.
+  Future<({int size, int modified})?> stat(String uri, String sub, String name) async {
+    final r = await _call<Map<Object?, Object?>>('stat', {'uri': uri, 'sub': sub, 'name': name});
+    return r == null ? null : (size: (r['size']! as num).toInt(), modified: (r['modified']! as num).toInt());
+  }
+
+  Future<void> rename(String uri, String sub, String from, String to) => _call<void>('rename', {'uri': uri, 'sub': sub, 'name': from, 'to': to});
+
   Future<T?> _call<T>(String method, Object? args) async {
     try {
       return await channel.invokeMethod<T>(method, args);
