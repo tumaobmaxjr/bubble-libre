@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// pubspec.yaml's version as the screen shows it, until Android answers. A test holds the two together.
-const pubspecVersion = '1.0.0-beta.3 (1)';
+const pubspecVersion = '1.0.0-beta.4 (1)';
 
 /// The installed version, `versionName (versionCode)`, from Android's PackageManager.
 final appVersionProvider = FutureProvider<String>((ref) async {

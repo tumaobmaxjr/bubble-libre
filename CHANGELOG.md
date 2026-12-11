@@ -3,6 +3,13 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.0-beta.4 - 2026-12-11
+
+### Added
+
+- After each update, the app shows once what is new in that version. Settings → About → What's new shows every
+  version's changes again, without going online.
+
 ## 1.0.0-beta.3 - 2026-12-11
 
 ### Added
