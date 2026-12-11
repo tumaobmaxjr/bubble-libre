@@ -72,7 +72,7 @@ void main() {
 
   testWidgets('the foot of Settings: Save your data, More ways, Help and support, About', (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpSettings(tester);
+    await pumpSettings(tester, height: 2200);
     final order = [
       'SAVE YOUR DATA',
       '📱 On this phone',
@@ -94,6 +94,8 @@ void main() {
       'ABOUT',
       'BubbleLibre',
       'Version 1.2.0 (14)',
+      "What's new",
+      'What changed in each version',
       'How to use',
       'Make, print, scan and check a quiz',
       'About BubbleLibre',
@@ -117,6 +119,20 @@ void main() {
     for (final (_, said, _, _) in rows) {
       expect(row(said), findsOneWidget, reason: said);
     }
+    handle.dispose();
+  });
+
+  testWidgets("What's new opens the whole changelog in the app, newest first", (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpSettings(tester);
+    launcher.opened.clear();
+    await tap(tester, row("What's new, what changed in each version"));
+    expect(launcher.opened, isEmpty);
+    expect(find.text("What's new"), findsNWidgets(2)); // the row and the sheet's title
+    expect(find.text('1.0.0-beta.1'), findsOneWidget);
+    expect(find.text('The first build for testers.'), findsOneWidget);
+    await tap(tester, find.text('Got it'));
+    expect(find.text('1.0.0-beta.1'), findsNothing);
     handle.dispose();
   });
 

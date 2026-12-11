@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -27,6 +27,8 @@ import '../widgets/restore_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/paper_switch.dart';
 import '../widgets/app_bottom_bar.dart';
+import '../widgets/whats_new_sheet.dart';
+import '../whats_new.dart';
 import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -508,6 +510,17 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             RuledList(rows: [
+              LinkRow(
+                icon: BoardIcons.sparkle,
+                title: "What's new",
+                said: "What's new, what changed in each version",
+                subtitle: small('What changed in each version'),
+                trailing: BoardIcons.chevronRight(size: 18, color: p.muted),
+                onTap: () async {
+                  final sections = parseChangelog(await rootBundle.loadString('assets/CHANGELOG.md'));
+                  if (context.mounted && sections.isNotEmpty) await showWhatsNew(context, sections, title: "What's new");
+                },
+              ),
               for (final (icon, name, line, url) in [
                 (BoardIcons.book, 'How to use', 'Make, print, scan and check a quiz', guideUrl),
                 (BoardIcons.info, 'About BubbleLibre', 'What it does and who makes it', aboutUrl),

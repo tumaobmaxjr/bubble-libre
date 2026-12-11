@@ -90,6 +90,8 @@ flutter:
     - assets/aruco_5x5_1000.json
     - assets/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf
     - assets/support/maribank-card.png
+    # A link to the repo's CHANGELOG.md: What's new shows its sections, offline.
+    - assets/CHANGELOG.md
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_state.dart';
 import 'screens/home_shell.dart';
+import 'app_version.dart';
 import 'theme.dart';
+import 'whats_new.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +16,11 @@ Future<void> main() async {
     await container.read(clearPickedFilesProvider)();
   } catch (_) {} // the app must still open; a kept .old file is tried again at the next launch
   await container.read(themeModeProvider.notifier).loaded;
+  try {
+    final name = (await container.read(appVersionProvider.future)).split(' (').first;
+    container.read(whatsNewPendingProvider.notifier).set(
+        await whatsNewToShow(container.read(dbProvider), name, await rootBundle.loadString('assets/CHANGELOG.md')));
+  } catch (_) {} // What's new is a nicety: the app opens without it
   runApp(UncontrolledProviderScope(container: container, child: const BubbleLibreApp()));
 }
 

@@ -1,12 +1,40 @@
 import 'package:bubblelibre/screens/home_shell.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/whats_new.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+class _Pending extends WhatsNewPending {
+  @override
+  List<ChangeSection> build() => [
+        ChangeSection('9.9.9', '', [
+          ('Added', ['Something new.'])
+        ])
+      ];
+}
+
 void main() {
   setUpAll(loadBundledFont);
+
+  testWidgets("after an update, What's new shows once and Got it closes it", (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const HomeShell(), overrides: [whatsNewPendingProvider.overrideWith(_Pending.new)]);
+    expect(find.text("What's new in 9.9.9"), findsOneWidget);
+    expect(find.text('Something new.'), findsOneWidget);
+    expect(find.text('9.9.9'), findsNothing, reason: 'the title already names the one version');
+    await tester.tap(find.text('Got it'));
+    await settle(tester);
+    expect(find.text("What's new in 9.9.9"), findsNothing);
+    expect(ProviderScope.containerOf(tester.element(find.byType(HomeShell))).read(whatsNewPendingProvider), isEmpty);
+  });
+
+  testWidgets('without an update, Home shows no sheet', (tester) async {
+    await pumpScreen(tester, testDb(tester), const HomeShell());
+    expect(find.text('Got it'), findsNothing);
+  });
 
   testWidgets('the tab bar switches between Quizzes and Classes', (tester) async {
     final db = testDb(tester);
