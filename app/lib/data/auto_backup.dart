@@ -39,7 +39,7 @@ String _fingerprint(List<int> b) => '${b.length}:${getCrc32(b)}';
 /// True while an automatic run is going; Settings shows "Saving…".
 final autoSaving = ValueNotifier<bool>(false);
 
-/// True while an [AutoSaver] timer is waiting; Settings shows "Saving soon…".
+/// True while an [AutoSaver] timer is waiting; Settings shows "Saving in a few seconds…".
 final autoPending = ValueNotifier<bool>(false);
 
 /// Our dated backup names, and nothing else.
@@ -246,6 +246,21 @@ class AutoSaver {
         _arm(gradebook: true, full: false);
       }),
     ];
+    unawaited(_armIfOwed());
+  }
+
+  /// Sheets saved before the app started (or an update) have no change to wake the timers: check once.
+  Future<void> _armIfOwed() async {
+    try {
+      var set = false, failed = false;
+      for (final p in places) {
+        set |= await db.getPref('${p}_folder_uri') != null;
+        failed |= await db.getPref('${p}_folder_error') == '1';
+      }
+      if (set && (failed || (await db.backupState()).sheetsSince > 0)) _arm(gradebook: false, full: true);
+    } catch (e) {
+      debugPrint('automatic backup failed: ${e.runtimeType}');
+    }
   }
 
   final AppDb db;

@@ -86,6 +86,44 @@ void main() {
     expect(autoPending.value, isFalse);
   });
 
+  test('sheets saved before the saver existed arm the full timer at start, and it backs them up', () async {
+    await db.setPref('phone_folder_uri', 'content://x');
+    await addSheet();
+    await pump();
+    timers.clear();
+    final late = AutoSaver(db, fake, () async => tmp, timer: (d, cb) => _FakeTimer(d, cb)..also(timers.add));
+    addTearDown(late.dispose);
+    await pump();
+    expect(live(full), hasLength(1));
+    saver = late;
+    await fire(full);
+    expect((await db.backupState()).lastWhere, {'phone'}); // sheetsSince keeps a 1 s margin
+  });
+
+  test('a failed place arms the full timer at start; no place or nothing owed arms nothing', () async {
+    await db.setPref('phone_folder_uri', 'content://x');
+    await db.setPref('phone_folder_error', '1');
+    timers.clear();
+    final a = AutoSaver(db, fake, () async => tmp, timer: (d, cb) => _FakeTimer(d, cb)..also(timers.add));
+    addTearDown(a.dispose);
+    await pump();
+    expect(live(full), hasLength(1));
+    await db.setPref('phone_folder_error', '');
+    timers.clear();
+    final b = AutoSaver(db, fake, () async => tmp, timer: (d, cb) => _FakeTimer(d, cb)..also(timers.add));
+    addTearDown(b.dispose);
+    await pump();
+    expect(timers, isEmpty);
+    await db.deletePref('phone_folder_uri');
+    await addSheet();
+    await pump();
+    timers.clear();
+    final c = AutoSaver(db, fake, () async => tmp, timer: (d, cb) => _FakeTimer(d, cb)..also(timers.add));
+    addTearDown(c.dispose);
+    await pump();
+    expect(timers, isEmpty, reason: 'no place set');
+  });
+
   test('a student edit arms only the gradebook timer and updates the gradebook only', () async {
     await db.setPref('phone_folder_uri', 'content://x');
     await db.addStudent(classListId: cls, studentId: '2', name: 'Ben Cruz');

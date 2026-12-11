@@ -252,6 +252,46 @@ void main() {
     expect(await tester.runAsync(() => db.getPref('phone_folder_lost')), '1');
   });
 
+  testWidgets('Save now: first item when there are unsaved sheets; saves all places and says Saved', (tester) async {
+    final db = testDb(tester);
+    await tester.runAsync(() async {
+      final cls = await db.addClassList('Grade 8');
+      final ana = await db.addStudent(classListId: cls, studentId: '1', name: 'Ana Reyes');
+      final quiz = await createQuiz(db, {'name': 'Q', 'paper': 'a4', 'student_id_digits': 6, 'sections': [{'type': 'options', 'options': 4, 'count': 10}]});
+      await db.setQuizClasses(quiz, [cls]);
+      await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', photo: Uint8List(8));
+    });
+    await open(tester, onDb: db, prefs: set);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    expect(find.text('Save now'), findsOneWidget);
+    await tester.tap(find.text('Save now'));
+    await untilIdle(tester);
+    expect(folder.writes.where((w) => w.startsWith('BubbleLibre backup')), hasLength(1));
+    expect(find.text('Saved'), findsOneWidget);
+    expect((await tester.runAsync(() => db.backupState()))!.lastWhere, {'phone'});
+  });
+
+  testWidgets('Save now: absent when nothing is unsaved; busy lock says so', (tester) async {
+    final db = await open(tester, prefs: set);
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    expect(find.text('Save now'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await settle(tester);
+    await tester.runAsync(() => db.setPref('phone_folder_error', '1'));
+    final held = Completer<void>();
+    unawaited(runExclusive(() => held.future));
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Save now'));
+    await settle(tester);
+    expect(find.text('Saving already. It will finish by itself.'), findsOneWidget);
+    expect(folder.writes, isEmpty);
+    held.complete();
+    await settle(tester);
+  });
+
   testWidgets('Turn off clears that place only and releases its folder', (tester) async {
     final drive = driveFolder();
     final db = await open(tester, prefs: {...set, ...cloudSet, 'cloud_last_saved_at': DateTime(2026, 12, 10).toIso8601String()});

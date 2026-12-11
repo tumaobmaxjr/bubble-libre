@@ -178,11 +178,15 @@ class SettingsScreen extends ConsumerWidget {
     await db.deletePref('${place}_gradebook_edits_kept');
     await db.deletePref('${place}_gradebook_edits_on');
     if (!context.mounted) return;
+    final state = await db.backupState();
+    final unsaved = state.sheetsSince > 0 || (place == 'phone' ? state.phone : state.cloud).error;
+    if (!context.mounted) return;
     final choice = await showPaperSheet<String>(context, (context) {
       final p = context.palette;
       return Padding(
         padding: const EdgeInsets.only(bottom: 26),
         child: RuledList(rows: [
+          if (unsaved) RuledRow(title: Text('Save now', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, 'save')),
           RuledRow(title: Text('Open folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, 'open')),
           RuledRow(title: Text('Pick another folder', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, 'pick')),
           RuledRow(title: Text('Turn off', style: sheetText(17, color: p.red)), onTap: () => Navigator.pop(context, 'off')),
@@ -191,6 +195,7 @@ class SettingsScreen extends ConsumerWidget {
     });
     if (choice == null || !context.mounted) return;
     if (choice == 'pick') return _pickFolder(context, ref, place);
+    if (choice == 'save') return _saveNow(context, ref);
     final folder = ref.read(backupFolderProvider);
     if (choice == 'open') return _openFolder(context, db, folder, place);
     // A run in flight must not write this place's prefs back after they are gone: wait for it, then hold the lock.
@@ -204,6 +209,20 @@ class SettingsScreen extends ConsumerWidget {
       }
       if (uri != null) await releaseUnlessUsed(db, folder, uri);
     });
+  }
+
+  /// Saves every set place now, under the same lock as the AutoSaver.
+  Future<void> _saveNow(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context), navigator = Navigator.of(context, rootNavigator: true);
+    void say(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
+    if (exclusiveBusy) return say('Saving already. It will finish by itself.');
+    final db = ref.read(dbProvider), folder = ref.read(backupFolderProvider);
+    final temp = await ref.read(tempDirProvider)();
+    if (!context.mounted) return;
+    if (exclusiveBusy) return say('Saving already. It will finish by itself.');
+    final saved = await withProgress(navigator, 'Saving…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
+    // the run flags a place that failed; a false with nothing flagged means the lock was taken meanwhile
+    say(saved ? 'Saved' : "Couldn't save. It tries again when you leave the app.");
   }
 
   Future<void> _openFolder(BuildContext context, AppDb db, BackupFolder folder, String place) async {

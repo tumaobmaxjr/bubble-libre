@@ -58,8 +58,8 @@ String? folderStatusLine(BackupState s, PlaceState p, DateTime now, {required bo
     return '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "${kept.replaceFirst(RegExp(r'\.xlsx$'), '')}".';
   }
   if (saving) return '↻ Saving…';
-  if (pending) return '• Saving soon…';
-  if (s.sheetsSince > 0) return '• ${plural(s.sheetsSince, 'new sheet')}. Saves when you leave the app.';
+  if (pending) return '↻ Saving in a few seconds…';
+  if (s.sheetsSince > 0) return '• ${plural(s.sheetsSince, 'new sheet')}. Not saved yet.';
   final last = p.savedAt;
   if (last == null) return null;
   final days = daysAgo(last, now);
