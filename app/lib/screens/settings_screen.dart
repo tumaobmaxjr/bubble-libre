@@ -160,14 +160,18 @@ class SettingsScreen extends ConsumerWidget {
         }
       });
 
-  /// 'Google Drive › BubbleLibre' or 'Phone storage › Documents › BubbleLibre'; the saved folder name if it cannot be asked.
-  static Future<String> _placeWhere(WidgetRef ref, AppDb db, String place) async {
-    final uri = await db.getPref('${place}_folder_uri'), name = await db.getPref('${place}_folder_name') ?? '';
-    if (uri == null || await db.getPref('${place}_folder_lost') == '1') return name;
-    try {
-      return (await ref.read(backupFolderProvider).describe(uri)).where;
-    } catch (_) {
-      return name;
+  /// 'Google Drive › BubbleLibre' or 'Phone storage › Documents › BubbleLibre', stored when the folder was picked; the saved folder name until then.
+  static Future<String> _placeWhere(AppDb db, String place) async =>
+      await db.getPref('${place}_folder_where') ?? await db.getPref('${place}_folder_name') ?? '';
+
+  /// Stores [described] for [place]'s folder, unless the place was turned off or changed meanwhile.
+  static Future<void> _storeWhere(AppDb db, String place, String uri, ({String where, bool cloud}) described) async {
+    if (await db.getPref('${place}_folder_uri') != uri) return;
+    await db.setPref('${place}_folder_where', described.where);
+    if (described.cloud) {
+      await db.setPref('${place}_folder_cloud', '1');
+    } else {
+      await db.deletePref('${place}_folder_cloud');
     }
   }
 
@@ -253,7 +257,8 @@ class SettingsScreen extends ConsumerWidget {
       final picked = await folder.pick();
       if (picked == null) return;
       final before = await db.getPref('${place}_folder_uri');
-      if ((await folder.describe(picked.uri)).cloud != cloud) {
+      final described = await folder.describe(picked.uri);
+      if (described.cloud != cloud) {
         await releaseUnlessUsed(db, folder, picked.uri);
         return say(cloud ? 'That folder is on this phone. Pick one in Google Drive or another cloud.' : 'That folder is in the cloud. Pick one on this phone.');
       }
@@ -261,6 +266,7 @@ class SettingsScreen extends ConsumerWidget {
       await db.setPref('${place}_folder_name', picked.name);
       await db.setPref('${place}_folder_lost', '');
       await db.setPref('${place}_folder_error', '');
+      await _storeWhere(db, place, picked.uri, described);
       if (before != picked.uri) {
         // The new folder's Gradebook.xlsx is not one this app wrote: the first save keeps it as the teacher's own.
         for (final s in ['gradebook_written', 'gradebook_edits_kept', 'gradebook_edits_on', 'writing']) {
@@ -313,14 +319,15 @@ class SettingsScreen extends ConsumerWidget {
     return TitledPage(
       title: 'Settings',
       bottomBar: const AppBottomBar(),
-      body: Live(
+      body: _DescribeOnce(
+        child: Live(
         load: (db) async {
           return (
             await ref.read(scanFeedbackProvider).mode(),
             await db.getPref('paper'),
             await db.backupState(),
             (await db.allClassLists()).isNotEmpty,
-            {for (final p in places) p: await _placeWhere(ref, db, p)},
+            {for (final p in places) p: await _placeWhere(db, p)},
           );
         },
         builder: (context, (FeedbackMode, String?, BackupState, bool, Map<String, String>) data) {
@@ -518,6 +525,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ]);
         },
+        ),
       ),
     );
   }
@@ -526,6 +534,40 @@ class SettingsScreen extends ConsumerWidget {
 const _eyebrow = EdgeInsets.fromLTRB(gutter, 24, gutter, 8);
 
 /// Light, Dark or System: a soft pill with 48 high choices, 14/700 with an icon.
+/// Describes, once when Settings opens, the folders picked by an older build and stores the answer;
+/// Settings itself only reads prefs, so a slow provider or a save in flight never holds it up.
+class _DescribeOnce extends ConsumerStatefulWidget {
+  const _DescribeOnce({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_DescribeOnce> createState() => _DescribeOnceState();
+}
+
+class _DescribeOnceState extends ConsumerState<_DescribeOnce> {
+  @override
+  void initState() {
+    super.initState();
+    _backfill(ref.read(dbProvider), ref.read(backupFolderProvider));
+  }
+
+  Future<void> _backfill(AppDb db, BackupFolder folder) async {
+    for (final place in places) {
+      try {
+        final uri = await db.getPref('${place}_folder_uri');
+        if (uri == null || await db.getPref('${place}_folder_lost') == '1' || await db.getPref('${place}_folder_where') != null) continue;
+        await SettingsScreen._storeWhere(db, place, uri, await folder.describe(uri));
+      } catch (e) {
+        debugPrint('describe failed: ${e.runtimeType}'); // the row keeps the folder name
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class _Appearance extends StatelessWidget {
   const _Appearance({required this.current, required this.onPick});
   final ThemeMode current;

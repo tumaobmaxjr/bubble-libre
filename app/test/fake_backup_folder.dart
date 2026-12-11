@@ -16,6 +16,7 @@ class FakeBackupFolder extends BackupFolder {
   /// What [describe] answers, or throws.
   ({String where, bool cloud}) described = (where: 'Phone storage › Documents › BubbleLibre', cloud: false);
   Object? describeThrows;
+  int describeCalls = 0;
   bool renameFails = false;
   bool copyOutFails = false;
   /// A second folder with its own files and failures, for the uri it is filed under (the cloud place in tests).
@@ -57,6 +58,7 @@ class FakeBackupFolder extends BackupFolder {
 
   @override
   Future<({String where, bool cloud})> describe(String uri) async {
+    describeCalls++;
     if (others[uri] case final o?) return o.describe(uri);
     if (describeThrows != null) throw describeThrows!;
     return described;

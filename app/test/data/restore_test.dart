@@ -140,6 +140,8 @@ void main() {
         await db.setPref('phone_folder_uri', 'content://phone');
         await db.setPref('phone_folder_name', 'Phone folder');
         await db.setPref('phone_folder_lost', '1');
+        await db.setPref('cloud_folder_where', 'Google Drive › X');
+        await db.setPref('cloud_folder_cloud', '1');
         await db.setPref('cloud_folder_uri', 'content://cloud');
         await db.setPref('cloud_last_saved_at', '2026-12-10T10:00:00.000');
       });
@@ -151,8 +153,8 @@ void main() {
       var p = phoneWith();
       await p.read(restoreDbProvider)(backup.path);
       var db = p.read(dbProvider);
-      expect([for (final k in ['phone_folder_uri', 'phone_folder_name', 'phone_folder_lost', 'cloud_folder_uri', 'cloud_last_saved_at']) await db.getPref(k)],
-          ['content://phone', 'Phone folder', '1', 'content://cloud', '2026-12-10T10:00:00.000']);
+      expect([for (final k in ['phone_folder_uri', 'phone_folder_name', 'phone_folder_lost', 'cloud_folder_uri', 'cloud_last_saved_at', 'cloud_folder_where', 'cloud_folder_cloud']) await db.getPref(k)],
+          ['content://phone', 'Phone folder', '1', 'content://cloud', '2026-12-10T10:00:00.000', 'Google Drive › X', '1']);
       p.dispose();
 
       await File(live.path).delete();

@@ -54,7 +54,7 @@ List<String> backupsToDelete(List<String> names, {int keep = 10}) {
 
 /// The two places a backup is saved to; each has its own prefs, named `<place>_<suffix>`.
 const places = ['phone', 'cloud'];
-const placeSuffixes = ['folder_uri', 'folder_name', 'folder_lost', 'folder_error', 'gradebook_written', 'gradebook_edits_kept', 'gradebook_edits_on', 'last_saved_at', 'writing'];
+const placeSuffixes = ['folder_uri', 'folder_name', 'folder_where', 'folder_cloud', 'folder_lost', 'folder_error', 'gradebook_written', 'gradebook_edits_kept', 'gradebook_edits_on', 'last_saved_at', 'writing'];
 
 /// The prefs of one place, for turning it off or carrying them across a restore.
 List<String> placePrefs(String place) => [for (final s in placeSuffixes) '${place}_$s'];

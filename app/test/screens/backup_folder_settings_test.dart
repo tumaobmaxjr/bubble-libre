@@ -125,6 +125,42 @@ void main() {
     expect(find.text('Documents'), findsOneWidget);
   });
 
+  testWidgets('with the description stored, Settings asks the folder nothing', (tester) async {
+    await open(tester, prefs: {...set, 'phone_folder_where': 'Phone storage › Documents', 'phone_folder_cloud': ''});
+    expect(find.text('Phone storage › Documents'), findsOneWidget);
+    expect(folder.describeCalls, 0);
+  });
+
+  testWidgets('a place picked by an older build is described once, then shown from the prefs', (tester) async {
+    final db = await open(tester, prefs: set);
+    await settle(tester);
+    expect(folder.describeCalls, 1);
+    expect(find.text('Phone storage › Documents › BubbleLibre'), findsOneWidget);
+    expect(await tester.runAsync(() => db.getPref('phone_folder_where')), 'Phone storage › Documents › BubbleLibre');
+    await tester.runAsync(() => db.setPref('paper', 'letter')); // another reload
+    await settle(tester);
+    expect(folder.describeCalls, 1);
+  });
+
+  testWidgets('a failed describe keeps the folder name and is asked once', (tester) async {
+    folder.describeThrows = PlatformException(code: 'io');
+    final db = await open(tester, prefs: set);
+    await tester.runAsync(() => db.setPref('paper', 'letter'));
+    await settle(tester);
+    expect(find.text('Documents'), findsOneWidget);
+    expect(folder.describeCalls, 1);
+  });
+
+  testWidgets('picking a folder stores where it is and whether it is cloud', (tester) async {
+    folder.pickResult = (uri: 'content://x', name: 'Documents');
+    final db = await open(tester);
+    await tester.tap(find.text('📱 On this phone'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await untilIdle(tester);
+    expect(await tester.runAsync(() => db.getPref('phone_folder_where')), 'Phone storage › Documents › BubbleLibre');
+    expect(await tester.runAsync(() => db.getPref('phone_folder_cloud')), isNot('1'));
+  });
+
   testWidgets('a run going now shows Saving… on a set row, and it goes away after', (tester) async {
     await open(tester, prefs: set);
     autoSaving.value = true;
@@ -304,13 +340,15 @@ void main() {
 
   testWidgets('Turn off clears that place only and releases its folder', (tester) async {
     final drive = driveFolder();
-    final db = await open(tester, prefs: {...set, ...cloudSet, 'cloud_last_saved_at': DateTime(2026, 12, 10).toIso8601String()});
+    final db = await open(tester, prefs: {...set, ...cloudSet, 'cloud_folder_where': 'Google Drive › BubbleLibre', 'cloud_folder_cloud': '1', 'cloud_last_saved_at': DateTime(2026, 12, 10).toIso8601String()});
     await tester.tap(find.text('☁️ In the cloud'));
     await settle(tester);
     await tester.tap(find.text('Turn off'));
     await settle(tester);
     expect(await tester.runAsync(() => db.getPref('cloud_folder_uri')), isNull);
     expect(await tester.runAsync(() => db.getPref('cloud_last_saved_at')), isNull);
+    expect(await tester.runAsync(() => db.getPref('cloud_folder_where')), isNull);
+    expect(await tester.runAsync(() => db.getPref('cloud_folder_cloud')), isNull);
     expect(await tester.runAsync(() => db.getPref('phone_folder_uri')), 'content://x');
     expect(drive.released, ['content://c']);
     expect(find.text('Not set. Tap to pick a folder in Google Drive.'), findsOneWidget);
