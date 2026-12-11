@@ -3,12 +3,18 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0-beta.3 - 2026-12-11
 
 ### Added
 
 - Type the answers or the score for a student with no sheet (a lost paper, an oral or make-up quiz). It shows as
   Typed everywhere, with an optional reason, and a later scan asks which one to keep.
+
+### Changed
+
+- Saving to your folders runs by itself about a minute after a change, also right after the app is opened. Settings
+  shows "Saving in about a minute…", "Saving…" or "Saved", and each folder's menu has Save now.
+- Settings opens faster.
 
 ## 1.0.0-beta.2 - 2026-12-10
 
