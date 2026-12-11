@@ -272,6 +272,16 @@ void main() {
     expect((await tester.runAsync(() => db.backupState()))!.lastWhere, {'phone'});
   });
 
+  testWidgets('Save now on a lost folder says to pick it again', (tester) async {
+    folder.lost = true;
+    await open(tester, prefs: {...set, 'phone_folder_error': '1'});
+    await tester.tap(find.text('📱 On this phone'));
+    await settle(tester);
+    await tester.tap(find.text('Save now'));
+    await untilIdle(tester);
+    expect(find.text('Folder not found. Pick it again.'), findsOneWidget);
+  });
+
   testWidgets('Save now: absent when nothing is unsaved; busy lock says so', (tester) async {
     final db = await open(tester, prefs: set);
     await tester.tap(find.text('📱 On this phone'));

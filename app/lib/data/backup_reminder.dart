@@ -53,12 +53,12 @@ String lastBackupLine(BackupState s, DateTime now) {
 String? folderStatusLine(BackupState s, PlaceState p, DateTime now, {required bool saving, bool pending = false}) {
   if (!p.set) return null;
   if (p.lost) return "⚠ Couldn't save. Folder not found. Tap to pick again.";
-  if (p.error) return "⚠ Couldn't save last time. It tries again when you leave the app.";
+  if (p.error) return "⚠ Couldn't save last time. Tap here, then Save now.";
   if (p.editsKept case final kept?) {
     return '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "${kept.replaceFirst(RegExp(r'\.xlsx$'), '')}".';
   }
   if (saving) return '↻ Saving…';
-  if (pending) return '↻ Saving in a few seconds…';
+  if (pending) return '↻ Saving in about a minute…';
   if (s.sheetsSince > 0) return '• ${plural(s.sheetsSince, 'new sheet')}. Not saved yet.';
   final last = p.savedAt;
   if (last == null) return null;

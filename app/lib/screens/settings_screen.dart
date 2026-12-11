@@ -222,7 +222,12 @@ class SettingsScreen extends ConsumerWidget {
     if (exclusiveBusy) return say('Saving already. It will finish by itself.');
     final saved = await withProgress(navigator, 'Saving…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
     // the run flags a place that failed; a false with nothing flagged means the lock was taken meanwhile
-    say(saved ? 'Saved' : "Couldn't save. It tries again when you leave the app.");
+    if (saved) return say('Saved');
+    var lost = false;
+    for (final p in places) {
+      lost |= await db.getPref('${p}_folder_lost') == '1';
+    }
+    say(lost ? 'Folder not found. Pick it again.' : "Couldn't save. Check the folder, then tap Save now again.");
   }
 
   Future<void> _openFolder(BuildContext context, AppDb db, BackupFolder folder, String place) async {

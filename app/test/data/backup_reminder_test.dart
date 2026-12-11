@@ -63,9 +63,9 @@ void main() {
     expect(line(every, saving: true), "⚠ Couldn't save. Folder not found. Tap to pick again.");
     expect(line(state(last: 0, sheets: 3, folderSet: true, kept: 'Gradebook (your edits, Dec 10).xlsx'), saving: true),
         '⚠ Gradebook.xlsx was edited outside the app. Your copy was kept as "Gradebook (your edits, Dec 10)".');
-    expect(line(state(last: 0, sheets: 3, folderSet: true, error: true), saving: true), "⚠ Couldn't save last time. It tries again when you leave the app.");
+    expect(line(state(last: 0, sheets: 3, folderSet: true, error: true), saving: true), "⚠ Couldn't save last time. Tap here, then Save now.");
     expect(line(state(last: 0, sheets: 3, folderSet: true), saving: true), '↻ Saving…');
-    expect(line(state(last: 0, sheets: 3, folderSet: true), pending: true), '↻ Saving in a few seconds…');
+    expect(line(state(last: 0, sheets: 3, folderSet: true), pending: true), '↻ Saving in about a minute…');
     expect(line(state(last: 0, sheets: 3, folderSet: true), saving: true, pending: true), '↻ Saving…');
     expect(line(state(last: 0, sheets: 3, folderSet: true)), '• 3 new sheets. Not saved yet.');
     expect(line(state(last: 0, sheets: 1, folderSet: true)), '• 1 new sheet. Not saved yet.');
