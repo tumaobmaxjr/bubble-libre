@@ -229,11 +229,16 @@ class SettingsScreen extends ConsumerWidget {
     final saved = await withProgress(navigator, 'Saving…', () => runAutoBackup(db, folder, temp, DateTime.now(), force: true));
     // the run flags a place that failed; a false with nothing flagged means the lock was taken meanwhile
     if (saved) return say('Saved');
-    var lost = false;
-    for (final p in places) {
-      lost |= await db.getPref('${p}_folder_lost') == '1';
-    }
-    say(lost ? 'Folder not found. Pick it again.' : "Couldn't save. Check the folder, then tap Save now again.");
+    final lost = [
+      for (final p in places)
+        if (await db.getPref('${p}_folder_lost') == '1') p,
+    ];
+    say(switch (lost) {
+      [] => "Couldn't save. Check the folder, then tap Save now again.",
+      ['phone'] => 'The folder on this phone was not found. Pick it again.',
+      ['cloud'] => 'The cloud folder was not found. Pick it again.',
+      _ => 'Both folders were not found. Pick them again.',
+    });
   }
 
   Future<void> _openFolder(BuildContext context, AppDb db, BackupFolder folder, String place) async {
@@ -316,6 +321,15 @@ class SettingsScreen extends ConsumerWidget {
     final showScores = ref.watch(showScoresProvider);
     Text title(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(17, color: p.ink));
     Text small(String t, {String? say}) => Text(t, semanticsLabel: say, style: sheetText(13, color: p.muted));
+    // the status's leading sign drawn as the app's own icon, so it shows on every phone and in the goldens (#19)
+    Widget statusLine(String status) {
+      final icon = switch (status.characters.first) { '⚠' => BoardIcons.warning, '↻' => BoardIcons.sync, '✓' => BoardIcons.check, _ => null };
+      if (icon == null) return small(status);
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+        Padding(padding: const EdgeInsets.only(top: 2), child: icon(size: 13, color: p.muted)),
+        Expanded(child: small(status.substring(status.characters.first.length).trimLeft())),
+      ]);
+    }
     Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
     Widget chevron() => BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
     return TitledPage(
@@ -405,20 +419,21 @@ class SettingsScreen extends ConsumerWidget {
               builder: (context, _) {
                 final saving = autoSaving.value, pending = autoPending.value;
                 return RuledList(rows: [
-                  for (final (place, label, glyph, state, empty) in [
-                    ('phone', 'On this phone', '📱', backup.phone, 'Not set. Tap to pick a folder.'),
-                    ('cloud', 'In the cloud', '☁️', backup.cloud, 'Not set. Tap to pick a folder in Google Drive.'),
+                  for (final (place, label, icon, state, empty) in [
+                    ('phone', 'On this phone', BoardIcons.phone, backup.phone, 'Not set. Tap to pick a folder.'),
+                    ('cloud', 'In the cloud', BoardIcons.cloud, backup.cloud, 'Not set. Tap to pick a folder in Google Drive.'),
                   ])
                     () {
                       final status = folderStatusLine(backup, state, DateTime.now(), saving: saving, pending: pending);
                       final says = state.set ? where[place]! : empty;
                       return RuledRow(
                         gap: 14,
-                        title: Text('$glyph $label',
+                        leading: IconTile(icon),
+                        title: Text(label,
                             semanticsLabel: '$label, $says${status == null ? '' : ', ${status.replaceFirst(RegExp(r'^\S+\s'), '')}'}', style: sheetText(17, color: p.ink)),
                         subtitleGap: 2,
                         subtitle: ExcludeSemantics(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(says), if (status != null) small(status)]),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [small(says), if (status != null) statusLine(status)]),
                         ),
                         trailing: chevron(),
                         onTap: () => state.set ? _placeMenu(context, ref, place) : _pickFolder(context, ref, place),

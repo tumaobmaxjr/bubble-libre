@@ -5,13 +5,29 @@
 - `main` is production: what is on Google Play.
 - `dev` is testing: tester APKs come from it.
 - Work happens on a feature branch, which opens a PR into `dev`. A release is a PR from `dev` into `main`.
+- A fix for production that cannot wait for the next beta: a `hotfix/…` branch off `main`, a PR back into `main`, the
+  patch number up (`1.0.0` to `1.0.1`), tagged `v1.0.1`. Then merge `main` into `dev` so the fix is not lost.
 
 ## Versions
 
 - `version:` in `app/pubspec.yaml` holds the version people see, such as `1.1.0`. Tester builds use `1.1.0-beta.1`,
   `1.1.0-beta.2`, and so on.
-- The versionCode is the commit count, set by `app/tool/release.sh`, so every build has a higher code than the last.
-  Do not type it in pubspec: the part after `+` is ignored by the script.
+- The versionCode comes from the version, by `app/tool/version_code.sh`:
+  `MAJOR*1000000 + MINOR*10000 + PATCH*100 + (N for -beta.N, 99 for stable)`.
+
+  | version | versionCode |
+  |---|---|
+  | 1.0.0-beta.5 | 1000005 |
+  | 1.0.0 | 1000099 |
+  | 1.0.1 (hotfix) | 1000199 |
+  | 1.1.0-beta.1 | 1010001 |
+
+  A stable build is above its betas, a hotfix is above them too, and the same version gives the same code on any
+  branch. Betas go from 1 to 98; minor and patch up to 99. The APKs carry the same code as the AAB (no +1000 per phone
+  type), so a Play update installs over an APK the owner sent. Do not type a code in pubspec: the part after `+` is
+  ignored. Builds before 1.0.0-beta.5 used the commit count (up to 2554), all below the new codes.
+- A test build for the owner's phone uses the same code:
+  `flutter build apk --release --split-per-abi --target-platform android-arm64 --build-number=$(tool/version_code.sh) --android-project-arg force-version-code-ignoring-abi=true`.
 - Settings shows the version from the build.
 
 ## The upload key (once)
@@ -51,8 +67,9 @@ Without `key.properties`, release builds fall back to the debug key. That is fin
    - `bubblelibre-<version>.aab` for Google Play;
    - `bubblelibre-<version>-arm64-v8a.apk` for most phones, and `-armeabi-v7a.apk` for old ones, for testers.
 5. Upload the AAB in Play Console (the closed test track first).
-6. Attach the APKs and the AAB to a GitHub release in this private repo. Testers don't download them: the owner sends
-   the APK to each tester (owner, 2026-12-10). The public site offers only Google Play.
+6. Attach the APKs and the AAB to a GitHub release in this private repo (a pre-release for a beta). Until the Play
+   closed test exists, the owner sends the APK to each tester; after that, testers join through Play (a Google Group,
+   then the opt-in link). No APK goes on the website, which offers only Google Play (owner, 2026-12-10).
 7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part.
 
 ## How a version moves
@@ -97,4 +114,5 @@ issue labelled `blocker` stops it.
 When all pass:
 1. A PR from `dev` into `main`, approved by the owner.
 2. Version `1.0.0` with no `-beta`. The BETA mark leaves the icon, the name and Settings.
-3. The AAB goes to Play production; the APKs become a GitHub release (not a pre-release) and the website's Download.
+3. The AAB goes to Play production; the APKs and the AAB are kept in a GitHub release (not a pre-release) in this
+   private repo. The website's Download is the Google Play link only.

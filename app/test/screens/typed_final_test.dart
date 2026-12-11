@@ -55,6 +55,15 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('with scores hidden and no reason, a typed row reads Typed once, with no empty part', (tester) async {
+    final db = await setUp(tester, scores: false, reason: null);
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list));
+    expect(find.bySemanticsLabel(RegExp(r'Cruz, Ben.*Typed\. Opens the sheet', dotAll: true)), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\. \.')), findsNothing);
+    handle.dispose();
+  });
+
   testWidgets('a typed score over the new total is checked from its row, not on the Check screen', (tester) async {
     final db = await setUp(tester);
     await tester.runAsync(() => db.setKey(quiz, jsonEncode({'template_id': quiz, 'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A', 'points': i <= 10 ? 1 : 0}}})));

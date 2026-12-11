@@ -17,14 +17,14 @@ void main() {
     final shows = beta ? findsOneWidget : findsNothing;
 
     testWidgets('Quizzes shows BETA only on a beta: $version', (tester) async {
-      await pumpScreen(tester, testDb(tester), const QuizzesScreen(), overrides: [appVersionProvider.overrideWith((ref) async => version)]);
+      await pumpScreen(tester, testDb(tester), const QuizzesScreen(), version: null, overrides: [appVersionProvider.overrideWith((ref) async => version)]);
       await tester.pumpAndSettle();
       expect(find.text('BETA'), shows);
       expect(find.bySemanticsLabel(RegExp('Beta test build')), shows);
     });
 
     testWidgets('Settings, About shows BETA and the test-build line only on a beta: $version', (tester) async {
-      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2400, overrides: [appVersionProvider.overrideWith((ref) async => version)]);
+      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2400, version: null, overrides: [appVersionProvider.overrideWith((ref) async => version)]);
       await tester.pumpAndSettle();
       expect(find.text('BETA'), shows);
       expect(find.text(betaNote), shows);

@@ -39,8 +39,9 @@ class TitledPage extends StatelessWidget {
         // A pushed title sits in the body and wraps whole; a tab's sits in the fixed app bar and is one fixed word.
         switch (titleBadge) {
           null => pushed ? Text(title, style: pageTitle(context.palette.ink)) : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
-          final badge => Row(spacing: 10, children: [
-              Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink))),
+          // Wrap: on a narrow phone the badge goes under the title instead of cutting it to "Quizz…" (#19)
+          final badge => Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
               badge,
             ]),
         },

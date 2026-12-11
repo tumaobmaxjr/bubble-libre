@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/xlsx_writer.dart' show monthName;
 import '../theme.dart';
 import 'page.dart';
+import 'board_icons.dart';
 import 'ruled.dart';
 
 /// 'BubbleLibre backup 2026-12-10.xlsx' as 'Dec 10, 2026'.
@@ -26,7 +27,12 @@ Future<({String place, String name})?> showRestoreSheet(BuildContext context, Li
         Padding(padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12), child: Text('Restore from a backup', style: sheetTitle(p.ink))),
         RuledList(rows: [
           for (final b in sorted)
-            RuledRow(title: Text('${b.place == 'cloud' ? '☁️' : '📱'} ${backupDateLabel(b.name)}', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, b)),
+            RuledRow(
+              gap: 14,
+              leading: IconTile(b.place == 'cloud' ? BoardIcons.cloud : BoardIcons.phone),
+              title: Text(backupDateLabel(b.name), semanticsLabel: '${backupDateLabel(b.name)}, ${b.place == 'cloud' ? 'in the cloud' : 'on this phone'}', style: sheetText(17, color: p.ink)),
+              onTap: () => Navigator.pop(context, b),
+            ),
           RuledRow(title: Text('Choose another file', style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, (place: '', name: ''))),
         ]),
       ]),

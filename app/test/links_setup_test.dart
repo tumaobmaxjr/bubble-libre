@@ -29,12 +29,12 @@ void main() {
     expect(pubspec, contains('\n    - $qrAsset\n'));
   });
 
-  test('the bundled QR card is the owner\'s file, byte for byte', () async {
+  test('the bundled QR card is the owner\'s masked file (#21), byte for byte', () async {
     final data = await rootBundle.load(qrAsset);
     final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     expect(bytes, File(qrAsset).readAsBytesSync());
     final sum = await Process.run('sha256sum', [qrAsset]);
-    expect('${sum.stdout}'.split(' ').first, 'bb09580b97591bc2af92c089a1de75d3727100e7d3d9550f197424f25445ab04');
+    expect('${sum.stdout}'.split(' ').first, '74acf859f3e336a6054bb54faf1e78dfdf1ebc3c9a9f7c542a67917ff2499bfb');
     final image = (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
     expect((image.width, image.height), (558, 781));
   });

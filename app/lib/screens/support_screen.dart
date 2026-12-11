@@ -43,7 +43,7 @@ class SupportScreen extends StatelessWidget {
           decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
           child: Row(spacing: 10, children: [
             BoardIcons.shield(size: 18, color: p.ink),
-            Expanded(child: Text('The only official QR is in this app and on our website.', style: sheetText(14, color: p.ink).copyWith(height: 1.4))),
+            Expanded(child: Text("The only official QR is in the BubbleLibre app and on the website's Support page. We never send it by chat.", style: sheetText(14, color: p.ink).copyWith(height: 1.4))),
           ]),
         ),
         const Eyebrow('Where your support goes', padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 8)),
@@ -86,7 +86,7 @@ class _QrCard extends StatelessWidget {
           border: Border.all(color: p.paper.computeLuminance() > .5 ? p.hairline : p.outline),
         ),
         child: Image.asset('assets/support/maribank-card.png',
-            width: width, height: width * 781 / 558, semanticLabel: 'MariBank QR Ph code for Max Tumaob Jr. Scan it with GCash, Maya or a bank app.'),
+            width: width, height: width * 781 / 558, semanticLabel: 'MariBank QR Ph code for Max. Scan it with GCash, Maya or a bank app.'),
       ),
     );
   }

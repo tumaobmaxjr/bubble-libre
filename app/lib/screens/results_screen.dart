@@ -535,7 +535,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       number: number,
       name: s.name,
       id: id,
-      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed) [if (say != 'Typed') 'typed', ?reason].join(', '), if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
+      say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed && (say != 'Typed' || reason != null)) [if (say != 'Typed') 'typed', ?reason].join(', '), if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
       actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
       end: [
         // the pills wrap onto a second line at big text

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:bubblelibre/app_state.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
-import 'package:flutter/material.dart' show Icons, Brightness, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
+import 'package:flutter/material.dart' show Icons, Brightness, SizedBox, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -433,6 +433,13 @@ void main() {
     await pumpScreen(tester, db, QuizzesScreen(today: today), brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/quizzes_screen_dark.png'));
+    // The beta look, for the website's /testers page: the pill beside the title, which stays whole.
+    await tester.pumpWidget(const SizedBox()); // a new scope: overrides can't change on a live one
+    for (final (b, name) in [(Brightness.light, 'quizzes_screen_beta'), (Brightness.dark, 'quizzes_screen_beta_dark')]) {
+      await pumpScreen(tester, db, QuizzesScreen(today: today), brightness: b, version: betaVersion);
+      expect(find.text('BETA'), findsOneWidget);
+      await expectLater(find.byType(QuizzesScreen), matchesGoldenFile('goldens/$name.png'));
+    }
 
     // Large system text: nothing overflows.
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;

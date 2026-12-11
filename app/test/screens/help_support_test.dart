@@ -36,7 +36,7 @@ const messageSaid = 'Message the developer, Max, on Messenger. $warning';
 const noBrowser = 'No browser could open it. Visit bubblelibre.vercel.app on any device.';
 const noMessenger = 'Nothing could open Messenger. Message Max at m.me/tumaobmaxjr from any device.';
 const intro = 'BubbleLibre is free, has no ads, and never will. It\'s made by one developer, Max. If it saves you time, buy him a coffee.';
-const qrSaid = 'MariBank QR Ph code for Max Tumaob Jr. Scan it with GCash, Maya or a bank app.';
+const qrSaid = 'MariBank QR Ph code for Max. Scan it with GCash, Maya or a bank app.';
 
 /// Each row of Settings that leaves the app: title, what a screen reader says, the URL, the snack bar.
 const rows = [
@@ -58,7 +58,7 @@ void main() {
   final faked = <Override>[appVersionProvider.overrideWith((ref) async => '1.2.0 (14)')];
 
   Future<void> pumpSettings(WidgetTester tester, {List<Override>? overrides, double height = 2000, Brightness brightness = Brightness.light}) =>
-      pumpScreen(tester, testDb(tester), const SettingsScreen(), height: height, overrides: overrides ?? faked, brightness: brightness);
+      pumpScreen(tester, testDb(tester), const SettingsScreen(), height: height, overrides: overrides ?? faked, brightness: brightness, version: null);
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -75,9 +75,9 @@ void main() {
     await pumpSettings(tester, height: 2200);
     final order = [
       'SAVE YOUR DATA',
-      '📱 On this phone',
+      'On this phone',
       'Not set. Tap to pick a folder.',
-      '☁️ In the cloud',
+      'In the cloud',
       'Not set. Tap to pick a folder in Google Drive.',
       "The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.",
       'Restore',
@@ -210,7 +210,7 @@ void main() {
       'Support BubbleLibre',
       intro,
       'Scan with GCash, Maya or any bank app. Every coffee counts.',
-      'The only official QR is in this app and on our website.',
+      "The only official QR is in the BubbleLibre app and on the website's Support page. We never send it by chat.",
       'WHERE YOUR SUPPORT GOES',
       'Maintenance',
       'Fixing bugs',
@@ -258,7 +258,7 @@ void main() {
   });
 
   testWidgets('on a 320-wide phone the pushed title wraps whole, never cut', (tester) async {
-    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000, width: 320, overrides: faked);
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000, width: 320, overrides: faked, version: null);
     await tap(tester, find.text('Support BubbleLibre'));
     final title = tester.renderObject<RenderParagraph>(
         find.descendant(of: find.byType(SupportScreen), matching: find.text('Support BubbleLibre')).first);
@@ -275,7 +275,7 @@ void main() {
   for (final dark in [false, true]) {
     testWidgets('Support screen golden${dark ? ', dark' : ''}', (tester) async {
       // pushed from Settings, so the golden has the back arrow
-      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1340, width: 390, overrides: faked, brightness: dark ? Brightness.dark : Brightness.light);
+      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1340, width: 390, overrides: faked, version: null, brightness: dark ? Brightness.dark : Brightness.light);
       // the list builds rows lazily, and Settings is longer than the screen: scroll the row clear of the bottom bar
       await tester.scrollUntilVisible(find.text('Support BubbleLibre'), 200, scrollable: find.byType(Scrollable).first);
       await tap(tester, find.text('Support BubbleLibre'));

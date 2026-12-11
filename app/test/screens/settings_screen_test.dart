@@ -146,7 +146,7 @@ void main() {
       'Exports show names and IDs. Staff only.',
       'BubbleLibre',
       'MORE WAYS',
-      'Version 1.0.0-beta.4 (1)',
+      'Version $stableVersion',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -173,6 +173,11 @@ void main() {
     await pumpScreen(tester, db, const SettingsScreen(), height: 2000, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen_dark.png'));
+    await tester.pumpWidget(const SizedBox()); // a new scope: overrides can't change on a live one
+    for (final (b, name) in [(Brightness.light, 'settings_screen_beta'), (Brightness.dark, 'settings_screen_beta_dark')]) {
+      await pumpScreen(tester, db, const SettingsScreen(), height: 2000, brightness: b, version: betaVersion);
+      await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/$name.png'));
+    }
   });
 
   testWidgets('Beep and Vibrate switch separately and can both be off', (tester) async {

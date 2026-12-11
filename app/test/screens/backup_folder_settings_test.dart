@@ -23,6 +23,9 @@ Future<void> untilIdle(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// A Restore row by what a screen reader hears: its date and its place.
+Finder backupRow(String said) => find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == said);
+
 void main() {
   setUpAll(loadBundledFont);
 
@@ -61,8 +64,8 @@ void main() {
   testWidgets('not set: both rows say so, with the note about the files', (tester) async {
     await open(tester);
     expect(find.text('Save your data'.toUpperCase()), findsOneWidget);
-    expect(find.text('📱 On this phone'), findsOneWidget);
-    expect(find.text('☁️ In the cloud'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
+    expect(find.text('In the cloud'), findsOneWidget);
     expect(find.text('Not set. Tap to pick a folder.'), findsOneWidget);
     expect(find.text('Not set. Tap to pick a folder in Google Drive.'), findsOneWidget);
     expect(find.text("The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app."), findsOneWidget);
@@ -72,7 +75,7 @@ void main() {
   testWidgets('rows: On this phone, In the cloud, Restore, then More ways with Share a backup file and Export gradebook', (tester) async {
     await open(tester);
     double y(String t) => tester.getTopLeft(find.text(t)).dy;
-    final order = ['📱 On this phone', '☁️ In the cloud', 'Restore', 'MORE WAYS', 'Share a backup file', 'Export gradebook'];
+    final order = ['On this phone', 'In the cloud', 'Restore', 'MORE WAYS', 'Share a backup file', 'Export gradebook'];
     for (var i = 1; i < order.length; i++) {
       expect(y(order[i]), greaterThan(y(order[i - 1])), reason: order[i]);
     }
@@ -82,7 +85,7 @@ void main() {
   testWidgets('after a folder backup the row says where, and Saved today', (tester) async {
     await open(tester, prefs: {...set, 'phone_last_saved_at': DateTime(2026, 12, 10, 13, 15).toIso8601String()});
     expect(find.text('Phone storage › Documents › BubbleLibre'), findsOneWidget);
-    expect(find.textContaining('✓ Saved '), findsOneWidget);
+    expect(find.textContaining('Saved '), findsOneWidget);
   });
 
   for (final dark in [false, true]) {
@@ -109,7 +112,7 @@ void main() {
     driveFolder();
     await open(tester, prefs: {...cloudSet, 'cloud_folder_lost': '1'});
     expect(find.text('Google Drive › BubbleLibre'), findsNothing); // lost: the saved name is shown instead
-    expect(find.text("⚠ Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
+    expect(find.text("Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
     expect(find.text('Not set. Tap to pick a folder.'), findsOneWidget); // the phone row is untouched
   });
 
@@ -154,7 +157,7 @@ void main() {
   testWidgets('picking a folder stores where it is and whether it is cloud', (tester) async {
     folder.pickResult = (uri: 'content://x', name: 'Documents');
     final db = await open(tester);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
     await untilIdle(tester);
     expect(await tester.runAsync(() => db.getPref('phone_folder_where')), 'Phone storage › Documents › BubbleLibre');
@@ -165,16 +168,16 @@ void main() {
     await open(tester, prefs: set);
     autoSaving.value = true;
     await tester.pump();
-    expect(find.text('↻ Saving…'), findsOneWidget);
+    expect(find.text('Saving…'), findsOneWidget);
     autoSaving.value = false;
     await tester.pump();
-    expect(find.text('↻ Saving…'), findsNothing);
+    expect(find.text('Saving…'), findsNothing);
   });
 
   testWidgets('picking on the phone row saves the folder, shows its name and backs up', (tester) async {
     folder.pickResult = (uri: 'content://x', name: 'Documents');
     final db = await open(tester, prefs: {'phone_folder_lost': '1'});
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2))); // the backup it starts does real file work
     await untilIdle(tester);
     expect(find.textContaining('Documents'), findsOneWidget);
@@ -187,7 +190,7 @@ void main() {
     folder.pickResult = (uri: 'content://c', name: 'BubbleLibre');
     final drive = driveFolder();
     final db = await open(tester, prefs: set);
-    await tester.tap(find.text('☁️ In the cloud'));
+    await tester.tap(find.text('In the cloud'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
     await untilIdle(tester);
     expect(await tester.runAsync(() => db.getPref('cloud_folder_uri')), 'content://c');
@@ -200,7 +203,7 @@ void main() {
     folder.pickResult = (uri: 'content://p2', name: 'Documents');
     driveFolder();
     final db = await open(tester, prefs: cloudSet);
-    await tester.tap(find.text('☁️ In the cloud'));
+    await tester.tap(find.text('In the cloud'));
     await settle(tester);
     await tester.tap(find.text('Pick another folder'));
     await settle(tester);
@@ -214,7 +217,7 @@ void main() {
     folder.pickResult = (uri: 'content://c', name: 'BubbleLibre'); // the cloud row's own folder, picked for the phone row
     final drive = driveFolder();
     final db = await open(tester, prefs: cloudSet);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     expect(find.text(cloudOnly), findsOneWidget);
     expect(drive.released, isEmpty);
@@ -227,7 +230,7 @@ void main() {
     folder.pickResult = (uri: 'content://c2', name: 'BubbleLibre');
     folder.others['content://c2'] = FakeBackupFolder()..described = (where: 'Google Drive › BubbleLibre', cloud: true);
     final db = await open(tester);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     expect(find.text(cloudOnly), findsOneWidget);
     expect(await tester.runAsync(() => db.getPref('phone_folder_uri')), isNull);
@@ -238,7 +241,7 @@ void main() {
     final db = await open(tester, prefs: set);
     for (final e in <Object>[const FolderLost(), PlatformException(code: 'io')]) {
       folder.pickThrows = e;
-      await tester.tap(find.text('📱 On this phone'));
+      await tester.tap(find.text('On this phone'));
       await settle(tester);
       await tester.tap(find.text('Pick another folder'));
       await settle(tester);
@@ -252,7 +255,7 @@ void main() {
   testWidgets('changing folder releases the old one and backs up now, with no new sheets', (tester) async {
     folder.pickResult = (uri: 'content://y', name: 'Other');
     final db = await open(tester, prefs: set);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Pick another folder'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
@@ -264,14 +267,14 @@ void main() {
 
   testWidgets('Open folder asks for the place\'s folder, and says so when nothing can show it', (tester) async {
     await open(tester, prefs: set);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Open folder'));
     await settle(tester);
     expect(folder.opened, ['content://x']);
     expect(find.textContaining("Couldn't open"), findsNothing);
     folder.openResult = 'none';
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Open folder'));
     await settle(tester);
@@ -281,7 +284,7 @@ void main() {
   testWidgets('Open folder on a lost folder marks it lost', (tester) async {
     folder.lost = true;
     final db = await open(tester, prefs: set);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Open folder'));
     await settle(tester);
@@ -298,7 +301,7 @@ void main() {
       await db.addSheet(quizId: quiz, classListId: cls, studentRowId: ana, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', photo: Uint8List(8));
     });
     await open(tester, onDb: db, prefs: set);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     expect(find.text('Save now'), findsOneWidget);
     await tester.tap(find.text('Save now'));
@@ -311,16 +314,16 @@ void main() {
   testWidgets('Save now on a lost folder says to pick it again', (tester) async {
     folder.lost = true;
     await open(tester, prefs: {...set, 'phone_folder_error': '1'});
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Save now'));
     await untilIdle(tester);
-    expect(find.text('Folder not found. Pick it again.'), findsOneWidget);
+    expect(find.text('The folder on this phone was not found. Pick it again.'), findsOneWidget);
   });
 
   testWidgets('Save now: absent when nothing is unsaved; busy lock says so', (tester) async {
     final db = await open(tester, prefs: set);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     expect(find.text('Save now'), findsNothing);
     await tester.tapAt(const Offset(5, 5));
@@ -328,7 +331,7 @@ void main() {
     await tester.runAsync(() => db.setPref('phone_folder_error', '1'));
     final held = Completer<void>();
     unawaited(runExclusive(() => held.future));
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Save now'));
     await settle(tester);
@@ -341,7 +344,7 @@ void main() {
   testWidgets('Turn off clears that place only and releases its folder', (tester) async {
     final drive = driveFolder();
     final db = await open(tester, prefs: {...set, ...cloudSet, 'cloud_folder_where': 'Google Drive › BubbleLibre', 'cloud_folder_cloud': '1', 'cloud_last_saved_at': DateTime(2026, 12, 10).toIso8601String()});
-    await tester.tap(find.text('☁️ In the cloud'));
+    await tester.tap(find.text('In the cloud'));
     await settle(tester);
     await tester.tap(find.text('Turn off'));
     await settle(tester);
@@ -356,7 +359,7 @@ void main() {
 
   testWidgets('lost: says to pick it again', (tester) async {
     await open(tester, prefs: {...set, 'phone_folder_lost': '1'});
-    expect(find.text("⚠ Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
+    expect(find.text("Couldn't save. Folder not found. Tap to pick again."), findsOneWidget);
   });
 
   testWidgets("picking a folder that already has the teacher's own Gradebook.xlsx keeps it, then writes ours", (tester) async {
@@ -371,7 +374,7 @@ void main() {
     });
     // left over from a folder used before: none of it belongs to the new one
     await open(tester, onDb: db, prefs: {'phone_writing': 'Gradebook.xlsx', 'phone_gradebook_written': '3:1'});
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
     await untilIdle(tester);
     final kept = folder.files['']!.keys.where((n) => n.startsWith('Gradebook (your edits, ')).single;
@@ -388,7 +391,7 @@ void main() {
       'phone_gradebook_edits_on': DateTime.now().toIso8601String(),
     });
     expect(find.textContaining('was edited outside the app'), findsOneWidget);
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     expect(await tester.runAsync(() => db.getPref('phone_gradebook_edits_kept')), isNull);
     expect(await tester.runAsync(() => db.getPref('phone_gradebook_edits_on')), isNull);
@@ -402,7 +405,7 @@ void main() {
     final db = await open(tester);
     final held = Completer<void>();
     unawaited(runExclusive(() => held.future));
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await untilIdle(tester);
     expect(folder.files, isEmpty);
     expect(await tester.runAsync(() => db.getPref('phone_folder_error')), '1');
@@ -414,7 +417,7 @@ void main() {
     final db = await open(tester, prefs: set);
     final held = Completer<void>();
     unawaited(runExclusive(() => held.future));
-    await tester.tap(find.text('📱 On this phone'));
+    await tester.tap(find.text('On this phone'));
     await settle(tester);
     await tester.tap(find.text('Turn off'));
     await settle(tester);
@@ -441,13 +444,13 @@ void main() {
     await open(tester, prefs: {...set, ...cloudSet});
     await tester.tap(find.text('Restore'));
     await settle(tester);
-    expect(find.text('☁️ Dec 10, 2026'), findsOneWidget);
-    expect(find.text('📱 Dec 9, 2026'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('☁️ Dec 10, 2026')).dy, lessThan(tester.getTopLeft(find.text('📱 Dec 9, 2026')).dy));
+    expect(backupRow('Dec 10, 2026, in the cloud'), findsOneWidget);
+    expect(backupRow('Dec 9, 2026, on this phone'), findsOneWidget);
+    expect(tester.getTopLeft(backupRow('Dec 10, 2026, in the cloud')).dy, lessThan(tester.getTopLeft(backupRow('Dec 9, 2026, on this phone')).dy));
     expect(find.text('Choose another file'), findsOneWidget);
     expect(find.textContaining('partial'), findsNothing);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/restore_sheet.png'));
-    await tester.tap(find.text('☁️ Dec 10, 2026'));
+    await tester.tap(backupRow('Dec 10, 2026, in the cloud'));
     await untilIdle(tester);
     final drive = folder.others['content://c']!;
     expect(drive.copyOuts.single.name, names[1]);
@@ -462,7 +465,7 @@ void main() {
     await open(tester, prefs: {...set, ...cloudSet});
     await tester.tap(find.text('Restore'));
     await settle(tester);
-    expect(tester.getTopLeft(find.text('📱 Dec 10, 2026')).dy, lessThan(tester.getTopLeft(find.text('☁️ Dec 10, 2026')).dy));
+    expect(tester.getTopLeft(backupRow('Dec 10, 2026, on this phone')).dy, lessThan(tester.getTopLeft(backupRow('Dec 10, 2026, in the cloud')).dy));
     await tester.tap(find.text('Choose another file'));
     await untilIdle(tester);
   });
@@ -473,7 +476,7 @@ void main() {
     await open(tester, prefs: {...set, ...cloudSet, 'cloud_folder_lost': '1'});
     await tester.tap(find.text('Restore'));
     await settle(tester);
-    expect(find.text('📱 Dec 9, 2026'), findsOneWidget);
+    expect(backupRow('Dec 9, 2026, on this phone'), findsOneWidget);
     expect(find.textContaining('Dec 10'), findsNothing);
     await tester.tap(find.text('Choose another file')); // ends the restore, which holds the lock
     await untilIdle(tester);
@@ -485,7 +488,7 @@ void main() {
     await tester.tap(find.text('Restore'));
     await settle(tester);
     folder.lost = true;
-    await tester.tap(find.text('📱 Dec 10, 2026'));
+    await tester.tap(backupRow('Dec 10, 2026, on this phone'));
     await untilIdle(tester);
     expect(find.textContaining('Folder not found'), findsWidgets);
     expect(await tester.runAsync(() => db.getPref('phone_folder_lost')), '1');
@@ -497,7 +500,7 @@ void main() {
     await tester.tap(find.text('Restore'));
     await settle(tester);
     folder.ioError = true;
-    await tester.tap(find.text('📱 Dec 10, 2026'));
+    await tester.tap(backupRow('Dec 10, 2026, on this phone'));
     await untilIdle(tester);
     expect(find.text('Could not open that backup. Try again.'), findsOneWidget);
   });
