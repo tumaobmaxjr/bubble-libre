@@ -2,16 +2,26 @@
 
 ## Branches
 
-- `main` is production: what is on Google Play.
-- `dev` is testing: tester APKs come from it.
-- Work happens on a feature branch, which opens a PR into `dev`. A release is a PR from `dev` into `main`.
+- `main` is exactly what is on Google Play, in a test track or in production. Every Play build is made from a tag on
+  `main`.
+- `dev` is where work happens. The owner's `-beta.N` builds come from it.
+- Work happens on a feature branch, merged into `dev`. A Play version is a merge from `dev` into `main`.
 - A fix for production that cannot wait for the next beta: a `hotfix/…` branch off `main`, a PR back into `main`, the
   patch number up (`1.0.0` to `1.0.1`), tagged `v1.0.1`. Then merge `main` into `dev` so the fix is not lost.
 
 ## Versions
 
-- `version:` in `app/pubspec.yaml` holds the version people see, such as `1.1.0`. Tester builds use `1.1.0-beta.1`,
-  `1.1.0-beta.2`, and so on.
+- `version:` in `app/pubspec.yaml` holds the version people see, such as `1.1.0`.
+- **Two kinds of build (owner, 2026-12-13), the usual Google Play way:**
+
+  | Build | For whom | How it gets there |
+  |---|---|---|
+  | `1.1.0-beta.N`, from `dev` | the owner, and people the owner wants to show work in progress | an APK the owner sends; once Play is open, the Play **internal test** track |
+  | `1.1.0`, `1.1.0`→`1.1.1`…, from `main` | the closed-test testers, then everyone | the Play **closed test**; once it passes, the **same build is promoted** to production |
+
+  A `-beta` build says Beta on its icon and name, and never goes to the closed test or production. A Play build has a
+  plain version, so the build testers tried is the build everyone gets: nothing is built again for production. A bug
+  found in the closed test is fixed on `dev` and goes out as the next patch (`1.1.0` to `1.1.1`).
 - The versionCode comes from the version, by `app/tool/version_code.sh`:
   `MAJOR*1000000 + MINOR*10000 + PATCH*100 + (N for -beta.N, 99 for stable)`.
 
@@ -59,41 +69,49 @@ Without `key.properties`, release builds fall back to the debug key. That is fin
 
 ## Steps
 
-1. On `dev`, update `version:` in `app/pubspec.yaml` and move the `Unreleased` part of `CHANGELOG.md` under the new
-   version and today's date.
-2. Open a PR from `dev` into `main`. Merge it once CI passes and the build has been tried on a real phone.
+**A `-beta.N` build** (owner and acquaintances): on `dev`, set `version:` to the next `-beta.N`, build with
+`app/tool/release.sh`, and install it on the owner's phone or give the APK. No tag, no GitHub release, no website
+issue: it is not on Play.
+
+**A Play version** (closed test, then production):
+
+1. On `dev`, set `version:` in `app/pubspec.yaml` to the plain version and move the changes in `CHANGELOG.md` under it
+   with today's date.
+2. Merge `dev` into `main` with the owner's go, once CI passes and the build has been tried on a real phone.
 3. Tag it: `git tag v1.1.0 main && git push origin v1.1.0`.
-4. Build: `app/tool/release.sh` (needs flutter on PATH). It writes to `~/bubblelibre-releases/`:
+4. Build from the tag: `app/tool/release.sh` (needs flutter on PATH). It writes to `~/bubblelibre-releases/`:
    - `bubblelibre-<version>.aab` for Google Play;
-   - `bubblelibre-<version>-arm64-v8a.apk` for most phones, and `-armeabi-v7a.apk` for old ones, for testers.
-5. Upload the AAB in Play Console (the closed test track first).
-6. Attach the APKs and the AAB to a GitHub release in this private repo (a pre-release for a beta). Until the Play
-   closed test exists, the owner sends the APK to each tester; after that, testers join through Play (a Google Group,
-   then the opt-in link). No APK goes on the website, which offers only Google Play (owner, 2026-12-10).
-7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part.
+   - `bubblelibre-<version>-arm64-v8a.apk` and `-armeabi-v7a.apk`, kept with the release.
+5. The owner uploads the AAB in Play Console to the **closed test** track.
+6. Attach the APKs and the AAB to a GitHub release (not a pre-release) in this private repo. No APK goes on the
+   website, which offers only Google Play (owner, 2026-12-10).
+7. When the closed test passes, the owner **promotes that same build** to production in Play Console. Only then open an
+   issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part: the website shows what is in
+   production, nothing newer.
 
 ## How a version moves
 
 ```
-dev                                             main
-1.0.0-beta.2 ──► Play closed test (testers; updates reach them by themselves)
-1.0.0-beta.3 ──► (a fix: a new beta to the same testers)
-     │  passes "Ready for stable"?
+dev                          main                      Google Play
+1.0.0-beta.6, beta.7…  ──► (owner's phone, acquaintances, Play internal test)
+     │  ready for testers?
      ▼
-PR dev → main ─────────────────────────────────► 1.0.0 (no "-beta") ──► Play production (everyone)
+merge dev → main ──────────► v1.0.0 ──► AAB ──► closed test (12+ testers)
+                                                    │  a bug? fix on dev → v1.0.1 → closed test again
+                                                    │  passes "Ready for production"?
+                                                    ▼
+                                         promote the same build ──► production (everyone)
 ```
 
-- A beta build says Beta on its icon and name, so production gets its own build: the same code with the plain
-  version (1.0.0). `main` always equals what is in production.
 - Google's 12 testers × 14 days is needed once, before the first production release. After that, each version still
-  gets a beta first, sized to the change: a small fix 0–2 days, a new feature about a week, anything touching how
-  sheets are read or saved 1–2 weeks with the full eval gate passing.
-- Claude judges "ready for stable" against the list below and says so with the evidence; the owner gives the go for
-  the merge, the tag and the Play upload.
+  spends time in the closed test, sized to the change: a small fix 0–2 days, a new feature about a week, anything
+  touching how sheets are read or saved 1–2 weeks with the full eval gate passing.
+- Claude judges "ready for production" against the list below and says so with the evidence; the owner gives the go
+  for the merge, the tag, the Play upload and the promotion.
 
-## Ready for stable (1.0.0)
+## Ready for production (1.0.0)
 
-A beta becomes the stable 1.0.0 only when every box is ticked. It is tracked in the GitHub milestone "1.0.0". Any
+A closed-test build is promoted to production only when every box is ticked. It is tracked in the GitHub milestone "1.0.0". Any
 issue labelled `blocker` stops it.
 
 1. **Google Play:** 12 testers opted in to the closed test for 14 days in a row.
@@ -102,7 +120,7 @@ issue labelled `blocker` stops it.
    - Real classroom use: 5 teachers × 2 quizzes each, with no wrong score that went unnoticed. A sheet that can't be
      read goes to "To check", never to a wrong score.
 3. **No lost data:**
-   - Updating from the newest beta to the stable build installs over it and keeps the data.
+   - Updating from the newest `-beta` to the Play build installs over it and keeps the data.
    - Backup and restore are tried on 2 or more phones, including a move to a new phone.
    - No tester lost data during the 14 days.
 4. **No crashes, on many phones:**
