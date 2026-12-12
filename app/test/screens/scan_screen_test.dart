@@ -268,12 +268,14 @@ void main() {
       final db = testDb(tester);
       final (quiz, list) = await seedClassQuiz(tester, db);
       final engine = _HeldEngine();
+      final photo = (await tester.runAsync(() => File('test/screens/assets/sheet_page.png').readAsBytes()))!;
       await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
         scanFeedbackProvider.overrideWithValue(FakeFeedback()),
         engineProvider.overrideWithValue(engine),
-        captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList(_png))),
-        pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList(_png)),
+        captureProvider.overrideWithValue(() async => FakeCaptureSource(photo)),
+        pickPhotoProvider.overrideWithValue(() async => photo),
       ]);
+      final cached = ResizeImage(MemoryImage(photo), width: 1080);
       await tester.tap(find.byTooltip(fit == BoxFit.cover ? 'Take the photo now' : 'Scan a photo from your phone'));
       for (var i = 0; i < 3; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -284,10 +286,14 @@ void main() {
       expect(tester.widget<Image>(frozen).fit, fit);
       expect(find.text('Reading…'), findsOneWidget);
       expect(find.byKey(const Key('sheet-guide')), findsNothing); // the paper on screen is what counts
+      await settleImages(tester);
+      final key = (await tester.runAsync(() => cached.obtainKey(ImageConfiguration.empty)))!;
+      expect(imageCache.statusForKey(key).tracked, isTrue);
       engine.done.complete(outcome('004217', {'q1': 'A'}));
       await settle(tester);
       expect(frozen, findsNothing);
       expect(find.text('Reading…'), findsNothing);
+      expect(imageCache.statusForKey(key).tracked, isFalse); // no photo outlives its read (ADR-0006)
     });
   }
 
@@ -932,14 +938,6 @@ class _RecordingEngine implements Engine {
     return result();
   }
 }
-
-/// A 1 x 1 PNG, for a photo the screen can show.
-const _png = [
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
-  0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0x3F, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0x00, 0x00, 0x00,
-  0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-];
 
 /// Reads one photo when the test says so.
 class _HeldEngine implements Engine {

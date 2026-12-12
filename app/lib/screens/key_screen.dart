@@ -592,6 +592,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
 
   /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.
   Future<bool> _shoot(Future<Uint8List> photo, {BoxFit fit = BoxFit.cover}) async {
+    var read = false;
     setState(() {
       _busy = true;
       _banner = null;
@@ -606,6 +607,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
         });
       }
       final outcome = await ref.read(engineProvider).scan(bytes, {widget.template.id: widget.template});
+      read = true; // the frozen key stays on screen while the route closes
       if (mounted) Navigator.pop(context, outcome);
       return true;
     } on QuizNotOnPhone {
@@ -623,7 +625,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _frozen = null;
+          if (!read) _frozen = null;
         });
       }
     }

@@ -175,6 +175,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         setState(() {
           _frozen = bytes;
           _frozenFit = fit;
+          _flightFor = null; // the last sheet's paper must not cover this one
         });
       }
       final outcome = await ref.read(engineProvider).scan(bytes, await allTemplates(db));

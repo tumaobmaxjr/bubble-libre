@@ -204,7 +204,7 @@ class _CameraPaneState extends State<CameraPane> {
                   fit: StackFit.expand,
                   children: [
                     if (source != null && off == null) source.preview(),
-                    if (widget.frozen case final photo? when off == null) _Frozen(photo, widget.frozenFit),
+                    if (widget.frozen case final photo? when off == null) _Frozen(photo, widget.frozenFit, key: ObjectKey(photo)), // a new photo flashes again
                     if (off != null)
                       SafeArea(
                         bottom: false,
@@ -605,21 +605,33 @@ class _HintPill extends StatelessWidget {
   }
 }
 
-/// The photo being read, over the camera, with a white flash that fades in 0.2 s (none when animations are off).
-class _Frozen extends StatelessWidget {
-  const _Frozen(this.photo, this.fit);
+/// The photo being read, over the camera, with a white flash that fades in 0.2 s (none when animations are off). Its
+/// decoded copy leaves the image cache when it goes, so no photo outlives its read (ADR-0006).
+class _Frozen extends StatefulWidget {
+  const _Frozen(this.photo, this.fit, {super.key});
   final Uint8List photo;
   final BoxFit fit;
 
   @override
+  State<_Frozen> createState() => _FrozenState();
+}
+
+class _FrozenState extends State<_Frozen> {
+  late final _image = ResizeImage(MemoryImage(widget.photo), width: 1080);
+
+  @override
+  void dispose() {
+    _image.evict();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ExcludeSemantics(
         child: Stack(fit: StackFit.expand, children: [
-          ColoredBox(color: cameraBlack),
-          Image.memory(photo,
-              key: const Key('frozen-photo'), fit: fit, cacheWidth: 1080, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          const ColoredBox(color: cameraBlack),
+          Image(image: _image, key: const Key('frozen-photo'), fit: widget.fit, errorBuilder: (_, _, _) => const SizedBox.shrink()),
           if (!MediaQuery.disableAnimationsOf(context))
             TweenAnimationBuilder(
-              key: ObjectKey(photo), // a new photo flashes again
               tween: Tween(begin: .7, end: 0.0),
               duration: const Duration(milliseconds: 200),
               builder: (context, a, _) => IgnorePointer(child: ColoredBox(color: Colors.white.withValues(alpha: a))),
