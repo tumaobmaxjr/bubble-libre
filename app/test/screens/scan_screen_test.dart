@@ -217,6 +217,37 @@ void main() {
     expect(engine.images, isEmpty);
   });
 
+  testWidgets('a photo the picker cannot give says so, and the buttons work again', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      ...scanOverrides([]),
+      pickPhotoProvider.overrideWithValue(() async => throw Exception('already_active')),
+    ]);
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await settle(tester);
+    expect(find.text("Couldn't open that photo. Pick it again, or take a photo instead."), findsOneWidget);
+    final pick = find.ancestor(of: find.byTooltip('Scan a photo from your phone'), matching: find.byType(IconButton));
+    expect(tester.widget<IconButton>(pick).onPressed, isNotNull);
+  });
+
+  testWidgets('while the photo picker is open the screen is busy: no second pick, no shot', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final picked = Completer<Uint8List?>();
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      ...scanOverrides([() => outcome('004217', {'q1': 'A'})]),
+      pickPhotoProvider.overrideWithValue(() => picked.future),
+    ]);
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await tester.pump();
+    final pick = find.ancestor(of: find.byTooltip('Scan a photo from your phone'), matching: find.byType(IconButton));
+    expect(tester.widget<IconButton>(pick).onPressed, isNull);
+    picked.complete(null);
+    await settle(tester);
+    expect(tester.widget<IconButton>(pick).onPressed, isNotNull);
+  });
+
   testWidgets('a photo that is not a sheet gets the same refusal card as a shot', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

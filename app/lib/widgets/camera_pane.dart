@@ -11,6 +11,9 @@ import '../theme.dart';
 import 'board_icons.dart';
 import 'found_corners.dart';
 
+/// The photo picker failed (a second picker, or a photo that can't be downloaded).
+const pickFailed = "Couldn't open that photo. Pick it again, or take a photo instead.";
+
 /// What sits on the camera picture: the top row's buttons and pill.
 const cameraScrim = Color(0xB80D0F10);
 

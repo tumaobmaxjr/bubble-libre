@@ -80,6 +80,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<CaptureSource>? _source;
   Template? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
+  var _picking = false; // the photo picker is open
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
@@ -154,7 +155,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       autoScan(
         source,
         active: active,
-        busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
+        busy: () => _busy || _picking || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
         scan: (photo) => _scan(photo, auto: true),
       );
 
@@ -186,10 +187,25 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
-  /// Reads a sheet photo already on the phone, as if the shutter took it.
+  /// Reads a sheet photo already on the phone, as if the shutter took it. While the picker is open the screen is busy,
+  /// so the camera takes no sheet of its own and the button can't open a second picker.
   Future<void> _pickPhoto() async {
-    final photo = await ref.read(pickPhotoProvider)();
-    if (photo != null && mounted) await _scan(Future.value(photo));
+    setState(() {
+      _picking = true;
+      _banner = null;
+    });
+    Uint8List? photo;
+    try {
+      photo = await ref.read(pickPhotoProvider)();
+    } catch (_) {
+      _banner = pickFailed;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+    if (photo == null || !mounted) return;
+    // a shot the camera took just before the tap is still being read, or its card asks something
+    if (_busy || _flow.waiting) return setState(() => _banner = 'Finish the sheet on screen first, then pick the photo again.');
+    await _scan(Future.value(photo));
   }
 
   @override
@@ -206,7 +222,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         onShutter: _shutter,
         onPickPhoto: _pickPhoto,
         onRetry: () => setState(_open),
-        busy: _busy || _flow.waiting,
+        busy: _busy || _picking || _flow.waiting,
         banner: _banner,
         leading: IconButton(
           tooltip: 'Stop scanning',
