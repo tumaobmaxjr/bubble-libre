@@ -210,7 +210,7 @@ void main() {
       'Support BubbleLibre',
       intro,
       'Scan with GCash, Maya or any bank app. Every coffee counts.',
-      "The only official QR is in the BubbleLibre app and on the website's Support page. We never send it by chat.",
+      "The only official QR is in the BubbleLibre app and on the website's Support page. We never send it by chat. Before you pay, check that the receiver's name starts with Max and the bank is MariBank.",
       'WHERE YOUR SUPPORT GOES',
       'Maintenance',
       'Fixing bugs',
