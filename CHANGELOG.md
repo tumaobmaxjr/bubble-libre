@@ -3,6 +3,20 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.0-beta.5 - 2026-12-12
+
+### Changed
+
+- The Support screen covers most of the account name on the QR card, and says the official QR is never sent by
+  chat.
+- Settings and Restore show a phone or a cloud icon for each place, and icons for each saving status.
+- The Quizzes title is no longer cut short in test builds.
+- Save now says which folder was not found, so you know which one to pick again.
+
+### Fixed
+
+- Tapping Save twice in Type answers no longer opens two dialogs.
+
 ## 1.0.0-beta.4 - 2026-12-11
 
 ### Added
