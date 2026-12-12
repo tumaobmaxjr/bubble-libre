@@ -41,12 +41,19 @@ Future<List<int>> sheetPng() async => File('test/screens/assets/sheet_page.png')
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('a clean sheet flies into the count and is gone after 650 ms', (tester) async {
+  testWidgets('a clean sheet stays in the guide to be seen, then flies into the count and is gone after 1.3 s', (tester) async {
     final photo = (await tester.runAsync(sheetPng))!;
     await pumpScan(tester, [() => outcome('004217', {'q1': 'A'}, photo: photo)]);
     await shoot(tester);
     expect(find.byKey(_flight), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 700));
+    final paper = find.descendant(of: find.byKey(_flight), matching: find.byType(Image));
+    await tester.pump(const Duration(milliseconds: 300));
+    final shown = tester.getRect(paper);
+    await tester.pump(const Duration(milliseconds: 400)); // 700 ms: still where it was shown
+    expect(tester.getRect(paper), shown);
+    await tester.pump(const Duration(milliseconds: 300)); // 1 s: on its way
+    expect(tester.getRect(paper).height, lessThan(shown.height));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(find.byKey(_flight), findsNothing);
   });
@@ -87,7 +94,7 @@ void main() {
     expect(find.byKey(_tick), findsNothing);
   });
 
-  testWidgets('the flight never slows scanning: the 2nd sheet is read within 650 ms of the 1st Saved', (tester) async {
+  testWidgets('the flight never slows scanning: the 2nd sheet is read within 650 ms of the 1st Saved, mid-flight', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     scanQuizId = quiz;

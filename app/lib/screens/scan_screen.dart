@@ -81,6 +81,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Template? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
   var _picking = false; // the photo picker is open
+  Uint8List? _frozen; // the photo being read, shown over the camera
+  var _frozenFit = BoxFit.cover;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
@@ -161,14 +163,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused. An [auto] photo that is
   /// refused again, with the sheet never having left, is the gate retaking the same sheet: no second signal.
-  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false}) async {
+  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false, BoxFit fit = BoxFit.cover}) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
       final db = ref.read(dbProvider);
-      final outcome = await ref.read(engineProvider).scan(await photo, await allTemplates(db));
+      final bytes = await photo;
+      if (mounted) {
+        setState(() {
+          _frozen = bytes;
+          _frozenFit = fit;
+        });
+      }
+      final outcome = await ref.read(engineProvider).scan(bytes, await allTemplates(db));
       await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
@@ -177,7 +186,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _frozen = null;
+        });
+      }
     }
     return false;
   }
@@ -205,7 +219,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (photo == null || !mounted) return;
     // a shot the camera took just before the tap is still being read, or its card asks something
     if (_busy || _flow.waiting) return setState(() => _banner = 'Finish the sheet on screen first, then pick the photo again.');
-    await _scan(Future.value(photo));
+    await _scan(Future.value(photo), fit: BoxFit.contain);
   }
 
   @override
@@ -221,6 +235,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         guide: _guide,
         onShutter: _shutter,
         onPickPhoto: _pickPhoto,
+        frozen: _frozen,
+        frozenFit: _frozenFit,
         onRetry: () => setState(_open),
         busy: _busy || _picking || _flow.waiting,
         banner: _banner,

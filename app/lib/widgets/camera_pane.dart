@@ -14,6 +14,9 @@ import 'found_corners.dart';
 /// The photo picker failed (a second picker, or a photo that can't be downloaded).
 const pickFailed = "Couldn't open that photo. Pick it again, or take a photo instead.";
 
+/// A read corner on the guide: green, and thicker than an unread one, so the colour is never the only sign.
+const foundGreen = Color(0xFF5EE39A);
+
 /// What sits on the camera picture: the top row's buttons and pill.
 const cameraScrim = Color(0xB80D0F10);
 
@@ -34,6 +37,8 @@ class CameraPane extends StatefulWidget {
     this.guide,
     this.flight,
     this.onPickPhoto,
+    this.frozen,
+    this.frozenFit = BoxFit.cover,
   });
 
   final Future<CaptureSource> source;
@@ -41,6 +46,12 @@ class CameraPane extends StatefulWidget {
 
   /// Left of the shutter: read a sheet photo already on the phone. Null hides the button.
   final VoidCallback? onPickPhoto;
+
+  /// The photo being read: it covers the camera, with "Reading…", until the read ends. Kept only in memory (ADR-0006).
+  final Uint8List? frozen;
+
+  /// [BoxFit.cover] for a shot, as the preview showed it; [BoxFit.contain] for a picked photo, shown whole.
+  final BoxFit frozenFit;
 
   /// Opens the camera again, with a new [source]: Allow camera, Try again, and coming back to the app.
   final VoidCallback onRetry;
@@ -193,6 +204,7 @@ class _CameraPaneState extends State<CameraPane> {
                   fit: StackFit.expand,
                   children: [
                     if (source != null && off == null) source.preview(),
+                    if (widget.frozen case final photo? when off == null) _Frozen(photo, widget.frozenFit),
                     if (off != null)
                       SafeArea(
                         bottom: false,
@@ -220,9 +232,15 @@ class _CameraPaneState extends State<CameraPane> {
                           delegate: _CameraLayout(inset),
                           children: [
                             // a picture only: capture never looks at it
-                            LayoutId(id: _Slot.guide, child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide, _readings)))),
+                            // hidden while a photo is read: the frozen paper is what counts
+                            LayoutId(
+                                id: _Slot.guide,
+                                child: Offstage(
+                                    offstage: widget.frozen != null,
+                                    child: ExcludeSemantics(child: KeyedSubtree(key: _guideKey, child: _Guide(widget.guide, _readings))))),
                             // in the preview's own box (behind the system bars too), under the row and any card
-                            if (source != null) LayoutId(id: _Slot.found, child: FoundCorners(_readings, source)),
+                            if (source != null)
+                              LayoutId(id: _Slot.found, child: Offstage(offstage: widget.frozen != null, child: FoundCorners(_readings, source))),
                             // never shown: the room the tallest hints take, so no hint ever covers the guide
                             LayoutId(
                               id: _Slot.hint,
@@ -255,7 +273,7 @@ class _CameraPaneState extends State<CameraPane> {
                                           ],
                                         ),
                                       )
-                                    : _HintPill(_hint ?? 'Point at the sheet')),
+                                    : _HintPill(widget.frozen != null ? 'Reading…' : _hint ?? 'Point at the sheet')),
                           ),
                               ]),
                             ),
@@ -279,13 +297,26 @@ class _CameraPaneState extends State<CameraPane> {
                           alignment: Alignment.centerLeft,
                           child: widget.onPickPhoto == null
                               ? null
-                              : IconButton(
-                                  tooltip: 'Scan a photo from your phone',
-                                  style: IconButton.styleFrom(fixedSize: const Size(52, 52), backgroundColor: cameraScrim),
-                                  color: Colors.white,
-                                  icon: BoardIcons.image(size: 24, stroke: 2.2),
-                                  onPressed: widget.busy ? null : widget.onPickPhoto,
-                                ),
+                              : Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                                  IconButton(
+                                    tooltip: 'Scan a photo from your phone',
+                                    style: IconButton.styleFrom(
+                                      fixedSize: const Size(56, 56),
+                                      backgroundColor: Colors.white.withValues(alpha: .14),
+                                      disabledBackgroundColor: Colors.white.withValues(alpha: .06),
+                                      side: BorderSide(color: Colors.white.withValues(alpha: widget.busy ? .2 : .5), width: 1.5),
+                                    ),
+                                    color: Colors.white,
+                                    disabledColor: Colors.white38,
+                                    icon: BoardIcons.image(size: 26, stroke: 2.2),
+                                    onPressed: widget.busy ? null : widget.onPickPhoto,
+                                  ),
+                                  // the tooltip already names the button for a screen reader
+                                  ExcludeSemantics(
+                                    child: Text('Photos',
+                                        style: sheetText(12, weight: FontWeight.w700, color: widget.busy ? Colors.white38 : Colors.white70)),
+                                  ),
+                                ]),
                         ),
                       ),
                       Semantics(
@@ -456,14 +487,19 @@ class _Guide extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = sheet;
     if (t == null) {
-      const arm = BorderSide(color: Color(0xD9FFFFFF), width: 3);
       const round = Radius.circular(10);
-      return Stack(
+      return ValueListenableBuilder(
+        valueListenable: read,
+        builder: (context, found, _) => Stack(
         key: outline,
         fit: StackFit.expand,
         children: _corners((a) {
           final top = a.y < 0, left = a.x < 0;
+          final corner = top ? (left ? 0 : 1) : (left ? 3 : 2); // 0 TL, 1 TR, 2 BR, 3 BL
+          final seen = found.containsKey(corner);
+          final arm = seen ? const BorderSide(color: foundGreen, width: 5) : const BorderSide(color: Color(0xD9FFFFFF), width: 3);
           return Container(
+            key: seen ? Key('found-$corner') : null,
             width: 36,
             height: 36,
             decoration: BoxDecoration(
@@ -482,6 +518,7 @@ class _Guide extends StatelessWidget {
             ),
           );
         }),
+      ),
       );
     }
     return Center(
@@ -503,14 +540,17 @@ class _Guide extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       for (final MapEntry(key: corner, value: square) in t.markerSquaresMm().entries)
-                        if (!found.containsKey(corner))
-                          Positioned.fromRect(
-                            key: Key('target-$corner'),
-                            rect: Rect.fromPoints(square[0] * mm, square[2] * mm),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(border: Border.all(color: const Color(0xE6FFFFFF), width: 2.5), borderRadius: BorderRadius.circular(2)),
-                            ),
+                        Positioned.fromRect(
+                          key: Key(found.containsKey(corner) ? 'found-$corner' : 'target-$corner'),
+                          rect: Rect.fromPoints(square[0] * mm, square[2] * mm),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                                border: found.containsKey(corner)
+                                    ? Border.all(color: foundGreen, width: 4.5)
+                                    : Border.all(color: const Color(0xE6FFFFFF), width: 2.5),
+                                borderRadius: BorderRadius.circular(2)),
                           ),
+                        ),
                     ],
                   );
                 },
@@ -563,4 +603,27 @@ class _HintPill extends StatelessWidget {
     // 100 characters at text x2 are taller than the camera and would shrink the guide to nothing: cap this one pill at x1.5
     return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: Semantics(container: true, liveRegion: true, child: pill));
   }
+}
+
+/// The photo being read, over the camera, with a white flash that fades in 0.2 s (none when animations are off).
+class _Frozen extends StatelessWidget {
+  const _Frozen(this.photo, this.fit);
+  final Uint8List photo;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Stack(fit: StackFit.expand, children: [
+          ColoredBox(color: cameraBlack),
+          Image.memory(photo,
+              key: const Key('frozen-photo'), fit: fit, cacheWidth: 1080, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          if (!MediaQuery.disableAnimationsOf(context))
+            TweenAnimationBuilder(
+              key: ObjectKey(photo), // a new photo flashes again
+              tween: Tween(begin: .7, end: 0.0),
+              duration: const Duration(milliseconds: 200),
+              builder: (context, a, _) => IgnorePointer(child: ColoredBox(color: Colors.white.withValues(alpha: a))),
+            ),
+        ]),
+      );
 }

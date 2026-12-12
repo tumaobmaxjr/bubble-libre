@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -262,6 +263,55 @@ void main() {
     expect(find.text(refusalCopy(ScanReason.noSheet).$1), findsOneWidget);
   });
 
+  for (final (how, fit) in [('a shot', BoxFit.cover), ('a picked photo', BoxFit.contain)]) {
+    testWidgets('while $how is read the photo stays on screen with Reading…, then the camera is back', (tester) async {
+      final db = testDb(tester);
+      final (quiz, list) = await seedClassQuiz(tester, db);
+      final engine = _HeldEngine();
+      await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+        scanFeedbackProvider.overrideWithValue(FakeFeedback()),
+        engineProvider.overrideWithValue(engine),
+        captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List.fromList(_png))),
+        pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList(_png)),
+      ]);
+      await tester.tap(find.byTooltip(fit == BoxFit.cover ? 'Take the photo now' : 'Scan a photo from your phone'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      final frozen = find.byKey(const Key('frozen-photo'));
+      expect(frozen, findsOneWidget);
+      expect(tester.widget<Image>(frozen).fit, fit);
+      expect(find.text('Reading…'), findsOneWidget);
+      expect(find.byKey(const Key('sheet-guide')), findsNothing); // the paper on screen is what counts
+      engine.done.complete(outcome('004217', {'q1': 'A'}));
+      await settle(tester);
+      expect(frozen, findsNothing);
+      expect(find.text('Reading…'), findsNothing);
+    });
+  }
+
+  testWidgets('golden: a sheet being read', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final engine = _HeldEngine();
+    final photo = (await tester.runAsync(() => File('test/screens/assets/sheet_page.png').readAsBytes()))!;
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(FakeFeedback()),
+      engineProvider.overrideWithValue(engine),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(photo)),
+    ]);
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await settleImages(tester);
+    await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/scan_reading.png'));
+    engine.done.complete(outcome('004217', {'q1': 'A'}));
+    await settle(tester);
+  });
+
   testWidgets('the X stops scanning', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -306,16 +356,19 @@ void main() {
           () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 18 ? 'A' : 'B'}),
         ]));
     await tester.tap(find.byTooltip('Take the photo now'));
-    await settle(tester);
+    for (var i = 0; i < 5; i++) { // not settle(): it would wait out the 1.3 s flight, most of the card's time
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217 · Saved'), findsOneWidget);
     expect(find.text('20/20'), findsOneWidget);
     expect(find.text('answers read'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing); // 18 right would be 90%: a score is never shown here
     expect(find.text('18/20'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 500)); // settle() already used a little of the 1.5 s
+    await tester.pump(const Duration(milliseconds: 1000));
     expect(find.text('004217 · Saved'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 1000));
     expect(find.text('004217 · Saved'), findsNothing);
     handle.dispose();
   });
@@ -878,4 +931,20 @@ class _RecordingEngine implements Engine {
     images.add(image.toList());
     return result();
   }
+}
+
+/// A 1 x 1 PNG, for a photo the screen can show.
+const _png = [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
+  0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0x3F, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0x00, 0x00, 0x00,
+  0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+/// Reads one photo when the test says so.
+class _HeldEngine implements Engine {
+  final done = Completer<ScanOutcome>();
+
+  @override
+  Future<ScanOutcome> scan(Uint8List image, Map<int, Template> templates) => done.future;
 }

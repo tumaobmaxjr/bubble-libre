@@ -5,18 +5,19 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 
-/// The sheet just saved (the straightened photo the app keeps) flying from the guide into the counter: 650 ms,
+/// The sheet just saved (the straightened photo the app keeps), shown in the guide to be seen, then flying into the
+/// counter: 1.3 s (capture-feel spec, 3),
 /// camera colours. Decoration only: the Saved card says "saved", so a missing photo flies as the check disc alone.
 /// [from] and [to] are rects in the flight's own coordinates; [to] is read every frame, as the counter may still move.
 class SavedFlight extends StatefulWidget {
   const SavedFlight({super.key, required this.photo, required this.from, required this.to, this.onLand, required this.onDone});
 
-  static const duration = Duration(milliseconds: 650);
+  static const duration = Duration(milliseconds: 1300);
   final Uint8List? photo;
   final Rect from;
   final Rect Function() to;
 
-  /// The sheet reached the number (570 ms): time for its bump.
+  /// The sheet reached the number (1250 ms): time for its bump.
   final VoidCallback? onLand;
   final VoidCallback onDone;
 
@@ -34,7 +35,7 @@ class _SavedFlightState extends State<SavedFlight> with SingleTickerProviderStat
   var _landed = false;
 
   void _onTick() {
-    if (!_landed && _c.value * 650 >= 570) {
+    if (!_landed && _c.value * 1300 >= 1250) {
       _landed = true;
       widget.onLand?.call();
     }
@@ -56,16 +57,16 @@ class _SavedFlightState extends State<SavedFlight> with SingleTickerProviderStat
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
-            final ms = _c.value * 650;
-            final fly = Curves.easeInCubic.transform(_span(ms, 270, 570));
+            final ms = _c.value * 1300;
+            final fly = Curves.easeInOutCubic.transform(_span(ms, 800, 1250));
             final target = widget.to();
             final aspect = widget.from.width / widget.from.height;
             final end = Rect.fromCenter(center: target.center, width: 28 * aspect, height: 28);
             final rect = Rect.lerp(widget.from, end, fly)!;
-            final opacity = ms < 270
-                ? _span(ms, 0, 120)
-                : ms < 570 ? 1 - .4 * fly : .6 * (1 - _span(ms, 570, 650));
-            final pop = Curves.easeOutBack.transform(_span(ms, 0, 120));
+            final opacity = ms < 800
+                ? _span(ms, 0, 150)
+                : ms < 1250 ? 1 - .4 * fly : .6 * (1 - _span(ms, 1250, 1300));
+            final pop = Curves.easeOutBack.transform(_span(ms, 0, 150));
             final disc = 48 * (0.6 + 0.4 * pop) * (rect.height / widget.from.height).clamp(0.3, 1.0);
             return Stack(key: const Key('saved-flight'), clipBehavior: Clip.none, children: [
               Positioned.fromRect(
