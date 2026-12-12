@@ -85,9 +85,9 @@ issue: it is not on Play.
 5. The owner uploads the AAB in Play Console to the **closed test** track.
 6. Attach the APKs and the AAB to a GitHub release (not a pre-release) in this private repo. No APK goes on the
    website, which offers only Google Play (owner, 2026-12-10).
-7. When the closed test passes, the owner **promotes that same build** to production in Play Console. Only then open an
-   issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part: the website shows what is in
-   production, nothing newer.
+7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part and the goldens touched:
+   the website describes the app on `main`, nothing newer (owner, 2026-12-13).
+8. When the closed test passes, the owner **promotes that same build** to production in Play Console.
 
 ## How a version moves
 
