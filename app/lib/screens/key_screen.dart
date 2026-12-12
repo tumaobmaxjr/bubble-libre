@@ -622,6 +622,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
           source: _source,
           guide: widget.template,
           onShutter: _shutter,
+          onPickPhoto: _pickPhoto,
           onRetry: () => setState(_open),
           busy: _busy,
           banner: _banner,
@@ -630,6 +631,12 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _shoot(_source.then((s) => s.takeNow()))) (await _source).rearm();
+  }
+
+  /// Reads a key photo already on the phone, as if the shutter took it.
+  Future<void> _pickPhoto() async {
+    final photo = await ref.read(pickPhotoProvider)();
+    if (photo != null && mounted) await _shoot(Future.value(photo));
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/engine/phone/capture_gate.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/widgets/camera_pane.dart';
+import 'package:bubblelibre/widgets/scan_cards.dart' show refusalCopy;
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/engine/capture.dart';
@@ -178,6 +179,56 @@ void main() {
     await settle(tester);
     expect(find.text('0 / 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a photo from the phone is read like a shot: the picked bytes go to the engine and the sheet is saved', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final engine = _RecordingEngine(() => outcome('004217', {'q1': 'A'}));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(FakeFeedback()),
+      engineProvider.overrideWithValue(engine),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0))),
+      pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([9, 8, 7])),
+    ]);
+    final handle = tester.ensureSemantics();
+    expect(tester.getSemantics(find.byTooltip('Scan a photo from your phone')),
+        isSemantics(tooltip: 'Scan a photo from your phone', isButton: true, isEnabled: true));
+    handle.dispose();
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await settle(tester);
+    expect(engine.images.single, [9, 8, 7]);
+    expect(find.text('Reyes, Ana'), findsOneWidget);
+    expect((await savedResponses(tester, db, quiz)).single['student_id'], '004217');
+  });
+
+  testWidgets('cancelling the photo picker reads nothing', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final engine = _RecordingEngine(() => outcome('004217', {'q1': 'A'}));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      scanFeedbackProvider.overrideWithValue(FakeFeedback()),
+      engineProvider.overrideWithValue(engine),
+      captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0))),
+      pickPhotoProvider.overrideWithValue(() async => null),
+    ]);
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await settle(tester);
+    expect(engine.images, isEmpty);
+  });
+
+  testWidgets('a photo that is not a sheet gets the same refusal card as a shot', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: [
+      ...scanOverrides([() => throw ScanFailure('no markers found', ScanReason.noSheet)]),
+      pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([1])),
+    ]);
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await settle(tester);
+    expect(find.byType(ScanScreen), findsOneWidget);
+    expect(await savedResponses(tester, db, quiz), isEmpty);
+    expect(find.text(refusalCopy(ScanReason.noSheet).$1), findsOneWidget);
   });
 
   testWidgets('the X stops scanning', (tester) async {
@@ -783,4 +834,17 @@ void _stuckPill() {
     await expectGuidelines(tester);
     handle.dispose();
   });
+}
+
+/// Keeps the bytes of every photo it was given.
+class _RecordingEngine implements Engine {
+  _RecordingEngine(this.result);
+  final ScanOutcome Function() result;
+  final images = <List<int>>[];
+
+  @override
+  Future<ScanOutcome> scan(Uint8List image, Map<int, Template> templates) async {
+    images.add(image.toList());
+    return result();
+  }
 }

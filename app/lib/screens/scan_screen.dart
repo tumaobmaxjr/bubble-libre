@@ -186,6 +186,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
   }
 
+  /// Reads a sheet photo already on the phone, as if the shutter took it.
+  Future<void> _pickPhoto() async {
+    final photo = await ref.read(pickPhotoProvider)();
+    if (photo != null && mounted) await _scan(Future.value(photo));
+  }
+
   @override
   Widget build(BuildContext context) {
     final classId = _classListId;
@@ -198,6 +204,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source: _source!,
         guide: _guide,
         onShutter: _shutter,
+        onPickPhoto: _pickPhoto,
         onRetry: () => setState(_open),
         busy: _busy || _flow.waiting,
         banner: _banner,

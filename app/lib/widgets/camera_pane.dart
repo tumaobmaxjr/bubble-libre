@@ -30,10 +30,14 @@ class CameraPane extends StatefulWidget {
     this.trailing,
     this.guide,
     this.flight,
+    this.onPickPhoto,
   });
 
   final Future<CaptureSource> source;
   final VoidCallback onShutter;
+
+  /// Left of the shutter: read a sheet photo already on the phone. Null hides the button.
+  final VoidCallback? onPickPhoto;
 
   /// Opens the camera again, with a new [source]: Allow camera, Try again, and coming back to the app.
   final VoidCallback onRetry;
@@ -267,7 +271,20 @@ class _CameraPaneState extends State<CameraPane> {
                   // the shutter dead centre (no torch since 2026-12-09: its glint hides pencil marks); the pill in the right half
                   child: Row(
                     children: [
-                      const Spacer(),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: widget.onPickPhoto == null
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Scan a photo from your phone',
+                                  style: IconButton.styleFrom(fixedSize: const Size(52, 52), backgroundColor: cameraScrim),
+                                  color: Colors.white,
+                                  icon: BoardIcons.image(size: 24, stroke: 2.2),
+                                  onPressed: widget.busy ? null : widget.onPickPhoto,
+                                ),
+                        ),
+                      ),
                       Semantics(
                         button: true,
                         enabled: off != null ? false : null, // "Take the photo now, disabled"

@@ -110,6 +110,18 @@ final pickListProvider = Provider<Future<PickedFile?> Function()>((ref) => () as
       return (name: files.first.name, bytes: await files.first.xFile.readAsBytes());
     });
 
+/// A sheet photo the teacher picks from the phone, or null if they cancel. The picker's copy is removed at once:
+/// like a camera shot, only the straightened sheet the engine makes is kept (ADR-0006).
+final pickPhotoProvider = Provider<Future<Uint8List?> Function()>((ref) => () async {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return null;
+      try {
+        return await files.first.xFile.readAsBytes();
+      } finally {
+        await FilePicker.clearTemporaryFiles();
+      }
+    });
+
 /// Writes the blank class list template to one file and opens the share menu (ADR-0006).
 final shareTemplateProvider = Provider<Future<ShareResultStatus> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
     shareExportFile(xlsx, fileName,
