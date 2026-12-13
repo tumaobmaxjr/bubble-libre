@@ -80,6 +80,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<CaptureSource>? _source;
   Template? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
+  var _picking = false; // the photo picker is open
+  Uint8List? _frozen; // the photo being read, shown over the camera
+  var _frozenFit = BoxFit.cover;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
@@ -154,20 +157,28 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       autoScan(
         source,
         active: active,
-        busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
+        busy: () => _busy || _picking || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
         scan: (photo) => _scan(photo, auto: true),
       );
 
   /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused. An [auto] photo that is
   /// refused again, with the sheet never having left, is the gate retaking the same sheet: no second signal.
-  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false}) async {
+  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false, BoxFit fit = BoxFit.cover}) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
       final db = ref.read(dbProvider);
-      final outcome = await ref.read(engineProvider).scan(await photo, await allTemplates(db));
+      final bytes = await photo;
+      if (mounted) {
+        setState(() {
+          _frozen = bytes;
+          _frozenFit = fit;
+          _flightFor = null; // the last sheet's paper must not cover this one
+        });
+      }
+      final outcome = await ref.read(engineProvider).scan(bytes, await allTemplates(db));
       await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
@@ -176,7 +187,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _frozen = null;
+        });
+      }
     }
     return false;
   }
@@ -184,6 +200,27 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
+  }
+
+  /// Reads a sheet photo already on the phone, as if the shutter took it. While the picker is open the screen is busy,
+  /// so the camera takes no sheet of its own and the button can't open a second picker.
+  Future<void> _pickPhoto() async {
+    setState(() {
+      _picking = true;
+      _banner = null;
+    });
+    Uint8List? photo;
+    try {
+      photo = await ref.read(pickPhotoProvider)();
+    } catch (_) {
+      _banner = pickFailed;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+    if (photo == null || !mounted) return;
+    // a shot the camera took just before the tap is still being read, or its card asks something
+    if (_busy || _flow.waiting) return setState(() => _banner = 'Finish the sheet on screen first, then pick the photo again.');
+    await _scan(Future.value(photo), fit: BoxFit.contain);
   }
 
   @override
@@ -198,8 +235,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source: _source!,
         guide: _guide,
         onShutter: _shutter,
+        onPickPhoto: _pickPhoto,
+        frozen: _frozen,
+        frozenFit: _frozenFit,
         onRetry: () => setState(_open),
-        busy: _busy || _flow.waiting,
+        busy: _busy || _picking || _flow.waiting,
         banner: _banner,
         leading: IconButton(
           tooltip: 'Stop scanning',

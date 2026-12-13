@@ -556,7 +556,9 @@ class _KeyCaptureScreen extends ConsumerStatefulWidget {
 
 class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   late Future<CaptureSource> _source;
-  var _busy = false, _opened = false;
+  var _busy = false, _opened = false, _picking = false;
+  Uint8List? _frozen; // the photo being read, shown over the camera
+  var _frozenFit = BoxFit.cover;
   String? _banner;
 
   /// The card that says what to scan, until the first photo. The pane hides it while the camera is off, and it is back
@@ -585,18 +587,27 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       s.multiUpIds = multiUpIdsOf([widget.template]);
       s.templates = {widget.template.id: widget.template};
     }, onError: (_) {});
-    f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy, scan: _shoot), onError: (_) {}); // the pane shows why
+    f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy || _picking, scan: _shoot), onError: (_) {}); // the pane shows why
   }
 
   /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.
-  Future<bool> _shoot(Future<Uint8List> photo) async {
+  Future<bool> _shoot(Future<Uint8List> photo, {BoxFit fit = BoxFit.cover}) async {
+    var read = false;
     setState(() {
       _busy = true;
       _banner = null;
       _explain = false;
     });
     try {
-      final outcome = await ref.read(engineProvider).scan(await photo, {widget.template.id: widget.template});
+      final bytes = await photo;
+      if (mounted) {
+        setState(() {
+          _frozen = bytes;
+          _frozenFit = fit;
+        });
+      }
+      final outcome = await ref.read(engineProvider).scan(bytes, {widget.template.id: widget.template});
+      read = true; // the frozen key stays on screen while the route closes
       if (mounted) Navigator.pop(context, outcome);
       return true;
     } on QuizNotOnPhone {
@@ -611,7 +622,12 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.'; // never raw exception text
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (!read) _frozen = null;
+        });
+      }
     }
     return false;
   }
@@ -622,14 +638,37 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
           source: _source,
           guide: widget.template,
           onShutter: _shutter,
+          onPickPhoto: _pickPhoto,
+          frozen: _frozen,
+          frozenFit: _frozenFit,
           onRetry: () => setState(_open),
-          busy: _busy,
+          busy: _busy || _picking,
           banner: _banner,
           card: _explain ? const _ScanKeyCard() : null));
 
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _shoot(_source.then((s) => s.takeNow()))) (await _source).rearm();
+  }
+
+  /// Reads a key photo already on the phone, as if the shutter took it. While the picker is open the screen is busy,
+  /// so the camera takes no key of its own.
+  Future<void> _pickPhoto() async {
+    setState(() {
+      _picking = true;
+      _banner = null;
+    });
+    Uint8List? photo;
+    try {
+      photo = await ref.read(pickPhotoProvider)();
+    } catch (_) {
+      _banner = pickFailed;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+    // a key the camera read just before the tap has already closed this screen
+    if (photo == null || !mounted || _busy || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    await _shoot(Future.value(photo), fit: BoxFit.contain);
   }
 }
 

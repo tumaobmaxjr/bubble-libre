@@ -400,6 +400,21 @@ void main() {
     expect(find.text('Quiz'), findsOneWidget);
   });
 
+  testWidgets('a key photo from the phone fills the key like a shot', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
+      ...scanOverrides([() => outcome('000000', {'q1': 'B', 'q2': 'C'})]),
+      pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([1])),
+    ]);
+    await tester.tap(find.text('Scan the answer sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Scan a photo from your phone'));
+    await settle(tester);
+    expect(find.text('? tap to fix'), findsNothing);
+    expect(saveEnabled(tester), isTrue);
+  });
+
   testWidgets('scanned key: unclear marks are "? tap to fix" and block Save key until fixed', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);

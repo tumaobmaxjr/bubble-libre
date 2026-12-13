@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 import 'scan_helpers.dart';
 
-/// Board SavedAnimation: frames 1, 2 and 4 (0, 200 and 450 ms), and the reduced-motion frame.
+/// The saved paper: shown in the guide (500 ms), on its way (1000 ms), and the reduced-motion frame (capture-feel spec, 3).
 void main() {
   setUpAll(loadBundledFont);
 
@@ -34,14 +34,13 @@ void main() {
       if (!reduced) await settleFlightImage(tester);
     }
 
-    testWidgets('golden: the saved flight at 0, 200 and 450 ms (${brightness.name})', (tester) async {
+    testWidgets('golden: the saved paper shown at 500 ms and flying at 1000 ms (${brightness.name})', (tester) async {
       await saved(tester);
-      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/saved_flight_0$dark.png'));
-      await tester.pump(const Duration(milliseconds: 200));
-      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/saved_flight_200$dark.png'));
-      await tester.pump(const Duration(milliseconds: 250));
-      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/saved_flight_450$dark.png'));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 500));
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/saved_flight_500$dark.png'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await expectLater(find.byType(ScanScreen), matchesGoldenFile('goldens/saved_flight_1000$dark.png'));
+      await tester.pump(const Duration(milliseconds: 400));
     });
 
     testWidgets('golden: reduced motion, the tick in the counter (${brightness.name})', (tester) async {

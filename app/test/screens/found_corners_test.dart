@@ -1,4 +1,4 @@
-// The camera pane's corner squares: hollow until read, filled on the marker when read (camera-live spec, C).
+// The camera pane's corners: hollow until read, then the guide's own corner turns green and thicker (capture-feel spec, 1).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -56,6 +56,7 @@ void main() {
       const {};
 
   List<int> hollow() => [for (var c = 0; c < 4; c++) if (find.byKey(Key('target-$c')).evaluate().isNotEmpty) c];
+  List<int> green() => [for (var c = 0; c < 4; c++) if (find.byKey(Key('found-$c')).evaluate().isNotEmpty) c];
 
   testWidgets('the targets sit where the sheet\'s corner squares are: 12 mm, 8 mm in', (tester) async {
     await pump(tester, guide: _template);
@@ -82,19 +83,30 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('two corners read: two filled, the other two stay hollow', (tester) async {
+  testWidgets('two corners read: their guide corners turn green, the other two stay hollow', (tester) async {
     await pump(tester, guide: _template);
+    final target = tester.getRect(find.byKey(const Key('target-0')));
     await read(tester, _read([0, 2]));
     expect(filled(tester).keys, unorderedEquals([0, 2]));
     expect(hollow(), [1, 3]);
+    expect(green(), [0, 2]);
+    expect(tester.getRect(find.byKey(const Key('found-0'))), target); // in the same place, not on the preview
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('scan anywhere has no targets, and read corners are still filled', (tester) async {
+  testWidgets('golden: two corners read, two still to find', (tester) async {
+    await pump(tester, guide: _template);
+    await read(tester, _read([0, 2]));
+    await expectLater(find.byType(CameraPane), matchesGoldenFile('goldens/found_corners_two.png'));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('scan anywhere has no targets; the brackets of read corners turn green', (tester) async {
     await pump(tester);
     await read(tester, _read([0, 1, 2]));
     expect(filled(tester).keys, unorderedEquals([0, 1, 2]));
     expect(hollow(), isEmpty);
+    expect(green(), [0, 1, 2]);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -104,6 +116,7 @@ void main() {
     await read(tester, _read([0, 0, 1]));
     expect(filled(tester), isEmpty);
     expect(hollow(), [0, 1, 2, 3]);
+    expect(green(), isEmpty);
   });
 
   testWidgets('one missed read does not blink; a corner gone for over a second is hollow again', (tester) async {
