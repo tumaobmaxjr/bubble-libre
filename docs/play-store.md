@@ -96,4 +96,7 @@ If a future version adds anything that sends data (crash reports, sync with sign
 - Camera: to scan the answer sheets.
 - Vibrate: the optional buzz after a saved sheet.
 
+Nothing else: the storage and network-state permissions some plugins add are removed in the app's manifest, and
+picked photos come through Android's own picker, which needs no permission.
+
 No sensitive permissions needing a declaration (no location, contacts, SMS, all-files access).

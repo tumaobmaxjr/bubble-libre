@@ -57,6 +57,11 @@ void main() {
     expect(s.every((x) => x.groups.isNotEmpty), isTrue);
   });
 
+  test('the Unreleased part is not shown', () {
+    final s = parseChangelog('## Unreleased\n\n### Added\n\n- Soon.\n\n## 1.0.0-beta.1 - 2026-12-01\n\n### Added\n\n- First.\n');
+    expect([for (final x in s) x.version], ['1.0.0-beta.1']);
+  });
+
   test('a new install shows nothing and remembers the version', () async {
     expect(await whatsNewToShow(db, '1.0.0-beta.3', md), isEmpty);
     expect(await db.getPref('whats_new_seen'), '1.0.0-beta.3');

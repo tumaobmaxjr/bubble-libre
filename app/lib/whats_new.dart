@@ -9,14 +9,14 @@ class ChangeSection {
   final List<(String, List<String>)> groups;
 }
 
-/// The sections of CHANGELOG.md, newest first as written. A bullet's indented lines join it.
+/// The sections of CHANGELOG.md, newest first as written, without `## Unreleased`. A bullet's indented lines join it.
 List<ChangeSection> parseChangelog(String md) {
   final sections = <ChangeSection>[];
   String? version;
   var intro = <String>[];
   var groups = <(String, List<String>)>[];
   void close() {
-    if (version != null) sections.add(ChangeSection(version, intro.join(' '), groups));
+    if (version != null && version != 'Unreleased') sections.add(ChangeSection(version, intro.join(' '), groups));
   }
 
   for (final raw in md.split('\n')) {

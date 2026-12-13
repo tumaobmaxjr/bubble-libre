@@ -3,6 +3,19 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Scan a sheet or an answer key from a photo already on your phone: tap Photos beside the shutter.
+
+### Changed
+
+- Scanning feels like taking a photo: the guide corners turn green as the marks are found, the photo stays on screen
+  with "Reading…" while it is read, and the saved sheet stays in view a moment before it goes to the list.
+- The Support screen says to check that the receiver's name starts with Max and the bank is MariBank before you pay.
+- The app no longer lists storage or network permissions it never used.
+
 ## 1.0.0-beta.5 - 2026-12-12
 
 ### Changed

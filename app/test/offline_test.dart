@@ -11,6 +11,14 @@ void main() {
     expect(manifest.replaceAll(remove, ''), isNot(contains('android.permission.INTERNET')));
   });
 
+  // Play lists every permission in the APK; the plugins' unused ones would show as storage and network access.
+  test('main AndroidManifest.xml removes the storage and network-state permissions plugins add', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    for (final p in ['WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE', 'ACCESS_NETWORK_STATE']) {
+      expect(manifest, contains('<uses-permission android:name="android.permission.$p" tools:node="remove" />'));
+    }
+  });
+
   // The backup folder: a picked folder kept across restarts, and an existing file updated in place (truncated, never
   // plain "w"), with a .partial swap only for a provider that refuses both truncating modes.
   test('MainActivity updates the file in the picked folder in place', () {
