@@ -12,7 +12,7 @@ void main() {
   final today = DateTime(2026, 11, 4);
 
   SheetView sheet(int quizId) => SheetView(
-      SheetRow(id: quizId, quizId: quizId, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', createdAt: today), null, null);
+      SheetRow(id: quizId, quizId: quizId, classListId: 1, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}', createdAt: today, typed: false), null, null);
 
   test('homeSections: a quiz with a sheet is Marked, one with none is Coming up, whatever the date', () {
     final scannedToday = q(1, date: today, sheets: [sheet(1)]);
@@ -84,7 +84,7 @@ void main() {
     await db.addSheet(quizId: id, classListId: list, responsesJson: '{}', flagsJson: '[]', resolvedJson: '{}');
     await wereThere(db);
     final s = (await quizSummaries(db)).single;
-    expect(s.latestClass, (name: 'P', scanned: 38, total: 40));
+    expect(s.latestClass, (name: 'P', scanned: 38, total: 40, typed: 0));
     expect(todo(s), '38 of 40 scanned');
   });
 
@@ -106,7 +106,7 @@ void main() {
     await db.setQuizClasses(id, [list, other]);
     await db.removeStudent(ben);
     final s = (await quizSummaries(db)).single;
-    expect(s.latestClass, (name: 'P', scanned: 1, total: 2));
+    expect(s.latestClass, (name: 'P', scanned: 1, total: 2, typed: 0));
     expect(s.sheets, hasLength(2));
     final p = s.classes.firstWhere((c) => c.list.id == list);
     final q = s.classes.firstWhere((c) => c.list.id == other);

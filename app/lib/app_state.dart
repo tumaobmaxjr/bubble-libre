@@ -13,11 +13,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'data/auto_backup.dart';
+import 'data/backup_folder.dart';
 import 'data/db.dart';
 import 'engine/capture.dart';
 import 'engine/engine.dart';
 import 'engine/phone/phone_engine.dart';
 import 'feedback.dart';
+
+/// The folder the teacher picked for automatic backup.
+final backupFolderProvider = Provider<BackupFolder>((ref) => const BackupFolder());
 
 /// The phone's database file.
 final dbFileProvider = Provider<Future<File> Function()>(
@@ -29,6 +34,13 @@ final dbProvider = Provider<AppDb>((ref) {
       name: 'bubblelibre', native: DriftNativeOptions(databasePath: () async => (await file()).path)));
   ref.onDispose(db.close);
   return db;
+});
+
+/// Saves the gradebook soon after each change and the backup soon after each sheet; lives as long as the database.
+final autoSaverProvider = Provider<AutoSaver>((ref) {
+  final saver = AutoSaver(ref.watch(dbProvider), ref.watch(backupFolderProvider), ref.watch(tempDirProvider));
+  ref.onDispose(saver.dispose);
+  return saver;
 });
 
 /// Light, Dark or System, in pref `theme`. New installs start on Light.
@@ -98,6 +110,18 @@ final pickListProvider = Provider<Future<PickedFile?> Function()>((ref) => () as
       return (name: files.first.name, bytes: await files.first.xFile.readAsBytes());
     });
 
+/// A sheet photo the teacher picks from the phone, or null if they cancel. The picker's copy is removed at once:
+/// like a camera shot, only the straightened sheet the engine makes is kept (ADR-0006).
+final pickPhotoProvider = Provider<Future<Uint8List?> Function()>((ref) => () async {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return null;
+      try {
+        return await files.first.xFile.readAsBytes();
+      } finally {
+        await FilePicker.clearTemporaryFiles();
+      }
+    });
+
 /// Writes the blank class list template to one file and opens the share menu (ADR-0006).
 final shareTemplateProvider = Provider<Future<ShareResultStatus> Function(List<int> xlsx, String fileName)>((ref) => (xlsx, fileName) async =>
     shareExportFile(xlsx, fileName,
@@ -161,6 +185,8 @@ class RestoreRollbackFailed implements Exception {
   const RestoreRollbackFailed();
 }
 
+final _folderPrefs = [for (final p in places) ...placePrefs(p)];
+
 /// Replaces the phone's database with the backup at [path], which [AppDb.backupContents] accepted. The
 /// old file is kept until the backup has opened and upgraded, so a failure leaves the phone as it was;
 /// if even that fails, throws [RestoreRollbackFailed].
@@ -178,6 +204,15 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         try {
           memory = await ref.read(dbProvider).templateIdMemory();
         } catch (_) {} // a phone too damaged to say must still be able to restore: it is the way back
+        // The folder belongs to this phone, not to the backup: carry it across the swap.
+        final folderPrefs = <String, String?>{};
+        try {
+          for (final k in _folderPrefs) {
+            folderPrefs[k] = await ref.read(dbProvider).getPref(k);
+          }
+        } catch (_) {
+          folderPrefs.clear();
+        }
         await ref.read(dbProvider).close();
         await live.copy(old.path);
         await _flush(old);
@@ -187,6 +222,12 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
         final restored = ref.read(dbProvider);
         // opening it runs the migrations
         await restored.keepTemplateIds(memory.$1, memory.$2);
+        try {
+          for (final e in folderPrefs.entries) {
+            final v = e.value;
+            v == null ? await restored.deletePref(e.key) : await restored.setPref(e.key, v);
+          }
+        } catch (_) {} // a folder that cannot be kept must not fail a good restore
       } catch (_) {
         if (swapped) {
           try {
@@ -218,7 +259,7 @@ final restoreDbProvider = Provider<Future<void> Function(String path)>((ref) => 
 Future<void> recoverDbFiles(File live, Directory cache) async {
   // Our shared copies and share_plus's copy of them (Share.kt, shareCacheFolder), which it otherwise
   // keeps until the next share. Not right after sharing: the receiving app may still be reading it.
-  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup']) {
+  for (final name in ['shared-backup', 'shared-csv', 'share_plus', 'restoring-backup', 'restoring-copy', 'auto-backup']) {
     await _deleteQuietly(Directory('${cache.path}/$name'));
   }
   await _deleteQuietly(File('${live.path}.restoring'));

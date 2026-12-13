@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -8,6 +9,7 @@ import '../data/class_dashboard.dart' show doneOnHome;
 import '../data/quiz_data.dart';
 import 'class_dashboard/parts.dart' show ProgressPill;
 import '../theme.dart';
+import '../widgets/beta_pill.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/backup_sheet.dart';
 import '../widgets/search_field.dart';
@@ -51,6 +53,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         final t = DateTime(now.year, now.month, now.day);
         return TitledPage(
           title: 'Quizzes',
+          titleBadge: const BetaPill(),
           actions: [
             IconButton(
               tooltip: 'Settings',
@@ -118,7 +121,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         else if (q.quiz.keyJson != null && doneOnHome(q, all))
           const StatusChip(Status.done)
         else
-          ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0),
+          ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0, typed: q.latestClass?.typed ?? 0),
         if (!marked) BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
       ]),
       gap: 14,
@@ -389,10 +392,10 @@ class _InProgressCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                       color: p.ink,
                       backgroundColor: p.ink.withValues(alpha: .2),
-                      semanticsLabel: '${cls.scanned} of ${cls.total} sheets scanned',
+                      semanticsLabel: '${cls.scanned} of ${cls.total} sheets scanned${cls.typed > 0 ? ', ${cls.typed} typed' : ''}',
                     ),
                     ExcludeSemantics(
-                      child: Text('${cls.scanned} / ${cls.total} scanned', style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
+                      child: Text('${cls.scanned} / ${cls.total} scanned${typedSuffix(cls.typed)}', style: sheetText(14, weight: FontWeight.w700, color: p.ink)),
                     ),
                   ]),
                 ),

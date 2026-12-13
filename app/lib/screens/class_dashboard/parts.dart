@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/tries.dart';
 
 import '../../data/class_dashboard.dart';
 import '../../data/db.dart';
@@ -20,15 +21,16 @@ class DonePill extends StatelessWidget {
 
 /// "32/40": scanned of the class. Half a disc, since it is not done.
 class ProgressPill extends StatelessWidget {
-  const ProgressPill(this.scanned, this.total, {super.key});
+  const ProgressPill(this.scanned, this.total, {super.key, this.typed = 0});
 
-  final int scanned, total;
+  /// [typed]: students whose result was typed, not scanned: the count stays scans, with them said after it.
+  final int scanned, total, typed;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'Scanning, $scanned of $total',
+        label: 'Scanning, $scanned of $total${typed > 0 ? ', $typed typed' : ''}',
         excludeSemantics: true,
-        child: StatusPill('$scanned/$total', icon: BoardIcons.halfCircle),
+        child: StatusPill('$scanned/$total${typedSuffix(typed)}', icon: BoardIcons.halfCircle),
       );
 }
 
@@ -51,7 +53,7 @@ class QuizPills extends StatelessWidget {
       if (s.done(newerQuizExists: e.newerExists))
         const DonePill()
       else if (progress)
-        ProgressPill(s.scanned, s.total),
+        ProgressPill(s.scanned, s.total, typed: s.typed),
       if (s.toCheck > 0) toCheckPill(s.toCheck),
     ]);
   }

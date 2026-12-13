@@ -6,8 +6,8 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:drift/native.dart';
 
-import '../sheet/template.dart' show markerBlock;
-import 'backup_reminder.dart' show BackupState;
+import '../sheet/template.dart' show Template, markerBlock;
+import 'backup_reminder.dart' show BackupState, PlaceState;
 
 part 'db.g.dart';
 
@@ -76,6 +76,10 @@ class Sheets extends Table {
   TextColumn get movedFrom => text().nullable()(); // 'quiz' or 'class': scanned in another quiz or class than the one selected
   BlobColumn get nameCrop => blob().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  // typed by the teacher, no photo: answers in responsesJson, or only a total in typedScore
+  BoolColumn get typed => boolean().withDefault(const Constant(false))();
+  RealColumn get typedScore => real().nullable()();
+  TextColumn get typedReason => text().nullable()(); // 'lost' | 'oral' | 'other'
 }
 
 /// One sheet's evidence photo (grayscale WebP), deleted with the sheet by the database itself so no
@@ -203,7 +207,7 @@ class AppDb extends _$AppDb {
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   /// Keep `changed_at` on classes and quizzes (what "Changed" sorts by). In SQL, not in the write methods: about 20
   /// of them write these tables, and the next one added cannot forget. `now` is drift's own storage for a DateTime.
@@ -299,6 +303,11 @@ class AppDb extends _$AppDb {
                   await customStatement(t);
                 }
               }
+              if (from < 10) {
+                await m.addColumn(sheets, sheets.typed);
+                await m.addColumn(sheets, sheets.typedScore);
+                await m.addColumn(sheets, sheets.typedReason);
+              }
               await customStatement('PRAGMA user_version = $to');
             }),
         beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -343,6 +352,7 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT changed_at FROM backup.quizzes LIMIT 0').get();
         await customSelect('SELECT changed_at FROM backup.class_lists LIMIT 0').get();
       }
+      if (version >= 10) await customSelect('SELECT typed, typed_score, typed_reason FROM backup.sheets LIMIT 0').get();
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -485,6 +495,8 @@ class AppDb extends _$AppDb {
 
   Future<void> setPref(String key, String value) =>
       into(prefs).insertOnConflictUpdate(PrefsCompanion.insert(key: key, value: value));
+
+  Future<void> deletePref(String key) => (delete(prefs)..where((p) => p.key.equals(key))).go();
 
   Future<void> setKey(int id, String keyJson) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(keyJson: Value(keyJson)));
@@ -659,19 +671,38 @@ class AppDb extends _$AppDb {
       sheetsSince: since.read(n)!,
       oldestSince: since.read(oldest),
       hasData: await _any(quizzes) || await _any(classLists),
+      phone: await _place('phone'),
+      cloud: await _place('cloud'),
+      lastWhere: (await getPref('last_backup_where') ?? '').split(',').where((w) => w.isNotEmpty).toSet(),
     );
   }
 
+  Future<PlaceState> _place(String place) async => (
+        set: await getPref('${place}_folder_uri') != null,
+        lost: await getPref('${place}_folder_lost') == '1',
+        error: await getPref('${place}_folder_error') == '1',
+        editsKept: await getPref('${place}_gradebook_edits_kept'),
+        savedAt: DateTime.tryParse(await getPref('${place}_last_saved_at') ?? ''),
+      );
+
   /// A backup file now holds everything on the phone, or everything on it came from one: the reminder starts over.
-  Future<void> markBackedUp() => transaction(() async {
-        await setPref('last_backup_at', DateTime.now().toIso8601String());
+  /// [at] is when the backup began reading the database. Sheets are stamped to the second, so one saved in that
+  /// second or later must still count as new: the stamp is a second earlier.
+  /// [where]: the places ('phone', 'cloud') the automatic backup wrote it into; none for a file shared by hand.
+  Future<void> markBackedUp({DateTime? at, Iterable<String> where = const []}) => transaction(() async {
+        await setPref('last_backup_at', (at?.subtract(const Duration(seconds: 1)) ?? DateTime.now()).toIso8601String());
+        if (where.isNotEmpty) {
+          await setPref('last_backup_where', where.join(','));
+        } else {
+          await deletePref('last_backup_where');
+        }
         await (delete(prefs)..where((p) => p.key.equals('backup_card_closed_at'))).go();
       });
 
   /// Home's first-run steps: whether any class has a student, and whether any sheet was ever saved.
   Future<({bool student, bool sheet})> firstSteps() async {
     var sheet = await getPref('had_sheet') != null;
-    if (!sheet && await _any(sheets)) {
+    if (!sheet && await _any(sheets, sheets.typed.equals(false))) {
       sheet = true;
       await setPref('had_sheet', '1'); // saved by an older version, or restored from its backup
     }
@@ -753,9 +784,10 @@ class AppDb extends _$AppDb {
     Uint8List? nameCrop,
     Uint8List? photo,
     String? movedFrom,
+    bool typed = false,
   }) =>
       transaction(() async {
-        await setPref('had_sheet', '1'); // for [firstSteps]
+        if (!typed) await setPref('had_sheet', '1'); // for [firstSteps]; a typed result is not a scan
         final id = await into(sheets).insert(SheetsCompanion.insert(
           quizId: quizId,
           classListId: classListId,
@@ -773,6 +805,50 @@ class AppDb extends _$AppDb {
         return id;
       });
 
+  /// Saves a typed result: the student's [responses], or only a [score], never both. Deletes the student's Excused or Exempt mark
+  /// on the quiz (marks live on the original of a retake quiz).
+  Future<int> addTypedSheet({required int quizId, required int classListId, required int studentRowId, Map<String, Object?>? responses, double? score, String? reason}) {
+    if ((responses == null) == (score == null)) throw ArgumentError('give either responses or a score');
+    return transaction(() async {
+      final root = (await getQuiz(quizId))?.retakeOf ?? quizId;
+      await (delete(studentMarks)..where((m) => m.quizId.equals(root) & m.studentRowId.equals(studentRowId))).go();
+      final all = responses == null ? <String, Object?>{} : await _everyQuestion(quizId, responses);
+      final id = await addSheet(
+          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}', typed: true);
+      await (update(sheets)..where((s) => s.id.equals(id)))
+          .write(SheetsCompanion(typed: const Value(true), typedScore: Value(score), typedReason: Value(reason)));
+      return id;
+    });
+  }
+
+  /// Changes a typed result's answers or score, and its reason when [reason] is given (`Value(null)` clears it). The same sheet:
+  /// never a new try. Throws [ArgumentError] on answers for a typed score or a score for typed answers.
+  Future<void> updateTypedSheet(int sheetId, {Map<String, Object?>? responses, double? score, Value<String?> reason = const Value.absent()}) =>
+      transaction(() async {
+        final row = await (select(sheets)..where((s) => s.id.equals(sheetId) & s.typed.equals(true))).getSingle();
+        final isScore = row.typedScore != null;
+        if ((responses != null && isScore) || (score != null && !isScore)) throw ArgumentError('a typed result keeps its kind');
+        await (update(sheets)..where((s) => s.id.equals(sheetId))).write(SheetsCompanion(
+          responsesJson: responses == null ? const Value.absent() : Value(jsonEncode(await _everyQuestion(row.quizId, responses))),
+          typedScore: score == null ? const Value.absent() : Value(score),
+          typedReason: reason,
+        ));
+      });
+
+  /// [responses] with every question of the quiz's sheet, blank (null) where none was given: grading only counts what is there.
+  Future<Map<String, Object?>> _everyQuestion(int quizId, Map<String, Object?> responses) async {
+    final quiz = (await getQuiz(quizId))!;
+    final t = Template.fromJson(jsonDecode(quiz.templateJson) as Map<String, dynamic>);
+    return {for (final q in t.questions) if (q.answerType != 'code') q.id: null, ...responses};
+  }
+
+  /// The student's typed result on this quiz itself, the newest; null if none.
+  Future<SheetRow?> typedResultFor(int quizId, int studentRowId) => (select(sheets)
+        ..where((s) => s.quizId.equals(quizId) & s.studentRowId.equals(studentRowId) & s.typed.equals(true))
+        ..orderBy([(s) => OrderingTerm.desc(s.createdAt), (s) => OrderingTerm.desc(s.id)])
+        ..limit(1))
+      .getSingleOrNull();
+
   /// The sheet's evidence photo; null for a sheet scanned before photos were kept.
   Future<Uint8List?> sheetPhoto(int sheetId) async =>
       (await (select(sheetPhotos)..where((p) => p.sheetId.equals(sheetId))).getSingleOrNull())?.webp;
@@ -781,9 +857,10 @@ class AppDb extends _$AppDb {
   Future<Uint8List?> nameCrop(int sheetId) async =>
       (await (selectOnly(sheets)..addColumns([sheets.nameCrop])..where(sheets.id.equals(sheetId))).getSingleOrNull())?.read(sheets.nameCrop);
 
-  /// The class of the newest sheet on any quiz; null before the first scan.
+  /// The class of the newest scanned sheet on any quiz; null before the first scan.
   Future<int?> lastScannedClass() async => (await (selectOnly(sheets)
             ..addColumns([sheets.classListId])
+            ..where(sheets.typed.equals(false))
             ..orderBy([OrderingTerm.desc(sheets.createdAt), OrderingTerm.desc(sheets.id)])
             ..limit(1))
           .getSingleOrNull())
@@ -798,7 +875,7 @@ class AppDb extends _$AppDb {
     final q = selectOnly(sheets)
       ..addColumns([
         sheets.id, sheets.quizId, sheets.classListId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson,
-        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt,
+        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt, sheets.typed, sheets.typedScore, sheets.typedReason,
         if (withCrop) sheets.nameCrop,
       ])
       ..where(where)
@@ -815,6 +892,9 @@ class AppDb extends _$AppDb {
               nameCrop: withCrop ? r.read(sheets.nameCrop) : null,
               movedFrom: r.read(sheets.movedFrom),
               createdAt: r.read(sheets.createdAt)!,
+              typed: r.read(sheets.typed)!,
+              typedScore: r.read(sheets.typedScore),
+              typedReason: r.read(sheets.typedReason),
             ))
         .get();
   }

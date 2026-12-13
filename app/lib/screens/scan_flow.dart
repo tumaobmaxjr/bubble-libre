@@ -117,6 +117,20 @@ class AlreadyScanned extends ScanCard {
   final bool sameDay;
 }
 
+/// A typed result is already on this quiz for the student: keep the scan (Replace) or the typed one (Keep first).
+class KeepWhich extends ScanCard {
+  KeepWhich(this.firstName, this.typed, this.quiz, this.list, {required this.sheetSaved});
+  final String firstName;
+  final SheetRow typed;
+  final Quiz quiz;
+  final ClassList list;
+
+  /// The scan is already saved (after Pick student): closing the card leaves it unmatched.
+  final bool sheetSaved;
+  @override
+  bool get waits => true;
+}
+
 class WhichClass extends ScanCard {
   WhichClass(this.options, this.readId, this.quiz, {this.stackOf, this.name});
   final List<ClassList> options;
@@ -291,7 +305,7 @@ class ScanFlow extends ChangeNotifier {
     try {
       final held = _held;
       switch (card) {
-        case AlreadyScanned():
+        case AlreadyScanned() || KeepWhich():
           // the card goes only once the answer worked: a failed save keeps the card and the held sheet
           if (choice == ScanAnswer.replace) {
             await _replace?.call();
@@ -414,6 +428,15 @@ class ScanFlow extends ChangeNotifier {
           s,
     ]);
     // The tries are the student's across the original and its retake quizzes, so the numbers and Replace follow the whole record.
+    // a typed result is never replaced or hidden by a scan unasked: the teacher picks which to keep
+    final typed = student == null ? null : await _db.typedResultFor(quizId, student.id);
+    if (typed != null) {
+      _show(KeepWhich(firstNameOf(student!.name), typed, held.quiz, list, sheetSaved: false));
+      _keep = null;
+      _replace = () => _insert(held, list, student, moved, replacing: [typed]);
+      _retake = null;
+      return;
+    }
     final earlier = student == null ? here : await sheetsOfStudent(_db, quizId, student.id);
     // Replace replaces the latest try only; with no student there are no tries, and it replaces what matched
     Future<void> save() => _insert(held, list, student, moved,
@@ -485,8 +508,9 @@ class ScanFlow extends ChangeNotifier {
     final row = sheet.row;
     final earlier = [for (final s in await sheetsOfStudent(_db, row.quizId, student.id)) if (s.id != row.id) s];
     final here = earlier.where((s) => s.quizId == row.quizId).toList(); // the question is about this quiz only
+    final typed = await _db.typedResultFor(row.quizId, student.id);
     Future<void> link({bool retake = false}) async {
-      final replaced = retake || here.isEmpty ? const <SheetRow>[] : [here.last]; // Replace replaces the latest try on this quiz only, never one on another quiz
+      final replaced = typed != null ? [typed] : retake || here.isEmpty ? const <SheetRow>[] : [here.last]; // Replace replaces the latest try on this quiz only, never one on another quiz
       await _db.transaction(() async {
         for (final s in replaced) {
           await _db.deleteSheet(s.id);
@@ -503,6 +527,13 @@ class ScanFlow extends ChangeNotifier {
           moved: null, noId: false, tryNo: await _tryNo(row.quizId, student, row.id));
     }
 
+    if (typed != null) {
+      _show(KeepWhich(firstNameOf(student.name), typed, (await _db.getQuiz(row.quizId))!, await _db.getClassList(student.classListId), sheetSaved: true));
+      _keep = null; // Keep the typed: the scan stays unmatched
+      _replace = link;
+      _retake = null;
+      return;
+    }
     if (here.isEmpty) return link();
     _show(AlreadyScanned(
       lastFirst(student.name),

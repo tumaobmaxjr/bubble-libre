@@ -1593,6 +1593,41 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _typedMeta = const VerificationMeta('typed');
+  @override
+  late final GeneratedColumn<bool> typed = GeneratedColumn<bool>(
+    'typed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("typed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _typedScoreMeta = const VerificationMeta(
+    'typedScore',
+  );
+  @override
+  late final GeneratedColumn<double> typedScore = GeneratedColumn<double>(
+    'typed_score',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _typedReasonMeta = const VerificationMeta(
+    'typedReason',
+  );
+  @override
+  late final GeneratedColumn<String> typedReason = GeneratedColumn<String>(
+    'typed_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1605,6 +1640,9 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
     movedFrom,
     nameCrop,
     createdAt,
+    typed,
+    typedScore,
+    typedReason,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1697,6 +1735,27 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('typed')) {
+      context.handle(
+        _typedMeta,
+        typed.isAcceptableOrUnknown(data['typed']!, _typedMeta),
+      );
+    }
+    if (data.containsKey('typed_score')) {
+      context.handle(
+        _typedScoreMeta,
+        typedScore.isAcceptableOrUnknown(data['typed_score']!, _typedScoreMeta),
+      );
+    }
+    if (data.containsKey('typed_reason')) {
+      context.handle(
+        _typedReasonMeta,
+        typedReason.isAcceptableOrUnknown(
+          data['typed_reason']!,
+          _typedReasonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1746,6 +1805,18 @@ class $SheetsTable extends Sheets with TableInfo<$SheetsTable, SheetRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      typed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}typed'],
+      )!,
+      typedScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}typed_score'],
+      ),
+      typedReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}typed_reason'],
+      ),
     );
   }
 
@@ -1766,6 +1837,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
   final String? movedFrom;
   final Uint8List? nameCrop;
   final DateTime createdAt;
+  final bool typed;
+  final double? typedScore;
+  final String? typedReason;
   const SheetRow({
     required this.id,
     required this.quizId,
@@ -1777,6 +1851,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     this.movedFrom,
     this.nameCrop,
     required this.createdAt,
+    required this.typed,
+    this.typedScore,
+    this.typedReason,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1797,6 +1874,13 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       map['name_crop'] = Variable<Uint8List>(nameCrop);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['typed'] = Variable<bool>(typed);
+    if (!nullToAbsent || typedScore != null) {
+      map['typed_score'] = Variable<double>(typedScore);
+    }
+    if (!nullToAbsent || typedReason != null) {
+      map['typed_reason'] = Variable<String>(typedReason);
+    }
     return map;
   }
 
@@ -1818,6 +1902,13 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
           ? const Value.absent()
           : Value(nameCrop),
       createdAt: Value(createdAt),
+      typed: Value(typed),
+      typedScore: typedScore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(typedScore),
+      typedReason: typedReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(typedReason),
     );
   }
 
@@ -1837,6 +1928,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       movedFrom: serializer.fromJson<String?>(json['movedFrom']),
       nameCrop: serializer.fromJson<Uint8List?>(json['nameCrop']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      typed: serializer.fromJson<bool>(json['typed']),
+      typedScore: serializer.fromJson<double?>(json['typedScore']),
+      typedReason: serializer.fromJson<String?>(json['typedReason']),
     );
   }
   @override
@@ -1853,6 +1947,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       'movedFrom': serializer.toJson<String?>(movedFrom),
       'nameCrop': serializer.toJson<Uint8List?>(nameCrop),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'typed': serializer.toJson<bool>(typed),
+      'typedScore': serializer.toJson<double?>(typedScore),
+      'typedReason': serializer.toJson<String?>(typedReason),
     };
   }
 
@@ -1867,6 +1964,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     Value<String?> movedFrom = const Value.absent(),
     Value<Uint8List?> nameCrop = const Value.absent(),
     DateTime? createdAt,
+    bool? typed,
+    Value<double?> typedScore = const Value.absent(),
+    Value<String?> typedReason = const Value.absent(),
   }) => SheetRow(
     id: id ?? this.id,
     quizId: quizId ?? this.quizId,
@@ -1878,6 +1978,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     movedFrom: movedFrom.present ? movedFrom.value : this.movedFrom,
     nameCrop: nameCrop.present ? nameCrop.value : this.nameCrop,
     createdAt: createdAt ?? this.createdAt,
+    typed: typed ?? this.typed,
+    typedScore: typedScore.present ? typedScore.value : this.typedScore,
+    typedReason: typedReason.present ? typedReason.value : this.typedReason,
   );
   SheetRow copyWithCompanion(SheetsCompanion data) {
     return SheetRow(
@@ -1899,6 +2002,13 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
       movedFrom: data.movedFrom.present ? data.movedFrom.value : this.movedFrom,
       nameCrop: data.nameCrop.present ? data.nameCrop.value : this.nameCrop,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      typed: data.typed.present ? data.typed.value : this.typed,
+      typedScore: data.typedScore.present
+          ? data.typedScore.value
+          : this.typedScore,
+      typedReason: data.typedReason.present
+          ? data.typedReason.value
+          : this.typedReason,
     );
   }
 
@@ -1914,7 +2024,10 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
           ..write('resolvedJson: $resolvedJson, ')
           ..write('movedFrom: $movedFrom, ')
           ..write('nameCrop: $nameCrop, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('typed: $typed, ')
+          ..write('typedScore: $typedScore, ')
+          ..write('typedReason: $typedReason')
           ..write(')'))
         .toString();
   }
@@ -1931,6 +2044,9 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
     movedFrom,
     $driftBlobEquality.hash(nameCrop),
     createdAt,
+    typed,
+    typedScore,
+    typedReason,
   );
   @override
   bool operator ==(Object other) =>
@@ -1945,7 +2061,10 @@ class SheetRow extends DataClass implements Insertable<SheetRow> {
           other.resolvedJson == this.resolvedJson &&
           other.movedFrom == this.movedFrom &&
           $driftBlobEquality.equals(other.nameCrop, this.nameCrop) &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.typed == this.typed &&
+          other.typedScore == this.typedScore &&
+          other.typedReason == this.typedReason);
 }
 
 class SheetsCompanion extends UpdateCompanion<SheetRow> {
@@ -1959,6 +2078,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
   final Value<String?> movedFrom;
   final Value<Uint8List?> nameCrop;
   final Value<DateTime> createdAt;
+  final Value<bool> typed;
+  final Value<double?> typedScore;
+  final Value<String?> typedReason;
   const SheetsCompanion({
     this.id = const Value.absent(),
     this.quizId = const Value.absent(),
@@ -1970,6 +2092,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     this.movedFrom = const Value.absent(),
     this.nameCrop = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.typed = const Value.absent(),
+    this.typedScore = const Value.absent(),
+    this.typedReason = const Value.absent(),
   });
   SheetsCompanion.insert({
     this.id = const Value.absent(),
@@ -1982,6 +2107,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     this.movedFrom = const Value.absent(),
     this.nameCrop = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.typed = const Value.absent(),
+    this.typedScore = const Value.absent(),
+    this.typedReason = const Value.absent(),
   }) : quizId = Value(quizId),
        classListId = Value(classListId),
        responsesJson = Value(responsesJson),
@@ -1998,6 +2126,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     Expression<String>? movedFrom,
     Expression<Uint8List>? nameCrop,
     Expression<DateTime>? createdAt,
+    Expression<bool>? typed,
+    Expression<double>? typedScore,
+    Expression<String>? typedReason,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2010,6 +2141,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
       if (movedFrom != null) 'moved_from': movedFrom,
       if (nameCrop != null) 'name_crop': nameCrop,
       if (createdAt != null) 'created_at': createdAt,
+      if (typed != null) 'typed': typed,
+      if (typedScore != null) 'typed_score': typedScore,
+      if (typedReason != null) 'typed_reason': typedReason,
     });
   }
 
@@ -2024,6 +2158,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     Value<String?>? movedFrom,
     Value<Uint8List?>? nameCrop,
     Value<DateTime>? createdAt,
+    Value<bool>? typed,
+    Value<double?>? typedScore,
+    Value<String?>? typedReason,
   }) {
     return SheetsCompanion(
       id: id ?? this.id,
@@ -2036,6 +2173,9 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
       movedFrom: movedFrom ?? this.movedFrom,
       nameCrop: nameCrop ?? this.nameCrop,
       createdAt: createdAt ?? this.createdAt,
+      typed: typed ?? this.typed,
+      typedScore: typedScore ?? this.typedScore,
+      typedReason: typedReason ?? this.typedReason,
     );
   }
 
@@ -2072,6 +2212,15 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (typed.present) {
+      map['typed'] = Variable<bool>(typed.value);
+    }
+    if (typedScore.present) {
+      map['typed_score'] = Variable<double>(typedScore.value);
+    }
+    if (typedReason.present) {
+      map['typed_reason'] = Variable<String>(typedReason.value);
+    }
     return map;
   }
 
@@ -2087,7 +2236,10 @@ class SheetsCompanion extends UpdateCompanion<SheetRow> {
           ..write('resolvedJson: $resolvedJson, ')
           ..write('movedFrom: $movedFrom, ')
           ..write('nameCrop: $nameCrop, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('typed: $typed, ')
+          ..write('typedScore: $typedScore, ')
+          ..write('typedReason: $typedReason')
           ..write(')'))
         .toString();
   }
@@ -4702,6 +4854,9 @@ typedef $$SheetsTableCreateCompanionBuilder = SheetsCompanion Function({
   Value<String?> movedFrom,
   Value<Uint8List?> nameCrop,
   Value<DateTime> createdAt,
+  Value<bool> typed,
+  Value<double?> typedScore,
+  Value<String?> typedReason,
 });
 typedef $$SheetsTableUpdateCompanionBuilder = SheetsCompanion Function({
   Value<int> id,
@@ -4714,6 +4869,9 @@ typedef $$SheetsTableUpdateCompanionBuilder = SheetsCompanion Function({
   Value<String?> movedFrom,
   Value<Uint8List?> nameCrop,
   Value<DateTime> createdAt,
+  Value<bool> typed,
+  Value<double?> typedScore,
+  Value<String?> typedReason,
 });
 
 final class $$SheetsTableReferences
@@ -4830,6 +4988,21 @@ class $$SheetsTableFilterComposer extends Composer<_$AppDb, $SheetsTable> {
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get typed => $composableBuilder(
+    column: $table.typed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get typedScore => $composableBuilder(
+    column: $table.typedScore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get typedReason => $composableBuilder(
+    column: $table.typedReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4971,6 +5144,21 @@ class $$SheetsTableOrderingComposer extends Composer<_$AppDb, $SheetsTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get typed => $composableBuilder(
+    column: $table.typed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get typedScore => $composableBuilder(
+    column: $table.typedScore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get typedReason => $composableBuilder(
+    column: $table.typedReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$QuizzesTableOrderingComposer get quizId {
     final $$QuizzesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5073,6 +5261,19 @@ class $$SheetsTableAnnotationComposer extends Composer<_$AppDb, $SheetsTable> {
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get typed =>
+      $composableBuilder(column: $table.typed, builder: (column) => column);
+
+  GeneratedColumn<double> get typedScore => $composableBuilder(
+    column: $table.typedScore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get typedReason => $composableBuilder(
+    column: $table.typedReason,
+    builder: (column) => column,
+  );
 
   $$QuizzesTableAnnotationComposer get quizId {
     final $$QuizzesTableAnnotationComposer composer = $composerBuilder(
@@ -5212,6 +5413,9 @@ class $$SheetsTableTableManager
                 Value<String?> movedFrom = const Value.absent(),
                 Value<Uint8List?> nameCrop = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<bool> typed = const Value.absent(),
+                Value<double?> typedScore = const Value.absent(),
+                Value<String?> typedReason = const Value.absent(),
               }) => SheetsCompanion(
                 id: id,
                 quizId: quizId,
@@ -5223,6 +5427,9 @@ class $$SheetsTableTableManager
                 movedFrom: movedFrom,
                 nameCrop: nameCrop,
                 createdAt: createdAt,
+                typed: typed,
+                typedScore: typedScore,
+                typedReason: typedReason,
               ),
           createCompanionCallback:
               ({
@@ -5236,6 +5443,9 @@ class $$SheetsTableTableManager
                 Value<String?> movedFrom = const Value.absent(),
                 Value<Uint8List?> nameCrop = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<bool> typed = const Value.absent(),
+                Value<double?> typedScore = const Value.absent(),
+                Value<String?> typedReason = const Value.absent(),
               }) => SheetsCompanion.insert(
                 id: id,
                 quizId: quizId,
@@ -5247,6 +5457,9 @@ class $$SheetsTableTableManager
                 movedFrom: movedFrom,
                 nameCrop: nameCrop,
                 createdAt: createdAt,
+                typed: typed,
+                typedScore: typedScore,
+                typedReason: typedReason,
               ),
           withReferenceMapper: (p0) => p0
               .map(

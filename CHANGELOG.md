@@ -3,6 +3,65 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.0 - 2026-12-13
+
+The first version on Google Play.
+
+### Added
+
+- Scan a sheet or an answer key from a photo already on your phone: tap Photos beside the shutter.
+
+### Changed
+
+- Scanning feels like taking a photo: the guide corners turn green as the marks are found, the photo stays on screen
+  with "Reading…" while it is read, and the saved sheet stays in view a moment before it goes to the list.
+- The Support screen says to check that the receiver's name starts with Max and the bank is MariBank before you pay.
+- The app no longer lists storage or network permissions it never used.
+
+## 1.0.0-beta.5 - 2026-12-12
+
+### Changed
+
+- The Support screen covers most of the account name on the QR card, and says the official QR is never sent by
+  chat.
+- Settings and Restore show a phone or a cloud icon for each place, and icons for each saving status.
+- The Quizzes title is no longer cut short in test builds.
+- Save now says which folder was not found, so you know which one to pick again.
+
+### Fixed
+
+- Tapping Save twice in Type answers no longer opens two dialogs.
+
+## 1.0.0-beta.4 - 2026-12-11
+
+### Added
+
+- After each update, the app shows once what is new in that version. Settings → About → What's new shows every
+  version's changes again, without going online.
+
+## 1.0.0-beta.3 - 2026-12-11
+
+### Added
+
+- Type the answers or the score for a student with no sheet (a lost paper, an oral or make-up quiz). It shows as
+  Typed everywhere, with an optional reason, and a later scan asks which one to keep.
+
+### Changed
+
+- Saving to your folders runs by itself about a minute after a change, also right after the app is opened. Settings
+  shows "Saving in about a minute…", "Saving…" or "Saved", and each folder's menu has Save now.
+- Settings opens faster.
+
+## 1.0.0-beta.2 - 2026-12-10
+
+### Added
+
+- A test build says Beta: on its home-screen icon and name, beside Quizzes, and in Settings.
+- Save your data to a folder on this phone, in the cloud (such as a Google Drive folder), or both. Pick each folder
+  once in Settings. The gradebook there is updated a few seconds after you scan or change something, and the backup
+  soon after; the last 10 backups are kept. The gradebook is for reading and copying: if you edit it, your copy is
+  kept under its own name, never overwritten. Open folder shows the folder, and Restore offers those backups first.
+
 ## 1.0.0-beta.1 - 2026-12-10
 
 The first build for testers.

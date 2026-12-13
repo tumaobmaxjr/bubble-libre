@@ -78,6 +78,18 @@ String joinNames(List<String> names) =>
 /// 46.0 -> "46", 2.5 -> "2.5"
 String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
+/// The student's first name as the cards show it: "Reyes, Ana" and "Ana Reyes" both give "Ana".
+String firstNameOf(String name) {
+  final l = lastFirst(name), i = l.indexOf(',');
+  return i < 0 ? l : l.substring(i + 1).trim();
+}
+
+/// What a typed result is called in the keep-which question: "a typed score (18/20)" or "typed answers".
+String typedPhrase(Quiz quiz, SheetRow typed) {
+  final score = typed.typedScore, key = keyOf(quiz);
+  return score == null ? 'typed answers' : 'a typed score (${fmtNum(score)}${key == null ? '' : '/${fmtNum(maxScoreOf(key))}'})';
+}
+
 List<Flag> flagsFromJson(String s) => [
       for (final f in (jsonDecode(s) as List).cast<Map<String, dynamic>>())
         Flag(
@@ -110,8 +122,20 @@ class SheetView {
       for (final f in flagsFromJson(row.flagsJson))
         if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
     ];
-    grade = key == null ? null : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
+    final typed = row.typedScore;
+    grade = key == null
+        ? null
+        : typed != null
+            ? Grade(typed, maxScoreOf(key), const []) // no answers: item analysis finds no questions on it
+            : gradeOf(responses, key, {for (final f in openFlags) f.questionId});
   }
+
+  bool get typed => row.typed;
+  double? get typedScore => row.typedScore;
+  String? get typedReason => row.typedReason;
+
+  /// A typed score above the key's total, after the key changed: to check, never shown as a score.
+  bool get typedOverTotal => typedScore != null && grade != null && typedScore! > grade!.maxScore + 1e-9;
 
   final SheetRow row;
   final Student? student; // null until the sheet is matched to the class list
@@ -128,7 +152,7 @@ class SheetView {
   /// Matched to a student still on the class list: what the scanned count counts.
   bool get onList => student != null && student!.removedAt == null;
 
-  int get toCheck => openFlags.length + (student == null ? 1 : 0);
+  int get toCheck => openFlags.length + (student == null ? 1 : 0) + (typedOverTotal ? 1 : 0);
 
   /// Null while anything is left to check or there is no key: never a score that may be wrong.
   double? get score => toCheck > 0 ? null : grade?.score;
@@ -164,6 +188,18 @@ List<SheetView> byLastName(List<SheetView> sheets) => [...sheets]..sort((a, b) {
 
 Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<String> flagged) =>
     grade({...responses}..remove('student_id'), key, flagged);
+
+/// The step of a typed score: the greatest common divisor of the scored items' weights (1 with none), or 0.01 when a question
+/// gives partial credit, so any total to 2 decimals can be reached.
+double typedScoreStep(Map<String, dynamic> key) {
+  final questions = ((key['questions'] ?? {}) as Map).values.cast<Map>();
+  if (questions.any((q) => q['scoring'] == 'partial' || q['scoring'] == 'per_position')) return 0.01;
+  final hundredths = [
+    for (final q in questions)
+      if (q['scoring'] != 'record_only') (((q['points'] ?? 1) as num) * 100).round()
+  ];
+  return hundredths.isEmpty ? 1 : hundredths.reduce((a, b) => a.gcd(b)) / 100;
+}
 
 /// The most a sheet can score on [key].
 double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore;
@@ -207,17 +243,24 @@ Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
 /// How far one class taking a quiz has got. [scanned] counts sheets matched to a student; [toCheck] counts
 /// sheets with something left to check.
 class ClassProgress {
-  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck, this.noStudents = false})
+  ClassProgress({required this.list, required this.scanned, required this.total, required this.toCheck, int? withResult, this.noStudents = false})
       : id = list.id,
-        name = list.name;
+        name = list.name,
+        withResult = withResult ?? scanned;
   final ClassList list;
   final int id, scanned, total, toCheck;
+
+  /// Students on the list with a result, scanned or typed: what is left to scan is counted from it.
+  final int withResult;
 
   /// Nobody on the class list.
   final bool noStudents;
   final String name;
 
-  int get left => total > scanned ? total - scanned : 0;
+  /// Students with a typed result and no scan: a count shown after the scanned one.
+  int get typed => typedOnly(withResult, scanned);
+
+  int get left => total > withResult ? total - withResult : 0;
   bool get unfinished => left > 0 || toCheck > 0;
 }
 
@@ -261,7 +304,7 @@ class QuizSummary {
   final List<SheetView> sheets;
 
   /// The class of the most recent sheet: how many of its students have a sheet matched.
-  final ({String name, int scanned, int total})? latestClass;
+  final ({String name, int scanned, int total, int typed})? latestClass;
 
   /// Every class taking the quiz, scanned yet or not.
   final List<ClassProgress> classes;
@@ -277,13 +320,16 @@ class QuizSummary {
   bool hasSheets(ClassProgress c) => sheets.any((s) => s.row.classListId == c.id);
 }
 
-/// The most recent sheet (newest, then highest id), or null if there are none.
-SheetRow? latestSheet(List<SheetView> sheets) => sheets.isEmpty
+/// The most recent scanned sheet (newest, then highest id), or null if there are none: a typed result is not a scan.
+SheetRow? latestSheet(List<SheetView> sheets) {
+  final scans = [for (final s in sheets) if (!s.typed) s];
+  return scans.isEmpty
     ? null
-    : sheets.map((s) => s.row).reduce((a, b) {
+    : scans.map((s) => s.row).reduce((a, b) {
         final c = a.createdAt.compareTo(b.createdAt);
         return (c != 0 ? c : a.id.compareTo(b.id)) >= 0 ? a : b;
       });
+}
 
 /// Every quiz, or just [only].
 Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(String)? onBad}) async {
@@ -309,13 +355,13 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
       return there.length - markedStudents(marks, there, mine);
     }
     final classes = {for (final s in sheets) s.row.classListId}.map((id) => lists[id]?.name ?? '').toList()..sort(compareNames);
-    ({String name, int scanned, int total})? latest;
-    if (sheets.isNotEmpty) {
-      final last = latestSheet(sheets)!;
+    ({String name, int scanned, int total, int typed})? latest;
+    if (latestSheet(sheets) case final last?) {
       latest = (
         name: lists[last.classListId]?.name ?? '',
         scanned: scannedStudents(sheets.where((s) => s.row.classListId == last.classListId)),
         total: totalOf(last.classListId),
+        typed: typedOnly(studentsWithResult(sheets.where((s) => s.row.classListId == last.classListId)), scannedStudents(sheets.where((s) => s.row.classListId == last.classListId))),
       );
     }
     out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
@@ -324,6 +370,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
           ClassProgress(
             list: list,
             scanned: scannedStudents(sheets.where((s) => s.row.classListId == id)),
+            withResult: studentsWithResult(sheets.where((s) => s.row.classListId == id)),
             total: totalOf(id),
             toCheck: sheets.where((s) => s.row.classListId == id && s.toCheck > 0).length,
             noStudents: onList[id] == null,
@@ -337,7 +384,7 @@ String todo(QuizSummary q) {
   if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
   if (q.quiz.keyJson == null) return 'Answer key not set';
   final c = q.latestClass;
-  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned';
+  return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned${typedSuffix(c.typed)}';
 }
 
 /// The class to go on with: the unfinished one scanned last, else the first with no sheets yet. Null if all are finished.

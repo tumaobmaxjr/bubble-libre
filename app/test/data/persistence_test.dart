@@ -181,6 +181,13 @@ final _v8 = _v7.replaceFirst('PRAGMA user_version = 7;', '''
   PRAGMA user_version = 8;
 ''');
 
+/// What version 9 left: the v8 file plus changed_at (triggers left out: the upgrade does not need them).
+final _v9 = _v8.replaceFirst('PRAGMA user_version = 8;', '''
+  ALTER TABLE quizzes ADD COLUMN changed_at INTEGER NULL;
+  ALTER TABLE class_lists ADD COLUMN changed_at INTEGER NULL;
+  PRAGMA user_version = 9;
+''');
+
 /// A database file as version [version] of the app left it, from [sql].
 Future<File> _oldFile(int version, String sql) async {
   final dir = Directory.systemTemp.createTempSync('bl_v$version');
@@ -432,7 +439,7 @@ void main() {
 
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect(db.schemaVersion, 9);
+    expect(db.schemaVersion, 10);
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
@@ -453,7 +460,7 @@ void main() {
 
   group('a v3 database', () {
     Future<void> expectUpgraded(AppDb db) async {
-      expect(db.schemaVersion, 9);
+      expect(db.schemaVersion, 10);
       final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
       expect(scanned.passPercent, 75); // the old constant, so old quizzes keep their grades
       expect(never.passPercent, 75);
@@ -522,7 +529,7 @@ void main() {
 
     test('the version is 9 and every quiz is backfilled with the later of its creation and its newest sheet', () async {
       final db = await opened();
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
       expect(await changed(db, 'quizzes'), {3: 1700002000, 4: 1700003000});
     });
 
@@ -557,6 +564,16 @@ void main() {
     });
   });
 
+  test('v9 upgrades to v10 with all data: every sheet is scanned, not typed', () async {
+    final db = AppDb.open(await _oldFile(9, _v9));
+    addTearDown(db.close);
+    expect(await db.marksFor(3), {1: 'excused'});
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    final sheets = [...await db.sheetsFor(3), ...await db.sheetsFor(4)];
+    expect(sheets, hasLength(2));
+    expect(sheets.map((s) => (s.typed, s.typedScore, s.typedReason)), everyElement((false, null, null)));
+  });
+
   test('v7 upgrades to v8 with all data: nobody has an addedAt, and a new student gets one', () async {
     final file = await _oldFile(7, _v7);
     final phone = AppDb.memory();
@@ -564,7 +581,7 @@ void main() {
     expect(await phone.backupContents(file.path), isNotNull);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
     expect((await db.allStudents(includeRemoved: true)).map((s) => (s.name, s.addedAt, s.leftAt, s.backAt)), [('Ada', null, null, null), ('Ben', null, null, null)]);
     expect(await db.marksFor(3), {1: 'excused'});
     final id = await db.addStudent(classListId: 1, studentId: '777', name: 'New');
@@ -575,7 +592,7 @@ void main() {
     final file = await _oldFile(6, _v6);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
     for (final q in await db.allQuizzes()) {
       expect((q.retakeOf, q.retakeRule), (null, null));
       expect(await db.retakesOf(q.id), isEmpty);
@@ -606,7 +623,7 @@ void main() {
     final file = await _oldFile(5, _v5);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
     expect(await db.allClassLists(), hasLength(2));
     final students = await db.allStudents(includeRemoved: true);
     expect(students.map((s) => s.name), ['Ada', 'Ben']);
@@ -623,7 +640,7 @@ void main() {
     final file = await _oldFile(4, _v4);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
     final classes = await db.allClassLists();
     expect(classes.map((c) => c.name), ['Period 1', 'Period 2']);
     expect(classes.map((c) => c.color), [null, null]);
@@ -671,7 +688,7 @@ void main() {
 
   group('an upgrade is all or nothing', () {
     Future<void> expectAllThere(AppDb db, int classesOf3, {bool oldPassMarks = true}) async {
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 9);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
       expect((await db.allClassLists()).map((c) => c.color).toSet(), {null});
       if (oldPassMarks) {
         for (final q in await db.allQuizzes()) {

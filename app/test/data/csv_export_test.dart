@@ -52,11 +52,11 @@ void main() {
     final quiz = (await db.getQuiz(quizId))!;
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
     expect(rows, [
-      ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', 'q1', 'q2', 'q3'],
-      ['Cruz, Ben', '004218', '', '3', '', 'needs review', '1', 'no', 'A', 'REVIEW', 'C'],
-      ['Lim, Dan', '004220', '1', '3', '33.3', 'ok', '1', 'yes', 'C', 'B', ''],
-      ['Reyes, Ana', '004217', '3', '3', '100', 'ok', '1', 'yes', 'A', 'B', 'A|C'],
-      ['', '009999', '', '3', '', 'needs review', '1', 'no', 'A', 'B', 'A|C'],
+      ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', 'q1', 'q2', 'q3', 'Typed'],
+      ['Cruz, Ben', '004218', '', '3', '', 'needs review', '1', 'no', 'A', 'REVIEW', 'C', ''],
+      ['Lim, Dan', '004220', '1', '3', '33.3', 'ok', '1', 'yes', 'C', 'B', '', ''],
+      ['Reyes, Ana', '004217', '3', '3', '100', 'ok', '1', 'yes', 'A', 'B', 'A|C', ''],
+      ['', '009999', '', '3', '', 'needs review', '1', 'no', 'A', 'B', 'A|C', ''],
     ]);
   });
 
@@ -81,7 +81,7 @@ void main() {
         resolvedJson: '{}');
     final quiz = (await db.getQuiz(quizId))!;
     final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
-    expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', '1', 'yes', 'A', "'-B"]);
+    expect(rows[1], ["'=HYPERLINK(\"http://x\",\"y\")", '004217', '1', '2', '50', 'ok', '1', 'yes', 'A', "'-B", '']);
   });
 
   test('a shared CSV starts with a UTF-8 BOM, stays readable after the share menu, and the next export removes it',
@@ -101,5 +101,22 @@ void main() {
     expect(File(first).existsSync(), isTrue);
     await shareCsvFile('name\n', 'Other.csv', dir: dir, share: (_) async => ShareResultStatus.success);
     expect(File(first).existsSync(), isFalse); // at most one shared copy is ever left behind
+  });
+
+  test('the Typed column says yes for a typed result and is empty for a scan', () async {
+    final db = AppDb.memory();
+    addTearDown(db.close);
+    final quizId = await createQuiz(db, {'name': 'Quiz', 'sections': [{'type': 'options', 'options': 4, 'count': 2}]});
+    await db.setKey(quizId, jsonEncode({'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': 'B'}}}));
+    final list = await db.addClassList('Period 3');
+    final ana = await db.addStudent(classListId: list, studentId: '1', name: 'Ana Reyes');
+    final ben = await db.addStudent(classListId: list, studentId: '2', name: 'Ben Cruz');
+    await db.addSheet(quizId: quizId, classListId: list, studentRowId: ben, responsesJson: jsonEncode({'q1': 'A', 'q2': 'B'}), flagsJson: '[]', resolvedJson: '{}');
+    await db.addTypedSheet(quizId: quizId, classListId: list, studentRowId: ana, score: 1);
+    final quiz = (await db.getQuiz(quizId))!;
+    final rows = Csv().decode(resultsCsv(await sheetViews(db, quiz), templateOf(quiz)));
+    final col = rows[0].length - 1;
+    expect(rows[0].last, 'Typed'); // last, so every older column keeps its place
+    expect({for (final r in rows.skip(1)) r[0]: r[col]}, {'Reyes, Ana': 'yes', 'Cruz, Ben': ''});
   });
 }

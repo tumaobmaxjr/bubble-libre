@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <!-- ADR-0006: offline by construction, even if a plugin's manifest asks for the network. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Pulled in by plugins but never used: photos go to the app's own cache, picked photos come through the system
+         picker, and the app never checks the network. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- Normal permission for the scan vibration; gives no network access. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- allowBackup: ADR-0006. Auto Backup would copy student data and sheet photos to the cloud. -->
@@ -11,7 +16,7 @@
         android:label="@string/app_name"
         android:allowBackup="false"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="${appIcon}">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -54,6 +59,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
+        </intent>
+        <!-- Save to a folder: the name of the app that holds the folder (Google Drive, Files). -->
+        <intent>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
         </intent>
     </queries>
 </manifest>

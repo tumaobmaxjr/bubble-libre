@@ -40,6 +40,43 @@ void main() {
 
   List<String> line(List<List<String>> all, String label) => all.singleWhere((r) => r.isNotEmpty && r.first == label);
 
+  group('locked', () {
+    setUp(() => boardFixture(db));
+    const note = 'Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.';
+    Future<Uint8List> book({required bool locked}) async =>
+        Uint8List.fromList(await gradebookXlsx(await gradebooks(db), now: _now, locked: locked));
+
+    test('every tab is protected without a password, and starts with the note', () async {
+      final bytes = await book(locked: true);
+      final sheets = ZipDecoder().decodeBytes(bytes).files.where((f) => RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(f.name)).toList();
+      expect(sheets, isNotEmpty);
+      for (final f in sheets) {
+        final xml = utf8.decode(f.readBytes()!);
+        final tag = RegExp('<sheetProtection[^>]*>').firstMatch(xml)![0]!;
+        expect(tag, startsWith('<sheetProtection sheet="1"'));
+        expect(tag, isNot(contains('password')));
+        expect(tag, isNot(contains('selectLockedCells="1"')));
+        expect(tag, isNot(contains('selectUnlockedCells="1"')));
+        expect(xml.indexOf('<sheetProtection'), greaterThan(xml.indexOf('</sheetData>')));
+      }
+      expect(rows(bytes).take(2), [[note], ['Grade 8 Rizal']]); // A1 the note, A2 the title, B1 and B2 empty
+    });
+
+    test('is the unlocked tab one row lower', () async {
+      final un = await book(locked: false), lo = await book(locked: true);
+      int split(Uint8List b) => int.parse(RegExp(r'ySplit="(\d+)"').firstMatch(part(b, 'xl/worksheets/sheet1.xml'))![1]!);
+      expect(split(lo), split(un) + 1);
+      expect(rows(lo).skip(1), rows(un));
+    });
+
+    test('unlocked has neither', () async {
+      final bytes = await book(locked: false);
+      expect(part(bytes, 'xl/worksheets/sheet1.xml'), isNot(contains('sheetProtection')));
+      expect(rows(bytes).first, ['Grade 8 Rizal']);
+      expect(part(bytes, 'xl/worksheets/sheet1.xml'), contains('<row r="1"><c r="A1" s="2"'));
+    });
+  });
+
   group('the board fixture', () {
     setUp(() => boardFixture(db));
 
@@ -216,15 +253,16 @@ void main() {
   test('opens in openpyxl', () async {
     final dir = Directory.systemTemp.createTempSync('gradebook');
     addTearDown(() => dir.deleteSync(recursive: true));
+    // classes sort by name, and a name with no letter or digit comes first
     final seen = await openpyxl(await wide(dir), r'''
-ws = wb.worksheets[0]
+ws = wb.worksheets[1]
 head = next(r for r in ws.iter_rows() if r[0].value == "Last name")
 data = ws[head[0].row + 1]
 print(json.dumps({"tabs": wb.sheetnames, "cols": ws.max_column, "frozen": ws.freeze_panes,
   "id": [data[2].value, data[2].data_type], "score": data[3].value, "last": [head[31].column_letter, data[31].value]}))
 ''');
     expect(jsonDecode(seen), {
-      'tabs': ['R&D <8> "north" of the very lon', 'Class'],
+      'tabs': ['Class', 'R&D <8> "north" of the very lon'],
       'cols': 33,
       'frozen': 'D12',
       'id': ['004217', 's'],
@@ -240,4 +278,32 @@ print(json.dumps({"tabs": wb.sheetnames, "cols": ws.max_column, "frozen": ws.fre
     expect(out.exitCode, 0, reason: '${out.stderr}');
     expect(File('${dir.path}/g.csv').readAsStringSync(), contains('Last name'));
   }, skip: _soffice == null ? 'LibreOffice not found' : null);
+
+  test('a typed score stays a number, and each tab lists the typed cells under the table', () async {
+    final cls = await db.addClassList('Grade 8');
+    final ana = await student(db, cls, '004217', 'Cruz, Ana');
+    final ben = await student(db, cls, '004218', 'Reyes, Ben');
+    final q = await quiz(db, 'Quiz 3', cls, DateTime(2026, 11, 4));
+    await sheet(db, q, cls, ben, 15);
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18);
+    final bytes = await file();
+    final all = rows(bytes);
+    final i = all.indexWhere((r) => r.isNotEmpty && r.first == 'Cruz');
+    expect(all[i].sublist(0, 4), ['Cruz', 'Ana', '004217', '18']);
+    final at = 'D${i + 1}'; // the first quiz column of Cruz's row
+    expect(cell(bytes, at), allOf(isNot(contains('t="s"')), isNot(contains('inlineStr')), contains('<v>18</v>')));
+    expect(all.last, ['\u270E Typed: Cruz, Ana (Quiz 3)']);
+    expect(all.expand((r) => r).where((c) => c.contains('Typed')).length, 1); // none for Reyes's scan
+  });
+
+  test('the locked folder workbook keeps its first-row note and also lists the typed cells below the table', () async {
+    final cls = await db.addClassList('Grade 8');
+    final ana = await student(db, cls, '004217', 'Cruz, Ana');
+    final q = await quiz(db, 'Quiz 3', cls, DateTime(2026, 11, 4));
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18);
+    final bytes = Uint8List.fromList(await gradebookXlsx(await gradebooks(db), now: _now, locked: true));
+    final all = rows(bytes);
+    expect(all.first, ['Made by BubbleLibre. To change a score, change it in the app; this file is rewritten each time.']);
+    expect(all.last, ['\u270E Typed: Cruz, Ana (Quiz 3)']);
+  });
 }

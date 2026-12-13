@@ -121,6 +121,29 @@ class StatusChip extends StatelessWidget {
   }
 }
 
+/// A pencil and the word Typed, with the reason small after it: what marks a result the teacher typed, never colour alone.
+/// [compact] is the pencil only, for the 60-wide cell, and [reason] is the label of the stored reason, if any.
+class TypedTag extends StatelessWidget {
+  const TypedTag({super.key, this.reason, this.compact = false});
+
+  final String? reason;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      label: 'typed${reason == null ? '' : ', $reason'}',
+      excludeSemantics: true,
+      child: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.end, children: [
+        BoardIcons.pencil(size: compact ? 12 : 13, color: p.muted, stroke: 2.2),
+        if (!compact) Text('Typed', style: sheetText(12, weight: FontWeight.w800, color: p.muted)),
+        if (!compact && reason != null) Text(reason!, style: sheetText(11, color: p.muted)),
+      ]),
+    );
+  }
+}
+
 String markLabel(String mark) => mark == 'excused' ? 'Excused' : 'Exempt';
 
 /// The status of a mark, 'excused' or 'exempt'.

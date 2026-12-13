@@ -159,3 +159,25 @@ See ADR-0007.
 **Reference engine**
 : The Python implementation of the engine in `engine/`, which defines correct behaviour.
 See ADR-0002.
+
+## Saving
+
+**Backup file**
+: One `.xlsx` workbook holding the whole database (classes, quizzes, keys, sheets with their photos) plus readable
+tabs. Restore reads it back. Made by Share a backup file, or saved by itself into a place as
+`BubbleLibre backup <date>.xlsx`.
+_Avoid:_ export (an export cannot be restored), dump.
+
+**Place**
+: A folder the app saves into by itself: **on this phone** or **in the cloud** (a folder of a cloud app such as
+Google Drive). A teacher may set either, both or none. Prefs are per place (`phone_…`, `cloud_…`). See ADR-0010.
+_Avoid:_ location, destination, sync target.
+
+**Save your data**
+: The Settings section where places are picked; the app then keeps a gradebook and backups there. One way only:
+nothing in the folder comes back to the app.
+_Avoid:_ sync (it implies two ways).
+
+**Your-edits copy**
+: A `Gradebook.xlsx` in a place that the app did not write (a teacher edited it, or it was there before),
+kept as `Gradebook (your edits, <date>).xlsx` before the app writes its own. The app never overwrites a gradebook it did not write.

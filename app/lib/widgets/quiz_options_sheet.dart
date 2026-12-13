@@ -64,7 +64,7 @@ class QuizOptionsSheet extends StatelessWidget {
               Text(q.quiz.name, style: sheetText(20, weight: FontWeight.w800, color: p.ink)),
               Row(spacing: 12, children: [
                 IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question'), iconSize: 16, textSize: 14),
-                if (total > 0) IconCount(BoardIcons.scan, '$scanned/$total', label: '$scanned of $total sheets scanned', iconSize: 16, textSize: 14),
+                if (total > 0) IconCount(BoardIcons.scan, '$scanned/$total', label: '$scanned of $total sheets scanned${q.classes.fold(0, (n, c) => n + c.typed) > 0 ? ', ${q.classes.fold(0, (n, c) => n + c.typed)} typed' : ''}', iconSize: 16, textSize: 14),
               ]),
             ]),
           ),

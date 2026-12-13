@@ -13,13 +13,16 @@ bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1
 /// A screen with a big title, an optional line under it, and buttons pinned to the bottom. On a pushed
 /// screen the app bar holds only the back button and the actions, and the title sits below it at the gutter.
 class TitledPage extends StatelessWidget {
-  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.actions, required this.body, this.bottom, this.bottomBar});
+  const TitledPage({super.key, required this.title, this.subtitle, this.subtitleWidget, this.titleBadge, this.actions, required this.body, this.bottom, this.bottomBar});
 
   final String title;
   final String? subtitle;
 
   /// Instead of [subtitle], for a line with icons.
   final Widget? subtitleWidget;
+
+  /// Beside the title, such as the BETA tag.
+  final Widget? titleBadge;
   final List<Widget>? actions;
   final Widget body;
   final Widget? bottom;
@@ -34,7 +37,14 @@ class TitledPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // A pushed title sits in the body and wraps whole; a tab's sits in the fixed app bar and is one fixed word.
-        pushed ? Text(title, style: pageTitle(context.palette.ink)) : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
+        switch (titleBadge) {
+          null => pushed ? Text(title, style: pageTitle(context.palette.ink)) : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
+          // Wrap: on a narrow phone the badge goes under the title instead of cutting it to "Quizz…" (#19)
+          final badge => Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageTitle(context.palette.ink)),
+              badge,
+            ]),
+        },
         if (subtitle != null) Text(subtitle!, style: sheetText(13, color: context.palette.muted)),
         ?subtitleWidget,
       ],

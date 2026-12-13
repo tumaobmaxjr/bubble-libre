@@ -1,6 +1,6 @@
 # ADR-0006: Offline by construction: no network permission
 
-**Status:** Accepted · **Date:** 2026-11-03
+**Status:** Accepted, amended by ADR-0010 · **Date:** 2026-11-03
 
 ## Context
 

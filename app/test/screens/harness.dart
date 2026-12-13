@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bubblelibre/app_state.dart';
+import 'package:bubblelibre/app_version.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
@@ -32,14 +33,26 @@ Future<Uint8List> fakeSheetRaster(Uint8List pdf) async => File('test/screens/ass
 String withoutId(List<int> pdf) => latin1.decode(pdf).replaceAll(RegExp(r'/ID\s*\[[^\]]*\]'), '');
 
 /// Pumps [screen] on a 360 x [height] dp phone with an in-memory database.
+/// What screens are drawn as: a stable build, so goldens show the app as everyone will see it (issue #19) and a
+/// version bump changes no picture. A test that sets the version itself passes `version: null`.
+const stableVersion = '1.0.0 (1)';
+
+/// For the goldens that show the beta look (the BETA pill, the test-build line).
+const betaVersion = '1.0.0-beta.1 (1000001)';
+
 Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
     {double height = 640, double width = 360, List<Override> overrides = const [], Brightness brightness = Brightness.light,
-    Future<Uint8List> Function(Uint8List) raster = fakeSheetRaster}) async {
+    Future<Uint8List> Function(Uint8List) raster = fakeSheetRaster, String? version = stableVersion}) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [dbProvider.overrideWithValue(db), sheetRasterProvider.overrideWithValue(raster), ...overrides],
+    overrides: [
+      dbProvider.overrideWithValue(db),
+      sheetRasterProvider.overrideWithValue(raster),
+      if (version != null) appVersionProvider.overrideWith((ref) async => version),
+      ...overrides,
+    ],
     child: MaterialApp(debugShowCheckedModeBanner: false, theme: bubbleLibreTheme(brightness), home: screen),
   ));
   await settle(tester);
@@ -108,7 +121,11 @@ class _TextContrast extends MinimumTextContrastGuideline {
 
   @override
   bool shouldSkipNode(SemanticsData data) =>
-      data.label == 'These open in your browser. The app itself never goes online.' || super.shouldSkipNode(data);
+      const {
+        'These open in your browser. The app itself never goes online.',
+        "The app keeps a copy there by itself. The files are for reading and copying; changes in them don't come back to the app.",
+      }.contains(data.label) ||
+      super.shouldSkipNode(data);
 }
 
 Future<int> seedQuiz(WidgetTester tester, AppDb db, String name, List<Map<String, dynamic>> sections,

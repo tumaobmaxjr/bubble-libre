@@ -9,6 +9,7 @@ import '../data/dates.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
 import '../data/quiz_data.dart';
+import '../data/tries.dart' show sheetsOfStudent;
 import '../engine/engine.dart' show Flag;
 import '../sheet/template.dart';
 import '../theme.dart';
@@ -17,9 +18,11 @@ import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/type_score_sheet.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
 import 'student_report_screen.dart';
+import 'type_answers_screen.dart';
 
 /// One student's sheet: the photo, right and wrong, and each open check fixed on this page. Nothing is
 /// written until Save and re-score; leaving first changes nothing.
@@ -62,6 +65,40 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     if (await removeSheet(context, db, s, quizId: widget.quizId)) nav.pop(true);
   }
 
+  /// Deletes a typed result after the confirm; the student goes back to Not scanned or Missed.
+  Future<void> _deleteTyped(SheetView s) async {
+    final db = ref.read(dbProvider);
+    final nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
+    final student = s.student;
+    final others = student == null ? 0 : (await sheetsOfStudent(db, widget.quizId, student.id)).where((r) => r.id != s.row.id).length;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this typed result?'),
+        content: Text(others > 0
+            ? 'You can type it again. The other ${others == 1 ? 'try stays' : '$others tries stay'}.'
+            : 'The student goes back to Not scanned or Missed. You can type it again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.palette.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await db.deleteSheet(s.row.id);
+      messenger.showSnackBar(const SnackBar(content: Text('Typed result deleted.')));
+      nav.pop(true);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete it. Try again.")));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Live(
@@ -94,7 +131,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(
                 child: ListView(children: [
-                  Eyebrow('Scanned sheet · ${quiz.name}', padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0)),
+                  Eyebrow('${s.typed ? 'Typed sheet' : 'Scanned sheet'} · ${quiz.name}', padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0)),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                     child: Text(lastFirst(s.name), style: pageTitle(p.ink)),
@@ -115,7 +152,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                         ),
                     ]),
                   ),
-                  _photoCard(context, s, photo),
+                  s.typed ? _typedCard(context, quiz, s, pass) : _photoCard(context, s, photo),
                   if (crop != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -128,11 +165,11 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                         ),
                       ),
                     ),
-                  if (grade != null) _strip(context, right, wrong, s.toCheck, s.percent == null ? null : s.percent! >= pass ? Status.passed : Status.below),
+                  if (grade != null && s.typedScore == null) _strip(context, right, wrong, s.toCheck, s.percent == null ? null : s.percent! >= pass ? Status.passed : Status.below),
                   if (student == null) _unmatched(context, s),
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
-                  if (grade != null) _answers(context, quiz, scored, {for (final f in s.openFlags) f.questionId: f}),
+                  if (grade != null && s.typedScore == null) _answers(context, quiz, scored, {for (final f in s.openFlags) f.questionId: f}),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
                     child: Align(
@@ -140,8 +177,8 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                       child: TextButton.icon(
                         style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.red, textStyle: sheetText(15, weight: FontWeight.w700)),
                         icon: BoardIcons.trash(size: 18, color: p.red),
-                        label: const Text('Remove this sheet'),
-                        onPressed: () => _remove(s),
+                        label: Text(s.typed ? 'Delete' : 'Remove this sheet'),
+                        onPressed: () => s.typed ? _deleteTyped(s) : _remove(s),
                       ),
                     ),
                   ),
@@ -187,6 +224,47 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
           onPressed: open,
         ),
       ),
+    );
+  }
+
+  /// A typed result's card, where a scan has its photo: when, why, the typed score, and how to change it.
+  Widget _typedCard(BuildContext context, Quiz quiz, SheetView s, int pass) {
+    final p = context.palette;
+    final student = s.student!, score = s.typedScore;
+    final reason = typedReasons[s.typedReason];
+    final result = s.percent == null ? null : (s.percent! >= pass ? Status.passed : Status.below);
+    void change() => score == null
+        ? Navigator.push(context, MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, sheetId: s.row.id, initial: s.responses, initialReason: s.typedReason)))
+        : showTypeScoreSheet(context, ref.read(dbProvider), quiz: quiz, student: student, sheet: s.row);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: p.outline), borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+        Align(alignment: Alignment.centerLeft, child: TypedTag(reason: reason)),
+        Text('No photo: typed by the teacher', style: sheetText(15, weight: FontWeight.w700)),
+        Text('Typed ${scannedLabel(s.row.createdAt)}', style: sheetText(12, color: p.muted)),
+        if (score != null)
+          MergeSemantics(
+            child: Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (s.typedOverTotal)
+                Text('Typed score is above the new total', style: sheetText(15, weight: FontWeight.w800, color: p.red))
+              else ...[
+                Text.rich(
+                  TextSpan(text: fmtNum(score), children: [TextSpan(text: '/${fmtNum(s.grade?.maxScore ?? 0)}', style: sheetText(15, weight: FontWeight.w700, color: p.muted))]),
+                  style: sheetText(28, weight: FontWeight.w800, tabular: true, color: p.ink),
+                ),
+                if (result != null) StatusChip(result),
+              ],
+            ]),
+          ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), textStyle: sheetText(14, weight: FontWeight.w700)),
+          onPressed: change,
+          child: Text(score == null ? 'Edit answers' : 'Change score'),
+        ),
+      ]),
     );
   }
 

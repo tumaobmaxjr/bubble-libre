@@ -626,8 +626,28 @@ print(json.dumps({
   test('startup clears an extraction a killed restore left in the cache', () async {
     final cache = Directory('${tmp.path}/cache');
     final left = File('${cache.path}/restoring-backup/backup.sqlite')..createSync(recursive: true);
+    final copy = File('${cache.path}/restoring-copy/BubbleLibre backup 2026-12-10.xlsx')..createSync(recursive: true);
     await recoverDbFiles(File('${tmp.path}/none.sqlite'), cache);
     expect(left.existsSync(), isFalse);
+    expect(copy.existsSync(), isFalse);
+  });
+
+  test('Scores lists the typed results in a note under the table', () async {
+    final tmp = Directory.systemTemp.createTempSync('backup_typed');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final db = AppDb.open(File('${tmp.path}/typed.sqlite'));
+    final cls = await db.addClassList('C');
+    final ben = await db.addStudent(classListId: cls, studentId: '000019', name: 'Cruz, Ben');
+    final q = await createQuiz(db, {'name': 'Quiz 4', 'paper': 'a4', 'student_id_digits': 6, 'sections': _sections});
+    await db.setKey(q, jsonEncode({'template_id': q, 'questions': {for (var i = 1; i <= 10; i++) 'q$i': {'answer': 'A'}}}));
+    await db.setQuizClasses(q, [cls]);
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ben, score: 8);
+    final out = '${tmp.path}/typed.xlsx';
+    await writeBackupXlsx(db, out);
+    await db.close();
+    final rows = _body(out, 'Scores');
+    expect(rows.last, ['\u270E Typed: Cruz, Ben (Quiz 4)']);
+    expect(rows.firstWhere((r) => r.length > 9 && r[3] == '000019')[6], '8'); // still a number
   });
 }
 

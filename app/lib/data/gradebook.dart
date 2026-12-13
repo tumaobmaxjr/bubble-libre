@@ -10,7 +10,8 @@ import 'report.dart';
 enum GradeKind { score, missedZero, notScanned, notOnList, excused, exempt, toCheck, noKey, retakeOtherLength, empty }
 
 /// [score] and [percent] as shown, null unless final; [text] only for a retake of another length.
-typedef GradeCell = ({GradeKind kind, num? score, num? percent, bool below, String? text});
+/// [typed]: the counted try was typed by the teacher.
+typedef GradeCell = ({GradeKind kind, num? score, num? percent, bool below, String? text, bool typed});
 
 class GradebookColumn {
   const GradebookColumn({required this.quiz, this.date, this.outOf, required this.passPercent, this.retakeRule, required this.status});
@@ -72,9 +73,9 @@ class ClassGradebook {
   final List<String> noKey;
 }
 
-const GradeCell _empty = (kind: GradeKind.empty, score: null, percent: null, below: false, text: null);
+const GradeCell _empty = (kind: GradeKind.empty, score: null, percent: null, below: false, text: null, typed: false);
 
-GradeCell _word(GradeKind kind) => (kind: kind, score: null, percent: null, below: false, text: null);
+GradeCell _word(GradeKind kind) => (kind: kind, score: null, percent: null, below: false, text: null, typed: false);
 
 GradeCell _cell(ReportRow r) {
   switch (r.result) {
@@ -82,10 +83,10 @@ GradeCell _cell(ReportRow r) {
       final percent = shownPercent(r.percent!, r.quiz.passPercent);
       final below = r.result == ReportResult.below;
       return r.asPercent
-          ? (kind: GradeKind.retakeOtherLength, score: null, percent: percent, below: below, text: '${fmtNum(r.right!)}/${fmtNum(r.total!)} retake')
-          : (kind: GradeKind.score, score: num.parse(fmtNum(r.right!)), percent: percent, below: below, text: null);
+          ? (kind: GradeKind.retakeOtherLength, score: null, percent: percent, below: below, text: '${fmtNum(r.right!)}/${fmtNum(r.total!)} retake', typed: r.typed)
+          : (kind: GradeKind.score, score: num.parse(fmtNum(r.right!)), percent: percent, below: below, text: null, typed: r.typed);
     case ReportResult.missed:
-      return r.countsAsZero ? (kind: GradeKind.missedZero, score: 0, percent: 0, below: true, text: null) : _word(GradeKind.notScanned);
+      return r.countsAsZero ? (kind: GradeKind.missedZero, score: 0, percent: 0, below: true, text: null, typed: false) : _word(GradeKind.notScanned);
     case ReportResult.notScanned:
       return _word(r.notOnList ? GradeKind.notOnList : GradeKind.notScanned);
     case ReportResult.excused:

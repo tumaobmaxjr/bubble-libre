@@ -85,10 +85,14 @@ const _styles = '$_xmlHead<styleSheet xmlns="$_ns">'
 /// replace the measured ones; [headHeight] and [topHeight] (the rows between the title and the heading) are in points.
 /// [textColumn] holds numbers kept as text, which Excel is told not to warn about.
 class XlsxTab {
-  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight, this.topHeight, this.textColumn});
+  XlsxTab(this.rows, {this.head, this.percent, this.freezeCols = 0, this.widths, this.headHeight, this.topHeight, this.textColumn, this.locked = false, this.note});
   final List<List<Object?>> rows;
   final int? head, percent, textColumn;
   final int freezeCols;
+  /// No password: guards against accidents. Cells can still be selected and copied.
+  final bool locked;
+  /// A first row of its own above everything else; the rest sits one row lower.
+  final String? note;
   final List<double>? widths;
   final double? headHeight, topHeight;
 }
@@ -118,10 +122,11 @@ String sheetXml(XlsxTab tab) {
       if (v != null && '$v'.length > widths[c]) widths[c] = '$v'.length;
     }
   }
+  final o = tab.note == null ? 0 : 1;
   final out = StringBuffer('$_xmlHead<worksheet xmlns="$_ns">');
   if (head != null) {
     final cols = tab.freezeCols;
-    out.write('<sheetViews><sheetView workbookViewId="0"><pane ${cols > 0 ? 'xSplit="$cols" ' : ''}ySplit="${head + 1}" topLeftCell="${columnName(cols)}${head + 2}" activePane="${cols > 0 ? 'bottomRight' : 'bottomLeft'}" state="frozen"/></sheetView></sheetViews>');
+    out.write('<sheetViews><sheetView workbookViewId="0"><pane ${cols > 0 ? 'xSplit="$cols" ' : ''}ySplit="${head + 1 + o}" topLeftCell="${columnName(cols)}${head + 2 + o}" activePane="${cols > 0 ? 'bottomRight' : 'bottomLeft'}" state="frozen"/></sheetView></sheetViews>');
   }
   if (head != null) out.write('<sheetFormatPr defaultRowHeight="22.5" customHeight="1"/>');
   final Iterable<num> columnWidths = tab.widths ?? (head == null ? const [100] : widths.map((w) => (w + 3).clamp(10, 50)));
@@ -136,15 +141,16 @@ String sheetXml(XlsxTab tab) {
       for (final (c, v) in row.map(_valueOf).indexed)
         if (v is num) c
   };
+  if (tab.note case final note?) out.write('<row r="1"><c r="A1" s="$xLabel" t="inlineStr"><is><t xml:space="preserve">${_cellText(note)}</t></is></c></row>');
   for (final (r, row) in tab.rows.indexed) {
     // style: title, label cells of the info line, heading, then every other data row banded
     final style = r == 0 ? 2 : r == head ? 1 : head != null && r > head && (r - head).isEven ? 3 : 0;
     final points = r == head ? tab.headHeight : head != null && r > 0 && r < head ? tab.topHeight : null;
     final height = points == null ? '' : ' ht="${_num(points)}" customHeight="1"';
-    out.write('<row r="${r + 1}"$height>');
+    out.write('<row r="${r + 1 + o}"$height>');
     for (final (c, cell) in row.indexed) {
       final value = _valueOf(cell);
-      final at = '${columnName(c)}${r + 1}';
+      final at = '${columnName(c)}${r + 1 + o}';
       final banded = style == 3;
       final inTable = head != null && r > head;
       // the Result words that stand out: red bold, or grey
@@ -171,6 +177,7 @@ String sheetXml(XlsxTab tab) {
     out.write('</row>');
   }
   out.write('</sheetData>');
+  if (tab.locked) out.write('<sheetProtection sheet="1" objects="1" scenarios="1"/>'); // right after sheetData, before ignoredErrors
   if (tab.textColumn case final c?) {
     out.write('<ignoredErrors><ignoredError sqref="${columnName(c)}1:${columnName(c)}1048576" numberStoredAsText="1"/></ignoredErrors>');
   }

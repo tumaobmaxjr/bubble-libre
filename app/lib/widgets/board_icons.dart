@@ -78,6 +78,10 @@ class BoardIcons {
   static final moon = BoardIcon._(['M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z']);
   static final vibrate = BoardIcon._([_rect(8, 4, 8, 16, 2), 'M4 9v6M20 9v6']);
   static final paper = BoardIcon._(['M6 3h12v18H6z', 'M9 7h6M9 11h6M9 15h3']);
+  static final folder = BoardIcon._(['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z']);
+  static final phone = BoardIcon._([_rect(7, 3, 10, 18, 2), 'M11 17.5h2']);
+  static final cloud = BoardIcon._(['M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z']);
+  static final sync = BoardIcon._(['M4 12a8 8 0 0 1 13.5-5.8L20 8.5', 'M20 4v4.5h-4.5', 'M20 12a8 8 0 0 1-13.5 5.8L4 15.5', 'M4 20v-4.5h4.5']);
   static final restore = BoardIcon._(['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4h4']);
   static final arrowLeft = BoardIcon._(['M20 12H6M10 8l-4 4 4 4']);
   static final palette = BoardIcon._([

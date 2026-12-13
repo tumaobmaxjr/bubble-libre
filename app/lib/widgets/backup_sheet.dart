@@ -8,23 +8,12 @@ import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import '../app_state.dart';
 import '../data/backup_xlsx.dart';
+import '../data/exclusive.dart';
 import '../theme.dart';
 import 'page.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 
-/// A backup, restore or export is running. Global: a restore rebuilds the screen that started it.
-bool _running = false;
-
-/// Runs [work] unless a backup, restore or gradebook export is already running, whose second tap does nothing.
-Future<void> runExclusive(Future<void> Function() work) async {
-  if (_running) return;
-  _running = true;
-  try {
-    await work();
-  } finally {
-    _running = false;
-  }
-}
+export '../data/exclusive.dart' show runExclusive;
 
 /// Runs [work] behind a dialog the teacher cannot dismiss, so nothing else can be reached meanwhile.
 Future<T> withProgress<T>(NavigatorState navigator, String label, Future<T> Function() work) async {
@@ -61,6 +50,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
       if (asked == null) return;
       Directory? dir;
       var keep = false;
+      DateTime? began;
       try {
         await db.setPref('backup_school', asked.school);
         await db.setPref('backup_teacher', asked.teacher);
@@ -70,6 +60,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
           if (await dir!.exists()) await dir!.delete(recursive: true);
           await dir!.create(recursive: true);
           final path = '${dir!.path}/bubblelibre-backup-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx';
+          began = DateTime.now();
           await writeBackupXlsx(db, path, school: asked.school, teacher: asked.teacher);
           final status = await share(path);
           // Android shares share_plus's own copy (Share.kt, copyToShareCacheFolder). iOS shares this
@@ -78,7 +69,7 @@ Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive((
           // "unavailable": the phone cannot tell what the teacher did
           if (status != ShareResultStatus.dismissed) {
             try {
-              await db.markBackedUp();
+              await db.markBackedUp(at: began);
             } catch (_) {} // the file was handed off: a date that cannot be saved is not a failed backup
           }
           return status;

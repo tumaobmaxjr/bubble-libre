@@ -125,6 +125,18 @@ class ScanCardView extends StatelessWidget {
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
         ),
         AlreadyScanned c => _alreadyScanned(context, c),
+        KeepWhich c => _Shell(
+          onClose: c.sheetSaved ? flow.setAside : null,
+          close: c.sheetSaved ? 'Close, the new sheet stays unmatched' : null,
+          leading: _disc(const Color(0xFF23262A), BoardIcons.copy(size: 22, color: Colors.white)),
+          title: '${c.firstName} has a typed result',
+          line: '${c.firstName} has ${typedPhrase(c.quiz, c.typed)}.',
+          place: flow.quizId == null || c.quiz.id != flow.quizId || c.list.id != flow.classId ? '${c.quiz.name} · ${c.list.name}' : null,
+          actions: [
+            _Button('Keep the scan', () => _answer(context, ScanAnswer.replace), filled: true),
+            _Button(_keepTyped(c.typed), () => _answer(context, ScanAnswer.keepFirst)),
+          ],
+        ),
         WhichClass c => _Shell(
           onClose: flow.setAside,
           title: c.name != null
@@ -524,3 +536,18 @@ class _Shell extends StatelessWidget {
     return onTap == null ? card : InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: card);
   }
 }
+
+String _keepTyped(SheetRow typed) => typed.typedScore == null ? 'Keep the typed answers' : 'Keep the typed score';
+
+/// The same question as a dialog, for matching a sheet on the check screen. True keeps the scan, false the typed result, null cancels.
+Future<bool?> askKeepWhich(BuildContext context, {required String firstName, required SheetRow typed, required Quiz quiz}) => showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$firstName has a typed result'),
+        content: Text('$firstName has ${typedPhrase(quiz, typed)}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(_keepTyped(typed))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Keep the scan')),
+        ],
+      ),
+    );

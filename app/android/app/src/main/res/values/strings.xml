@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The debug build has its own name, in src/debug, so real data never goes into the wrong app. -->
-    <string name="app_name">BubbleLibre</string>
+    <!-- app_name comes from build.gradle.kts (BubbleLibre, or BubbleLibre Beta on a beta). The debug build
+         has its own, in src/debug, so real data never goes into the wrong app. -->
 </resources>

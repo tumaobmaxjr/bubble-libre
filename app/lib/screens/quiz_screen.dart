@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -130,11 +131,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final hasKey = quiz.keyJson != null;
         final editable = specOf(quiz) != null;
         final sheets = q.own;
+        final scans = sheets.where((s) => !s.typed).length;
         final classes = q.classes;
 
         final scanned = classes.fold(0, (n, c) => n + c.scanned);
         final total = classes.fold(0, (n, c) => n + c.total);
         final left = classes.fold(0, (n, c) => n + c.left);
+        final typed = classes.fold(0, (n, c) => n + c.typed);
         final toCheck = classes.fold(0, (n, c) => n + c.toCheck);
 
         final latestClass = latestSheet(sheets)?.classListId;
@@ -149,7 +152,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ? null
             : scored.any((s) => s.row.classListId == focus?.id)
                 ? focus!.id
-                : latestSheet(scored)!.classListId;
+                : (latestSheet(scored) ?? scored.first.row).classListId;
         // Empty when nothing is scored, as with only rating scales or grids.
         final closerItems = closerClass == null ? const <ItemStat>[] : itemAnalysis(ofClass(closerClass), templateOf(quiz));
 
@@ -223,8 +226,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       answerKey: hasKey ? 'Key set' : 'No key yet',
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
-                      scanned: quiz.retakeOf != null ? '${sheets.length}' : '$scanned/$total',
-                      scannedSay: quiz.retakeOf != null ? plural(sheets.length, 'sheet') : '$scanned of $total sheets scanned, $left still to scan',
+                      scanned: quiz.retakeOf != null ? '$scans' : '$scanned/$total',
+                      scannedLabel: 'Scanned${typedSuffix(typed)}',
+      scannedSay: quiz.retakeOf != null ? plural(scans, 'sheet') : '$scanned of $total sheets scanned${typed > 0 ? ', $typed typed' : ''}, $left still to scan',
                       toCheck: toCheck,
                       onKey: () => _open(KeyScreen(quizId: quiz.id)),
                       onCheck: checkClass == null ? null : () => _open(ResultsScreen(quizId: quiz.id, classListId: checkClass.id)),
@@ -281,10 +285,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                   borderRadius: BorderRadius.circular(3),
                                   color: classColor(c.list),
                                   backgroundColor: p.hairline,
-                                  semanticsLabel: '${c.scanned} of ${c.total} scanned${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
+                                  semanticsLabel: '${c.scanned} of ${c.total} scanned${c.typed > 0 ? ', ${c.typed} typed' : ''}${c.toCheck > 0 ? ', ${c.toCheck} to check' : ''}',
                                 ),
                               ),
-                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}', style: sheetText(12, color: p.muted))),
+                              ExcludeSemantics(child: Text('${c.scanned}/${c.total}${typedSuffix(c.typed)}', style: sheetText(12, color: p.muted))),
                             ]),
                           ),
                           trailing: !has
@@ -430,12 +434,13 @@ class _Strip extends StatelessWidget {
     this.keyMissing = false,
     required this.scanned,
     required this.scannedSay,
+    required this.scannedLabel,
     required this.toCheck,
     required this.onKey,
     required this.onCheck,
   });
 
-  final String answerKey, scanned, scannedSay;
+  final String answerKey, scanned, scannedSay, scannedLabel;
   final bool keyMissing;
   final int toCheck;
   final VoidCallback onKey;
@@ -483,7 +488,7 @@ class _Strip extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: cell(BoardIcons.key, answerKey, 'Answer key', 'Answer key: $answerKey', onTap: onKey, opens: true, color: keyMissing ? p.red : null)),
           line,
-          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, 'Scanned', scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
+          Expanded(child: cell(BoardIcons.scan, scanned.split('/').first, scannedLabel, scannedSay, small: scanned.contains('/') ? '/${scanned.split('/').last}' : null)),
           line,
           Expanded(
               child: cell(BoardIcons.flag, '$toCheck', 'To check', '${plural(toCheck, 'sheet')} to check', onTap: onCheck, opens: onCheck != null)),

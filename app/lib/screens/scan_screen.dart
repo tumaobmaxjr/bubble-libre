@@ -80,6 +80,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<CaptureSource>? _source;
   Template? _guide; // the quiz's cut sheet; stays null for scan anywhere, so the guide never changes shape mid-stack
   var _busy = false;
+  var _picking = false; // the photo picker is open
+  Uint8List? _frozen; // the photo being read, shown over the camera
+  var _frozenFit = BoxFit.cover;
   String? _banner;
   ScanCard? _shown; // the card last signalled and timed
   Timer? _cardTimer;
@@ -154,20 +157,28 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       autoScan(
         source,
         active: active,
-        busy: () => _busy || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
+        busy: () => _busy || _picking || _flow.waiting || !(ModalRoute.of(context)?.isCurrent ?? true),
         scan: (photo) => _scan(photo, auto: true),
       );
 
   /// Reads [photo] and hands it to the flow; false, with the reason shown, if it was refused. An [auto] photo that is
   /// refused again, with the sheet never having left, is the gate retaking the same sheet: no second signal.
-  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false}) async {
+  Future<bool> _scan(Future<Uint8List> photo, {bool auto = false, BoxFit fit = BoxFit.cover}) async {
     setState(() {
       _busy = true;
       _banner = null;
     });
     try {
       final db = ref.read(dbProvider);
-      final outcome = await ref.read(engineProvider).scan(await photo, await allTemplates(db));
+      final bytes = await photo;
+      if (mounted) {
+        setState(() {
+          _frozen = bytes;
+          _frozenFit = fit;
+          _flightFor = null; // the last sheet's paper must not cover this one
+        });
+      }
+      final outcome = await ref.read(engineProvider).scan(bytes, await allTemplates(db));
       await _flow.handle(outcome);
       return true;
     } on ScanFailure catch (e) {
@@ -176,7 +187,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } catch (_) {
       _banner = 'Could not read this photo. Retake it with the whole sheet in view.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _frozen = null;
+        });
+      }
     }
     return false;
   }
@@ -184,6 +200,27 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
     if (!await _scan(_source!.then((s) => s.takeNow()))) (await _source!).rearm();
+  }
+
+  /// Reads a sheet photo already on the phone, as if the shutter took it. While the picker is open the screen is busy,
+  /// so the camera takes no sheet of its own and the button can't open a second picker.
+  Future<void> _pickPhoto() async {
+    setState(() {
+      _picking = true;
+      _banner = null;
+    });
+    Uint8List? photo;
+    try {
+      photo = await ref.read(pickPhotoProvider)();
+    } catch (_) {
+      _banner = pickFailed;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+    if (photo == null || !mounted) return;
+    // a shot the camera took just before the tap is still being read, or its card asks something
+    if (_busy || _flow.waiting) return setState(() => _banner = 'Finish the sheet on screen first, then pick the photo again.');
+    await _scan(Future.value(photo), fit: BoxFit.contain);
   }
 
   @override
@@ -198,8 +235,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         source: _source!,
         guide: _guide,
         onShutter: _shutter,
+        onPickPhoto: _pickPhoto,
+        frozen: _frozen,
+        frozenFit: _frozenFit,
         onRetry: () => setState(_open),
-        busy: _busy || _flow.waiting,
+        busy: _busy || _picking || _flow.waiting,
         banner: _banner,
         leading: IconButton(
           tooltip: 'Stop scanning',
@@ -476,14 +516,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   /// The classes to pick from: the last-scanned one first (on this quiz, else on any), then A to Z, then those with nobody on them.
   /// Scanned counts students over the quiz and its retake quizzes, as the quiz's own "1 / 2" does.
-  Future<List<(ClassList, int, int)>> _classes(AppDb db) async {
+  Future<List<(ClassList, int, int, int)>> _classes(AppDb db) async {
     final sheets = await triesOfQuiz(db, (await db.getQuiz(widget.quizId!))!);
     final last = latestSheet(sheets)?.classListId ?? await db.lastScannedClass();
     final lists = [
       for (final c in await db.allClassLists())
-        (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id))),
+        (c, (await db.studentsIn(c.id)).length, scannedStudents(sheets.where((s) => s.row.classListId == c.id)),
+            typedOnly(studentsWithResult(sheets.where((s) => s.row.classListId == c.id)), scannedStudents(sheets.where((s) => s.row.classListId == c.id)))),
     ];
-    int rank((ClassList, int, int) l) => l.$2 == 0 ? 2 : (l.$1.id == last ? 0 : 1);
+    int rank((ClassList, int, int, int) l) => l.$2 == 0 ? 2 : (l.$1.id == last ? 0 : 1);
     return lists
       ..sort((a, b) {
         final byRank = rank(a) - rank(b);
@@ -493,14 +534,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Widget _pickClass() => Live(
         load: _classes,
-        builder: (context, List<(ClassList, int, int)> lists) => TitledPage(
+        builder: (context, List<(ClassList, int, int, int)> lists) => TitledPage(
           title: 'Scan',
           subtitle: 'Pick a class',
           body: lists.isEmpty
               ? const EmptyNote('Make a class list first, so each sheet is matched to a student.')
               : ListView(
                   padding: const EdgeInsets.only(top: 8, bottom: 18),
-                  children: [RuledList(rows: [for (final (c, students, scanned) in lists) _classRow(context, c, students, scanned)])],
+                  children: [RuledList(rows: [for (final (c, students, scanned, typed) in lists) _classRow(context, c, students, scanned, typed)])],
                 ),
           bottom: lists.isEmpty
               ? FilledButton(
@@ -512,7 +553,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       );
 
   /// A class with nobody on it has nothing to scan: it is muted and opens the class, to add them.
-  Widget _classRow(BuildContext context, ClassList c, int students, int scanned) {
+  Widget _classRow(BuildContext context, ClassList c, int students, int scanned, int typed) {
     final p = context.palette;
     final empty = students == 0;
     return ConstrainedBox(
@@ -524,7 +565,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         leading: ClassDot(c, size: 12),
         title: Text(c.name, style: sheetText(17, weight: FontWeight.w700, color: empty ? p.muted : p.ink)),
         subtitle: Text(
-            empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}',
+            empty ? 'No students yet' : '${plural(students, 'student')} · ${scanned == 0 ? 'none scanned yet' : '$scanned scanned'}${typedSuffix(typed)}',
             style: sheetText(13, color: p.muted)),
         trailing: BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2),
         tapHint: empty ? 'Open the class' : null,

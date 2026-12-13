@@ -353,4 +353,16 @@ void main() {
     expect((await gradebooks(db)).map((g) => g.list.name), ['A', 'B']);
     expect((await gradebooks(db, classListId: b)).map((g) => g.list.name), ['B']);
   });
+
+  test('a typed score is a final score cell marked typed; a scanned one is not', () async {
+    final (cls, ana) = await oneStudent();
+    final ben = await student(db, cls, '004218', 'Ben Cruz');
+    final q = await quiz(db, 'Quiz 3', cls, DateTime(2026, 11, 4));
+    await sheet(db, q, cls, ben, 15);
+    await db.addTypedSheet(quizId: q, classListId: cls, studentRowId: ana, score: 18, reason: 'oral');
+    final book = await classGradebook(db, cls);
+    final typed = row(book, 'Reyes').cells.single, scanned = row(book, 'Cruz').cells.single;
+    expect((typed.score, typed.typed, typed.kind), (18, true, GradeKind.score));
+    expect((scanned.score, scanned.typed), (15, false));
+  });
 }

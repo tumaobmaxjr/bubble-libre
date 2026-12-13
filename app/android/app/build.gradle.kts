@@ -16,6 +16,11 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // the app name comes from resValue (BubbleLibre or BubbleLibre Beta)
+    buildFeatures {
+        resValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,6 +39,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // A beta build says so on the home screen (owner, 2026-12-10): decided by the version, never by hand.
+        val beta = flutter.versionName.contains("-beta")
+        resValue("string", "app_name", if (beta) "BubbleLibre Beta" else "BubbleLibre")
+        manifestPlaceholders["appIcon"] = if (beta) "@mipmap/ic_launcher_beta" else "@mipmap/ic_launcher"
     }
 
     signingConfigs {

@@ -17,10 +17,10 @@ const backupPart = 'bubblelibre/backup.sqlite';
 
 const _readMe = [
   'Keep this file as it is. To restore your data later, use the file exactly as the app made it. To edit or print, save a copy first.',
-  'To bring this data back, choose Restore from a file in the app\'s Settings.',
+  'To bring this data back, choose Restore in the app\'s Settings.',
   'Restoring brings back what was saved; edits made in the spreadsheet aren\'t restored.',
   'Classes, Students and Quizzes list what is on the phone. Scores has a row for each student on each quiz their class list uses, with the columns Class, Last name, First name, Student ID, Quiz, Quiz date, Score, Out of, Percent and Result.',
-  'Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. Missed means no sheet once the class\'s quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz\'s numbers. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score.',
+  'Result is Passed, Below pass mark, Missed, Not scanned, To check, Excused or Exempt, using each quiz\'s own pass mark. Missed means no sheet once the class\'s quiz is Done: it counts as 0. Not scanned means no sheet yet. Not on the list yet means the student was added after the class took the quiz: it is in none of that quiz\'s numbers. A sheet with anything still to check, or a quiz with no key, shows no score. A student with more than one try shows the one that counts. Excused and Exempt are marks the teacher set on a student with no sheet: they are not missing and have no score. A result the teacher typed for a student with no sheet shows its score like any other; the note under Scores lists them.',
   'A student who was removed but has a sheet stays on Scores, with Removed after their result. A sheet not yet matched to a student has its own row, with no name.',
   'This file holds full student names and IDs. Share it only with school staff.',
 ];
@@ -68,6 +68,7 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
     ['Class', 'Last name', 'First name', 'Student ID', 'Quiz', 'Quiz date', 'Score', 'Out of', 'Percent', 'Result'],
   ];
   final outOf = <int, num?>{};
+  final typed = <String>[]; // the Scores cells are plain numbers, so a note names the typed ones
   for (final c in await db.allClassLists()) {
     final reports = await classReports(db, c.id, includeRemoved: true, onBad: bad.add);
     final quizzes = await db.quizzesOfClass(c.id);
@@ -83,6 +84,7 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
       final (last, first) = _lastFirst(lastFirst(s.name));
       // a removed student keeps the rows of the quizzes they have a sheet for, and no others
       for (final r in report.rows.where((r) => !removed || r.sheetId != null)) {
+        if (r.typed) typed.add('${first == null || first.isEmpty ? last : '$last, $first'} (${r.quiz.name})');
         final scored = r.result == ReportResult.passed || r.result == ReportResult.below || r.countsAsZero;
         final percent = r.percent;
         scores.add([
@@ -127,7 +129,7 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
           q.quiz.keyJson == null ? 'Not set' : 'Set', q.own.length,
         ],
     ]),
-    'Scores': tab('Scores', scores, percent: 8),
+    'Scores': tab('Scores', [...scores, if (typed.isNotEmpty) ...[[], ['\u270E Typed: ${typed.join(', ')}']]], percent: 8),
   };
 }
 

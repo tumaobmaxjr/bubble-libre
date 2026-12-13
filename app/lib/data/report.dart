@@ -33,7 +33,7 @@ int compareQuizzes(Quiz a, Quiz b) {
 bool hasNewer(Quiz quiz, Iterable<Quiz> scanned) => scanned.any((o) => compareQuizzes(o, quiz) > 0);
 
 class ReportRow {
-  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent, this.tries = 0, this.sheetQuizId, this.asPercent = false, this.countedAt, this.notOnList = false});
+  const ReportRow(this.quiz, this.result, {this.sheetId, this.right, this.total, this.percent, this.tries = 0, this.sheetQuizId, this.asPercent = false, this.countedAt, this.notOnList = false, this.typed = false, this.typedReason});
   final Quiz quiz;
   final ReportResult result;
 
@@ -60,6 +60,10 @@ class ReportRow {
 
   /// No sheet, and added after the class took the quiz: a mark still shows, but they are in none of the quiz's numbers.
   final bool notOnList;
+
+  /// The counted try was typed by the teacher, not scanned; [typedReason] is lost, oral or other, if given.
+  final bool typed;
+  final String? typedReason;
 
   /// Missed on a quiz that is Done for the class: [right] and [percent] are 0.
   bool get countsAsZero => result == ReportResult.missed && percent != null;
@@ -158,6 +162,8 @@ ReportRow _row(Quiz quiz, Student student, List<SheetView> classSheets, String? 
     total: shown?.score == null ? null : shown!.grade?.maxScore,
     percent: percent,
     tries: mine.length,
+    typed: shown?.typed ?? false,
+    typedReason: shown?.typedReason,
   );
 }
 

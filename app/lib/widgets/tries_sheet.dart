@@ -12,6 +12,7 @@ import 'charts.dart' show shownPercent;
 import 'page.dart';
 import 'ruled.dart';
 import 'status_pill.dart';
+import 'type_score_sheet.dart' show typedReasons;
 
 /// The tries list: every try of a student on a quiz and its retake quizzes, each opening its own sheet. [quizId] may be the original
 /// or a retake quiz.
@@ -75,6 +76,7 @@ class _TriesSheet extends StatelessWidget {
       title: Text('Try ${e.number} · ${months[d.month - 1]} ${d.day}', style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
         Text(say, style: sheetText(13, color: p.muted)),
+        if (s.typed) Align(alignment: Alignment.centerLeft, child: TypedTag(reason: typedReasons[s.typedReason])),
         if (waiting != null) Text(waiting, style: sheetText(13, color: p.muted)),
         if (e.counts)
           Padding(

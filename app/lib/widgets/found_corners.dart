@@ -100,8 +100,8 @@ class _Quads extends Tween<Map<int, List<Offset>>> {
       };
 }
 
-/// A filled square with a white edge and a white tick on each read marker: the shape is the sign, green only adds to
-/// it. With all four, an outline joins their outer corners.
+/// With all four markers read, a green outline joining their outer corners; the guide's own corners show each read
+/// corner (capture-feel spec, 1). Nothing is drawn on a single marker.
 class FoundPainter extends CustomPainter {
   const FoundPainter(this.quads);
 
@@ -110,29 +110,15 @@ class FoundPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    if (quads.length == 4) {
-      // a marker's point of the same index as its corner is the one nearest the sheet's corner
-      canvas.drawPath(Path()..addPolygon([for (var c = 0; c < 4; c++) quads[c]![c]], true),
-          stroke..color = const Color(0xFF5EE39A)..strokeWidth = 3);
-    }
-    for (final q in quads.values) {
-      final centre = (q[0] + q[1] + q[2] + q[3]) / 4;
-      final grown = [for (final p in q) p + (p - centre) / ((p - centre).distance + 1e-9) * 4];
-      final square = Path()..addPolygon(grown, true);
-      canvas.drawPath(square, Paint()..color = const Color(0xFF178F55));
-      canvas.drawPath(square, stroke..color = Colors.white..strokeWidth = 2);
-      final k = ((grown[1] - grown[0]).distance * 0.24).clamp(4.0, double.infinity);
-      canvas.drawPath(
-          Path()
-            ..moveTo(centre.dx - k, centre.dy + 0.1 * k)
-            ..lineTo(centre.dx - 0.3 * k, centre.dy + 0.75 * k)
-            ..lineTo(centre.dx + k, centre.dy - 0.7 * k),
-          stroke..strokeWidth = 2.6);
-    }
+    if (quads.length != 4) return;
+    // a marker's point of the same index as its corner is the one nearest the sheet's corner
+    canvas.drawPath(
+        Path()..addPolygon([for (var c = 0; c < 4; c++) quads[c]![c]], true),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xFF5EE39A)
+          ..strokeWidth = 3);
   }
 
   @override
