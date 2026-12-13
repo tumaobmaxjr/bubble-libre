@@ -14,7 +14,7 @@ void main() {
   test('the manifest gains only the VIEW https and DOCUMENTS_PROVIDER queries', () {
     final manifest = XmlDocument.parse(File('android/app/src/main/AndroidManifest.xml').readAsStringSync()).rootElement;
     expect(manifest.childElements.map((e) => e.name.local),
-        ['uses-permission', 'uses-permission', 'uses-permission', 'application', 'queries']);
+        [...List.filled(6, 'uses-permission'), 'application', 'queries']); // 5 removals and VIBRATE
     String intent(XmlElement i) => i.childElements.map((e) => '${e.name.local} ${e.attributes.map((a) => a.value).join()}').join(', ');
     expect(manifest.getElement('queries')!.childElements.map(intent), [
       'action android.intent.action.PROCESS_TEXT, data text/plain',

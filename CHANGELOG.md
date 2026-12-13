@@ -3,7 +3,9 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0 - 2026-12-13
+
+The first version on Google Play.
 
 ### Added
 
