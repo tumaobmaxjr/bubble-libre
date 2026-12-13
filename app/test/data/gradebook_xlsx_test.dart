@@ -253,15 +253,16 @@ void main() {
   test('opens in openpyxl', () async {
     final dir = Directory.systemTemp.createTempSync('gradebook');
     addTearDown(() => dir.deleteSync(recursive: true));
+    // classes sort by name, and a name with no letter or digit comes first
     final seen = await openpyxl(await wide(dir), r'''
-ws = wb.worksheets[0]
+ws = wb.worksheets[1]
 head = next(r for r in ws.iter_rows() if r[0].value == "Last name")
 data = ws[head[0].row + 1]
 print(json.dumps({"tabs": wb.sheetnames, "cols": ws.max_column, "frozen": ws.freeze_panes,
   "id": [data[2].value, data[2].data_type], "score": data[3].value, "last": [head[31].column_letter, data[31].value]}))
 ''');
     expect(jsonDecode(seen), {
-      'tabs': ['R&D <8> "north" of the very lon', 'Class'],
+      'tabs': ['Class', 'R&D <8> "north" of the very lon'],
       'cols': 33,
       'frozen': 'D12',
       'id': ['004217', 's'],
