@@ -3,6 +3,17 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Points each for a section, under More options or on each section of Mix question types, and points for one item
+  on the answer key.
+- On the answer key, long-press an item or tap ⋯: Also accept another letter, Everyone gets the point for an item
+  you throw out, and for select-all items four ways to score: All or nothing, Count each right answer, Right
+  answers minus wrong ones, and Each letter right or wrong.
+- Changing points or how an item scores re-scores the sheets already scanned, with no new sheets to print.
+
 ## 1.0.0 - 2026-12-13
 
 The first version on Google Play.

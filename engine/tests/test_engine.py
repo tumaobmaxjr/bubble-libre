@@ -178,9 +178,36 @@ def test_other_template_is_not_read_as_this_one(t):
     ("042", {"answer": "42"}, 1.0),  # numbers: a sheet's leading zeros do not make it wrong
     ("42", {"answer": "0042"}, 1.0),
     ("043", {"answer": "42"}, 0.0),
+    # any_of: any one accepted letter scores full
+    ("C", {"answer": ["A", "C"], "scoring": "any_of"}, 1.0),
+    ("B", {"answer": ["A", "C"], "scoring": "any_of"}, 0.0),
+    (None, {"answer": ["A", "C"], "scoring": "any_of"}, 0.0),
+    # everyone: full points whatever is shaded, blank included
+    (None, {"scoring": "everyone"}, 1.0),
+    ("B", {"scoring": "everyone"}, 1.0),
+    (["A", "B"], {"scoring": "everyone"}, 1.0),
+    # partial_right: right shaded / right answers, wrong ones ignored
+    (["A", "C"], {"answer": ["A", "B"], "scoring": "partial_right"}, 0.5),
+    (["A", "B", "C", "D"], {"answer": ["A", "B"], "scoring": "partial_right"}, 1.0),
+    (None, {"answer": ["A", "B"], "scoring": "partial_right"}, 0.0),
+    # partial_letters: letters judged right / letters on the item; blank = 0
+    (["A", "C"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}, 0.5),
+    (["A"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}, 0.75),
+    (["A", "B", "C", "D"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}, 0.5),
+    ([], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}, 0.0),
+    (None, {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}, 0.0),
 ])
 def test_scoring_rules(response, key, expected):
     assert score_question(response, key) == pytest.approx(expected)
+
+
+def test_everyone_is_never_held_for_review():
+    g = grade({"q1": None}, {"questions": {"q1": {"scoring": "everyone", "points": 2}}}, flagged={"q1"})
+    assert g.score == 2.0 and g.max_score == 2.0 and g.status == "ok"
+
+
+def test_any_of_earns_its_points():
+    assert grade({"q1": "C"}, {"questions": {"q1": {"answer": ["A", "C"], "scoring": "any_of", "points": 2}}}).score == 2.0
 
 
 def test_grade_totals_and_review():

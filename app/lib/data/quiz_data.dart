@@ -62,8 +62,10 @@ int studentIdDigits(Quiz q) => specOf(q)?['student_id_digits'] as int? ?? 6;
 
 /// The key's answer for [questionId] as text ('' if none); a list answer is joined with ', '.
 String keyAnswer(String? keyJson, String questionId) {
-  final a = ((jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?)?['answer'];
-  return a is List ? a.join(', ') : '${a ?? ''}';
+  final k = (jsonDecode(keyJson ?? '{}')['questions'] as Map?)?[questionId] as Map?;
+  if (k?['scoring'] == 'everyone') return 'Everyone';
+  final a = k?['answer'];
+  return a is List ? a.join(k?['scoring'] == 'any_of' ? ' or ' : ', ') : '${a ?? ''}';
 }
 
 /// Questions the student answers (the Student ID is not one).
@@ -118,9 +120,14 @@ class SheetView {
     final resolved = jsonDecode(row.resolvedJson) as Map<String, dynamic>;
     responses = {...(jsonDecode(row.responsesJson) as Map<String, dynamic>), ...resolved};
     // A flag on the Student ID is checked by picking the student (the unmatched-student check).
+    // An item everyone gets the point for needs no check: what was shaded on it changes nothing.
+    final everyone = {
+      for (final MapEntry(:key, :value) in ((key?['questions'] as Map?) ?? const {}).entries)
+        if (value is Map && value['scoring'] == 'everyone') key
+    };
     openFlags = [
       for (final f in flagsFromJson(row.flagsJson))
-        if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
+        if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId) && !everyone.contains(f.questionId)) f
     ];
     final typed = row.typedScore;
     grade = key == null
@@ -193,7 +200,7 @@ Grade gradeOf(Map<String, Object?> responses, Map<String, dynamic> key, Set<Stri
 /// gives partial credit, so any total to 2 decimals can be reached.
 double typedScoreStep(Map<String, dynamic> key) {
   final questions = ((key['questions'] ?? {}) as Map).values.cast<Map>();
-  if (questions.any((q) => q['scoring'] == 'partial' || q['scoring'] == 'per_position')) return 0.01;
+  if (questions.any((q) => const {'partial', 'per_position', 'partial_right', 'partial_letters'}.contains(q['scoring']))) return 0.01;
   final hundredths = [
     for (final q in questions)
       if (q['scoring'] != 'record_only') (((q['points'] ?? 1) as num) * 100).round()
@@ -204,7 +211,47 @@ double typedScoreStep(Map<String, dynamic> key) {
 /// The most a sheet can score on [key].
 double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['questions'] as Map).keys) q as String: null}, key, {}).maxScore;
 
-Map<String, dynamic>? keyOf(Quiz quiz) => quiz.keyJson == null ? null : jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+/// The quiz's key, each item filled in from its section where it sets nothing of its own: `points`, and for a
+/// select-all section its `scoring` (with `options`, which partial_letters needs). Every grade reads it through here.
+Map<String, dynamic>? keyOf(Quiz quiz) {
+  if (quiz.keyJson == null) return null;
+  final key = jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+  final Map<String, dynamic>? spec;
+  try {
+    spec = specOf(quiz);
+  } on FormatException {
+    return key; // an unreadable template still has its key, as stored
+  }
+  final questions = key['questions'];
+  if (spec == null || questions is! Map) return key;
+  final sections = (spec['sections'] as List? ?? const []).cast<Map>();
+  for (final MapEntry(key: qid, value: item) in questions.entries) {
+    if (item is! Map || item['scoring'] == 'record_only') continue;
+    final i = sectionOfQuestion(spec, qid as String);
+    if (i == null) continue;
+    final sec = sections[i];
+    if (sec['points'] != null) item.putIfAbsent('points', () => sec['points']);
+    if (sec['type'] == 'multi_select' && sec['scoring'] != null) item.putIfAbsent('scoring', () => sec['scoring']);
+    if (item['scoring'] == 'partial_letters') item.putIfAbsent('options', () => sec['options']);
+  }
+  return key;
+}
+
+/// The index of the section that holds [qid], by the numbering layout uses: sections in order, numbers from 1,
+/// `count` numbers for a section of rows and one for numerical, matrix and ranking. Null if no section holds it.
+int? sectionOfQuestion(Map<String, dynamic> spec, String qid) {
+  final n = int.tryParse(qid.startsWith('q') ? qid.substring(1) : '');
+  if (n == null) return null;
+  var first = 1;
+  final sections = spec['sections'] as List? ?? const [];
+  for (var i = 0; i < sections.length; i++) {
+    final s = sections[i] as Map;
+    final size = splittable.contains(s['type']) ? (s['count'] as num).toInt() : 1;
+    if (n < first + size) return i;
+    first += size;
+  }
+  return null;
+}
 
 /// True if the quiz's template and key can be read.
 bool quizParses(Quiz quiz) {

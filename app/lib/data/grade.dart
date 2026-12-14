@@ -2,7 +2,7 @@
 // checks this file against fixtures computed by the Python engine.
 import '../engine/engine.dart';
 
-const scoringRules = ['exact', 'partial', 'tolerance', 'per_position', 'record_only'];
+const scoringRules = ['exact', 'partial', 'tolerance', 'per_position', 'record_only', 'any_of', 'everyone', 'partial_right', 'partial_letters'];
 
 class QuestionScore {
   const QuestionScore(this.questionId, this.response, this.points, this.maxPoints, this.needsReview);
@@ -39,8 +39,18 @@ bool _digits(Object? v) => v is String && RegExp(r'^[0-9]+$').hasMatch(v);
 double scoreQuestion(Object? response, Map<String, dynamic> k) {
   final rule = (k['scoring'] ?? 'exact') as String;
   final answer = k['answer'];
+  if (rule == 'everyone') return 1.0; // a thrown-out item: full points, blank included
   if (response == null || rule == 'record_only') return 0.0;
   switch (rule) {
+    case 'any_of':
+      return (answer as List).contains(response) ? 1.0 : 0.0;
+    case 'partial_right':
+      final correct = (answer as List).toSet();
+      return (response as List).toSet().intersection(correct).length / correct.length;
+    case 'partial_letters': // each letter judged: a right one shaded, a wrong one left blank
+      if ((response as List).isEmpty) return 0.0;
+      final chosen = response.toSet(), correct = (answer as List).toSet(), n = (k['options'] as num).toInt();
+      return (chosen.intersection(correct).length + n - chosen.union(correct).length) / n;
     case 'exact':
       if (answer is List) {
         return response is List && _sameItems(response, answer) ? 1.0 : 0.0;
@@ -82,7 +92,7 @@ Grade grade(Map<String, Object?> responses, Map<String, dynamic> key, Set<String
     out.add(QuestionScore(qid, response, earned, pts, flagged.contains(qid)));
     total += earned;
     maximum += pts;
-    unchecked |= flagged.contains(qid) && rule != 'record_only';
+    unchecked |= flagged.contains(qid) && rule != 'record_only' && rule != 'everyone';
   });
   return Grade(unchecked ? null : total, maximum, out);
 }

@@ -30,3 +30,19 @@ or "record only" (surveys, matrix, ordinal scale).
 - The engine only knows four read rules. New answer types are usually just new presets.
 - Violations of a read rule (two marks in a `single` row, a repeated rank) become flags, not
   guesses (ADR-0005).
+
+## Addendum 2026-12-14: points and four more scoring rules
+
+Teachers set points per section and per item, and choose how a select-all item scores
+(spec `docs/superpowers/specs/2026-12-14-points-and-scoring-design.md`). Four rules join the grader, in
+`grade.py` and `grade.dart` together, held equal by the parity fixtures:
+
+- `any_of`: the answer is a list of letters; a response equal to any one of them scores full.
+- `everyone`: full points for every response, blank included; a flag on it never holds the score.
+- `partial_right`: right letters shaded ÷ right answers; a wrong letter costs nothing.
+- `partial_letters`: each of the item's `options` letters is judged (right shaded, or wrong left blank) and the
+  fraction judged right is earned; a blank response earns 0.
+
+Section defaults (`points`, and `scoring` for select-all) live in the quiz spec. The key stores only what an item
+sets apart from its section, and `keyOf(quiz)` merges the two, so every grade reads final values. Points and rules
+are not layout: changing them re-scores and never changes the printed sheet or its template ID.

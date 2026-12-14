@@ -139,7 +139,22 @@ _Avoid:_ test (reserved for software tests), quiz, assessment (in code).
 : One of several answer keys for the same template (A, B, …), used when questions are shuffled.
 
 **Scoring rule**
-: How a response earns points: `exact`, `partial`, `tolerance`, `per_position`, `record_only`.
+: How a response earns points: `exact`, `partial`, `tolerance`, `per_position`, `record_only`, and since 1.1
+`any_of`, `everyone`, `partial_right`, `partial_letters` (ADR-0004 addendum).
+
+**Points**
+: What a question is worth. A section sets "Points each" (default 1, in 0.5 steps to 100); one item may override it
+on the answer key. Stored on the item only when it differs from its section.
+
+**Accepted answers**
+: Shown to teachers as "Also accept": letters a choose-one item accepts besides its key letter, any one of them
+earning full points (`any_of`). "Everyone gets the point" (`everyone`) throws an item out: every sheet earns it,
+blank or flagged.
+
+**How to score**
+: The rule a select-all item uses, set on its section and overridable per item: All or nothing (`exact`), Count each
+right answer (`partial_right`), Right answers minus wrong ones (`partial`), Each letter right or wrong
+(`partial_letters`).
 
 **Result**
 : The confirmed responses and score of one student for one exam.

@@ -754,4 +754,36 @@ void main() {
     expect(find.byType(SheetPreview), findsOneWidget);
     expect(tester.getTopLeft(find.byType(SheetPreview)).dy, greaterThan(tester.getBottomLeft(find.text('Instructions')).dy));
   });
+
+  // Points and the ways to score (spec 2026-12-14): a re-score, never a reprint or a copy.
+  group('points and how to score', () {
+    testWidgets('Points each on a scanned quiz re-scores it in place', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: _key);
+      final cls = (await tester.runAsync(() => db.addClassList('7-A')))!;
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tap(tester, 'More options');
+      await tester.tap(find.byTooltip('More points'));
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Points each 1 → 1.5'), findsOneWidget);
+      expect(find.textContaining('copy'), findsNothing);
+      await _tap(tester, 'Save and re-score');
+      final quiz = await _get(tester, db, id);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+      expect((specOf(quiz)!['sections'] as List).single['points'], 1.5);
+      expect(maxScoreOf(keyOf(quiz)!), 3);
+      expect(quiz.keyJson, isNotNull);
+    });
+
+    testWidgets('a choose-one quiz has no How to score', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      await _pump(tester, db, id);
+      await _tap(tester, 'More options');
+      expect(find.text('Points each'), findsOneWidget);
+      expect(find.text('How to score'), findsNothing);
+    });
+  });
 }

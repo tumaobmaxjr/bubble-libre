@@ -89,7 +89,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   /// A duplicate keeps its key only while its questions are the same ones: a key for other questions scores wrongly.
   bool _keepsKey(QuizFormValues v) {
     final q = widget.from;
-    return q?.keyJson != null && sameSections(v.sections, [for (final x in specOf(q!)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
+    return q?.keyJson != null && sameLayout(v.sections, [for (final x in specOf(q!)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
   }
 
   Future<int> _create(QuizFormValues v) {

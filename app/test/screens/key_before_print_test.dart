@@ -53,8 +53,6 @@ Future<void> _answerAll(WidgetTester tester, int n) async {
   await settle(tester);
 }
 
-FilledButton _saveAndPrint(WidgetTester tester) =>
-    tester.widget<FilledButton>(find.ancestor(of: find.text('Save and print'), matching: find.bySubtype<FilledButton>()));
 
 void main() {
   setUpAll(loadBundledFont);
@@ -80,7 +78,10 @@ void main() {
     expect(find.text('Scan key sheet'), findsNothing); // nothing is printed yet, so there is no sheet to scan
     expect(printed, isEmpty);
     expect((await _only(tester, db)).printedAt, isNull);
-    expect(_saveAndPrint(tester).onPressed, isNull);
+    await _tap(tester, 'Save and print'); // blank questions: asked first, and Go back prints nothing
+    expect(find.text('20 questions have no answer. Everyone gets the point for them.'), findsOneWidget);
+    await _tap(tester, 'Go back');
+    expect(printed, isEmpty);
     await _answerAll(tester, 20);
     await _tap(tester, 'Save and print');
     expect(printed, ['Math Quiz 4']);

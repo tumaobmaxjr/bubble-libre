@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../widgets/dashed_border.dart';
+import '../widgets/item_scoring_sheet.dart' show HowToScore, PointsStepper, pointsValue;
 import '../widgets/quiz_form.dart';
 
 /// The types this screen offers; A to C stays on a section that already has it.
@@ -239,6 +240,24 @@ class _SectionsEditorState extends State<SectionsEditorScreen> {
               onPressed: count >= 100 ? null : () => _step(uid, s, 1),
             ),
           ]),
+        ],
+        // points and scoring are not layout: a kept section changes them too
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: Text('Points each', style: sheetText(13, weight: FontWeight.w700, color: p.muted))),
+          PointsStepper(
+            points: (s['points'] as num?)?.toDouble() ?? 1,
+            what: ' in section $section',
+            onChanged: (x) => setState(() => x == 1 ? s.remove('points') : s['points'] = pointsValue(x)),
+          ),
+        ]),
+        if (s['type'] == 'multi_select') ...[
+          const SizedBox(height: 12),
+          Text('How to score', style: sheetText(13, weight: FontWeight.w700, color: p.muted)),
+          HowToScore(
+            value: s['scoring'] as String? ?? 'exact',
+            onChanged: (v) => setState(() => v == 'exact' ? s.remove('scoring') : s['scoring'] = v),
+          ),
         ],
       ]),
     );

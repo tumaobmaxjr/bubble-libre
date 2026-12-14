@@ -192,4 +192,39 @@ void main() {
       await expectLater(find.byType(SectionsEditorScreen), matchesGoldenFile('goldens/$golden.png'));
     });
   }
+
+  testWidgets('each section has its own Points each', (tester) async {
+    final db = testDb(tester);
+    final sections = <Map<String, dynamic>>[{...abcd, 'count': 5}, {'type': 'true_false', 'count': 5}];
+    final done = _open(tester, db, sections);
+    await done();
+    await tester.tap(find.byTooltip('More points in section 2'));
+    await settle(tester);
+    expect(find.text('1.5'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('Fewer points in section 2'));
+      await settle(tester);
+    }
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove).last).onPressed, isNull, reason: '0.5 is the least');
+  });
+
+  testWidgets('a select-all section picks How to score; others have none', (tester) async {
+    final db = testDb(tester);
+    List<Map<String, dynamic>>? out;
+    await pumpScreen(tester, db, Builder(builder: (context) => TextButton(
+      onPressed: () async => out = await Navigator.push<List<Map<String, dynamic>>>(context, MaterialPageRoute(
+        builder: (_) => const SectionsEditorScreen(
+            heading: 'x', base: _base, sections: [{'type': 'multi_select', 'options': 4, 'count': 5}, {'type': 'options', 'options': 4, 'count': 5}], passPercent: 70),
+      )),
+      child: const Text('Open'),
+    )), height: 1600);
+    await _tap(tester, 'Open');
+    expect(find.text('How to score'), findsOneWidget);
+    await _tap(tester, 'All or nothing');
+    await _tap(tester, 'Count each right answer');
+    expect(find.text('Shading every letter gets full points.'), findsOneWidget);
+    await _tap(tester, 'Use these sections');
+    expect(out![0]['scoring'], 'partial_right');
+    expect(out![1].containsKey('scoring'), isFalse);
+  });
 }
