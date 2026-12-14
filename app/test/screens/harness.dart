@@ -67,6 +67,15 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Like [waitFor], but lets the clock run, so a progress bar (shown after its delay) can appear.
+Future<void> waitForTimed(WidgetTester tester, Finder finder, {int seconds = 5}) async {
+  for (var i = 0; i < seconds * 10 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(finder, findsWidgets);
+}
+
 /// [settle] without waiting for animations to end: for a progress dialog, which never settles.
 Future<void> frames(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {

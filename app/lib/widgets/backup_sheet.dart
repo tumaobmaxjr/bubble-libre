@@ -14,26 +14,9 @@ import 'page.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 
 export '../data/exclusive.dart' show runExclusive;
+export 'progress.dart' show withProgress;
 
-/// Runs [work] behind a dialog the teacher cannot dismiss, so nothing else can be reached meanwhile.
-Future<T> withProgress<T>(NavigatorState navigator, String label, Future<T> Function() work) async {
-  final route = DialogRoute<void>(
-    context: navigator.context,
-    barrierDismissible: false,
-    builder: (context) => PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(spacing: 16, children: [const CircularProgressIndicator(), Expanded(child: Text(label))]),
-      ),
-    ),
-  );
-  unawaited(navigator.push(route));
-  try {
-    return await work();
-  } finally {
-    navigator.removeRoute(route);
-  }
-}
+import 'progress.dart';
 
 /// Asks for school and teacher, makes the backup and hands it to the share menu: Settings' row and Home's card.
 Future<void> backUpToFile(BuildContext context, WidgetRef ref) => runExclusive(() async {
