@@ -97,3 +97,16 @@ any points or rule.
 
 ADR-0004 addendum for the new rules; GLOSSARY "Points", "Accepted answers", "How to score". Website issue only when
 this reaches `main`.
+
+## Revision 2026-12-15 (owner, after trying it on the phone)
+
+The item sheet was too much. Simpler answer key:
+
+- **Letters toggle.** Tap a letter to pick it, tap it again to drop it. On a choose-one item, two or more picked
+  letters mean any of them is right (`any_of`); every picked letter is highlighted. No separate "Also accept".
+- **Points under the letters:** "− 1 pt +" on every row, starting at the section's points.
+- **No answer = everyone gets the point.** No "Everyone gets the point" checkbox: a scored item left blank is saved
+  as `everyone`. The row says "No answer · everyone gets the point" (highlighted); the header counts "N with no
+  answer". Save key stays enabled; when any item has no answer, a confirm asks first: "Q1 and Q5 have no answer.
+  Everyone gets the point for them." with Go back / Save.
+- **⋯ only on select-all items**, for How to score. Flagged marks from a scanned key still need "? tap to fix".
