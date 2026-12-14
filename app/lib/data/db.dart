@@ -467,6 +467,18 @@ class AppDb extends _$AppDb {
         keyJson: _layoutOf(q.templateJson) == _layoutOf(templateJson) ? const Value.absent() : const Value(null)));
   }
 
+  /// Allowed on locked quizzes: points and scoring are not layout (spec 2026-12-14), so the template is not laid out
+  /// again; the scores follow from the key and these.
+  Future<void> setSections(int id, List<Map<String, dynamic>> sections) async {
+    final q = await getQuiz(id);
+    if (q == null) throw StateError('no quiz $id');
+    final template = jsonDecode(q.templateJson) as Map<String, dynamic>;
+    final spec = template['spec'] as Map<String, dynamic>?;
+    if (spec == null) return;
+    await (update(quizzes)..where((r) => r.id.equals(id)))
+        .write(QuizzesCompanion(templateJson: Value(jsonEncode({...template, 'spec': {...spec, 'sections': sections}}))));
+  }
+
   /// Allowed on locked quizzes: the name is not part of the layout, so the template is not laid out again.
   /// [instructions], if given, is the note printed on the sheet: kept in the spec, removed when blank. It is not layout either.
   Future<void> renameQuiz(int id, String name, {String? instructions}) async {

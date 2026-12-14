@@ -17,6 +17,7 @@ import '../sheet/template.dart';
 import '../theme.dart';
 import 'board_icons.dart';
 import 'class_dot.dart';
+import 'item_scoring_sheet.dart' show PointsStepper, pointsValue;
 import 'page.dart';
 import 'sheet_preview.dart';
 
@@ -97,6 +98,12 @@ String? sectionsError(List<Map<String, dynamic>> sections, Map<String, dynamic> 
 bool sameSections(List<Map<String, dynamic>> a, List<Map<String, dynamic>> b) {
   String text(List<Map<String, dynamic>> s) => jsonEncode([for (final m in s) SplayTreeMap<String, dynamic>.of(m)]);
   return text(a) == text(b);
+}
+
+/// [sameSections] without points and scoring: those change scores, never the printed sheet (spec 2026-12-14).
+bool sameLayout(List<Map<String, dynamic>> a, List<Map<String, dynamic>> b) {
+  List<Map<String, dynamic>> bare(List<Map<String, dynamic>> s) => [for (final m in s) {...m}..remove('points')..remove('scoring')];
+  return sameSections(bare(a), bare(b));
 }
 
 /// Something that blocks a save: the field's name for the footer, and the key on its place in the form.
@@ -181,6 +188,10 @@ class QuizFormValues extends ChangeNotifier {
       };
 
   int get count => _sections.single['count'] as int? ?? 0;
+
+  /// Points each question of the one section is worth; stored only when not 1.
+  double get points => (_sections.single['points'] as num?)?.toDouble() ?? 1;
+  set points(double p) => sections = [{..._sections.single, 'points': pointsValue(p)}..removeWhere((k, v) => k == 'points' && v == 1)];
   set count(int n) => sections = [{..._sections.single, 'count': n}];
 
   /// Whether the one section could have [n] questions on this paper (1 per page: a format that no longer fits moves to 1).
@@ -1068,6 +1079,15 @@ class _QuizFormState extends State<QuizForm> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
         _perPage(p),
+        if (_v.simple)
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              const Expanded(child: FieldLabel('Points each')),
+              PointsStepper(points: _v.points, onChanged: (x) => _v.points = x),
+            ]),
+          ),
         Container(
           key: _v._noteKey,
           decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),

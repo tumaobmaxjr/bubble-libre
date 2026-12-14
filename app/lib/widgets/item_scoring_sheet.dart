@@ -19,6 +19,44 @@ const selectAllRules = {
 /// "2", "1.5": points without a needless ".0".
 String pointsText(double p) => p == p.roundToDouble() ? '${p.toInt()}' : '$p';
 
+/// A points value as the key and the quiz spec store it: 2, not 2.0.
+num pointsValue(double p) => p == p.roundToDouble() ? p.toInt() : p;
+
+/// − points +, in 0.5 steps from 0.5 to 100. [what] ends the buttons' names: "More points in section 2".
+class PointsStepper extends StatelessWidget {
+  const PointsStepper({super.key, required this.points, required this.onChanged, this.what = ''});
+  final double points;
+  final ValueChanged<double> onChanged;
+  final String what;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        StepButton(icon: Icons.remove, label: 'Fewer points$what', onPressed: points > 0.5 ? () => onChanged(points - 0.5) : null),
+        SizedBox(
+            width: 44,
+            child: Text(pointsText(points), textAlign: TextAlign.center, style: sheetText(17, weight: FontWeight.w800, color: context.palette.ink))),
+        StepButton(icon: Icons.add, label: 'More points$what', onPressed: points < 100 ? () => onChanged(points + 0.5) : null),
+      ]);
+}
+
+/// The way to score a select-all item or section, and the warning its loose choice needs. Null [onChanged]: shown, not changeable.
+class HowToScore extends StatelessWidget {
+  const HowToScore({super.key, required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 2, children: [
+        DropdownButton<String>(
+          isExpanded: true,
+          value: value,
+          onChanged: onChanged == null ? null : (v) => onChanged!(v!),
+          items: [for (final MapEntry(:key, :value) in selectAllRules.entries) DropdownMenuItem(value: key, child: Text(value))],
+        ),
+        if (value == 'partial_right') Text('Shading every letter gets full points.', style: sheetText(13, color: context.palette.muted)),
+      ]);
+}
+
 /// The item sheet of the answer key. Null when closed without Done.
 Future<ItemScoring?> showItemScoringSheet(BuildContext context,
         {required Question q, required Object? answer, required ItemScoring current, required ItemScoring section}) =>
@@ -63,11 +101,9 @@ class _ItemScoringSheetState extends State<_ItemScoringSheet> {
           Expanded(child: Text('Item ${widget.q.label.replaceAll('.', '')}', style: sheetText(18, weight: FontWeight.w800, color: p.ink))),
           IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         ]),
-        Row(spacing: 8, children: [
+        Row(children: [
           Expanded(child: label('Points')),
-          StepButton(icon: Icons.remove, label: 'Fewer points', onPressed: _points > 0.5 ? () => setState(() => _points -= 0.5) : null),
-          SizedBox(width: 44, child: Text(pointsText(_points), textAlign: TextAlign.center, style: sheetText(17, weight: FontWeight.w800, color: p.ink))),
-          StepButton(icon: Icons.add, label: 'More points', onPressed: _points < 100 ? () => setState(() => _points += 0.5) : null),
+          PointsStepper(points: _points, onChanged: (v) => setState(() => _points = v)),
         ]),
         if (_chooseOne)
           Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
@@ -89,15 +125,8 @@ class _ItemScoringSheetState extends State<_ItemScoringSheet> {
         if (_multi) ...[
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 2, children: [
             label('How to score'),
-            DropdownButton<String>(
-              isExpanded: true,
-              value: _rule,
-              onChanged: everyone ? null : (v) => setState(() => _rule = _scoring = v!),
-              items: [for (final MapEntry(:key, :value) in selectAllRules.entries) DropdownMenuItem(value: key, child: Text(value))],
-            ),
+            HowToScore(value: _rule, onChanged: everyone ? null : (v) => setState(() => _rule = _scoring = v)),
           ]),
-          if (_rule == 'partial_right' && !everyone)
-            Text('Shading every letter gets full points.', style: sheetText(13, color: p.muted)),
         ],
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
