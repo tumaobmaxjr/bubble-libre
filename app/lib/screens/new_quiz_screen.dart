@@ -105,6 +105,8 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<int> _create(QuizFormValues v) async {
     final db = ref.read(dbProvider);
     final id = await _write(v);
+    // a duplicate or retake follows another quiz: it is not what the next plain new quiz should start from
+    if (widget.from != null || widget.retake) return id;
     await saveQuizDefaults(db, (
       classIds: v.classIds.toList(),
       passPercent: v.passPercent,

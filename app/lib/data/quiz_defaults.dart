@@ -14,6 +14,7 @@ Future<QuizDefaults?> loadQuizDefaults(AppDb db) async {
   if (raw == null) return null;
   try {
     final m = jsonDecode(raw) as Map<String, dynamic>;
+    if (!const {'typeIn', 'scan', 'later'}.contains(m['keyMethod'])) return null;
     final alive = {for (final c in await db.allClassLists()) c.id};
     return (
       classIds: [for (final id in (m['classIds'] as List).cast<int>()) if (alive.contains(id)) id],

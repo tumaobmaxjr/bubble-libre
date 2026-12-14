@@ -1214,6 +1214,38 @@ void main() {
       expect('${group.groupValue}', endsWith('scan'));
     });
 
+    testWidgets('a damaged remembered key method starts from the plain defaults, never stops New quiz', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('last_quiz_settings',
+          jsonEncode({'classIds': [], 'passPercent': 80, 'keyMethod': 'bogus', 'digits': 6, 'perPage': 1, 'points': null})));
+      await pumpNew(tester, db);
+      expect(tester.takeException(), isNull);
+      expect(find.text('No class yet · Pass 70%'), findsOneWidget);
+    });
+
+    testWidgets('Done then Change › at once opens the sheet again without a clash', (tester) async {
+      final db = testDb(tester);
+      await pumpNew(tester, db);
+      await openQuizSettings(tester);
+      await tester.tap(find.text('Done').last);
+      await tester.pump(const Duration(milliseconds: 50)); // the sheet is still sliding away
+      await tester.tap(find.text('Change ›'), warnIfMissed: false);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Quiz settings'), findsOneWidget);
+    });
+
+    testWidgets('a duplicate does not change what the next new quiz starts from', (tester) async {
+      final db = testDb(tester);
+      final cls = (await tester.runAsync(() => db.addClassList('Malunggay')))!;
+      final id = await seedQuiz(tester, db, 'Stats', [{...abcd, 'count': 5}], key: {'questions': {'q1': {'answer': 'A'}}});
+      await tester.runAsync(() => db.setQuizClasses(id, [cls]));
+      final from = (await tester.runAsync(() => db.getQuiz(id)))!;
+      await pumpScreen(tester, db, NewQuizScreen(from: from), height: _tall, overrides: [printPdfProvider.overrideWithValue((pdf, name) async => true)]);
+      await tapFooter(tester, 'Create quiz');
+      expect(await tester.runAsync(() => db.getPref('last_quiz_settings')), isNull);
+    });
+
     testWidgets('a double tap on Create quiz makes one quiz', (tester) async {
       final db = testDb(tester);
       final cls = (await tester.runAsync(() => db.addClassList('Malunggay')))!;

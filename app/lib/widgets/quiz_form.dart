@@ -137,7 +137,7 @@ class QuizFormValues extends ChangeNotifier {
   final TextEditingController name;
 
   /// Where each field is on the form, for [problems] to scroll to.
-  final _nameKey = GlobalKey(), _countKey = GlobalKey(), _passKey = GlobalKey(), _classesKey = GlobalKey(), _noteKey = GlobalKey();
+  final _nameKey = GlobalKey(), _countKey = GlobalKey();
 
   /// The summary card: the pass mark, classes and instructions live in its Quiz settings sheet, so their problems
   /// point here.
@@ -1348,7 +1348,7 @@ class _QuizFormState extends State<QuizForm> {
           ),
         );
     final bad = _v.passError ? _badPass : null;
-    return Column(key: _v._passKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FieldLabel('Pass mark', problem: bad),
       Row(spacing: 6, children: [
         for (final c in _passPresets)
@@ -1524,7 +1524,7 @@ class _QuizFormState extends State<QuizForm> {
   }
 
   List<Widget> _settingsFields(Palette p) => [
-        KeyedSubtree(key: _v._classesKey, child: _classes(p)),
+        _classes(p),
         ?_underClasses(p),
         _passMark(p),
         if (widget.keyMethod != null)
@@ -1546,7 +1546,6 @@ class _QuizFormState extends State<QuizForm> {
             ]),
           ),
         Container(
-          key: _v._noteKey,
           decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
           padding: const EdgeInsets.only(top: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
