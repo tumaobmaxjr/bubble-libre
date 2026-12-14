@@ -1454,7 +1454,9 @@ class _QuizFormState extends State<QuizForm> {
   Widget _summaryCard(Palette p) {
     final names = [for (final c in widget.classes) if (_v.classIds.contains(c.id) || c.locked) c.name];
     final who = names.isEmpty ? 'No class yet' : names.length > 2 ? '${names.length} classes' : names.join(', ');
-    final problem = widget.revealed ? _sheetProblem : null;
+    // a class's IDs that don't fit always show here, as they did under Classes; other sheet problems once Save was tapped
+    final ids = idProblem(_v, widget.classes, locked: widget.keepsPrint);
+    final problem = _sheetOpen ? null : ids?.text ?? (widget.revealed ? _sheetProblem : null); // open, the sheet says it
     return Column(key: _v.settingsKey, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
       Material(
         color: p.soft,
@@ -1484,7 +1486,7 @@ class _QuizFormState extends State<QuizForm> {
   /// Everything the card summarises, and the rest of the quiz's settings, in one sheet.
   Future<void> _openSettings() async {
     if (_sheetOpen) return;
-    _sheetOpen = true;
+    setState(() => _sheetOpen = true);
     final p = context.palette;
     await showModalBottomSheet<void>(
       context: context,
@@ -1512,8 +1514,7 @@ class _QuizFormState extends State<QuizForm> {
         ]),
       ),
     );
-    _sheetOpen = false;
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _sheetOpen = false);
   }
 
   List<Widget> _settingsFields(Palette p) => [

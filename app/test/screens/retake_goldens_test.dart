@@ -113,10 +113,13 @@ void main() {
       final (id, again) = await seedPair(tester, db);
       for (final (quiz, name) in [(id, 'retake_rule_edit'), (again, 'retake_rule_edit_readonly')]) {
         await pumpScreen(tester, db, EditQuizScreen(key: ValueKey(quiz), quizId: quiz), height: 1400, width: 390, brightness: brightness);
-        await tester.tap(find.text('More options'));
+        await openQuizSettings(tester);
         await settle(tester);
         await settlePreview(tester);
-        await expectLater(find.byType(EditQuizScreen), matchesGoldenFile('goldens/$name$suffix.png'));
+        // the retake rule lives in Quiz settings now: the golden is the sheet
+        await expectLater(find.byType(BottomSheet), matchesGoldenFile('goldens/$name$suffix.png'));
+        await tester.tap(find.text('Done').last);
+        await settle(tester);
       }
     });
   }

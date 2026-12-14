@@ -10,6 +10,8 @@ void main() {
     ('lib/screens/key_screen.dart', 'Making the answer key…'),
     ('lib/screens/student_report_screen.dart', 'Making the report card…'),
     ('lib/screens/import_guide_screen.dart', 'Reading the class list…'),
+    ('lib/screens/edit_quiz_screen.dart', 'Saving…'),
+    ('lib/screens/new_quiz_screen.dart', 'Making the quiz…'),
   ]) {
     test('$file shows "$label"', () {
       expect(File(file).readAsStringSync(), contains("'$label', () =>"));

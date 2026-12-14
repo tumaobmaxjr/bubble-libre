@@ -74,6 +74,22 @@ Future<void> openQuizSettings(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// New and Edit quiz: taps [text] wherever it is now. A field of Quiz settings opens the sheet; a field of the form
+/// under an open sheet closes it first.
+Future<void> tapQuizText(WidgetTester tester, String text) async {
+  final open = find.text('Quiz settings').evaluate().isNotEmpty;
+  final inSheet = find.descendant(of: find.byType(BottomSheet), matching: find.text(text)).evaluate().isNotEmpty;
+  if (open && !inSheet) {
+    await tester.tap(find.text('Done').last);
+    await settle(tester);
+  } else if (!open && find.text(text).hitTestable().evaluate().isEmpty) {
+    await openQuizSettings(tester);
+  }
+  await tester.pump();
+  await tester.tap(find.text(text).last);
+  await settle(tester);
+}
+
 /// New and Edit quiz: closes the Quiz settings sheet if it is open, then taps the footer button [label].
 Future<void> tapFooter(WidgetTester tester, String label) async {
   if (find.text('Quiz settings').evaluate().isNotEmpty) {

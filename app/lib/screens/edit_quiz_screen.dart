@@ -10,6 +10,7 @@ import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
 import '../widgets/item_scoring_sheet.dart' show pointsText;
+import '../widgets/progress.dart';
 import '../widgets/quiz_form.dart';
 import '../widgets/save_changes_sheet.dart';
 import 'key_screen.dart';
@@ -74,6 +75,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     if (_busy) return; // a second tap must not save or ask twice
     _busy = true;
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     try {
       final db = ref.read(dbProvider);
       final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
@@ -156,7 +158,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         await _saveCopy(v);
         return;
       }
-      await db.transaction(() async {
+      await withProgress(navigator, 'Saving…', () => db.transaction(() async {
         if (changed) {
           await updateQuizSpec(db, quiz.id, v.spec);
           // Only the ID columns moved: the same questions, so the key still fits them.
@@ -169,7 +171,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         }
         await _writeOther(db, quiz.id, v);
         if (quiz.retakeOf == null) await _writeRule(db, quiz.id);
-      });
+      }));
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not save. Try again.')));
