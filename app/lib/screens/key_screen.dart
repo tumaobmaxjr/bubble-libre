@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/progress.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../data/grade.dart';
@@ -275,7 +276,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       return;
     }
     // the key is saved first: a cancelled or failed print keeps it, and the quiz prints later
-    await printQuiz(ref, ScaffoldMessenger.of(context), quiz);
+    await printQuiz(ref, ScaffoldMessenger.of(context), quiz, navigator: Navigator.of(context));
     if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context); // unless the teacher went back meanwhile
   }
 
@@ -291,20 +292,21 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     }
     _printing = true;
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final db = ref.read(dbProvider);
     final region = defaultPaper(View.of(context).platformDispatcher.locale);
     var failure = 'Could not make the PDF. Try again.';
     try {
       final paper = await db.getPref('paper') ?? region;
       final classes = [for (final id in await db.classesOf(quiz.id)) (await db.getClassList(id)).name];
-      final pdf = await answerKeyPdf(
+      final pdf = await withProgress(navigator, 'Making the answer key…', () => answerKeyPdf(
         quiz: quiz.name,
         classes: classes.join(', '),
         day: quizDay(quiz) ?? DateTime.now(),
         spread: _spread(questions, answers),
         lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : _show(answers[q.id]))],
         paper: paper,
-      );
+      ));
       failure = 'Could not open printing. Try again.';
       await ref.read(printPdfProvider)(pdf, '${quiz.name} answer key'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {

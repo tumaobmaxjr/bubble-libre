@@ -132,7 +132,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         final id = await _create(v);
         final quiz = (await db.getQuiz(id))!;
         if (!mounted) return;
-        await printQuiz(ref, messenger, quiz);
+        await printQuiz(ref, messenger, quiz, navigator: Navigator.of(context));
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));

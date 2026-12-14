@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import '../widgets/progress.dart';
 import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,14 +31,15 @@ import 'scan_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
 
-/// Prints the sheet; a failed print is said on [messenger].
-Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz) async {
+/// Prints the sheet; a failed print is said on [messenger]. With [navigator], making the PDF shows the progress bar.
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {NavigatorState? navigator}) async {
   try {
     final db = ref.read(dbProvider);
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    final pdf = await sheetPdf(templateOf(quiz),
+    Future<Uint8List> make() => sheetPdf(templateOf(quiz),
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
+    final pdf = navigator == null ? await make() : await withProgress(navigator, 'Making the sheets…', () => make());
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
     await ref.read(dbProvider).markPrinted(quiz.id);
     await ref.read(printPdfProvider)(pdf, quiz.name);
@@ -57,7 +61,7 @@ class QuizScreen extends ConsumerStatefulWidget {
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
-  void _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz);
+  void _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz, navigator: Navigator.of(context));
 
   /// The copy exists only once its New quiz form is saved.
   void _duplicate(Quiz quiz) => _open(NewQuizScreen(from: quiz));
