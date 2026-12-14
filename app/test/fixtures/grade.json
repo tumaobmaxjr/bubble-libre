@@ -170,6 +170,174 @@
     "answer": "42"
    },
    "expected": 0.0
+  },
+  {
+   "response": "C",
+   "key": {
+    "answer": [
+     "A",
+     "C"
+    ],
+    "scoring": "any_of"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": "B",
+   "key": {
+    "answer": [
+     "A",
+     "C"
+    ],
+    "scoring": "any_of"
+   },
+   "expected": 0.0
+  },
+  {
+   "response": null,
+   "key": {
+    "answer": [
+     "A",
+     "C"
+    ],
+    "scoring": "any_of"
+   },
+   "expected": 0.0
+  },
+  {
+   "response": null,
+   "key": {
+    "scoring": "everyone"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": "B",
+   "key": {
+    "scoring": "everyone"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": [
+    "A",
+    "B"
+   ],
+   "key": {
+    "scoring": "everyone"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": [
+    "A",
+    "C"
+   ],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_right"
+   },
+   "expected": 0.5
+  },
+  {
+   "response": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_right"
+   },
+   "expected": 1.0
+  },
+  {
+   "response": null,
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_right"
+   },
+   "expected": 0.0
+  },
+  {
+   "response": [
+    "A",
+    "C"
+   ],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_letters",
+    "options": 4
+   },
+   "expected": 0.5
+  },
+  {
+   "response": [
+    "A"
+   ],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_letters",
+    "options": 4
+   },
+   "expected": 0.75
+  },
+  {
+   "response": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_letters",
+    "options": 4
+   },
+   "expected": 0.5
+  },
+  {
+   "response": [],
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_letters",
+    "options": 4
+   },
+   "expected": 0.0
+  },
+  {
+   "response": null,
+   "key": {
+    "answer": [
+     "A",
+     "B"
+    ],
+    "scoring": "partial_letters",
+    "options": 4
+   },
+   "expected": 0.0
   }
  ],
  "grade": [
@@ -285,6 +453,46 @@
    "flagged": [],
    "score": 1.0,
    "max_score": 1.0,
+   "status": "ok"
+  },
+  {
+   "responses": {
+    "q1": null
+   },
+   "key": {
+    "questions": {
+     "q1": {
+      "scoring": "everyone",
+      "points": 2
+     }
+    }
+   },
+   "flagged": [
+    "q1"
+   ],
+   "score": 2.0,
+   "max_score": 2.0,
+   "status": "ok"
+  },
+  {
+   "responses": {
+    "q1": "C"
+   },
+   "key": {
+    "questions": {
+     "q1": {
+      "answer": [
+       "A",
+       "C"
+      ],
+      "scoring": "any_of",
+      "points": 2
+     }
+    }
+   },
+   "flagged": [],
+   "score": 2.0,
+   "max_score": 2.0,
    "status": "ok"
   }
  ],

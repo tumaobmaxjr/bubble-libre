@@ -30,6 +30,17 @@ SCORE_CASES = [
     (["a"], {"answer": ["a", "b"], "scoring": "per_position"}),
     ("B", {"answer": ["A", "C"]}),
     ("042", {"answer": "42"}), ("42", {"answer": "0042"}), ("043", {"answer": "42"}),
+    ("C", {"answer": ["A", "C"], "scoring": "any_of"}), ("B", {"answer": ["A", "C"], "scoring": "any_of"}),
+    (None, {"answer": ["A", "C"], "scoring": "any_of"}),
+    (None, {"scoring": "everyone"}), ("B", {"scoring": "everyone"}), (["A", "B"], {"scoring": "everyone"}),
+    (["A", "C"], {"answer": ["A", "B"], "scoring": "partial_right"}),
+    (["A", "B", "C", "D"], {"answer": ["A", "B"], "scoring": "partial_right"}),
+    (None, {"answer": ["A", "B"], "scoring": "partial_right"}),
+    (["A", "C"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}),
+    (["A"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}),
+    (["A", "B", "C", "D"], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}),
+    ([], {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}),
+    (None, {"answer": ["A", "B"], "scoring": "partial_letters", "options": 4}),
 ]
 
 
@@ -68,6 +79,8 @@ out = {
         grade_case({"q1": "A", "q2": "C", "m1": ["1", "2"]}, k3, ["q2"]),
         grade_case({"q1": "A", "q2": "B"}, k1, []),
         grade_case({"q1": "A", "zz": "B"}, k1, []),  # question missing from the key: recorded only
+        grade_case({"q1": None}, {"questions": {"q1": {"scoring": "everyone", "points": 2}}}, ["q1"]),
+        grade_case({"q1": "C"}, {"questions": {"q1": {"answer": ["A", "C"], "scoring": "any_of", "points": 2}}}, []),
     ],
     "template_questions": [{"id": q.id, "answer_type": q.answer_type} for q in t.questions],
     "template_id": t.id,
