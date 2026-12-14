@@ -139,13 +139,17 @@ class QuizFormValues extends ChangeNotifier {
   /// Where each field is on the form, for [problems] to scroll to.
   final _nameKey = GlobalKey(), _countKey = GlobalKey(), _passKey = GlobalKey(), _classesKey = GlobalKey(), _noteKey = GlobalKey();
 
+  /// The summary card: the pass mark, classes and instructions live in its Quiz settings sheet, so their problems
+  /// point here.
+  final settingsKey = GlobalKey();
+
   /// What blocks a save, in screen order. [count] is what is wrong with the questions; [classes], that the ticked ones block.
   List<FormProblem> problems({required String? count, required bool classes}) => [
         if (trimmedName.isEmpty) (field: 'Quiz name', key: _nameKey),
         if (count != null) (field: 'Questions', key: _countKey),
-        if (passError) (field: 'Pass mark', key: _passKey),
-        if (classes) (field: 'Classes', key: _classesKey),
-        if (noteError != null) (field: 'Instructions', key: _noteKey),
+        if (passError) (field: 'Pass mark', key: settingsKey),
+        if (classes) (field: 'Classes', key: settingsKey),
+        if (noteError != null) (field: 'Instructions', key: settingsKey),
       ];
 
   /// Printed on the sheet beside the ID block, above the MARK legend; kept in the quiz spec, left out when blank.
@@ -956,7 +960,36 @@ class _QuizFormState extends State<QuizForm> {
   var _countOpen = false;
   late var _passCustom = !_passPresets.contains(_v.passPercent);
   var _showAllClasses = false;
-  var _classesOpen = false, _keyOpen = false, _moreOpen = false;
+  var _classesOpen = true;
+
+  /// Bumped on every setState, so the open Quiz settings sheet (another route) rebuilds with the form.
+  final _sheetTick = ValueNotifier(0);
+  var _sheetOpen = false;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _sheetTick.value++;
+  }
+
+  @override
+  void didUpdateWidget(QuizForm old) {
+    super.didUpdateWidget(old);
+    // Create quiz was tapped with a problem that lives in the sheet: open it there
+    if (widget.revealed && !old.revealed && _v.trimmedName.isNotEmpty && _sheetProblem != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSettings();
+      });
+    }
+  }
+
+  /// A problem of a field in the Quiz settings sheet, for the card to say.
+  String? get _sheetProblem {
+    final ids = idProblem(_v, widget.classes, locked: widget.keepsPrint);
+    if (ids != null && ids.blocks) return ids.text;
+    if (_v.passError) return _badPass;
+    return _v.noteError;
+  }
 
   /// A greyed count that was tapped, and the form as it was then: its reason shows until the next change.
   (int, String)? _noFit;
@@ -982,6 +1015,7 @@ class _QuizFormState extends State<QuizForm> {
     _customCount.dispose();
     _passText.dispose();
     _countFocus.dispose();
+    _sheetTick.dispose();
     super.dispose();
   }
 
@@ -1033,7 +1067,6 @@ class _QuizFormState extends State<QuizForm> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final noName = widget.revealed && _v.trimmedName.isEmpty ? _noName : null;
-    if (widget.revealed && _v.noteError != null) _moreOpen = true; // its problem is in there
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _gap(top: 14, Column(key: _v._nameKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FieldLabel('Quiz name', problem: noName),
@@ -1055,78 +1088,16 @@ class _QuizFormState extends State<QuizForm> {
       if (_v.simple) ...[
         _gap(top: 14, _count(p)),
         _gap(top: 14, _choices(p)),
-        _gap(top: 12, _passMark(p)),
       ] else ...[
         _gap(top: 14, Column(key: _v._countKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           BoxRow(title: 'Edit sections', subtitle: sectionsLine(_v.sections), onTap: _openSections),
           if (widget.countError != null) FieldProblem(widget.countError!),
         ])),
         if (widget.countNote != null) _gap(top: 2, _printNote(p)),
-        _gap(top: 12, _passMark(p)),
       ],
-      _gap(KeyedSubtree(key: _v._classesKey, child: _classes(p))),
-      ?_underClasses(p),
+      _gap(top: 16, _summaryCard(p)),
       if (widget.answerKey != null) _gap(widget.answerKey!),
-      if (widget.keyMethod != null)
-        _gap(_collapsible(p, 'Answer key', _keyOpen ? '' : widget.keySummary, _keyOpen, () => setState(() => _keyOpen = !_keyOpen), [widget.keyMethod!])),
-      _gap(_collapsible(p, 'More options', _moreOpen ? '' : '${_v.date == null ? 'No date' : dayLabel(_v.date!)} · ${_v.digits} ID digits · ${_v.perPage} per page', _moreOpen,
-          problem: _moreOpen ? null : _v.noteError, // closed, the note's reason shows under the box: never silent
-          () => setState(() => _moreOpen = !_moreOpen), [
-        _digits(p),
-        Container(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-          padding: const EdgeInsets.only(top: 10, bottom: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
-        ),
-        _perPage(p),
-        if (_v.simple)
-          Container(
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(children: [
-              const Expanded(child: FieldLabel('Points each')),
-              PointsStepper(points: _v.points, onChanged: (x) => _v.points = x),
-            ]),
-          ),
-        Container(
-          key: _v._noteKey,
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FieldLabel('Instructions', problem: _v.noteError),
-            TextField(
-              key: const ValueKey('quiz-instructions'),
-              controller: _v.instructions,
-              textCapitalization: TextCapitalization.sentences,
-              style: sheetText(15),
-              decoration: _box(context, problem: _v.noteError != null),
-              minLines: 3,
-              maxLines: 3,
-              // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
-              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), _NoteLimit(_v.noteLimit)],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 4),
-              child: ListenableBuilder(
-                listenable: _v.instructions,
-                builder: (context, _) {
-                  final length = _v.instructions.text.characters.length;
-                  final over = length > _v.noteLimit;
-                  return Row(spacing: 8, children: [
-                    Expanded(child: Text('Prints on every sheet', style: sheetText(12, color: p.muted))),
-                    Text('$length / ${_v.noteLimit}', style: sheetText(12, weight: over ? FontWeight.w800 : FontWeight.w400, color: over ? p.red : p.muted)),
-                  ]);
-                },
-              ),
-            ),
-            if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FieldProblem(_v.noteError!)),
-          ]),
-        ),
-        if (widget.moreExtra != null) widget.moreExtra!,
-        if (_v.simple) _mixRow(p),
-        _preview(),
-      ])),
-      if (!_moreOpen && _v.noteError != null) _gap(top: 0, FieldProblem(_v.noteError!)),
+      _gap(top: 14, _preview()),
     ]);
   }
 
@@ -1477,6 +1448,133 @@ class _QuizFormState extends State<QuizForm> {
         ),
         if (widget.countNote != null) _printNote(p),
       ]);
+
+
+  /// Who the quiz is for, its pass mark and how the key goes in, on one card; Change › opens the rest.
+  Widget _summaryCard(Palette p) {
+    final names = [for (final c in widget.classes) if (_v.classIds.contains(c.id) || c.locked) c.name];
+    final who = names.isEmpty ? 'No class yet' : names.length > 2 ? '${names.length} classes' : names.join(', ');
+    final problem = widget.revealed ? _sheetProblem : null;
+    return Column(key: _v.settingsKey, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
+      Material(
+        color: p.soft,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14), side: BorderSide(color: problem == null ? Colors.transparent : p.red)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _openSettings,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
+                  Text('$who · Pass ${_v.passPercent}%', style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
+                  if (widget.keyMethod != null) Text('Answer key: ${widget.keySummary}', style: sheetText(13, color: p.muted)),
+                ]),
+              ),
+              TextButton(onPressed: _openSettings, child: const Text('Change ›')),
+            ]),
+          ),
+        ),
+      ),
+      if (problem != null) FieldProblem(problem),
+    ]);
+  }
+
+  /// Everything the card summarises, and the rest of the quiz's settings, in one sheet.
+  Future<void> _openSettings() async {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    final p = context.palette;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: 0.92,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+            child: Row(children: [
+              Expanded(child: Text('Quiz settings', style: sheetText(18, weight: FontWeight.w800, color: p.ink))),
+              FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Done')),
+            ]),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_v, _sheetTick]),
+              builder: (context, _) => ListView(
+                padding: EdgeInsets.fromLTRB(0, 4, 0, 24 + MediaQuery.viewInsetsOf(context).bottom),
+                children: [for (final w in _settingsFields(p)) _gap(w)],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+    _sheetOpen = false;
+    if (mounted) setState(() {});
+  }
+
+  List<Widget> _settingsFields(Palette p) => [
+        KeyedSubtree(key: _v._classesKey, child: _classes(p)),
+        ?_underClasses(p),
+        _passMark(p),
+        if (widget.keyMethod != null)
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Answer key'), widget.keyMethod!]),
+        _digits(p),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
+        ),
+        _perPage(p),
+        if (_v.simple)
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              const Expanded(child: FieldLabel('Points each')),
+              PointsStepper(points: _v.points, onChanged: (x) => _v.points = x),
+            ]),
+          ),
+        Container(
+          key: _v._noteKey,
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FieldLabel('Instructions', problem: _v.noteError),
+            TextField(
+              key: const ValueKey('quiz-instructions'),
+              controller: _v.instructions,
+              textCapitalization: TextCapitalization.sentences,
+              style: sheetText(15),
+              decoration: _box(context, problem: _v.noteError != null),
+              minLines: 3,
+              maxLines: 3,
+              // one paragraph: a line break would grow the note down onto the bubbles; 160 is what the panel has room for
+              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')), _NoteLimit(_v.noteLimit)],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: ListenableBuilder(
+                listenable: _v.instructions,
+                builder: (context, _) {
+                  final length = _v.instructions.text.characters.length;
+                  final over = length > _v.noteLimit;
+                  return Row(spacing: 8, children: [
+                    Expanded(child: Text('Prints on every sheet', style: sheetText(12, color: p.muted))),
+                    Text('$length / ${_v.noteLimit}', style: sheetText(12, weight: over ? FontWeight.w800 : FontWeight.w400, color: over ? p.red : p.muted)),
+                  ]);
+                },
+              ),
+            ),
+            if (_v.noteError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: FieldProblem(_v.noteError!)),
+          ]),
+        ),
+        if (widget.moreExtra != null) widget.moreExtra!,
+        if (_v.simple) _mixRow(p),
+      ];
 
   Widget _classes(Palette p) {
     final rows = [

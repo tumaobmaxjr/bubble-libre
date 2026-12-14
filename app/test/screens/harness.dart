@@ -67,6 +67,24 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// New and Edit quiz: opens the Quiz settings sheet (Change ›) unless it is open already.
+Future<void> openQuizSettings(WidgetTester tester) async {
+  if (find.text('Quiz settings').evaluate().isNotEmpty) return;
+  await tester.tap(find.text('Change ›'));
+  await settle(tester);
+}
+
+/// New and Edit quiz: closes the Quiz settings sheet if it is open, then taps the footer button [label].
+Future<void> tapFooter(WidgetTester tester, String label) async {
+  if (find.text('Quiz settings').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Done').last);
+    await settle(tester);
+  }
+  await tester.pump(); // a name typed just now reaches the footer first
+  await tester.tap(find.text(label).last);
+  await settle(tester);
+}
+
 /// Like [waitFor], but lets the clock run, so a progress bar (shown after its delay) can appear.
 Future<void> waitForTimed(WidgetTester tester, Finder finder, {int seconds = 5}) async {
   for (var i = 0; i < seconds * 10 && finder.evaluate().isEmpty; i++) {

@@ -58,10 +58,7 @@ void main() {
           await tester.tap(find.text('Custom').first);
           await settle(tester);
           expectTextWhole(tester);
-          for (final box in ['Classes', 'Answer key', 'More options']) {
-            await tester.tap(find.text(box));
-            await settle(tester);
-          }
+          await openQuizSettings(tester); // classes, the key and the rest, in Quiz settings
           expectTextWhole(tester);
         }
       });
