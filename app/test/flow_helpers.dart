@@ -74,12 +74,13 @@ Future<void> fillNewQuiz(WidgetTester tester) async {
   // On a phone the keyboard is really up, and FormPage hides its footer under it: close it as a teacher would.
   FocusManager.instance.primaryFocus?.unfocus();
   await settle(tester);
+  await openQuizSettings(tester); // the class, the pass mark and the key method are in Quiz settings
   expect(find.text('14 of 20 to pass'), findsOneWidget);
-  await tapText(tester, 'Classes');
   await tapText(tester, 'Period 3');
-  final footers = [for (final e in find.textContaining(' · ', skipOffstage: false).evaluate()) e.widget is Text ? (e.widget as Text).data : e.widget.toString()];
-  expect(find.text('20 questions · Period 3 · 1 per Letter page'), findsOneWidget, reason: 'the footer lines found: $footers');
-  await tapText(tester, 'Next: answer key');
+  await tester.tap(find.text('Done').last);
+  await settle(tester);
+  expect(find.text('Period 3 · Pass 70%'), findsOneWidget); // the card says what the quiz is for
+  await tapFooter(tester, 'Create quiz');
 }
 
 /// The photos are of the sheet Python lays out for this quiz; fails loudly if the app's differs.

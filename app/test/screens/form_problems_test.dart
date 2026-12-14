@@ -27,9 +27,8 @@ Future<void> _open(WidgetTester tester, AppDb db, {double height = 640, double w
 }
 
 Future<void> _badPassMark(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Custom').last);
-  await settle(tester);
-  await _tap(tester, find.text('Custom').last);
+  await openQuizSettings(tester); // the pass mark lives there
+  await _tap(tester, find.descendant(of: find.byType(BottomSheet), matching: find.text('Custom')));
   await tester.enterText(_pass(), '0');
   await settle(tester);
 }
@@ -50,7 +49,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await settle(tester);
 
-    await _tap(tester, find.text('Next: answer key'));
+    await tapFooter(tester, 'Create quiz');
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
     expect(find.text(_noName), findsOneWidget);
     expect(find.text('Fix 1 thing.'), findsOneWidget);
@@ -68,14 +67,6 @@ void main() {
     expect(find.textContaining('Fix '), findsNothing);
   });
 
-  testWidgets('Save draft with an empty name is a problem too', (tester) async {
-    final db = testDb(tester);
-    await _open(tester, db);
-    await _tap(tester, find.text('Save draft'));
-    expect(await tester.runAsync(db.allQuizzes), isEmpty);
-    expect(find.text(_noName), findsOneWidget);
-  });
-
   testWidgets('a typed pass mark of 0 is red at once, and the footer only counts both problems after a tap', (tester) async {
     final db = testDb(tester);
     await _open(tester, db);
@@ -85,9 +76,8 @@ void main() {
     expect(_colorOf(tester, 'Pass mark'), Palette.light.muted);
     expect(find.text('Any number from 1 to 100'), findsNothing, reason: 'the reason replaces the helper that says the same');
     expect(find.text(_noName), findsNothing); // not until a tap
-    expect(find.textContaining('Fix '), findsNothing); // the footer shows its summary, not the problem
-    expect(find.textContaining('20 questions'), findsOneWidget);
-    await _tap(tester, find.text('Next: answer key'));
+    expect(find.textContaining('Fix '), findsNothing); // not until a tap
+    await tapFooter(tester, 'Create quiz');
     expect(find.text('Fix 2 things.'), findsOneWidget);
     expect(find.text(_noName), findsOneWidget);
     expect(find.text(_badPass), findsOneWidget);
@@ -100,24 +90,24 @@ void main() {
     final handle = tester.ensureSemantics();
     final db = testDb(tester);
     await _open(tester, db, height: 1800);
-    await _tap(tester, find.text('Save draft'));
+    await tapFooter(tester, 'Create quiz');
     expect(find.bySemanticsLabel(RegExp('^Quiz name, $_noName')), findsWidgets);
     expect(tester.getSemantics(find.text(_noName)).flagsCollection.isLiveRegion, isTrue);
     handle.dispose();
   });
 
-  testWidgets('a problem inside a closed More options opens it on the tap', (tester) async {
+  testWidgets('a problem inside a closed Quiz settings shows on the card, and opens it on the tap', (tester) async {
     final db = testDb(tester);
     await _open(tester, db, height: 1800);
     await tester.enterText(_name(), 'Quiz');
-    await _tap(tester, find.text('More options'));
+    await openQuizSettings(tester);
     await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'x' * 100);
     await _tap(tester, find.text('cut in half'));
-    await _tap(tester, find.text('More options'));
+    await _tap(tester, find.text('Done'));
     expect(find.byKey(const ValueKey('quiz-instructions')), findsNothing);
-    // closed, the problem is not silent: its reason shows under the box
+    // closed, the problem is not silent: its reason shows under the card
     expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
-    await _tap(tester, find.text('Next: answer key'));
+    await tapFooter(tester, 'Create quiz');
     expect(find.byKey(const ValueKey('quiz-instructions')), findsOneWidget);
     expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget); // once, under the note
@@ -236,7 +226,7 @@ void main() {
       final db = testDb(tester);
       await _open(tester, db, width: 390, height: 760, brightness: brightness);
       await _badPassMark(tester);
-      await _tap(tester, find.text('Next: answer key'));
+      await tapFooter(tester, 'Create quiz');
       await expectGuidelines(tester);
       await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_problems$suffix.png'));
     });

@@ -975,6 +975,12 @@ class _QuizFormState extends State<QuizForm> {
   @override
   void didUpdateWidget(QuizForm old) {
     super.didUpdateWidget(old);
+    // the screen rebuilt the form (its key method or retake rule changed): the open sheet shows the new widgets too
+    if (_sheetOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sheetTick.value++;
+      });
+    }
     // Create quiz was tapped with a problem that lives in the sheet: open it there
     if (widget.revealed && !old.revealed && _v.trimmedName.isNotEmpty && _sheetProblem != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1454,9 +1460,9 @@ class _QuizFormState extends State<QuizForm> {
   Widget _summaryCard(Palette p) {
     final names = [for (final c in widget.classes) if (_v.classIds.contains(c.id) || c.locked) c.name];
     final who = names.isEmpty ? 'No class yet' : names.length > 2 ? '${names.length} classes' : names.join(', ');
-    // a class's IDs that don't fit always show here, as they did under Classes; other sheet problems once Save was tapped
     final ids = idProblem(_v, widget.classes, locked: widget.keepsPrint);
-    final problem = _sheetOpen ? null : ids?.text ?? (widget.revealed ? _sheetProblem : null); // open, the sheet says it
+    // closed, a problem in the sheet is never silent (as under the old closed boxes); open, the sheet says it
+    final problem = _sheetOpen ? null : ids?.text ?? _sheetProblem;
     return Column(key: _v.settingsKey, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
       Material(
         color: p.soft,

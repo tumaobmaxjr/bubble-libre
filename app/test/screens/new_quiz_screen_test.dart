@@ -1205,6 +1205,15 @@ void main() {
       expect(digitsShown(8), findsOneWidget);
     });
 
+    testWidgets('a key method picked in Quiz settings shows picked there at once', (tester) async {
+      final db = testDb(tester);
+      await pumpNew(tester, db);
+      await openQuizSettings(tester);
+      await _tap(tester, 'Scan a key sheet');
+      final group = tester.widget<RadioGroup<Object?>>(find.byWidgetPredicate((w) => w is RadioGroup));
+      expect('${group.groupValue}', endsWith('scan'));
+    });
+
     testWidgets('a double tap on Create quiz makes one quiz', (tester) async {
       final db = testDb(tester);
       final cls = (await tester.runAsync(() => db.addClassList('Malunggay')))!;

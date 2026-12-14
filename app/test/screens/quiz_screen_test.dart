@@ -298,7 +298,7 @@ void main() {
 
         if (screen == 'Edit quiz') {
           await pump(EditQuizScreen(quizId: id));
-          await tester.tap(find.text('More options')); // the sheet shows under Sheets per A4 page
+          // the sheet preview is on the form, under the summary card
           await tester.pump(const Duration(milliseconds: 350));
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
           await tester.pump();
@@ -538,10 +538,9 @@ void main() {
       expect(tester.widget<TextField>(find.byKey(const ValueKey('quiz-name'))).controller!.text, 'Stats (copy)');
       expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
 
-      await _tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz'); // the key is copied, so Create quiz prints it (Save draft is gone)
       final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
       expect(copy.name, 'Stats (copy)');
-      expect(copy.printedAt, isNull);
       expect(copy.keyJson, isNotNull); // the key comes with it
       expect(await tester.runAsync(() => db.sheetsFor(copy.id)), isEmpty);
       expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
@@ -554,7 +553,7 @@ void main() {
       await _options(tester);
       await _tap(tester, 'Duplicate');
       await _tap(tester, 'T / F');
-      await _tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz');
       final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
       expect(templateOf(copy).question('q1').answerType, 'true_false');
       expect(copy.keyJson, isNull); // a key for A to D would mark every True / False answer wrong
@@ -732,10 +731,12 @@ void main() {
 
     await _options(tester);
     await _tap(tester, 'Edit quiz');
-    await _tap(tester, 'Custom');
+    await openQuizSettings(tester); // the pass mark lives there
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Custom')));
+    await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
     await settle(tester);
-    await _tap(tester, 'Save changes');
+    await tapFooter(tester, 'Save changes');
     await _tap(tester, 'Save and re-score');
 
     await _tapRow(tester, 'Malunggay');
