@@ -76,4 +76,10 @@ void main() {
     expect(finding(items[0], quiz.keyJson).answer, 'Everyone');
     expect(finding(items[1], quiz.keyJson).answer, 'A or C');
   });
+
+  test('keyOf still reads the key of a quiz whose template is unreadable', () async {
+    await db.addQuiz(id: 98, name: 'Broken', templateJson: '{not json');
+    await db.setKey(98, jsonEncode({'questions': {'q1': {'answer': 'A'}}}));
+    expect(keyOf((await db.getQuiz(98))!)!['questions'], {'q1': {'answer': 'A'}});
+  });
 }

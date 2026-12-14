@@ -211,7 +211,12 @@ double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['qu
 Map<String, dynamic>? keyOf(Quiz quiz) {
   if (quiz.keyJson == null) return null;
   final key = jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
-  final spec = specOf(quiz);
+  final Map<String, dynamic>? spec;
+  try {
+    spec = specOf(quiz);
+  } on FormatException {
+    return key; // an unreadable template still has its key, as stored
+  }
   final questions = key['questions'];
   if (spec == null || questions is! Map) return key;
   final sections = (spec['sections'] as List? ?? const []).cast<Map>();
