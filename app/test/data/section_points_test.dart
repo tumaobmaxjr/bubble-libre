@@ -82,4 +82,21 @@ void main() {
     await db.setKey(98, jsonEncode({'questions': {'q1': {'answer': 'A'}}}));
     expect(keyOf((await db.getQuiz(98))!)!['questions'], {'q1': {'answer': 'A'}});
   });
+
+  test('a flag on an Everyone item holds no score and is nothing to check', () async {
+    final quiz = await quizWith([{'type': 'options', 'options': 4, 'count': 2}], {
+      'q1': {'scoring': 'everyone'},
+      'q2': {'answer': 'A'},
+    });
+    final list = await db.addClassList('P');
+    final s = await db.addStudent(classListId: list, studentId: '1', name: 'S1');
+    await db.addSheet(
+        quizId: quiz.id, classListId: list, studentRowId: s,
+        responsesJson: jsonEncode({'student_id': '1', 'q1': null, 'q2': 'A'}),
+        flagsJson: jsonEncode([{'question': 'q1', 'reason': 'multiple', 'cells': [[0, 1]], 'suggestion': null}]),
+        resolvedJson: '{}');
+    final v = (await sheetViews(db, quiz)).single;
+    expect(v.toCheck, 0);
+    expect(v.score, 2);
+  });
 }

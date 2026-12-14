@@ -120,9 +120,14 @@ class SheetView {
     final resolved = jsonDecode(row.resolvedJson) as Map<String, dynamic>;
     responses = {...(jsonDecode(row.responsesJson) as Map<String, dynamic>), ...resolved};
     // A flag on the Student ID is checked by picking the student (the unmatched-student check).
+    // An item everyone gets the point for needs no check: what was shaded on it changes nothing.
+    final everyone = {
+      for (final MapEntry(:key, :value) in ((key?['questions'] as Map?) ?? const {}).entries)
+        if (value is Map && value['scoring'] == 'everyone') key
+    };
     openFlags = [
       for (final f in flagsFromJson(row.flagsJson))
-        if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId)) f
+        if (f.questionId != 'student_id' && !resolved.containsKey(f.questionId) && !everyone.contains(f.questionId)) f
     ];
     final typed = row.typedScore;
     grade = key == null

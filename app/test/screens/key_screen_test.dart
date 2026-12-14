@@ -678,4 +678,22 @@ void main() {
     await settle(tester);
     expect(find.text('Q1 scoring changed'), findsOneWidget);
   });
+
+  testWidgets('a rescanned key letter that was an extra stops being one', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: {
+      'questions': {'q1': {'answer': ['B', 'A'], 'scoring': 'any_of'}, 'q2': {'answer': 'C'}}
+    });
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([
+      () => outcome('000000', {'q1': 'A', 'q2': 'C'}),
+    ]));
+    await tester.tap(find.text('Scan key sheet'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    expect(find.text('A or A'), findsNothing);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'answer': 'A'});
+  });
 }

@@ -193,6 +193,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       _toFix
         ..clear()
         ..addAll([for (final q in toFix) if (_own[q]?['scoring'] != 'everyone') q]); // a thrown-out item needs no answer
+      for (final q in [..._also.keys]) {
+        _also[q]!.remove(_answers![q]); // a scanned key letter is never one of its own extras
+        if (_also[q]!.isEmpty) _also.remove(q);
+      }
     });
   }
 
