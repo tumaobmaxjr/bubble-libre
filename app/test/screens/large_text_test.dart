@@ -156,7 +156,9 @@ void main() {
         final db = testDb(tester);
         final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 12}, {'type': 'true_false', 'count': 2}]);
         await _open(tester, db, height, KeyScreen(quizId: id, start: KeyStart.typeIn));
-        if (height > 640) expect(find.text('Q10'), findsOneWidget);
+        expectTextWhole(tester);
+        await tester.scrollUntilVisible(find.text('Q10'), 300, scrollable: find.byType(Scrollable).first); // rows past Q10 too
+        await settle(tester);
         expectTextWhole(tester);
       });
 

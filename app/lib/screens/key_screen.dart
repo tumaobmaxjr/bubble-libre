@@ -470,7 +470,8 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     // five pills leave no room for "9 of 32" on a phone, and four none for a select-all's ⋯ button on a narrow one
     final inline = letters &&
         q.colLabels.length <= 4 &&
-        MediaQuery.textScalerOf(context).scale(38) + 6 + q.colLabels.length * 50 + (multi ? 6 + 48 : 0) <= MediaQuery.sizeOf(context).width - 40;
+        MediaQuery.textScalerOf(context).scale(32) + 6 + q.colLabels.length * 50 + 6 + MediaQuery.textScalerOf(context).scale(_PointsChip.width) <=
+            MediaQuery.sizeOf(context).width - 40;
     final rule = BorderSide(color: p.hairline);
     final note = hard == null
         ? null
@@ -508,10 +509,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 onChanged: (text) => _set(q.id, text),
               );
     final ruleTag = multi ? _ruleTag(quiz, q) : null;
-    final pts = _points(quiz, q);
-    return GestureDetector(
-      onLongPress: multi ? () => _openHowToScore(quiz, q) : null,
-      child: Container(
+    final chip = _PointsChip(
+      key: ValueKey('points-${q.id}'),
+      question: _number(q),
+      points: _points(quiz, q),
+      own: _own[q.id]?['points'] != null,
+      onChanged: (v) => _setPoints(quiz, q, v),
+    );
+    return Container(
       key: ValueKey('key-${q.id}'),
       padding: EdgeInsets.fromLTRB(hard == null ? 20 : 17, 3, 20, 3),
       decoration: BoxDecoration(
@@ -529,40 +534,53 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             spacing: 6,
             children: [
               ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 38),
+                constraints: const BoxConstraints(minWidth: 32),
                 child: Text('Q${_number(q)}', softWrap: false, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
               ),
               if (inline) ...[
                 input,
                 Expanded(child: note ?? const SizedBox.shrink()),
+                chip,
               ] else
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Align(alignment: AlignmentDirectional.centerStart, child: input),
-                    ?note,
+                    Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [?note, chip]),
                   ]),
-                ),
-              if (multi)
-                IconButton(
-                  tooltip: 'How to score question ${_number(q)}',
-                  icon: Icon(Icons.more_horiz, color: p.muted),
-                  onPressed: () => _openHowToScore(quiz, q),
                 ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 38, bottom: 2),
-            child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              PointsStepper(points: pts, what: ' for question ${_number(q)}', onChanged: (v) => _setPoints(quiz, q, v)),
-              Text(pts == 1 ? 'point' : 'points', style: sheetText(13, color: p.muted)),
-              if (ruleTag != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(6)),
-                  child: Text(ruleTag, style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
+          if (multi)
+            Padding(
+              padding: const EdgeInsets.only(left: 30),
+              // how this select-all item scores, always in view; filled when it differs from its section
+              child: Tooltip(
+                message: 'How to score question ${_number(q)}',
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => _openHowToScore(quiz, q),
+                  child: SizedBox(
+                    height: 48,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: 1,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                        decoration: ShapeDecoration(
+                          color: ruleTag == null ? null : p.soft,
+                          shape: StadiumBorder(side: BorderSide(color: ruleTag == null ? p.outline : p.ink)),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
+                          Text(selectAllRules[_own[q.id]?['scoring'] ?? _section(quiz, q).scoring]!,
+                              style: sheetText(13, weight: FontWeight.w700, color: ruleTag == null ? p.muted : p.ink)),
+                          Icon(Icons.arrow_drop_down, size: 20, color: p.muted),
+                        ]),
+                      ),
+                    ),
+                  ),
                 ),
-            ]),
-          ),
+              ),
+            ),
           if (_blank(answer) && !_toFix.contains(q.id))
             const Padding(
               padding: EdgeInsets.only(left: 44, bottom: 6),
@@ -584,7 +602,6 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               ),
             ),
         ],
-      ),
       ),
     );
   }
@@ -653,22 +670,75 @@ class _LetterPill extends StatelessWidget {
       inMutuallyExclusiveGroup: radio,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox.square(
-          dimension: 48,
+        customBorder: const CircleBorder(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            // a bubble, as on the printed sheet; it grows with large text so the letter is never clipped
             child: Container(
-              width: 44,
-              height: 44,
+              constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+              padding: const EdgeInsets.all(4),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected ? p.ink : p.paper,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: selected ? p.ink : p.outline),
+                shape: BoxShape.circle,
+                border: Border.all(color: selected ? p.ink : p.outline, width: 1.5),
               ),
               child: Text(label,
                   key: const ValueKey('pill'),
                   style: sheetText(16, weight: selected ? FontWeight.w800 : FontWeight.w700, color: selected ? p.paper : p.muted)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "1 pt" beside a row: a tap opens − points + in a small menu. Filled when the item has points of its own.
+class _PointsChip extends StatelessWidget {
+  const _PointsChip({super.key, required this.question, required this.points, required this.own, required this.onChanged});
+
+  /// About the width it takes, before text scaling: what the row keeps free for it.
+  static const width = 70.0;
+
+  final String question;
+  final double points;
+  final bool own;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = '${pointsText(points)} pt';
+    return MenuAnchor(
+      alignmentOffset: const Offset(-60, 0),
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: PointsStepper(points: points, what: ' for question $question', onChanged: onChanged),
+        ),
+      ],
+      builder: (context, menu, _) => Semantics(
+        button: true,
+        label: 'Points for question $question: ${pointsText(points)}',
+        excludeSemantics: true,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => menu.isOpen ? menu.close() : menu.open(),
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: ShapeDecoration(
+                  color: own ? p.soft : null,
+                  shape: StadiumBorder(side: BorderSide(color: own ? p.ink : p.outline)),
+                ),
+                child: Text(text, softWrap: false, style: sheetText(13, weight: FontWeight.w700, color: own ? p.ink : p.muted)),
+              ),
             ),
           ),
         ),
