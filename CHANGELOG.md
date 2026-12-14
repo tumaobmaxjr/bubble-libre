@@ -7,12 +7,19 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Added
 
-- Points each for a section, under More options or on each section of Mix question types, and points for one item
-  on the answer key.
-- On the answer key, long-press an item or tap ⋯: Also accept another letter, Everyone gets the point for an item
-  you throw out, and for select-all items four ways to score: All or nothing, Count each right answer, Right
-  answers minus wrong ones, and Each letter right or wrong.
-- Changing points or how an item scores re-scores the sheets already scanned, with no new sheets to print.
+- Points each for a section, in Quiz settings or on each section of Mix question types. On the answer key, every
+  question has its points beside it: tap them to change.
+- On the answer key, tap a picked letter again to drop it. Pick two or more letters on a choose-one question and
+  any of them is right. A question left with no answer gives everyone the point, and Save key asks first.
+- Select-all questions have four ways to score: All or nothing, Count each right answer, Right answers minus wrong
+  ones, and Each letter right or wrong.
+- Changing points or how a question scores re-scores the sheets already scanned, with no new sheets to print.
+
+### Changed
+
+- Making a quiz takes fewer taps: it starts from your last quiz's class, pass mark and answer key, shown on one card
+  you can change, and one Create quiz button makes it.
+- Waits show a thin progress bar at the top with what is happening, such as "Making the sheets…".
 
 ## 1.0.0 - 2026-12-13
 
