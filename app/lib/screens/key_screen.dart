@@ -33,6 +33,10 @@ bool _scored(Question q) => q.answerType != 'code' && !_recordOnly.contains(q.an
 
 bool _empty(Object? a) => a == null || a == '' || (a is List && (a.isEmpty || a.contains(null))); // null: an unplaced rank
 
+/// Nothing picked at all: no answer, which everyone gets the point for. A ranking with some items placed is not blank
+/// but unfinished, so it is still to fix.
+bool _blank(Object? a) => a == null || a == '' || (a is List && a.every((x) => x == null));
+
 String _show(Object? a) => a is List ? a.join(', ') : '$a';
 
 bool _letters(Question q) => q.answerType != 'numerical' && q.answerType != 'ranking';
@@ -80,102 +84,89 @@ class KeyScreen extends ConsumerStatefulWidget {
 class _KeyScreenState extends ConsumerState<KeyScreen> {
   Map<String, Object?>? _answers; // null until scanned, typed or loaded; a choose-one item's key letter, not its extras
   final _own = <String, Map<String, dynamic>>{}; // what an item sets apart from its section: points, scoring
-  final _also = <String, List<String>>{}; // letters a choose-one item accepts besides its key letter
   final _toFix = <String>{};
   var _generation = 0; // new text fields after each scan or Type it in
   var _started = false;
 
   void _loadSaved(Quiz quiz, Template t) {
     final saved = (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
-    _answers = {for (final q in t.questions.where(_scored)) q.id: _keyLetter(q, saved[q.id] as Map?)};
+    _answers = {};
     for (final q in t.questions.where(_scored)) {
-      final item = saved[q.id] as Map? ?? const {}, a = item['answer'];
-      if (_oneLetter(q) && a is List && a.length > 1) _also[q.id] = [for (final l in a.skip(1)) '$l'];
+      final item = saved[q.id] as Map? ?? const {};
+      _answers![q.id] = _savedAnswer(q, item);
       _own[q.id] = {
         if (item['points'] != null) 'points': item['points'],
-        if (item['scoring'] != null && item['scoring'] != 'any_of') 'scoring': item['scoring'],
+        if (q.answerType == 'multi_select' && item['scoring'] != null && item['scoring'] != 'everyone') 'scoring': item['scoring'],
       };
     }
-    _toFix.addAll([for (final q in _answers!.keys) if (_needs(q)) q]);
   }
 
-  /// A choose-one item whose key may accept more letters.
+  /// A choose-one item: several picked letters mean any of them is right.
   static bool _oneLetter(Question q) => q.answerType == 'options';
 
-  /// The key letter of a saved item: the first of an Also accept list.
-  static Object? _keyLetter(Question q, Map? item) {
-    final a = item?['answer'];
-    return _oneLetter(q) && a is List ? (a.isEmpty ? null : a.first) : a;
+  /// Picked letters as the screen keeps them: null for none, the letter for one, a sorted list for several.
+  static Object? _picked(Iterable<Object?> letters) {
+    final l = [for (final x in letters) '$x']..sort();
+    return l.isEmpty ? null : (l.length == 1 ? l.single : l);
   }
 
-  /// Blank and not thrown out: an Everyone item needs no answer.
-  bool _needs(String qid) => _empty(_answers![qid]) && _own[qid]?['scoring'] != 'everyone';
+  static Object? _savedAnswer(Question q, Map? item) {
+    final a = item?['answer'];
+    return _oneLetter(q) && a is List ? _picked(a) : a;
+  }
 
-  /// The item as the key stores it: only what differs from its section.
+  /// The item as the key stores it. No answer: everyone gets the point. Points and rule only when they differ
+  /// from the section.
   Map<String, dynamic> _item(Question q) {
-    final a = _answers![q.id], also = _also[q.id] ?? const [], own = _own[q.id] ?? const {};
+    final a = _answers![q.id], own = _own[q.id] ?? const {};
+    if (_blank(a)) return {'scoring': 'everyone', if (own['points'] != null) 'points': own['points']};
     return {
-      if (!_empty(a)) 'answer': also.isEmpty ? a : [a, ...also],
-      if (also.isNotEmpty && own['scoring'] == null) 'scoring': 'any_of',
+      'answer': a,
+      if (_oneLetter(q) && a is List) 'scoring': 'any_of',
       ...own,
       if (own['scoring'] == 'partial_letters') 'options': q.colLabels.length,
     };
   }
 
   /// The item's section: its points and, for select-all, its way to score.
-  ItemScoring _section(Quiz quiz, Question q) {
+  ({double points, String scoring}) _section(Quiz quiz, Question q) {
     final spec = specOf(quiz);
     final i = spec == null ? null : sectionOfQuestion(spec, q.id);
     final sec = i == null ? null : (spec!['sections'] as List)[i] as Map;
     return (
       points: (sec?['points'] as num?)?.toDouble() ?? 1,
       scoring: q.answerType == 'multi_select' ? (sec?['scoring'] as String? ?? 'exact') : 'exact',
-      alsoAccept: const <String>[],
     );
   }
 
-  Future<void> _openItem(Quiz quiz, Question q) async {
-    final sec = _section(quiz, q), own = _own[q.id] ?? const {};
-    final r = await showItemScoringSheet(context,
-        q: q,
-        answer: _answers![q.id],
-        current: (points: (own['points'] as num?)?.toDouble() ?? sec.points, scoring: own['scoring'] as String? ?? sec.scoring, alsoAccept: [...?_also[q.id]]),
-        section: sec);
+  double _points(Quiz quiz, Question q) => (_own[q.id]?['points'] as num?)?.toDouble() ?? _section(quiz, q).points;
+
+  void _setPoints(Quiz quiz, Question q, double p) => setState(() {
+        final own = _own[q.id] ??= {};
+        p == _section(quiz, q).points ? own.remove('points') : own['points'] = pointsValue(p);
+      });
+
+  Future<void> _openHowToScore(Quiz quiz, Question q) async {
+    final sec = _section(quiz, q).scoring;
+    final r = await showHowToScoreSheet(context, item: _number(q), current: _own[q.id]?['scoring'] as String? ?? sec, section: sec);
     if (r == null || !mounted) return;
     setState(() {
-      _own[q.id] = {
-        if (r.points != sec.points) 'points': r.points == r.points.roundToDouble() ? r.points.toInt() : r.points,
-        if (r.scoring != sec.scoring) 'scoring': r.scoring,
-      };
-      if (r.alsoAccept.isEmpty) {
-        _also.remove(q.id);
-      } else {
-        _also[q.id] = r.alsoAccept;
-      }
-      _needs(q.id) ? _toFix.add(q.id) : _toFix.remove(q.id);
+      final own = _own[q.id] ??= {};
+      r == sec ? own.remove('scoring') : own['scoring'] = r;
     });
   }
 
-  /// Small tags under a row for what differs from its section: "2 pts", "A or C", "Everyone", "Partial".
-  List<String> _tags(Quiz quiz, Question q) {
-    final sec = _section(quiz, q), own = _own[q.id] ?? const {}, also = _also[q.id] ?? const [];
-    final pts = (own['points'] as num?)?.toDouble(), rule = own['scoring'];
-    return [
-      if (pts != null && pts != sec.points) '${pointsText(pts)} ${pts == 1 ? 'pt' : 'pts'}',
-      if (also.isNotEmpty && rule != 'everyone') [_answers![q.id], ...also].join(' or '),
-      if (rule == 'everyone')
-        'Everyone'
-      else if (q.answerType == 'multi_select' && rule != null && rule != sec.scoring)
-        rule == 'exact' ? 'All or nothing' : 'Partial',
-    ];
+  /// A select-all item scored apart from its section: "Partial", or "All or nothing" over a partial section.
+  String? _ruleTag(Quiz quiz, Question q) {
+    final rule = _own[q.id]?['scoring'];
+    if (rule == null || rule == _section(quiz, q).scoring) return null;
+    return rule == 'exact' ? 'All or nothing' : 'Partial';
   }
 
   void _beginTyping(Template t) {
     _generation++;
     _answers = {for (final q in t.questions.where(_scored)) q.id: null};
-    _toFix
-      ..clear()
-      ..addAll(_answers!.keys);
+    _toFix.clear();
   }
 
   void _typeIn(Template t) => setState(() => _beginTyping(t));
@@ -192,19 +183,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       _answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
       _toFix
         ..clear()
-        ..addAll([for (final q in toFix) if (_own[q]?['scoring'] != 'everyone') q]); // a thrown-out item needs no answer
-      for (final q in [..._also.keys]) {
-        _also[q]!.remove(_answers![q]); // a scanned key letter is never one of its own extras
-        if (_also[q]!.isEmpty) _also.remove(q);
-      }
+        ..addAll([for (final q in toFix) if (!_blank(_answers![q])) q]); // a blank one is "no answer", not a mark to check
     });
   }
 
   void _set(String qid, Object? answer) => setState(() {
         _answers![qid] = answer;
-        _also[qid]?.remove(answer); // the key letter is never one of its extras
-        if (_also[qid]?.isEmpty ?? false) _also.remove(qid);
-        _needs(qid) ? _toFix.add(qid) : _toFix.remove(qid);
+        // seen: a blank one is "no answer", which everyone gets the point for; a half-placed ranking is still to fix
+        _empty(answer) && !_blank(answer) ? _toFix.add(qid) : _toFix.remove(qid);
       });
 
   /// "Q7 B → C" for one changed answer, "3 answers changed" for more; null when nothing changed from the saved key.
@@ -217,7 +203,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     ];
     if (changed.isEmpty) return null;
     if (saved == null || changed.length > 1) return saved == null ? 'Answer key set' : '${changed.length} answers changed';
-    final q = changed.single, was = _keyLetter(q, saved[q.id] as Map?);
+    final q = changed.single, was = _savedAnswer(q, saved[q.id] as Map?);
     if (jsonEncode(was) == jsonEncode(_answers![q.id])) return 'Q${_number(q)} scoring changed';
     return 'Q${_number(q)} ${_empty(was) ? '—' : _show(was)} → ${_show(_answers![q.id])}';
   }
@@ -234,7 +220,26 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     }
   }
 
+  /// "Q1 and Q5 have no answer…": asked before a key with blank items is saved. True to save.
+  Future<bool> _confirmNoAnswer(List<String> items) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(items.length > 5
+              ? '${items.length} questions have no answer. Everyone gets the point for them.'
+              : '${joinNames(items)} ${items.length == 1 ? 'has' : 'have'} no answer. Everyone gets the point for ${items.length == 1 ? 'it' : 'them'}.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _saveKey(Quiz quiz, Template t, int sheets) async {
+    final blank = [for (final q in t.questions.where(_scored)) if (_blank(_answers![q.id])) 'Q${_number(q)}'];
+    if (blank.isNotEmpty && !await _confirmNoAnswer(blank)) return;
+    if (!mounted) return;
     // A key that changes what scanned sheets scored says so first, as Edit quiz does. With no sheets there is nothing to re-score.
     final change = sheets > 0 ? _changes(quiz, t) : null;
     if (change != null &&
@@ -356,6 +361,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             i.questionId: i
         };
         final set = questions.where((q) => !_empty(answers[q.id])).length;
+        final blank = questions.where((q) => _blank(answers[q.id])).length;
         final classes = {for (final s in sheets) s.row.classListId}.length;
         final rows = <Widget>[
           Padding(
@@ -365,7 +371,9 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               Text(quiz.name,
                   style: pageTitle(p.ink)),
               if (widget.thenPrint) Text('Set the key, then print the sheets.', style: sheetText(14, color: p.muted)),
-              if (_toFix.isNotEmpty) Text('${_toFix.length} to fix', style: sheetText(13, color: p.muted)),
+              if (_toFix.isNotEmpty || blank > 0)
+                Text([if (_toFix.isNotEmpty) '${_toFix.length} to fix', if (blank > 0) '$blank with no answer'].join(' · '),
+                    style: sheetText(13, color: p.muted)),
             ]),
           ),
           Padding(
@@ -459,8 +467,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final p = context.palette;
     final multi = q.answerType == 'multi_select';
     final letters = _letters(q);
-    // five pills leave no room for "9 of 32" on a phone, and four none for the ⋯ button on a narrow one
-    final inline = letters && q.colLabels.length <= 4 && MediaQuery.textScalerOf(context).scale(38) + 6 + q.colLabels.length * 50 + 6 + 48 <= MediaQuery.sizeOf(context).width - 40;
+    // five pills leave no room for "9 of 32" on a phone, and four none for a select-all's ⋯ button on a narrow one
+    final inline = letters &&
+        q.colLabels.length <= 4 &&
+        MediaQuery.textScalerOf(context).scale(38) + 6 + q.colLabels.length * 50 + (multi ? 6 + 48 : 0) <= MediaQuery.sizeOf(context).width - 40;
     final rule = BorderSide(color: p.hairline);
     final note = hard == null
         ? null
@@ -477,10 +487,12 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                   selected: answer is List ? answer.contains(label) : answer == label,
                   radio: !multi,
                   onTap: () {
-                    if (!multi) return _set(q.id, label);
-                    final l = [...(_answers![q.id] as List? ?? const [])]; // now, not as built: taps can come between builds
+                    // now, not as built: taps can come between builds. A tap on a picked letter drops it.
+                    final now = _answers![q.id];
+                    if (!multi && !_oneLetter(q)) return _set(q.id, now == label ? null : label);
+                    final l = {...(now is List ? now : [?now])};
                     l.contains(label) ? l.remove(label) : l.add(label);
-                    _set(q.id, l..sort());
+                    _set(q.id, multi ? ([for (final x in l) '$x']..sort()) : _picked(l));
                   },
                 ),
             ]),
@@ -495,9 +507,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 inputFormatters: digitColumnsFormatters(q),
                 onChanged: (text) => _set(q.id, text),
               );
-    final tags = _tags(quiz, q);
+    final ruleTag = multi ? _ruleTag(quiz, q) : null;
+    final pts = _points(quiz, q);
     return GestureDetector(
-      onLongPress: () => _openItem(quiz, q),
+      onLongPress: multi ? () => _openHowToScore(quiz, q) : null,
       child: Container(
       key: ValueKey('key-${q.id}'),
       padding: EdgeInsets.fromLTRB(hard == null ? 20 : 17, 3, 20, 3),
@@ -529,24 +542,31 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                     ?note,
                   ]),
                 ),
-              IconButton(
-                tooltip: 'Scoring for item ${_number(q)}',
-                icon: Icon(Icons.more_horiz, color: p.muted),
-                onPressed: () => _openItem(quiz, q),
-              ),
+              if (multi)
+                IconButton(
+                  tooltip: 'How to score question ${_number(q)}',
+                  icon: Icon(Icons.more_horiz, color: p.muted),
+                  onPressed: () => _openHowToScore(quiz, q),
+                ),
             ],
           ),
-          if (tags.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 44, bottom: 4),
-              child: Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final tag in tags)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(6)),
-                    child: Text(tag, style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
-                  ),
-              ]),
+          Padding(
+            padding: const EdgeInsets.only(left: 38, bottom: 2),
+            child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              PointsStepper(points: pts, what: ' for question ${_number(q)}', onChanged: (v) => _setPoints(quiz, q, v)),
+              Text(pts == 1 ? 'point' : 'points', style: sheetText(13, color: p.muted)),
+              if (ruleTag != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(6)),
+                  child: Text(ruleTag, style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
+                ),
+            ]),
+          ),
+          if (_blank(answer) && !_toFix.contains(q.id))
+            const Padding(
+              padding: EdgeInsets.only(left: 44, bottom: 6),
+              child: Highlight(child: Text('No answer · everyone gets the point')),
             ),
           if (_toFix.contains(q.id))
             Padding(

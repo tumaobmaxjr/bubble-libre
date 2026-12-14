@@ -69,8 +69,12 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}], key: keyOf('A' * 20));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    final c = inRow('q7', find.text('C'));
-    await tester.scrollUntilVisible(c, 100, scrollable: find.byType(Scrollable).first);
+    final a = inRow('q7', find.text('A')), c = inRow('q7', find.text('C'));
+    await tester.dragUntilVisible(c, find.byType(ListView), const Offset(0, -150));
+    await tester.ensureVisible(c);
+    await settle(tester);
+    await tester.tap(a); // drop A, then pick C
+    await settle(tester);
     await tester.tap(c);
     await settle(tester);
     await tester.tap(find.text('Save key'));
@@ -115,6 +119,8 @@ void main() {
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}], key: keyOf('ADBCABCDACADBCABADCA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     expect(find.text('A7 · B4 · C5 · D4'), findsOneWidget);
+    await tester.tap(inRow('q1', find.text('A')));
+    await settle(tester);
     await tester.tap(inRow('q1', find.text('B')));
     await settle(tester);
     expect(find.text('A6 · B5 · C5 · D4'), findsOneWidget);
@@ -251,6 +257,8 @@ void main() {
     Future<void> change(WidgetTester tester) async {
       final c = inRow('q2', find.text('C'));
       await tester.scrollUntilVisible(c, 100, scrollable: find.byType(Scrollable).first);
+      await tester.tap(inRow('q2', find.text('A'))); // drop A, then pick C
+      await settle(tester);
       await tester.tap(c);
       await settle(tester);
       await tester.tap(find.text('Save key'));
@@ -392,11 +400,11 @@ void main() {
     expect(guide.widthMm / guide.heightMm, closeTo(215.9 / 279.4, 1e-9));
   });
 
-  testWidgets('answers still to fix are counted under the title', (tester) async {
+  testWidgets('questions with no answer are counted under the title', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
-    expect(find.text('2 to fix'), findsOneWidget);
+    expect(find.text('2 with no answer'), findsOneWidget);
     expect(find.text('Quiz'), findsOneWidget);
   });
 
@@ -418,7 +426,7 @@ void main() {
   testWidgets('scanned key: unclear marks are "? tap to fix" and block Save key until fixed', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1200, overrides: scanOverrides([
       () => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
           flags: [Flag(questionId: 'q4', reason: 'erased', cells: [(0, 2), (0, 1)], suggestion: 'C')]),
     ]));
@@ -427,16 +435,16 @@ void main() {
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
 
-    expect(inRow('q3', find.text('? tap to fix')), findsOneWidget);
+    expect(inRow('q3', find.text('No answer · everyone gets the point')), findsOneWidget); // blank: no mark to check
     expect(inRow('q4', find.text('? tap to fix')), findsOneWidget);
-    expect(find.text('? tap to fix'), findsNWidgets(2));
+    expect(find.text('? tap to fix'), findsOneWidget);
     expect(saveEnabled(tester), isFalse);
     await expectGuidelines(tester);
 
     await tester.tap(inRow('q3', find.text('A')));
     await settle(tester);
     expect(saveEnabled(tester), isFalse);
-    expect(inRow('q3', find.text('? tap to fix')), findsNothing);
+    expect(inRow('q3', find.text('No answer · everyone gets the point')), findsNothing);
     await tester.tap(inRow('q4', find.text('Keep C')));
     await settle(tester);
     expect(find.text('? tap to fix'), findsNothing);
@@ -458,21 +466,22 @@ void main() {
   testWidgets('the key screen meets the guidelines in dark mode', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, brightness: Brightness.dark);
+    // tall enough that no row is half under the bottom bar: the contrast check samples a clipped letter badly
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1200, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await tester.tap(find.text('Type it in'));
     await settle(tester);
     await expectGuidelines(tester);
   });
 
-  testWidgets('type it in: every question must be answered before Save key', (tester) async {
+  testWidgets('type it in: blank questions show No answer and Save key works', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 2}, {'type': 'multi_select', 'options': 3, 'count': 1}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     await tester.tap(find.text('Type it in'));
     await settle(tester);
-    expect(find.text('? tap to fix'), findsNWidgets(3));
-    expect(saveEnabled(tester), isFalse);
+    expect(find.text('No answer · everyone gets the point'), findsNWidgets(3));
+    expect(saveEnabled(tester), isTrue);
     await tester.tap(inRow('q1', find.text('T')));
     await tester.tap(inRow('q2', find.text('F')));
     await tester.tap(inRow('q3', find.text('A')));
@@ -572,14 +581,16 @@ void main() {
     expect(camera.rearms, 1);
   });
 
-  // Points and the ways to score (spec 2026-12-14): the key keeps what the item sheet sets.
+  // Points and the ways to score (spec 2026-12-14, revised 2026-12-15 after the phone check).
   Future<Map> savedKey(WidgetTester tester, AppDb db, int quiz) async =>
       (jsonDecode((await tester.runAsync(() => db.getQuiz(quiz)))!.keyJson!) as Map)['questions'] as Map;
 
+  const selectAll = {'type': 'multi_select', 'options': 4};
+
   testWidgets('saving keeps the points and rule of an item that did not change', (tester) async {
     final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: {
-      'questions': {'q1': {'answer': 'A', 'points': 2, 'scoring': 'everyone'}, 'q2': {'answer': 'A'}}
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...selectAll, 'count': 2}], key: {
+      'questions': {'q1': {'answer': ['A', 'B'], 'points': 2, 'scoring': 'partial'}, 'q2': {'answer': ['A']}}
     });
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     await tester.tap(inRow('q2', find.text('C')));
@@ -587,113 +598,112 @@ void main() {
     await tester.tap(find.text('Save key'));
     await settle(tester);
     final k = await savedKey(tester, db, quiz);
-    expect(k['q1'], {'answer': 'A', 'points': 2, 'scoring': 'everyone'});
-    expect(k['q2'], {'answer': 'C'});
+    expect(k['q1'], {'answer': ['A', 'B'], 'points': 2, 'scoring': 'partial'});
+    expect(k['q2'], {'answer': ['A', 'C']});
   });
 
-  testWidgets('rows tag what differs from the section', (tester) async {
+  testWidgets('two letters on a choose-one item are both right, and both show picked', (tester) async {
     final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}, {'type': 'multi_select', 'options': 4, 'count': 2, 'scoring': 'partial_letters'}], key: {
-      'questions': {
-        'q1': {'answer': 'A', 'points': 2},
-        'q2': {'answer': ['A', 'C'], 'scoring': 'any_of'},
-        'q3': {'answer': 'B', 'scoring': 'everyone'},
-        'q4': {'answer': ['A', 'B']},
-        'q5': {'answer': ['A', 'B'], 'scoring': 'partial'},
-      }
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 1}], key: keyOf('C'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(inRow('q1', find.text('B')));
+    await settle(tester);
+    bool picked(String l) => tester.widget<Text>(inRow('q1', find.text(l))).style?.color == Palette.light.paper;
+    expect([picked('B'), picked('C'), picked('A')], [true, true, false]);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'answer': ['B', 'C'], 'scoring': 'any_of'});
+  });
+
+  testWidgets('a tap on a picked letter drops it: no answer, everyone gets the point, asked before saving', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AB'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(inRow('q1', find.text('A')));
+    await settle(tester);
+    expect(inRow('q1', find.text('No answer · everyone gets the point')), findsOneWidget);
+    expect(find.text('1 with no answer'), findsOneWidget);
+    expect(saveEnabled(tester), isTrue);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect(find.text('Q1 has no answer. Everyone gets the point for it.'), findsOneWidget);
+    await tester.tap(find.text('Go back'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'answer': 'A'}, reason: 'Go back saves nothing');
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'scoring': 'everyone'});
+  });
+
+  testWidgets('a true or false letter drops on a second tap too', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'true_false', 'count': 1}], key: keyOf('T'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    await tester.tap(inRow('q1', find.text('T')));
+    await settle(tester);
+    expect(inRow('q1', find.text('No answer · everyone gets the point')), findsOneWidget);
+  });
+
+  testWidgets('points on the row: + saves the item points, back to the section saves none', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2, 'points': 2}], key: keyOf('AB'));
+    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(inRow('q1', find.text('2')), findsOneWidget);
+    await tester.tap(find.byTooltip('More points for question 1'));
+    await settle(tester);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'answer': 'A', 'points': 2.5});
+    await tester.tap(find.byTooltip('Fewer points for question 1'));
+    await settle(tester);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect((await savedKey(tester, db, quiz))['q1'], {'answer': 'A'});
+  });
+
+  testWidgets('⋯ is only on select-all items, and sets How to score with a Partial tag', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 1}, {...selectAll, 'count': 1}], key: {
+      'questions': {'q1': {'answer': 'A'}, 'q2': {'answer': ['A', 'B']}}
     });
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1000);
-    expect(inRow('q1', find.text('2 pts')), findsOneWidget);
-    expect(inRow('q2', find.text('A or C')), findsOneWidget);
-    expect(inRow('q3', find.text('Everyone')), findsOneWidget);
-    expect(inRow('q4', find.text('Partial')), findsNothing, reason: 'the same rule as its section');
-    expect(inRow('q5', find.text('Partial')), findsOneWidget);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_item_tags.png'));
-  });
-
-  testWidgets('the ⋯ button and a long press open the item sheet', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AB'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(find.byTooltip('Scoring for item 2'));
+    expect(find.byTooltip('How to score question 1'), findsNothing);
+    await tester.tap(find.byTooltip('How to score question 2'));
     await settle(tester);
-    expect(find.text('Item 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.text('All or nothing'));
     await settle(tester);
-    await tester.longPress(inRow('q1', find.text('Q1')));
-    await settle(tester);
-    expect(find.text('Item 1'), findsOneWidget);
-  });
-
-  testWidgets('setting points and Also accept in the sheet saves them on the item', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AB'));
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(find.byTooltip('Scoring for item 1'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('More points'));
-    await tester.tap(find.bySemanticsLabel('Also accept C'));
+    await tester.tap(find.text('Each letter right or wrong').last);
     await settle(tester);
     await tester.tap(find.text('Done'));
     await settle(tester);
-    expect(inRow('q1', find.text('A or C')), findsOneWidget);
+    expect(inRow('q2', find.text('Partial')), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_item_tags.png'));
     await tester.tap(find.text('Save key'));
     await settle(tester);
-    expect((await savedKey(tester, db, quiz))['q1'], {'answer': ['A', 'C'], 'scoring': 'any_of', 'points': 1.5});
+    expect((await savedKey(tester, db, quiz))['q2'], {'answer': ['A', 'B'], 'scoring': 'partial_letters', 'options': 4});
   });
 
-  testWidgets('a new key letter keeps the extras and is never one of them', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 1}], key: {
-      'questions': {'q1': {'answer': ['A', 'C', 'D'], 'scoring': 'any_of'}}
-    });
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(inRow('q1', find.text('C')));
-    await settle(tester);
-    await tester.tap(find.text('Save key'));
-    await settle(tester);
-    expect((await savedKey(tester, db, quiz))['q1'], {'answer': ['C', 'D'], 'scoring': 'any_of'});
-  });
-
-  testWidgets('an Everyone item needs no answer to save', (tester) async {
+  testWidgets('an Everyone item shows No answer and saves as it was', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: {
       'questions': {'q1': {'scoring': 'everyone'}, 'q2': {'answer': 'B'}}
     });
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
+    expect(inRow('q1', find.text('No answer · everyone gets the point')), findsOneWidget);
     expect(saveEnabled(tester), isTrue);
   });
 
-  testWidgets('a setting change alone re-scores through the save sheet', (tester) async {
+  testWidgets('a points change alone re-scores through the save sheet', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AB'));
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(find.byTooltip('Scoring for item 1'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('More points'));
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('More points for question 1'));
     await settle(tester);
     await tester.tap(find.text('Save key'));
     await settle(tester);
     expect(find.text('Q1 scoring changed'), findsOneWidget);
-  });
-
-  testWidgets('a rescanned key letter that was an extra stops being one', (tester) async {
-    final db = testDb(tester);
-    final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: {
-      'questions': {'q1': {'answer': ['B', 'A'], 'scoring': 'any_of'}, 'q2': {'answer': 'C'}}
-    });
-    await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([
-      () => outcome('000000', {'q1': 'A', 'q2': 'C'}),
-    ]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
-    await tester.tap(find.byTooltip('Take the photo now'));
-    await settle(tester);
-    expect(find.text('A or A'), findsNothing);
-    await tester.tap(find.text('Save key'));
-    await settle(tester);
-    expect((await savedKey(tester, db, quiz))['q1'], {'answer': 'A'});
   });
 }
