@@ -49,15 +49,23 @@ simple and modern, with no step-by-step wizard. They also want a modern progress
    - It shows only after 300 ms, so quick work never flashes.
    - It is indeterminate unless the work knows its size (making N sheets of a PDF, importing N students), then it
      fills.
-   - First places: Create quiz, printing (PDF making), importing a class list. It is one shared widget, so other
-     screens can adopt it later.
+   - **Every wait in the app** (owner, 2026-12-15):
+     - Create quiz and Save changes;
+     - printing sheets, the answer key and report cards;
+     - importing and saving a class list;
+     - saving a backup and the Excel gradebook;
+     - restoring a backup;
+     - reading a photo picked from the gallery.
+
+     It is one shared widget.
    - The screen reader hears "Working" or the label.
 7. **Edit quiz uses the same layout.** Its summary comes from the quiz itself, not the last quiz. Its existing
    rules stay: re-score, copy, locked fields.
 
 ## Non-goals
 
-- App-wide restyle and navigation changes (a later project, with the ui-ux-pro-max skill).
+- Simplifying the other screens (Quizzes, quiz page, Classes, Scan, Results, Settings). That is the next project, a
+  review with the ui-ux-pro-max skill showing "now vs simpler" first. The progress bar is app-wide now.
 - A step-by-step wizard (owner: "ayoko ng step by step").
 - Changing what a quiz is, how sheets print or how keys work.
 
