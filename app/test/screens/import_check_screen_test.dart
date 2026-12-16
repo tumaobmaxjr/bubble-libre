@@ -193,6 +193,7 @@ void main() {
       await openGuide(tester, (name: 'old.xls', bytes: Uint8List.fromList([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0])));
       await tester.tap(find.text('Choose Excel file'));
       await waitFor(tester, find.textContaining('old .xls file'));
+      await settle(tester);
       expect(find.text('Choose Excel file'), findsOneWidget);
     });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/progress.dart';
 import '../app_state.dart';
 import '../data/import_csv.dart';
 import '../data/read_xlsx.dart';
@@ -41,7 +42,7 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
       if (picked == null || !mounted) return;
       final Map<String, List<List<String>>> tabs;
       try {
-        tabs = await readListFile(picked.bytes);
+        tabs = await withProgress(Navigator.of(context), 'Reading the class list…', () => readListFile(picked.bytes));
       } on ImportFileProblem catch (e) {
         if (mounted) setState(() => _problem = e.message);
         return;

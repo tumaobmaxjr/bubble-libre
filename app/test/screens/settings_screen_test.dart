@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
+import 'package:bubblelibre/widgets/progress.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/backup_xlsx.dart';
 import 'package:bubblelibre/data/db.dart';
@@ -230,7 +231,7 @@ void main() {
     await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
     }
     final today = DateTime.now().toIso8601String().substring(0, 10);
     expect(shared.single.split('/').last, 'bubblelibre-backup-$today.xlsx');
@@ -263,12 +264,11 @@ void main() {
       await waitFor(tester, find.text('Save file'));
       await tester.pump(const Duration(seconds: 1)); // the sheet slides in
       await tester.tap(find.text('Save file'));
-      await waitFor(tester, find.byType(CircularProgressIndicator));
       for (var i = 0; i < 100 && shared == null; i++) {
         await frames(tester);
       }
       await settle(tester);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(ProgressBar), findsNothing);
       return File(shared!);
     }
 
@@ -316,7 +316,7 @@ void main() {
     await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
     }
     await settle(tester);
     expect(await tester.runAsync(() => db.getPref('backup_school')), 'Rizal High');
@@ -466,7 +466,7 @@ void main() {
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.tap(find.text('Save file'));
-    await waitFor(tester, find.byType(CircularProgressIndicator));
+    await waitForTimed(tester, find.byType(ProgressBar));
     for (var i = 0; i < 100 && shares == 0; i++) {
       await frames(tester);
     }
@@ -507,7 +507,7 @@ void main() {
     await toConfirm(tester, [restoreDbProvider.overrideWithValue((_) => restoring.future)]);
     await tester.tap(find.text('Replace'));
     await frames(tester);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
 
     await tester.ensureVisible(find.text('Restore'));
     await tester.tap(find.text('Restore'), warnIfMissed: false);
@@ -516,11 +516,11 @@ void main() {
     expect(find.text('Replace everything on this phone?'), findsNothing);
     await tester.binding.handlePopRoute(); // the phone's back button
     await frames(tester);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
 
     restoring.complete();
     await settle(tester);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(ProgressBar), findsNothing);
     expect(find.text('Restored from the backup'), findsOneWidget);
   });
 

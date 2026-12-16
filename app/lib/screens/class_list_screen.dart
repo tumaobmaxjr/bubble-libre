@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
@@ -17,6 +16,7 @@ import '../widgets/mark_sheet.dart';
 import '../widgets/student_filter.dart';
 import '../widgets/tries_sheet.dart';
 import '../widgets/page.dart';
+import '../widgets/progress.dart';
 import 'import_guide_screen.dart';
 import 'new_class_screen.dart';
 import '../data/class_dashboard.dart' show ColumnSort, classNumbers, defaultSort, markOf;
@@ -62,9 +62,6 @@ Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, Li
   await importStudents(context, db, classListId, existing, list);
 }
 
-/// From this many students on, an import shows that it is working.
-const _bigList = 100;
-
 /// Adds the students of [list] to the class and says what it did with every row. An [existing] ID is not added twice;
 /// a removed student's ID brings them back.
 Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, ParsedList list) async {
@@ -76,27 +73,9 @@ Future<void> importStudents(BuildContext context, AppDb db, int classListId, Lis
   final fresh = [for (final s in students) if (!have.contains(studentIdKey(s.studentId))) s];
   final added = fresh.length;
   final short = fresh.any((s) => s.studentId.length < digits);
-  // a big list takes a while: say so, instead of a frozen screen
-  final progress = added >= _bigList;
-  if (progress) {
-    unawaited(showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(spacing: 16, children: [
-            const CircularProgressIndicator(),
-            Expanded(child: Text('Adding ${plural(added, 'student')}…')),
-          ]),
-        ),
-      ),
-    ));
-  }
-  try {
-    await db.addStudents(classListId, [for (final s in fresh) (studentId: s.studentId, name: s.name)]);
-  } finally {
-    if (progress && context.mounted) Navigator.of(context).pop();
+  if (added > 0) {
+    await withProgress(Navigator.of(context), 'Adding ${plural(added, 'student')}…',
+        () => db.addStudents(classListId, [for (final s in fresh) (studentId: s.studentId, name: s.name)]));
   }
   already.addAll(problems.duplicates);
   if (!context.mounted) return;

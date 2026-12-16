@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_state.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
+import '../data/quiz_defaults.dart';
 import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
+import '../widgets/progress.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
@@ -59,12 +61,12 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   }
 
   /// Classes ticked from the start (from a class, or a copy) raise the digits as a tick would.
-  QuizFormValues _start(String paper, List<int> classes, List<ClassChoice> choices) {
-    final v = _prefilled(paper, classes);
+  QuizFormValues _start(String paper, List<int> classes, List<ClassChoice> choices, QuizDefaults? last) {
+    final v = _prefilled(paper, classes, last);
     return v..raiseDigits([for (final c in choices) if (v.classIds.contains(c.id)) c]);
   }
 
-  QuizFormValues _prefilled(String paper, List<int> classes) {
+  QuizFormValues _prefilled(String paper, List<int> classes, QuizDefaults? last) {
     final d = widget.today ?? DateTime.now();
     if (widget.from case final q?) {
       final spec = specOf(q)!;
@@ -77,12 +79,19 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         date: DateTime(d.year, d.month, d.day),
       );
     }
-    return QuizFormValues(
-      base: {'paper': paper, 'student_id_digits': 6},
-      sections: const [{'type': 'options', 'options': 4, 'count': 20}],
+    // a plain new quiz starts from the last quiz made; opened from a class, that class replaces the remembered ones
+    if (last != null) _keyMethod = _KeyMethod.values.byName(last.keyMethod);
+    final v = QuizFormValues(
+      base: {'paper': paper, 'student_id_digits': last?.digits ?? 6},
+      sections: [
+        {'type': 'options', 'options': 4, 'count': 20, if (last?.points case final pts? when pts != 1) 'points': pts}
+      ],
+      passPercent: last?.passPercent ?? 70,
       date: DateTime(d.year, d.month, d.day),
-      classIds: widget.initialClassId == null ? null : {widget.initialClassId!},
+      classIds: widget.initialClassId != null ? {widget.initialClassId!} : last?.classIds.toSet(),
     );
+    if ((last?.perPage ?? 1) > 1 && v.fitsPerPage(last!.perPage)) v.perPage = last.perPage; // one that no longer fits stays 1
+    return v;
   }
 
   /// In one transaction, so a failure cannot leave a quiz without its pass mark or classes.
@@ -92,7 +101,24 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     return q?.keyJson != null && sameLayout(v.sections, [for (final x in specOf(q!)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
   }
 
-  Future<int> _create(QuizFormValues v) {
+  /// Makes the quiz, then remembers its settings for the next new quiz (spec 2026-12-15).
+  Future<int> _create(QuizFormValues v) async {
+    final db = ref.read(dbProvider);
+    final id = await _write(v);
+    // a duplicate or retake follows another quiz: it is not what the next plain new quiz should start from
+    if (widget.from != null || widget.retake) return id;
+    await saveQuizDefaults(db, (
+      classIds: v.classIds.toList(),
+      passPercent: v.passPercent,
+      keyMethod: _keyMethod.name,
+      digits: v.digits,
+      perPage: v.perPage,
+      points: v.simple ? v.sections.single['points'] as num? : null,
+    ));
+    return id;
+  }
+
+  Future<int> _write(QuizFormValues v) {
     final db = ref.read(dbProvider);
     return db.transaction(() async {
       final id = await createQuiz(db, v.spec, quizDate: v.date, id: _nextId, retakeOf: _retakeOf?.original.id);
@@ -121,18 +147,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     }
   }
 
-  Future<void> _saveDraft(QuizFormValues v) => _guarded(() async {
-        await _create(v);
-        if (mounted) Navigator.pop(context);
-      });
-
   Future<void> _createAndPrint(QuizFormValues v) => _guarded(() async {
         final db = ref.read(dbProvider);
         final messenger = ScaffoldMessenger.of(context);
-        final id = await _create(v);
+        final id = await withProgress(Navigator.of(context), 'Making the quiz…', () => _create(v));
         final quiz = (await db.getQuiz(id))!;
         if (!mounted) return;
-        await printQuiz(ref, messenger, quiz);
+        await printQuiz(ref, messenger, quiz, navigator: Navigator.of(context));
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
@@ -143,7 +164,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<void> _createThenKey(QuizFormValues v) => _guarded(() async {
         final db = ref.read(dbProvider);
         final messenger = ScaffoldMessenger.of(context);
-        final id = await _create(v);
+        final id = await withProgress(Navigator.of(context), 'Making the quiz…', () => _create(v));
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));
@@ -168,18 +189,19 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           widget.from == null ? <int>[] : await db.classesOf(widget.from!.id),
           await db.nextTemplateId(), // what createQuiz will pick, so the preview has the real markers and footer
           await _loadRetake(db),
+          widget.from == null && !widget.retake ? await loadQuizDefaults(db) : null,
         );
       },
-      builder: (context, (String?, List<(ClassList, int, int)>, List<int>, int, ({Quiz original, int made})?) data) {
-        final (savedPaper, lists, fromClasses, nextId, retake) = data;
+      builder: (context, (String?, List<(ClassList, int, int)>, List<int>, int, ({Quiz original, int made})?, QuizDefaults?) data) {
+        final (savedPaper, lists, fromClasses, nextId, retake, last) = data;
         _nextId = nextId;
         _retakeOf ??= retake; // the name and the original are fixed when the form starts
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
         final choices = [
-          for (final (i, (c, size, longest)) in lists.indexed)
-            ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest, shownFirst: i < 3),
+          for (final (c, size, longest) in lists)
+            ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest),
         ];
-        final v = _values ??= _start(savedPaper ?? region, fromClasses, choices);
+        final v = _values ??= _start(savedPaper ?? region, fromClasses, choices, last);
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
@@ -188,10 +210,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               closeLabel: 'Close and discard',
               centered: true,
               title: 'New quiz',
-              summary: Text(_summary(v, lists), style: sheetText(13, weight: FontWeight.w500, color: context.palette.muted)),
-              secondary: 'Save draft',
-              onSecondary: v.noteChecking ? null : () => _saveDraft(v), // busy: the note is not checked yet
-              primary: _keyMethod == _KeyMethod.typeIn ? 'Next: answer key' : 'Create and print',
+              primary: 'Create quiz',
               onPrimary: v.noteChecking ? null : () => _keyMethod == _KeyMethod.typeIn ? _createThenKey(v) : _createAndPrint(v),
               problems: v.problems(count: v.error, classes: ids != null),
               revealed: _revealed,
@@ -201,18 +220,17 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                 QuizForm(
                   values: v,
                   templateId: nextId,
-                  heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,
                   revealed: _revealed,
                   classes: choices,
                   keyMethod: _keyMethodRows(),
                   keySummary: switch (_keyMethod) {
-                    _KeyMethod.typeIn => 'Type it in now',
-                    _KeyMethod.scan => 'Scan a key sheet',
+                    _KeyMethod.typeIn => 'type it in',
+                    _KeyMethod.scan => 'scan a key sheet',
                     _KeyMethod.later => _keepsKey(v)
-                        ? 'Copied from ${widget.from!.name}${_retakeOf == null ? '' : ' · change it if the questions change'}'
-                        : 'Set it later',
+                        ? 'copied from ${widget.from!.name}${_retakeOf == null ? '' : ' · change it if the questions change'}'
+                        : 'set it later',
                   },
                 ),
               ],
@@ -221,16 +239,6 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         );
       },
     );
-  }
-
-  /// The footer names the one class, or counts them.
-  String _summary(QuizFormValues v, List<(ClassList, int, int)> lists) {
-    final chosen = [for (final (c, _, _) in lists) if (v.classIds.contains(c.id)) c.name]; // not classIds: one may be deleted from under the form
-    return [
-      plural(totalQuestions(v.sections), 'question'),
-      switch (chosen) { [] => 'no class yet', [final one] => one, _ => '${chosen.length} classes' },
-      '${v.perPage} per ${paperName(v.base)} page',
-    ].join(' · ');
   }
 
   Widget _keyMethodRows() {

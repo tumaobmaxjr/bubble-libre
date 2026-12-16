@@ -28,7 +28,7 @@ class PointsStepper extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
         StepButton(icon: Icons.remove, label: 'Fewer points$what', onPressed: points > 0.5 ? () => onChanged(points - 0.5) : null),
         SizedBox(
-            width: 44,
+            width: 60,
             child: Text(pointsText(points), textAlign: TextAlign.center, style: sheetText(17, weight: FontWeight.w800, color: context.palette.ink))),
         StepButton(icon: Icons.add, label: 'More points$what', onPressed: points < 100 ? () => onChanged(points + 0.5) : null),
       ]);

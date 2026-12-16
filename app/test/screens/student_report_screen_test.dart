@@ -219,6 +219,7 @@ void main() {
     ]);
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.pump(const Duration(milliseconds: 600)); // the progress bar is gone
     await tester.pump();
     await tester.tap(find.text('Print'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));

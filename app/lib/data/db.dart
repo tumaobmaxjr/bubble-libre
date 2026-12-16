@@ -498,6 +498,10 @@ class AppDb extends _$AppDb {
   Future<void> markPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(printedAt: Value(DateTime.now())));
 
+  /// Only when the teacher says no sheet came out of its first print.
+  Future<void> unmarkPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(const QuizzesCompanion(printedAt: Value(null)));
+
   /// Allowed on locked quizzes: the date is not part of the layout.
   Future<void> setQuizDate(int id, DateTime date) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(QuizzesCompanion(quizDate: Value(date)));

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'widgets/board_icons.dart';
 
 /// Colours for the current brightness: read with `context.palette`. Yellow (needsYou) means "needs you" only,
-/// with one exception: the Scan button's glyph, as the canvas draws it (classes D22).
+/// with one exception: the glyph on an ink button that should be seen, as the canvas draws Scan (classes D22) and
+/// as Add section follows.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.paper,
@@ -127,7 +128,7 @@ class Palette extends ThemeExtension<Palette> {
 extension PaletteOf on BuildContext {
   Palette get palette => Theme.of(this).extension<Palette>()!;
 
-  /// The Scan button's glyph: yellow on the light theme's ink disc; paper on the dark one, where yellow would read 1.15:1.
+  /// The glyph of Scan and Add section: yellow on the light theme's ink disc; paper on the dark one, where yellow would read 1.15:1.
   Color get scanGlyph => Theme.of(this).brightness == Brightness.light ? palette.needsYou : palette.paper;
 }
 

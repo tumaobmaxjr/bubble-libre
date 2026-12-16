@@ -18,6 +18,7 @@ void main() {
   setUpAll(loadBundledFont);
 
   Future<void> tap(WidgetTester tester, String text) async {
+    if (find.text('Quiz settings').evaluate().isNotEmpty) return tapQuizText(tester, text); // closes the sheet for the form's buttons
     await tester.ensureVisible(find.text(text).last);
     await tester.tap(find.text(text).last);
     await settle(tester);
@@ -105,11 +106,11 @@ void main() {
       expect(find.textContaining('Retake of Math Quiz 3.', findRichText: true), findsOneWidget);
       final note = tester.widget<RichText>(find.textContaining('Retake of Math Quiz 3.', findRichText: true)).text.toPlainText();
       expect(note, matches(r'^Retake of Math Quiz 3\. Scores count as tries for the same students in Grade 8 (Malunggay and Grade 8 Kamagong|Kamagong and Grade 8 Malunggay)\. Highest counts\.$'));
-      expect(find.text('60%'), findsWidgets);
-      expect(find.textContaining('Copied from Math Quiz 3 · change it if the questions change'), findsOneWidget);
+      expect(find.textContaining('Pass 60%'), findsOneWidget); // on the card
+      expect(find.textContaining('copied from Math Quiz 3 · change it if the questions change'), findsOneWidget);
       expect(await quizzes(tester, db), hasLength(1));
 
-      await tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz'); // the key is copied, so Create quiz prints it
       final all = await quizzes(tester, db);
       final copy = all.singleWhere((q) => q.id != id);
       expect(copy.name, 'Math Quiz 3 retake');
@@ -133,7 +134,7 @@ void main() {
       expect(tester.widget<TextField>(find.byKey(const ValueKey('quiz-name'))).controller!.text, 'Math Quiz 3 retake 2');
       expect(find.textContaining('Retake of Math Quiz 3.', findRichText: true), findsOneWidget);
       expect(find.textContaining('Latest counts.', findRichText: true), findsOneWidget);
-      await tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz'); // the key is copied, so Create quiz prints it
       final second = (await quizzes(tester, db)).singleWhere((q) => q.name == 'Math Quiz 3 retake 2');
       expect(second.retakeOf, id);
       expect(second.id, isNot(anyOf(id, first)));
@@ -166,7 +167,7 @@ void main() {
   });
 
   group('Edit quiz: which score counts', () {
-    Future<void> openMore(WidgetTester tester) => tap(tester, 'More options');
+    Future<void> openMore(WidgetTester tester) => openQuizSettings(tester); // the retake rule is in Quiz settings
 
     testWidgets('not chosen yet: neither side is picked, and Save changes stores the pick', (tester) async {
       final db = testDb(tester);

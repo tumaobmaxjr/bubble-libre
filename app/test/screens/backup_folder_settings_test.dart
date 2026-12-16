@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bubblelibre/widgets/progress.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/auto_backup.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
@@ -17,7 +18,7 @@ import 'harness.dart';
 
 /// Frames until the progress dialog is gone.
 Future<void> untilIdle(WidgetTester tester) async {
-  for (var i = 0; i < 20 && (i == 0 || find.byType(CircularProgressIndicator).evaluate().isNotEmpty); i++) {
+  for (var i = 0; i < 20 && (i == 0 || find.byType(ProgressBar).evaluate().isNotEmpty); i++) {
     await frames(tester);
   }
   await settle(tester);
