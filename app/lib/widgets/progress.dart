@@ -20,6 +20,7 @@ Future<T> withProgress<T>(NavigatorState navigator, String label, Future<T> Func
     pageBuilder: (context, _, _) => PopScope(canPop: false, child: _Progress(label: label, value: value)),
   );
   unawaited(navigator.push(route));
+  await Future<void>.delayed(const Duration(milliseconds: 32)); // a PDF keeps the screen from drawing: draw the bar first
   final seen = Future<void>.delayed(progressMinimum);
   try {
     return await work();

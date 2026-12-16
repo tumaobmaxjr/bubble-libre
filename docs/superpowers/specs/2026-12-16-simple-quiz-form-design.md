@@ -1,7 +1,7 @@
 # New quiz with everything in reach
 
 Revises [2026-12-15-quick-new-quiz](2026-12-15-quick-new-quiz-design.md) after the owner tried it on the phone.
-Status: waiting for the owner's OK on this document.
+Status: approved by the owner (2026-12-16).
 
 ## Why
 

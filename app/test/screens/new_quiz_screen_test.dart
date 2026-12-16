@@ -646,6 +646,35 @@ void main() {
       expect(find.byType(NewClassScreen), findsOneWidget);
     });
 
+    testWidgets('students added to a picked class while the form is open raise them too', (tester) async {
+      final db = testDb(tester);
+      await open(tester, db);
+      await _tap(tester, 'Add a class');
+      await tester.enterText(find.byKey(const ValueKey('class-name')), 'Grade 8 Rizal');
+      await settle(tester);
+      await tester.tap(find.text('Type names')); // the class is saved first, its students after
+      await settle(tester);
+      final c = (await tester.runAsync(db.allClassLists))!.single.id;
+      await tester.runAsync(() => db.addStudent(classListId: c, studentId: twelve, name: 'Ana Reyes'));
+      await settle(tester);
+      for (var i = 0; i < 4 && find.byType(NewQuizScreen).evaluate().isEmpty; i++) {
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+      }
+      expect(classPicked(tester, c), isTrue);
+      expect(find.text(raised), findsOneWidget);
+      expect(enabled(tester), isTrue);
+    });
+
+    testWidgets('a class made elsewhere while the form is open is not picked', (tester) async {
+      final db = testDb(tester);
+      await classes(tester, db, {'Grade 8 Rizal': ['004217']});
+      await open(tester, db);
+      final c = (await tester.runAsync(() => db.addClassList('Grade 8 Narra')))!;
+      await settle(tester);
+      expect(classPicked(tester, c), isFalse);
+    });
+
     testWidgets('the note goes when the digits change', (tester) async {
       final db = testDb(tester);
       await classes(tester, db, {'Grade 8 Rizal': ['10000001']});
@@ -878,7 +907,7 @@ void main() {
         await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Choose the best answer. Show your solutions.');
         await _tap(tester, 'cut in half');
         await expectGuidelines(tester);
-        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/$golden.png'));
+        await expectLater(find.byType(BottomSheet), matchesGoldenFile('goldens/$golden.png'));
       });
     }
 

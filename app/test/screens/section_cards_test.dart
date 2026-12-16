@@ -67,6 +67,29 @@ void main() {
       expect(find.byTooltip('Remove section 1'), findsNothing); // never the last one
     });
 
+    testWidgets('back to one section with no number, its field is there to fill in', (tester) async {
+      await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: 1800);
+      await _tap(tester, find.text('Add section'));
+      await tester.enterText(_count(0), '');
+      await settle(tester);
+      await _tap(tester, find.byTooltip('Remove section 2'));
+      expect(find.byKey(const ValueKey('custom-count')), findsOneWidget);
+    });
+
+    testWidgets('2 per page moving to 1 for an added section is said on the form', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
+      await openQuizSettings(tester);
+      await tester.tap(find.text('cut in half'));
+      await settle(tester);
+      await closeQuizSettings(tester);
+      await _tap(tester, find.text('Add section'));
+      await tester.enterText(_count(1), '40');
+      await settle(tester);
+      expect(find.textContaining('Changed to 1 per page:'), findsOneWidget);
+    });
+
     testWidgets('a section with no number says so and is not saved', (tester) async {
       final db = testDb(tester);
       await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);

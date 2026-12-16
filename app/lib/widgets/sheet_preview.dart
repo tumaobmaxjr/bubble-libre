@@ -102,7 +102,11 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
     final sharp = ref.read(sheetRasterProvider)(page.pdf, dpi: 220).then<Uint8List?>((png) => png, onError: (_) => null);
     Navigator.push(context, MaterialPageRoute(builder: (_) => ZoomScreen(
       title: 'Preview',
-      image: FutureBuilder(future: sharp, builder: (context, s) => _paper(context, s.data ?? page.png, page.aspect)),
+      image: Semantics(
+        label: 'Preview of the sheet',
+        image: true,
+        child: Center(child: FutureBuilder(future: sharp, builder: (context, s) => _paper(context, s.data ?? page.png, page.aspect))),
+      ),
     )));
   }
 

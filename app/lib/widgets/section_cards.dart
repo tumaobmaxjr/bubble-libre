@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -178,7 +180,7 @@ class _SectionCardsState extends State<SectionCards> {
               onPressed: count <= 1 ? null : () => _step(i, -1),
             ),
             SizedBox(
-              width: 60,
+              width: max(60, MediaQuery.textScalerOf(context).scale(18) * 2 + 24), // three digits at large text too
               child: Semantics(
                 label: 'Questions in section $section',
                 child: TextField(

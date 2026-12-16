@@ -140,7 +140,10 @@ void main() {
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(dpis, [96, greaterThanOrEqualTo(200)]);
     expect(asked.last, asked.first); // the very page of the thumbnail
-    expect(tester.getSize(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image))).width, greaterThan(300));
+    final big = tester.getSize(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)));
+    expect(big.width / big.height, closeTo(210 / 297, .01), reason: 'the sheet keeps its shape');
+    expect(big.height, greaterThan(400));
+    expect(find.bySemanticsLabel('Preview of the sheet'), findsOneWidget);
 
     await tester.pageBack();
     await _settle(tester);

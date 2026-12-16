@@ -7,7 +7,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Added
 
-- Points each for a section, in Quiz settings or on each section of Mix question types. On the answer key, every
+- Points each, for the whole quiz in Quiz settings or for each section on its card. On the answer key, every
   question has its points beside it: tap them to change.
 - On the answer key, tap a picked letter again to drop it. Pick two or more letters on a choose-one question and
   any of them is right. A question left with no answer gives everyone the point, and Save key asks first.
@@ -17,9 +17,13 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Changed
 
-- Making a quiz takes fewer taps: it starts from your last quiz's class, pass mark and answer key, shown on one card
-  you can change, and one Create quiz button makes it.
-- Waits show a thin progress bar at the top with what is happening, such as "Making the sheets…".
+- Making a quiz takes fewer taps. Classes and sections are on New quiz itself: tap a class to pick it, tap Add section
+  to mix question types. Pass mark, answer key, date and paper are behind Change, and start as they were on your last
+  quiz. One Create quiz button makes it. Edit quiz works the same way.
+- The preview of the sheet is small; tap it to see the page full screen and zoom in.
+- If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the
+  questions and layout.
+- Waits show a progress bar in the middle of the screen with what is happening, such as "Making the sheets…".
 
 ## 1.0.0 - 2026-12-13
 

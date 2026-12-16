@@ -23,8 +23,6 @@ import 'sheet_preview.dart';
 /// The quiz ids of [templates] printed 2 or 4 per page.
 Set<int> multiUpIdsOf(Iterable<Template> templates) => {for (final t in templates) if (t.perPage > 1) t.id};
 
-/// The most Student ID columns a sheet can have.
-
 const _oneQuestion = {'numerical', 'matrix', 'ranking'};
 
 const _oldTypes = {
@@ -570,16 +568,14 @@ class StepButton extends StatelessWidget {
       );
 }
 
-/// Used by New quiz, Edit quiz and Sections: a close or back button with a note beside it, the title, the
+/// Used by New quiz, Edit quiz and New class: a close button with a note beside it, the title, the
 /// fields, and a footer with a summary line and two buttons.
 class FormPage extends StatefulWidget {
   const FormPage({
     super.key,
-    this.closeIcon = Icons.close,
     required this.closeLabel,
     this.centered = false,
     this.note,
-    this.eyebrow,
     required this.title,
     required this.children,
     this.summary,
@@ -604,12 +600,10 @@ class FormPage extends StatefulWidget {
   /// False when the second button only leaves (Cancel): [problems] don't stop it.
   final bool secondarySaves;
 
-  final IconData closeIcon;
-
-  /// New and Edit quiz: the close button, and the title centred beside it, with no note or eyebrow.
+  /// New and Edit quiz: the close button, and the title centred beside it, with no note.
   final bool centered;
   final String closeLabel;
-  final String? note, eyebrow, secondary;
+  final String? note, secondary;
   final String title, primary;
   final IconData? primaryIcon;
   final List<Widget> children;
@@ -713,7 +707,7 @@ class _FormPageState extends State<FormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final FormPage(:closeIcon, :closeLabel, :centered, :note, :eyebrow, :title, :children, :secondary, :primary, :primaryIcon, :problems) = widget;
+    final FormPage(:closeLabel, :centered, :note, :title, :children, :secondary, :primary, :primaryIcon, :problems) = widget;
     final summary = widget.revealed && problems.isNotEmpty
         ? Text('Fix ${plural(problems.length, 'thing')}.', style: sheetText(14, weight: FontWeight.w700, color: context.palette.red))
         : widget.summary;
@@ -724,7 +718,7 @@ class _FormPageState extends State<FormPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             SizedBox(width: centered ? 12 : 6),
-            IconButton(tooltip: closeLabel, icon: Icon(closeIcon), onPressed: () => Navigator.maybePop(context)),
+            IconButton(tooltip: closeLabel, icon: const Icon(Icons.close), onPressed: () => Navigator.maybePop(context)),
             if (centered) ...[
               Expanded(child: Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(26, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.52))),
               const SizedBox(width: 60),
@@ -759,10 +753,6 @@ class _FormPageState extends State<FormPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-                  if (eyebrow != null)
-                    Text(eyebrow.toUpperCase(),
-                        semanticsLabel: eyebrow,
-                        style: sheetText(13, weight: FontWeight.w700, color: p.muted).copyWith(letterSpacing: 0.78)),
                   Text(title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -823,26 +813,6 @@ class _FormPageState extends State<FormPage> {
       ),
     );
   }
-}
-
-/// A small line in the footer: what is wrong, in place of the summary.
-class FormError extends StatelessWidget {
-  const FormError(this.text, {super.key, this.action});
-  final String text;
-
-  /// A button under the words that fixes it.
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-        Icon(Icons.error_outline, size: 20, color: context.palette.red),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text, style: sheetText(14, weight: FontWeight.w700, color: context.palette.red)),
-            if (action != null) Transform.translate(offset: const Offset(-12, 0), child: action), // its words line up with the line's
-          ]),
-        ),
-      ]);
 }
 
 /// A problem's reason under its field: one red line, read out when it first shows.
@@ -952,6 +922,9 @@ class _QuizFormState extends State<QuizForm> {
   late var _passCustom = !_passPresets.contains(_v.passPercent);
   var _showAllClasses = false;
 
+  /// This form's + was tapped: the next class made is picked.
+  var _adding = false;
+
   /// Bumped on every setState, so the open Quiz settings sheet (another route) rebuilds with the form.
   final _sheetTick = ValueNotifier(0);
   var _sheetOpen = false;
@@ -965,15 +938,24 @@ class _QuizFormState extends State<QuizForm> {
   @override
   void didUpdateWidget(QuizForm old) {
     super.didUpdateWidget(old);
-    // the screen rebuilt the form (its key method or retake rule changed): the open sheet shows the new widgets too
-    // a class made with + while the form is open is for this quiz
-    final had = {for (final c in old.classes) c.id};
-    final made = [for (final c in widget.classes) if (!had.contains(c.id) && !_v.classIds.contains(c.id)) c];
-    if (made.isNotEmpty) {
+    final was = {for (final c in old.classes) c.id: c.longestId};
+    // a class made with this form's + is for this quiz
+    final made = [if (_adding) for (final c in widget.classes) if (!was.containsKey(c.id) && !_v.classIds.contains(c.id)) c];
+    // a picked class that got longer IDs, as when its students come after it, raises the digits as a pick does
+    final grown = [
+      if (!widget.digitsLocked)
+        for (final c in widget.classes)
+          if (_v.classIds.contains(c.id) && c.longestId > (was[c.id] ?? c.longestId)) c
+    ];
+    if (made.isNotEmpty || grown.isNotEmpty) {
+      if (made.isNotEmpty) _adding = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) made.forEach(_toggle);
+        if (!mounted) return;
+        made.forEach(_toggle);
+        _v.raiseDigits(grown);
       });
     }
+    // the screen rebuilt the form (its key method or retake rule changed): the open sheet shows the new widgets too
     if (_sheetOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _sheetTick.value++;
@@ -1027,7 +1009,7 @@ class _QuizFormState extends State<QuizForm> {
           // back to one: the Questions pills show the section that is left
           _customCount.text = '${_v.count}';
           _custom = !_presets.contains(_v.count);
-          _countOpen = false;
+          _countOpen = _custom && _v.count < 1; // no number yet: the field to type it in
         }
       });
 
@@ -1095,6 +1077,9 @@ class _QuizFormState extends State<QuizForm> {
           if (widget.countError != null) FieldProblem(widget.countError!),
           if (widget.countNote != null) _printNote(p),
         ],
+        // while Quiz settings is open it is said there, under the control
+        if (_v.movedNote case final note? when !_sheetOpen)
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.4))),
         const SizedBox(height: 10),
         AddSectionButton(onPressed: () => _setSections([..._v.sections, newSection()])),
       ]);
@@ -1514,7 +1499,7 @@ class _QuizFormState extends State<QuizForm> {
     final ids = idProblem(_v, widget.classes, locked: widget.keepsPrint);
     return Column(key: _v._classesKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FieldLabel('Classes', problem: ids?.text, gap: 2),
-      if (widget.classes.isNotEmpty)
+      if (widget.classes.isNotEmpty || widget.editing)
         Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (final c in shown) _classChip(p, c),
           if (shown.length < widget.classes.length)
@@ -1530,8 +1515,10 @@ class _QuizFormState extends State<QuizForm> {
     ]);
   }
 
-  void _addClass() =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(classCount: widget.classes.length)));
+  void _addClass() {
+    _adding = true;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => NewClassScreen(classCount: widget.classes.length)));
+  }
 
   Widget _classChip(Palette p, ClassChoice c) {
     final on = _v.classIds.contains(c.id) || c.locked;

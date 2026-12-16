@@ -4,6 +4,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_form.dart';
@@ -299,6 +300,14 @@ void main() {
     });
   });
 
+  testWidgets('with no class on the phone, one can be added from here', (tester) async {
+    final db = testDb(tester);
+    await _pump(tester, db, await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]));
+    await tester.tap(find.byTooltip('Add a class'));
+    await settle(tester);
+    expect(find.byType(NewClassScreen), findsOneWidget);
+  });
+
   testWidgets('a class without sheets can be unticked and says Not scanned', (tester) async {
     final db = testDb(tester);
     final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]);
@@ -586,9 +595,10 @@ void main() {
         expect(find.widgetWithText(FieldProblem, line), findsOneWidget); // under Classes, not in the footer
         expect(saveOn(tester), isTrue);
 
-        // a class picked now still blocks, and the line is about it; one made while the form is open is picked by itself
+        // a class picked now still blocks, and the line is about it
         await longClass(tester, db, name: 'Grade 8 Narra');
         await settle(tester);
+        await _tap(tester, 'Grade 8 Narra');
         expect(find.widgetWithText(FieldProblem, line.replaceFirst('Rizal', 'Narra')), findsOneWidget);
         expect(saveOn(tester), isFalse);
         await _tap(tester, 'Grade 8 Narra');

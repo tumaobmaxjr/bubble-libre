@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -348,6 +349,42 @@ void main() {
 
     testWidgets('a cancelled print of a quiz printed before asks nothing and stays locked', (tester) async {
       expect(await lockedAfter(tester, cancelled, before: true), isTrue);
+    });
+
+    testWidgets('No after a later print does not unlock: those sheets are out there', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      final stuck = Completer<bool>();
+      var prints = 0;
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) => ++prints == 1 ? stuck.future : Future.value(true)),
+      ]);
+      await tester.tap(find.byTooltip('Print answer sheets')); // waits for a printer that is off
+      await settle(tester);
+      await tester.tap(find.byTooltip('Print answer sheets')); // this one comes out
+      await settle(tester);
+      expect(prints, 2);
+      stuck.complete(false); // the first job is cancelled from the notification
+      await settle(tester);
+      if (find.text('No').evaluate().isNotEmpty) {
+        await tester.tap(find.text('No'));
+        await settle(tester);
+      }
+      expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
+    });
+
+    testWidgets('two quick taps on Print print once', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      var prints = 0;
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async => ++prints > 0),
+      ]);
+      await tester.tap(find.byTooltip('Print answer sheets'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Print answer sheets'), warnIfMissed: false);
+      await settle(tester);
+      expect(prints, 1);
     });
 
     testWidgets('a print that throws still locks the quiz: the sheet may have reached a printer', (tester) async {

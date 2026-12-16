@@ -30,32 +30,41 @@ import 'scan_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
 
+/// The newest print of each quiz: a job can wait at the printer for minutes while the quiz is printed again.
+final _newestPrint = <int, Object>{};
+
 /// Prints the sheet; a failed print is said on [messenger].
 Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
+  final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
+  final job = _newestPrint[quiz.id] = Object();
   try {
-    final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
-    final ids = await db.classesOf(quiz.id);
-    final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    final pdf = await withProgress(navigator, 'Making the sheets…', () => sheetPdf(templateOf(quiz),
-        info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? '')));
-    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
-    // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-    await db.markPrinted(quiz.id);
+    var first = false;
+    final pdf = await withProgress(navigator, 'Making the sheets…', () async {
+      final ids = await db.classesOf(quiz.id);
+      final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
+      final pdf = await sheetPdf(templateOf(quiz),
+          info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
+      first = (await db.getQuiz(quiz.id))?.printedAt == null;
+      // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
+      await db.markPrinted(quiz.id);
+      return pdf;
+    });
     final done = await print(pdf, quiz.name);
-    if (done || !first || !navigator.mounted) return;
+    bool newest() => identical(_newestPrint[quiz.id], job);
+    if (done || !first || !newest() || !navigator.mounted) return;
     // a job stopped halfway is "cancelled" too: only the teacher knows if paper came out
     final none = await showDialog<bool>(
       context: navigator.context,
       builder: (context) => AlertDialog(
         title: const Text('Did any sheets print?'),
-        content: const Text('If none did, you can still change the questions and layout.'),
+        content: Text('If no sheet of ${quiz.name} printed, you can still change its questions and layout.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('No')),
           FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Yes')),
         ],
       ),
     );
-    if (none == true) await db.unmarkPrinted(quiz.id);
+    if (none == true && newest()) await db.unmarkPrinted(quiz.id);
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
   }

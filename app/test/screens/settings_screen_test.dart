@@ -231,7 +231,7 @@ void main() {
     await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
     }
     final today = DateTime.now().toIso8601String().substring(0, 10);
     expect(shared.single.split('/').last, 'bubblelibre-backup-$today.xlsx');
@@ -316,7 +316,7 @@ void main() {
     await tester.tap(find.text('Save file'));
     for (var i = 0; i < 250 && shared.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
     }
     await settle(tester);
     expect(await tester.runAsync(() => db.getPref('backup_school')), 'Rizal High');
