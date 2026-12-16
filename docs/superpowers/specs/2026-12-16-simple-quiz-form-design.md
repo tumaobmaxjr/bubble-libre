@@ -23,7 +23,10 @@ the screen. The owner could not see the progress bar.
 5. **Edit quiz** uses the same form. Its locks and "printing new sheets" notes stay.
 6. **A progress bar that is seen:** shown at once, stays at least 500 ms, thicker, with its label in the middle of the
    screen. Also on creating a class and adding imported students.
-7. **A cancelled print does not lock the quiz:** it is marked printed only when the print goes through.
+7. **A cancelled print does not have to lock the quiz.** It is still locked before the print dialog (edc4e4d). When
+   Android then says "cancelled" on a first print, ask once: "Did any sheets print?" **No** unlocks it, **Yes** keeps
+   the lock. We ask because a job stopped halfway is also "cancelled", and changing the layout under printed sheets
+   would mark them wrong. A print error or no answer keeps the lock.
 
 ## Non-goals
 
@@ -46,6 +49,7 @@ the screen. The owner could not see the progress bar.
 
 - A test counts the taps: add a section = 1, change class = 1.
 - The preview opens and closes; an unreadable one cannot be opened.
-- Print cancelled: not printed, layout still free. Print done: printed.
+- First print cancelled + No: layout free. + Yes, a print error, or a quiz printed before: still locked.
+- The enlarged page is sharp enough to read: it renders at a higher dpi than the thumbnail.
 - Progress: visible on the first frame, at least 500 ms, gone after an error too.
 - The owner's phone test before the merge into `dev`.
