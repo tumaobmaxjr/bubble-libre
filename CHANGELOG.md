@@ -24,7 +24,6 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 - Add section stands out, and removing a section is red and asks first.
 - If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the
   questions and layout.
-- Waits show a progress bar in the middle of the screen with what is happening, such as "Making the sheets…".
 
 ## 1.0.0 - 2026-12-13
 

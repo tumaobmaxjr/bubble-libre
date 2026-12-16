@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:bubblelibre/widgets/progress.dart';
 import 'package:bubblelibre/app_state.dart';
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/read_xlsx.dart';
@@ -162,7 +161,7 @@ void main() {
         await shareIt(tester, shares);
         expect(find.byType(SnackBar), said == null ? findsNothing : findsOneWidget);
         if (said != null) expect(find.text(said), findsOneWidget);
-        expect(find.byType(ProgressBar), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(await tester.runAsync(() => db.getPref('last_backup_at')), old);
       });
     }

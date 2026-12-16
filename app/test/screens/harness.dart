@@ -7,7 +7,6 @@ import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
-import 'package:bubblelibre/widgets/progress.dart' show ProgressBar;
 import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage, QuizForm;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -59,14 +58,11 @@ Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
   await settle(tester);
 }
 
-/// Lets database futures finish and the progress bar go, then settles animations.
+/// Lets database futures finish, then settles animations.
 Future<void> settle(WidgetTester tester) async {
-  // 5 rounds with no bar up: one wait may follow another, as when a quiz is made and then printed
-  for (var i = 0, quiet = 0; i < 200 && quiet < 5; i++) {
-    final bar = find.byType(ProgressBar).evaluate().isNotEmpty;
-    quiet = bar ? 0 : quiet + 1;
+  for (var i = 0; i < 5; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pump(bar ? const Duration(milliseconds: 100) : null); // it runs, so it never settles
+    await tester.pump();
   }
   await tester.pumpAndSettle();
 }
@@ -133,15 +129,6 @@ Future<void> tapFooter(WidgetTester tester, String label) async {
   await settle(tester);
 }
 
-/// Like [waitFor], but lets the clock run, so work behind a progress bar can end.
-Future<void> waitForTimed(WidgetTester tester, Finder finder, {int seconds = 5}) async {
-  for (var i = 0; i < seconds * 10 && finder.evaluate().isEmpty; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pump(const Duration(milliseconds: 100));
-  }
-  expect(finder, findsWidgets);
-}
-
 /// [settle] without waiting for animations to end: for a progress dialog, which never settles.
 Future<void> frames(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {
@@ -169,7 +156,7 @@ Future<void> settleImages(WidgetTester tester) async {
 Future<void> waitFor(WidgetTester tester, Finder finder, {int seconds = 5}) async {
   for (var i = 0; i < seconds * 50 && finder.evaluate().isEmpty; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pump(find.byType(ProgressBar).evaluate().isEmpty ? null : const Duration(milliseconds: 100)); // it stays up half a second
+    await tester.pump();
   }
   expect(finder, findsWidgets);
 }
