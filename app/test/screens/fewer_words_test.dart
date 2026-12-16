@@ -1,7 +1,6 @@
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
-import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,15 +39,14 @@ void main() {
 
   testWidgets('the labels, the placeholder, the pass helper and the key lines are the short ones', (tester) async {
     await _open(tester);
-    for (final label in ['Quiz name', 'Questions', 'Choices', 'Change ›']) {
+    for (final label in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    final tops = [for (final l in ['Quiz name', 'Questions', 'Choices', 'Change ›']) tester.getTopLeft(find.text(l)).dy];
+    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Preview']) tester.getTopLeft(find.text(l)).dy];
     expect(tops, [...tops]..sort(), reason: 'the board\'s order');
     expect(find.text('For example, Math Quiz 4'), findsOneWidget);
-    expect(find.text('Mix question types'), findsNothing); // inside Quiz settings
     await openQuizSettings(tester);
-    for (final label in ['Classes', 'Pass mark', 'Answer key']) {
+    for (final label in ['Pass mark', 'Answer key']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('14 of 20 to pass'), findsOneWidget);
@@ -57,33 +55,31 @@ void main() {
     }
   });
 
-  testWidgets('the card names no class, the classes, or how many', (tester) async {
+  testWidgets('one tap on a class picks it and another drops it, on the form', (tester) async {
     await _open(tester, classes: ['Grade 8 Malunggay', 'Grade 8 Narra', 'Grade 8 Rizal']);
-    expect(find.text('No class yet · Pass 70%'), findsOneWidget);
-    await openQuizSettings(tester);
-    await _tap(tester, 'Grade 8 Malunggay');
-    await _tap(tester, 'Grade 8 Narra');
-    expect(find.text('Grade 8 Malunggay, Grade 8 Narra · Pass 70%'), findsOneWidget);
-    await _tap(tester, 'Grade 8 Rizal');
-    expect(find.text('3 classes · Pass 70%'), findsOneWidget);
+    expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, false, false]);
+    await tester.tap(find.text('Grade 8 Narra'));
+    await settle(tester);
+    expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, true, false]);
+    await tester.tap(find.text('Grade 8 Narra'));
+    await settle(tester);
+    expect(classPicked(tester, 2), isFalse);
   });
 
-  testWidgets('More options holds the rare settings in order, with Mix question types last', (tester) async {
+  testWidgets('the settings line says the pass mark and how the key goes in', (tester) async {
+    await _open(tester);
+    expect(find.text('Pass 70% · Key: type it in'), findsOneWidget);
+  });
+
+  testWidgets('Quiz settings holds the rare settings in order', (tester) async {
     await _open(tester, height: 2200);
     await openQuizSettings(tester);
     expect(find.text('Columns on the sheet'), findsOneWidget);
     expect(find.text('Prints on every sheet'), findsOneWidget);
-    expect(find.text('Different choices in one quiz'), findsOneWidget);
     final tops = [
-      for (final t in ['Student ID digits', 'Date', 'Sheets per A4 page', 'Instructions', 'Mix question types']) tester.getTopLeft(find.text(t)).dy,
+      for (final t in ['Pass mark', 'Answer key', 'Student ID digits', 'Date', 'Sheets per A4 page', 'Points each', 'Instructions']) tester.getTopLeft(find.text(t)).dy,
     ];
     expect(tops, [...tops]..sort());
-    await _tap(tester, 'Mix question types');
-    expect(find.byType(SectionsEditorScreen), findsOneWidget);
-    await _tap(tester, 'Add a section');
-    await _tap(tester, 'Use these sections');
-    expect(find.text('Mix question types'), findsNothing); // the sections row in the main list stands for it
-    expect(find.text('Edit sections'), findsOneWidget);
   });
 
   testWidgets('on Letter the control is named for Letter', (tester) async {

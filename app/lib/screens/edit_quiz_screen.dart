@@ -336,7 +336,6 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                 QuizForm(
                   values: v,
                   templateId: d.quiz.id,
-                  heading: 'Edit quiz · ${d.quiz.name}',
                   editing: true,
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,

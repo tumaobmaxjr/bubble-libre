@@ -220,7 +220,6 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
                 QuizForm(
                   values: v,
                   templateId: nextId,
-                  heading: v.trimmedName.isEmpty ? 'New quiz' : 'New quiz · ${v.trimmedName}',
                   editing: false,
                   countError: v.error,
                   revealed: _revealed,

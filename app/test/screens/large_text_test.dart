@@ -6,7 +6,6 @@ import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
-import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
@@ -135,17 +134,6 @@ void main() {
         final db = testDb(tester);
         final id = await seedQuiz(tester, db, 'Mixed', [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}]);
         await _open(tester, db, height, EditQuizScreen(quizId: id));
-        expectTextWhole(tester);
-      });
-
-      testWidgets('Sections', (tester) async {
-        final db = testDb(tester);
-        await _open(tester, db, height, const SectionsEditorScreen(
-          heading: 'New quiz · Math Quiz 4',
-          base: {'paper': 'a4', 'student_id_digits': 6},
-          sections: [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}],
-          passPercent: 70,
-        ));
         expectTextWhole(tester);
       });
 

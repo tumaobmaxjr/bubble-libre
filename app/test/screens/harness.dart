@@ -71,10 +71,25 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The ID digits in Quiz settings, when they are [n].
+Finder digitsShown(int n) => find.descendant(of: find.ancestor(of: find.text('Student ID digits'), matching: find.byType(Row)).first, matching: find.text('$n'));
+
+/// New and Edit quiz: whether the chip of class [id] is picked.
+bool classPicked(WidgetTester tester, int id) => tester.widget<Semantics>(find.byKey(ValueKey('class-$id'))).properties.checked!;
+
 /// New and Edit quiz: opens the Quiz settings sheet (Change ›) unless it is open already.
 Future<void> openQuizSettings(WidgetTester tester) async {
   if (find.text('Quiz settings').evaluate().isNotEmpty) return;
+  await tester.ensureVisible(find.text('Change ›'));
+  await tester.pump();
   await tester.tap(find.text('Change ›'));
+  await settle(tester);
+}
+
+/// New and Edit quiz: closes the Quiz settings sheet if it is open.
+Future<void> closeQuizSettings(WidgetTester tester) async {
+  if (find.text('Quiz settings').evaluate().isEmpty) return;
+  await tester.tap(find.text('Done').last);
   await settle(tester);
 }
 
@@ -84,8 +99,7 @@ Future<void> tapQuizText(WidgetTester tester, String text) async {
   final open = find.text('Quiz settings').evaluate().isNotEmpty;
   final inSheet = find.descendant(of: find.byType(BottomSheet), matching: find.text(text)).evaluate().isNotEmpty;
   if (open && !inSheet) {
-    await tester.tap(find.text('Done').last);
-    await settle(tester);
+    await closeQuizSettings(tester);
   } else if (!open && find.text(text).hitTestable().evaluate().isEmpty) {
     await openQuizSettings(tester);
   }
@@ -96,10 +110,7 @@ Future<void> tapQuizText(WidgetTester tester, String text) async {
 
 /// New and Edit quiz: closes the Quiz settings sheet if it is open, then taps the footer button [label].
 Future<void> tapFooter(WidgetTester tester, String label) async {
-  if (find.text('Quiz settings').evaluate().isNotEmpty) {
-    await tester.tap(find.text('Done').last);
-    await settle(tester);
-  }
+  await closeQuizSettings(tester);
   await tester.pump(); // a name typed just now reaches the footer first
   await tester.tap(find.text(label).last);
   await settle(tester);

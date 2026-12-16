@@ -214,7 +214,7 @@ void main() {
   for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
     testWidgets('new_quiz_scroll_cue$suffix', (tester) async {
       final db = testDb(tester);
-      await _open(tester, db, width: 390, height: 760, brightness: brightness);
+      await _open(tester, db, width: 390, height: 640, brightness: brightness);
       await tester.enterText(_name(), 'Math Quiz 4');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);

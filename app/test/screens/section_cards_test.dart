@@ -1,0 +1,181 @@
+import 'package:bubblelibre/data/db.dart';
+import 'package:bubblelibre/data/quiz_data.dart';
+import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/new_quiz_screen.dart';
+import 'package:bubblelibre/widgets/section_cards.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'harness.dart';
+
+Finder _count(int section) => find.byKey(ValueKey('section-count-$section'));
+
+Future<void> _tap(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.tap(f);
+  await settle(tester);
+}
+
+/// The cards alone, holding [sections]; returns what they hold now.
+Future<List<Map<String, dynamic>> Function()> _cards(WidgetTester tester, List<Map<String, dynamic>> sections) async {
+  var now = sections;
+  await pumpScreen(tester, testDb(tester), StatefulBuilder(
+    builder: (context, setState) => Scaffold(
+      body: SingleChildScrollView(child: SectionCards(sections: now, onChanged: (s) => setState(() => now = s))),
+    ),
+  ), height: 1600);
+  return () => now;
+}
+
+void main() {
+  setUpAll(loadBundledFont);
+
+  group('New quiz', () {
+    testWidgets('one tap adds a section, and the quiz is made with both', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
+      await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Mixed');
+      await settle(tester);
+      expect(find.text('Section 1'), findsOneWidget);
+      await _tap(tester, find.text('Add section'));
+      expect(find.text('Section 2'), findsOneWidget);
+      expect(find.text('Questions 1 to 20'), findsOneWidget);
+      expect(find.text('Questions 21 to 30'), findsOneWidget);
+      expect(find.text('30 questions in all'), findsOneWidget);
+
+      await _tap(tester, find.text('T / F').last);
+      await _tap(tester, find.byTooltip('More points in section 2'));
+      await tapFooter(tester, 'Create quiz');
+      final quiz = (await tester.runAsync(db.allQuizzes))!.single;
+      expect(specOf(quiz)!['sections'], [
+        {'type': 'options', 'options': 4, 'count': 20},
+        {'type': 'true_false', 'count': 10, 'points': 1.5},
+      ]);
+      expect(questionCount(templateOf(quiz)), 30);
+    });
+
+    testWidgets('back to one section, the pills show the one that is left', (tester) async {
+      await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: 1800);
+      await _tap(tester, find.text('Add section'));
+      await tester.enterText(_count(1), '35');
+      await settle(tester);
+      await _tap(tester, find.byTooltip('Remove section 1'));
+      expect(find.text('Section 2'), findsNothing);
+      expect(find.text('35'), findsOneWidget); // in the place of Custom
+      expect(find.text('Custom'), findsNothing);
+      expect(find.byTooltip('Remove section 1'), findsNothing); // never the last one
+    });
+
+    testWidgets('a section with no number says so and is not saved', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
+      await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Mixed');
+      await settle(tester);
+      await _tap(tester, find.text('Add section'));
+      await tester.enterText(_count(1), '');
+      await settle(tester);
+      expect(find.text('Each section needs at least one question.'), findsOneWidget);
+      await tapFooter(tester, 'Create quiz');
+      expect((await tester.runAsync(db.allQuizzes))!, isEmpty);
+      await tester.enterText(_count(1), '5');
+      await settle(tester);
+      expect(find.text('Each section needs at least one question.'), findsNothing);
+    });
+
+    testWidgets('more than 100 questions, or more than the page holds, says so', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4')); // Letter holds 100 A to E
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
+      await _tap(tester, find.text('Add section'));
+      await tester.enterText(_count(1), '95');
+      await settle(tester);
+      expect(find.text('A quiz can have at most 100 questions.'), findsOneWidget);
+      await tester.enterText(_count(0), '90');
+      await tester.enterText(_count(1), '10');
+      await settle(tester);
+      expect(find.text('A quiz can have at most 100 questions.'), findsNothing);
+      await _tap(tester, find.text('A to E').first);
+      expect(find.text('These questions do not fit on one page.'), findsOneWidget);
+    });
+
+    for (final b in Brightness.values) {
+      testWidgets('two sections meet the guidelines and look right, ${b.name}', (tester) async {
+        await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: 1300, brightness: b);
+        await _tap(tester, find.text('Add section'));
+        await expectGuidelines(tester);
+        await settlePreview(tester);
+        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_sections${b == Brightness.dark ? '_dark' : ''}.png'));
+      });
+    }
+  });
+
+  testWidgets('Edit quiz opens a quiz with several sections on its cards and keeps what is not changed', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Mixed', [{'type': 'true_false', 'count': 5}, {...abcd, 'count': 10, 'points': 2}]);
+    await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: 1800);
+    expect(find.text('Questions 6 to 15'), findsOneWidget);
+    await tester.enterText(_count(0), '8');
+    await settle(tester);
+    await tapFooter(tester, 'Save changes');
+    expect(specOf((await tester.runAsync<Quiz?>(() => db.getQuiz(id)))!)!['sections'], [
+      {'type': 'true_false', 'count': 8},
+      {...abcd, 'count': 10, 'points': 2},
+    ]);
+  });
+
+  testWidgets('the steppers change a section by one, from 1 up', (tester) async {
+    final now = await _cards(tester, [{...abcd, 'count': 2}, {...abcd, 'count': 5}]);
+    await _tap(tester, find.byTooltip('Fewer questions in section 1'));
+    expect(find.text('Question 1'), findsOneWidget);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove).first).onPressed, isNull);
+    await _tap(tester, find.byTooltip('More questions in section 2'));
+    expect(find.text('Questions 2 to 7'), findsOneWidget);
+    expect([for (final s in now()) s['count']], [1, 6]);
+  });
+
+  testWidgets('removing a section in the middle keeps the numbers typed in the others', (tester) async {
+    final now = await _cards(tester, [{...abcd, 'count': 2}, {...abcd, 'count': 5}, {...abcd, 'count': 9}]);
+    await tester.enterText(_count(2), '12');
+    await settle(tester);
+    await _tap(tester, find.byTooltip('Remove section 2'));
+    expect(tester.widget<TextField>(_count(1)).controller!.text, '12');
+    expect([for (final s in now()) s['count']], [2, 12]);
+  });
+
+  testWidgets('every type New quiz makes is offered', (tester) async {
+    final now = await _cards(tester, [{...abcd, 'count': 5, 'points': 2}, {...abcd, 'count': 5}]);
+    for (final (label, want) in [
+      ('T / F', {'type': 'true_false', 'count': 5, 'points': 2}),
+      ('A to C', {'type': 'options', 'options': 3, 'count': 5, 'points': 2}),
+      ('A to E', {'type': 'options', 'options': 5, 'count': 5, 'points': 2}),
+    ]) {
+      await _tap(tester, find.text(label).first);
+      expect(now().first, want);
+    }
+  });
+
+  testWidgets('a type the form does not offer is kept and read-only, but its points and scoring change', (tester) async {
+    const old = {'type': 'multi_select', 'options': 5, 'count': 5};
+    final now = await _cards(tester, [old, {...abcd, 'count': 3}]);
+    expect(find.text('Select all that apply'), findsWidgets);
+    expect(find.byTooltip('Remove section 1'), findsNothing);
+    expect(find.byTooltip('More questions in section 1'), findsNothing);
+    expect(_count(0), findsNothing);
+    expect(find.text('Questions 6 to 8'), findsOneWidget);
+    expect(find.text('How to score'), findsOneWidget);
+    await _tap(tester, find.text('All or nothing'));
+    await _tap(tester, find.text('Count each right answer').last);
+    expect(now(), [{...old, 'scoring': 'partial_right'}, {...abcd, 'count': 3}]);
+  });
+
+  testWidgets('each section has its own Points each', (tester) async {
+    final now = await _cards(tester, [{...abcd, 'count': 5}, {'type': 'true_false', 'count': 5}]);
+    await _tap(tester, find.byTooltip('More points in section 2'));
+    expect(now().last['points'], 1.5);
+    await _tap(tester, find.byTooltip('Fewer points in section 2'));
+    expect(now().last.containsKey('points'), isFalse);
+    await _tap(tester, find.byTooltip('Fewer points in section 2'));
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove).last).onPressed, isNull, reason: '0.5 is the least');
+  });
+}

@@ -60,9 +60,9 @@ void main() {
   testWidgets('one Create quiz button; the card follows the key method', (tester) async {
     await _newQuiz(tester, []);
     expect(find.text('Create quiz'), findsOneWidget);
-    expect(find.text('Answer key: type it in'), findsOneWidget);
+    expect(find.text('Pass 70% · Key: type it in'), findsOneWidget);
     await openQuizSettings(tester);
-    for (final (method, line) in [('Scan a key sheet', 'Answer key: scan a key sheet'), ('Set it later', 'Answer key: set it later')]) {
+    for (final (method, line) in [('Scan a key sheet', 'Pass 70% · Key: scan a key sheet'), ('Set it later', 'Pass 70% · Key: set it later')]) {
       await _tap(tester, method);
       expect(find.text(line), findsOneWidget, reason: method);
       expect(find.text('Create quiz'), findsOneWidget, reason: method);
