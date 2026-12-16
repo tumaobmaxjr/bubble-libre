@@ -93,8 +93,8 @@ final printPdfProvider = Provider<Future<bool> Function(Uint8List pdf, String na
     (ref) => (pdf, name) => Printing.layoutPdf(onLayout: (_) async => pdf, name: name));
 
 /// Page 1 of a PDF as PNG bytes, for the sheet preview. Tests swap in a fake: the real one needs the phone's PDF renderer.
-final sheetRasterProvider = Provider<Future<Uint8List> Function(Uint8List pdf)>((ref) => (pdf) async {
-      await for (final page in Printing.raster(pdf, pages: [0], dpi: 96)) {
+final sheetRasterProvider = Provider<Future<Uint8List> Function(Uint8List pdf, {double dpi})>((ref) => (pdf, {double dpi = 96}) async {
+      await for (final page in Printing.raster(pdf, pages: [0], dpi: dpi)) {
         return page.toPng();
       }
       throw StateError('The sheet has no page');

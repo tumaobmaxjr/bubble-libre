@@ -18,6 +18,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/zoom_screen.dart';
 import '../widgets/type_score_sheet.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
@@ -271,7 +272,10 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
   Widget _photoCard(BuildContext context, SheetView s, Uint8List? photo) {
     final p = context.palette;
     final when = 'Scanned ${scannedLabel(s.row.createdAt)}';
-    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: lastFirst(s.name), photo: photo!)));
+    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => ZoomScreen(
+            title: lastFirst(s.name),
+            image: Image.memory(photo!, semanticLabel: 'Photo of the sheet', errorBuilder: _noPhoto),
+          )));
     ButtonStyle pill() => OutlinedButton.styleFrom(
           minimumSize: const Size(48, 36),
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -584,21 +588,4 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
 
   /// A photo that cannot be decoded shows nothing, like a sheet without one.
   static Widget _noPhoto(BuildContext _, Object _, StackTrace? _) => const SizedBox.shrink();
-}
-
-/// The sheet's photo, full screen: pinch to zoom in on a mark.
-class _PhotoScreen extends StatelessWidget {
-  const _PhotoScreen({required this.name, required this.photo});
-
-  final String name;
-  final Uint8List photo;
-
-  @override
-  Widget build(BuildContext context) => TitledPage(
-        title: name,
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Image.memory(photo, semanticLabel: 'Photo of the sheet', errorBuilder: _StudentSheetScreenState._noPhoto),
-        ),
-      );
 }
