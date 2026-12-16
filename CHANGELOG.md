@@ -21,8 +21,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
   tap Add section to mix question types. Pass mark, answer key, date and paper are behind Change, and start as they were on your last
   quiz. One Create quiz button makes it. Edit quiz works the same way.
 - Tap the preview of the sheet to see the page full screen and zoom in.
-- New quiz and Edit quiz have colour: what you picked and what to tap next stand out. Removing a section is red and asks
-  first.
+- Add section stands out, and removing a section is red and asks first.
 - If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the
   questions and layout.
 - Waits show a progress bar in the middle of the screen with what is happening, such as "Making the sheets…".

@@ -151,7 +151,7 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
                   )
                 : Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
                     _paper(context, page?.png, page?.aspect ?? 210 / 297), // A4 until the first page arrives
-                    Text('Tap to zoom in', style: sheetText(13, weight: FontWeight.w700, color: open == null ? Colors.transparent : p.accent)),
+                    Text('Tap to zoom in', style: sheetText(13, weight: FontWeight.w700, color: open == null ? Colors.transparent : p.ink)),
                   ]),
           ),
         ),

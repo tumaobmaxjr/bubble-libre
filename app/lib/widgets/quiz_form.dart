@@ -792,7 +792,7 @@ class _FormPageState extends State<FormPage> {
                     fit: FlexFit.tight,
                     flex: stacked ? 0 : 1,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700), backgroundColor: centered ? p.accent : null),
+                      style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
                       onPressed: _gate(widget.onPrimary),
                       child: primaryIcon == null
                           ? Text(primary)
@@ -1118,7 +1118,7 @@ class _QuizFormState extends State<QuizForm> {
                 constraints: const BoxConstraints(minHeight: 52),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), // clear of the pill's round ends
                 alignment: Alignment.center,
-                decoration: on ? ShapeDecoration(color: p.accent, shape: const StadiumBorder()) : null,
+                decoration: on ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
                 child: Column(mainAxisSize: MainAxisSize.min, spacing: 1, children: [
                   Text(big, style: sheetText(16, weight: FontWeight.w800, color: color)),
                   Text(small, textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: color)),
@@ -1251,7 +1251,7 @@ class _QuizFormState extends State<QuizForm> {
           child: Semantics(
             label: say,
             child: on
-                ? FilledButton(style: chip().copyWith(backgroundColor: WidgetStatePropertyAll(p.accent)), onPressed: () {}, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)))
+                ? FilledButton(style: chip(), onPressed: () {}, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)))
                 : OutlinedButton(style: chip(), onPressed: pick, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label))),
           ),
         );
@@ -1379,7 +1379,7 @@ class _QuizFormState extends State<QuizForm> {
                     TextSpan(text: ' · Key: ${widget.keySummary}', style: sheetText(15, weight: FontWeight.w500, color: p.ink)),
                 ])),
               ),
-              TextButton(style: TextButton.styleFrom(foregroundColor: p.accent), onPressed: _openSettings, child: const Text('Change ›')),
+              TextButton(onPressed: _openSettings, child: const Text('Change ›')),
             ]),
           ),
         ),
@@ -1410,7 +1410,7 @@ class _QuizFormState extends State<QuizForm> {
             padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
             child: Row(children: [
               Expanded(child: Text(title, style: sheetText(18, weight: FontWeight.w800, color: p.ink))),
-              FilledButton(style: FilledButton.styleFrom(backgroundColor: p.accent), onPressed: () => Navigator.pop(sheet), child: const Text('Done')),
+              FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Done')),
             ]),
           ),
           Expanded(
@@ -1515,7 +1515,7 @@ class _QuizFormState extends State<QuizForm> {
                         style: sheetText(16, weight: FontWeight.w700, color: picked.isEmpty ? p.muted : p.ink),
                       ),
                     ),
-                    BoardIcons.chevronDown(size: 18, color: p.accent),
+                    BoardIcons.chevronDown(size: 18, color: p.muted),
                   ]),
                 ),
               ),
@@ -1539,7 +1539,7 @@ class _QuizFormState extends State<QuizForm> {
                   onTap: c.locked ? null : () => _toggle(c)),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: p.accent),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               onPressed: _addClass,
               icon: const Icon(Icons.add, size: 20),
               label: const Text('New class'),
@@ -1684,7 +1684,7 @@ class PillChoice<T> extends StatelessWidget {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
                     alignment: Alignment.center,
-                    decoration: value == current ? ShapeDecoration(color: p.accent, shape: const StadiumBorder()) : null,
+                    decoration: value == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
                     child: () {
                       final text = Text(label,
                           textAlign: TextAlign.center,

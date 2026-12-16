@@ -59,5 +59,6 @@ the screen. The owner could not see the progress bar.
 - **Classes:** one field that opens a list that scrolls, not chips: a teacher may have many classes.
 - **Preview:** big again, as before; a tap still opens it full screen.
 - **Removing a section:** a red button and a warning first.
-- **Add section:** filled and coloured, so it is seen.
-- **Colour:** New and Edit quiz are no longer black and white only. The accent is `Palette.accent`.
+- **Add section:** filled in ink with a yellow +, as the canvas draws Scan, so it is seen.
+- **Colours come from the canvas only** (ink, paper, yellow, red, the status and class colours). A blue, teal or violet
+  accent was tried on 2026-12-16 and dropped: the owner wants the canvas's colour codes.

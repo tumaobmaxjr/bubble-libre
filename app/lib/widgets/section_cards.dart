@@ -37,7 +37,7 @@ class SectionCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: sheetText(17, weight: FontWeight.w800, color: p.accent)),
+              Text(title, style: sheetText(17, weight: FontWeight.w800)),
               if (detail != null) Text(detail!, style: sheetText(13, color: p.muted)),
             ]),
           ),
@@ -55,22 +55,16 @@ class AddSectionButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(54),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        side: BorderSide(color: p.accent, width: 1.5),
-        backgroundColor: p.accentSoft,
-        foregroundColor: p.accent,
-        textStyle: sheetText(17, weight: FontWeight.w800),
-      ),
-      onPressed: onPressed,
-      icon: const Icon(Icons.add_circle, size: 24),
-      label: const Text('Add section'),
-    );
-  }
+  Widget build(BuildContext context) => FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(54),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: sheetText(17, weight: FontWeight.w800),
+        ),
+        onPressed: onPressed,
+        icon: Icon(Icons.add_circle, size: 24, color: context.scanGlyph), // the canvas's yellow on ink, as on Scan
+        label: const Text('Add section'),
+      );
 }
 
 /// The sections of a quiz that has several, or one of an older type: each card changes its own choices, number of
