@@ -131,6 +131,28 @@ void main() {
     });
 
     for (final b in Brightness.values) {
+      final suffix = b == Brightness.dark ? '_dark' : '';
+      testWidgets('the class list and the remove warning meet the guidelines and look right, ${b.name}', (tester) async {
+        final db = testDb(tester);
+        await tester.runAsync(() async {
+          for (final c in ['Grade 7 Rosal', 'Grade 8 Kamagong', 'Grade 8 Malunggay', 'Grade 8 Narra', 'Grade 9 Rizal', 'Grade 10 Molave']) {
+            await db.addClassList(c);
+          }
+        });
+        await pumpScreen(tester, db, const NewQuizScreen(), height: 844, width: 390, brightness: b);
+        await tapClass(tester, 'Grade 8 Malunggay');
+        await tester.tap(find.byKey(const ValueKey('classes-field')));
+        await settle(tester);
+        await expectGuidelines(tester);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/quiz_classes$suffix.png'));
+        await tester.tap(find.text('Done').last);
+        await settle(tester);
+        await _tap(tester, find.text('Add section'));
+        await _tap(tester, find.byTooltip('Remove section 2'));
+        await expectGuidelines(tester);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/quiz_remove_section$suffix.png'));
+      });
+
       testWidgets('two sections meet the guidelines and look right, ${b.name}', (tester) async {
         await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: 1300, brightness: b);
         await _tap(tester, find.text('Add section'));
