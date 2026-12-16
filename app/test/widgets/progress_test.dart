@@ -44,14 +44,17 @@ void main() {
     return out;
   }
 
-  testWidgets('quick work never shows the bar', (tester) async {
-    final out = await pump(tester, () => Future.delayed(const Duration(milliseconds: 200), () => 'done'));
-    for (var t = 0; t < 4; t++) {
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(find.byType(TopProgressBar), findsNothing);
-    }
+  testWidgets('even quick work shows the bar at once, and keeps it half a second', (tester) async {
+    final out = await pump(tester, () => Future.delayed(const Duration(milliseconds: 50), () => 'done'));
+    await tester.pump();
+    expect(find.byType(ProgressBar), findsOneWidget);
+    expect(tester.getSize(find.byType(ProgressBar)).height, greaterThanOrEqualTo(6));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(TopProgressBar), findsNothing);
+    expect(find.byType(ProgressBar), findsOneWidget);
+    expect(out, isEmpty);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(find.byType(ProgressBar), findsNothing);
     expect(out, ['done']);
   });
 
@@ -60,13 +63,13 @@ void main() {
     final out = await pump(tester, () => Future.delayed(const Duration(seconds: 1), () => 'done'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(TopProgressBar), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
     expect(find.text('Making the sheets…'), findsOneWidget);
     expect(find.bySemanticsLabel('Making the sheets…'), findsWidgets);
     await tester.tap(find.text('Go'), warnIfMissed: false); // under the barrier: nothing starts twice
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(TopProgressBar), findsNothing);
+    expect(find.byType(ProgressBar), findsNothing);
     expect(find.text('Making the sheets…'), findsNothing);
     expect(out, ['done']);
     handle.dispose();
@@ -76,10 +79,10 @@ void main() {
     final out = await pump(tester, () => Future.delayed(const Duration(seconds: 1), () => throw StateError('disk full')));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(TopProgressBar), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(TopProgressBar), findsNothing);
+    expect(find.byType(ProgressBar), findsNothing);
     expect(out.single, contains('disk full'));
   });
 

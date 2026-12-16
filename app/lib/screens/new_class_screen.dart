@@ -14,6 +14,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/delete_class_sheet.dart';
 import '../widgets/edit_student_sheet.dart';
 import '../widgets/page.dart';
+import '../widgets/progress.dart';
 import 'class_dashboard/students_tab.dart' show numWidth;
 import '../widgets/quiz_form.dart';
 import 'class_list_screen.dart';
@@ -113,11 +114,13 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
   }
 
   Future<void> _save() => _write((db, name, color) async {
-        if (widget.editing case final c?) {
-          await db.renameClassList(c.id, name, color: color);
-        } else {
-          await db.addClassList(name, color: color);
-        }
+        await withProgress(Navigator.of(context), 'Saving the class…', () async {
+          if (widget.editing case final c?) {
+            await db.renameClassList(c.id, name, color: color);
+          } else {
+            await db.addClassList(name, color: color);
+          }
+        });
         if (mounted) Navigator.pop(context);
       });
 
@@ -125,7 +128,7 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
 
   // The class is made, then its Edit class opens with Add student showing: the dashboard has no way to add students.
   Future<void> _typeNames() => _write((db, name, color) async {
-        final list = await db.getClassList(await db.addClassList(name, color: color));
+        final list = await withProgress(Navigator.of(context), 'Saving the class…', () async => db.getClassList(await db.addClassList(name, color: color)));
         if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => NewClassScreen(editing: list, addStudent: true)));
       });
 

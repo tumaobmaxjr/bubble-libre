@@ -162,7 +162,7 @@ void main() {
         await shareIt(tester, shares);
         expect(find.byType(SnackBar), said == null ? findsNothing : findsOneWidget);
         if (said != null) expect(find.text(said), findsOneWidget);
-        expect(find.byType(TopProgressBar), findsNothing);
+        expect(find.byType(ProgressBar), findsNothing);
         expect(await tester.runAsync(() => db.getPref('last_backup_at')), old);
       });
     }

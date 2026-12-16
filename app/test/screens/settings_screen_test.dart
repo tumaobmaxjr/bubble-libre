@@ -268,7 +268,7 @@ void main() {
         await frames(tester);
       }
       await settle(tester);
-      expect(find.byType(TopProgressBar), findsNothing);
+      expect(find.byType(ProgressBar), findsNothing);
       return File(shared!);
     }
 
@@ -466,7 +466,7 @@ void main() {
     await waitFor(tester, find.text('Save file'));
     await tester.pump(const Duration(seconds: 1)); // the sheet slides in
     await tester.tap(find.text('Save file'));
-    await waitForTimed(tester, find.byType(TopProgressBar));
+    await waitForTimed(tester, find.byType(ProgressBar));
     for (var i = 0; i < 100 && shares == 0; i++) {
       await frames(tester);
     }
@@ -507,7 +507,7 @@ void main() {
     await toConfirm(tester, [restoreDbProvider.overrideWithValue((_) => restoring.future)]);
     await tester.tap(find.text('Replace'));
     await frames(tester);
-    expect(find.byType(TopProgressBar), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
 
     await tester.ensureVisible(find.text('Restore'));
     await tester.tap(find.text('Restore'), warnIfMissed: false);
@@ -516,11 +516,11 @@ void main() {
     expect(find.text('Replace everything on this phone?'), findsNothing);
     await tester.binding.handlePopRoute(); // the phone's back button
     await frames(tester);
-    expect(find.byType(TopProgressBar), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
 
     restoring.complete();
     await settle(tester);
-    expect(find.byType(TopProgressBar), findsNothing);
+    expect(find.byType(ProgressBar), findsNothing);
     expect(find.text('Restored from the backup'), findsOneWidget);
   });
 

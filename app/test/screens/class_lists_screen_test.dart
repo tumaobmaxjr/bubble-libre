@@ -9,6 +9,7 @@ import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
+import 'package:bubblelibre/widgets/progress.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
 import 'package:bubblelibre/widgets/delete_class_sheet.dart';
 import 'package:bubblelibre/widgets/ruled.dart';
@@ -531,6 +532,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Adding 150 students…'), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
     gate.complete();
     await settle(tester);
     expect(find.text('Adding 150 students…'), findsNothing);

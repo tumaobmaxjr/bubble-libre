@@ -12,9 +12,10 @@ void main() {
     ('lib/screens/import_guide_screen.dart', 'Reading the class list…'),
     ('lib/screens/edit_quiz_screen.dart', 'Saving…'),
     ('lib/screens/new_quiz_screen.dart', 'Making the quiz…'),
+    ('lib/screens/new_class_screen.dart', 'Saving the class…'),
   ]) {
     test('$file shows "$label"', () {
-      expect(File(file).readAsStringSync(), contains("'$label', () =>"));
+      expect(File(file).readAsStringSync(), contains("'$label', ()"));
     });
   }
 }
