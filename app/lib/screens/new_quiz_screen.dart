@@ -10,7 +10,6 @@ import '../data/quiz_defaults.dart';
 import '../theme.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
-import '../widgets/progress.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
@@ -150,7 +149,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<void> _createAndPrint(QuizFormValues v) => _guarded(() async {
         final db = ref.read(dbProvider);
         final messenger = ScaffoldMessenger.of(context);
-        final id = await withProgress(Navigator.of(context), 'Making the quiz…', () => _create(v));
+        final id = await _create(v);
         final quiz = (await db.getQuiz(id))!;
         if (!mounted) return;
         await printQuiz(ref, messenger, quiz, navigator: Navigator.of(context));
@@ -164,7 +163,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   Future<void> _createThenKey(QuizFormValues v) => _guarded(() async {
         final db = ref.read(dbProvider);
         final messenger = ScaffoldMessenger.of(context);
-        final id = await withProgress(Navigator.of(context), 'Making the quiz…', () => _create(v));
+        final id = await _create(v);
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacement(MaterialPageRoute(builder: (_) => QuizScreen(quizId: id)));

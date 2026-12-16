@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../widgets/progress.dart';
 import '../app_state.dart';
 import '../data/class_dashboard.dart' show markable, markOf;
 import '../data/db.dart' show lastFirst;
@@ -40,13 +39,11 @@ class _StudentReportScreenState extends ConsumerState<StudentReportScreen> {
     if (_exporting) return;
     _exporting = true;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final region = defaultPaper(View.of(context).platformDispatcher.locale);
     var failure = 'Could not make the PDF. Try again.';
     try {
       final paper = await ref.read(dbProvider).getPref('paper') ?? region;
-      final school = await ref.read(dbProvider).getPref('backup_school') ?? '';
-      final pdf = await withProgress(navigator, 'Making the report card…', () => reportCardPdf(r, paper: paper, school: school));
+      final pdf = await reportCardPdf(r, paper: paper, school: await ref.read(dbProvider).getPref('backup_school') ?? '');
       failure = sendFailed;
       await send(pdf, '${lastFirst(r.student.name)} student summary'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {

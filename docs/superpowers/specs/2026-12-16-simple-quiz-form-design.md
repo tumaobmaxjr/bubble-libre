@@ -62,3 +62,5 @@ the screen. The owner could not see the progress bar.
 - **Add section:** filled in ink with a yellow +, as the canvas draws Scan, so it is seen.
 - **Colours come from the canvas only** (ink, paper, yellow, red, the status and class colours). A blue, teal or violet
   accent was tried on 2026-12-16 and dropped: the owner wants the canvas's colour codes.
+- **No progress bar** (owner, 2026-12-17: "no more progress bar"). Goal 6 is dropped. Backups, restore, the gradebook and an
+  import of 100 or more students keep the small spinner they had in 1.0.0.

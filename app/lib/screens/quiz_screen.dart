@@ -1,6 +1,5 @@
 
 import 'package:flutter/material.dart';
-import '../widgets/progress.dart';
 import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,22 +32,23 @@ import '../widgets/status_pill.dart';
 /// The newest print of each quiz: a job can wait at the printer for minutes while the quiz is printed again.
 final _newestPrint = <int, Object>{};
 
+/// Quizzes whose PDF is being made now.
+final _making = <int>{};
+
 /// Prints the sheet; a failed print is said on [messenger].
 Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
   final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
+  if (!_making.add(quiz.id)) return; // a second tap while the sheets are made
   final job = _newestPrint[quiz.id] = Object();
   try {
-    var first = false;
-    final pdf = await withProgress(navigator, 'Making the sheets…', () async {
-      final ids = await db.classesOf(quiz.id);
-      final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-      final pdf = await sheetPdf(templateOf(quiz),
-          info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
-      first = (await db.getQuiz(quiz.id))?.printedAt == null;
-      // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-      await db.markPrinted(quiz.id);
-      return pdf;
-    });
+    final ids = await db.classesOf(quiz.id);
+    final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
+    final pdf = await sheetPdf(templateOf(quiz),
+        info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
+    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
+    // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
+    await db.markPrinted(quiz.id);
+    _making.remove(quiz.id);
     final done = await print(pdf, quiz.name);
     bool newest() => identical(_newestPrint[quiz.id], job);
     if (done || !first || !newest() || !navigator.mounted) return;
@@ -67,6 +67,8 @@ Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz qui
     if (none == true && newest()) await db.unmarkPrinted(quiz.id);
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
+  } finally {
+    _making.remove(quiz.id);
   }
 }
 

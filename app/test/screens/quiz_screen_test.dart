@@ -381,10 +381,12 @@ void main() {
         printPdfProvider.overrideWithValue((pdf, name) async => ++prints > 0),
       ]);
       await tester.tap(find.byTooltip('Print answer sheets'));
-      await tester.pump();
-      await tester.tap(find.byTooltip('Print answer sheets'), warnIfMissed: false);
+      await tester.tap(find.byTooltip('Print answer sheets')); // while the sheets of the first tap are being made
       await settle(tester);
       expect(prints, 1);
+      await tester.tap(find.byTooltip('Print answer sheets')); // and it is free again afterwards
+      await settle(tester);
+      expect(prints, 2);
     });
 
     testWidgets('a print that throws still locks the quiz: the sheet may have reached a printer', (tester) async {
