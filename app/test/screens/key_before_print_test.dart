@@ -101,6 +101,8 @@ void main() {
     await _answerAll(tester, 20);
     await _tap(tester, 'Save and print');
     expect(printed, ['Math Quiz 4']);
+    await _tap(tester, 'No'); // no sheet came out: the quiz is free to change again
+    expect((await _only(tester, db)).printedAt, isNull);
     expect((await _only(tester, db)).keyJson, isNotNull);
     expect(find.byType(QuizScreen), findsOneWidget);
     expect(find.text(_snack), findsNothing);

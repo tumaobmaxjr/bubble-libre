@@ -31,18 +31,32 @@ import 'scan_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
 
-/// Prints the sheet; a failed print is said on [messenger]. With [navigator], making the PDF shows the progress bar.
-Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {NavigatorState? navigator}) async {
+/// Prints the sheet; a failed print is said on [messenger].
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
   try {
-    final db = ref.read(dbProvider);
+    final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    Future<Uint8List> make() => sheetPdf(templateOf(quiz),
-        info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
-    final pdf = navigator == null ? await make() : await withProgress(navigator, 'Making the sheets…', () => make());
+    final pdf = await withProgress(navigator, 'Making the sheets…', () => sheetPdf(templateOf(quiz),
+        info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? '')));
+    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-    await ref.read(dbProvider).markPrinted(quiz.id);
-    await ref.read(printPdfProvider)(pdf, quiz.name);
+    await db.markPrinted(quiz.id);
+    final done = await print(pdf, quiz.name);
+    if (done || !first || !navigator.mounted) return;
+    // a job stopped halfway is "cancelled" too: only the teacher knows if paper came out
+    final none = await showDialog<bool>(
+      context: navigator.context,
+      builder: (context) => AlertDialog(
+        title: const Text('Did any sheets print?'),
+        content: const Text('If none did, you can still change the questions and layout.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('No')),
+          FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Yes')),
+        ],
+      ),
+    );
+    if (none == true) await db.unmarkPrinted(quiz.id);
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
   }

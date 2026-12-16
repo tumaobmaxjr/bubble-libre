@@ -312,19 +312,47 @@ void main() {
       });
     }
 
-    for (final (what, printer) in [
-      ('returns false', (Uint8List pdf, String name) async => false),
-      ('throws', (Uint8List pdf, String name) async => throw Exception('no printer')),
-    ]) {
-      testWidgets('a print that $what still locks the quiz: the sheet may have reached a printer', (tester) async {
-        final db = testDb(tester);
-        final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-        await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
-        await tester.tap(find.byTooltip('Print answer sheets'));
-        await settle(tester);
+    /// Prints a quiz whose print dialog ends as [printer] does; returns whether it is locked after [answer].
+    Future<bool> lockedAfter(WidgetTester tester, Future<bool> Function(Uint8List, String) printer, {bool before = false, String? answer, bool dismiss = false}) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      if (before) await tester.runAsync(() => db.markPrinted(id));
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
+      await tester.tap(find.byTooltip('Print answer sheets'));
+      await settle(tester);
+      final asks = answer != null || dismiss;
+      expect(find.text('Did any sheets print?'), asks ? findsOneWidget : findsNothing);
+      if (asks) {
+        // locked while the question is open: the app may be closed here
         expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-      });
+        dismiss ? await tester.binding.handlePopRoute() : await tester.tap(find.text(answer!));
+        await settle(tester);
+        expect(find.text('Did any sheets print?'), findsNothing);
+      }
+      return (await tester.runAsync(() => db.getQuiz(id)))!.printedAt != null;
     }
+
+    Future<bool> cancelled(Uint8List pdf, String name) async => false;
+
+    testWidgets('a first print that is cancelled asks if any sheets printed: No unlocks', (tester) async {
+      expect(await lockedAfter(tester, cancelled, answer: 'No'), isFalse);
+    });
+
+    testWidgets('a cancelled first print stays locked on Yes: some sheets are out there', (tester) async {
+      expect(await lockedAfter(tester, cancelled, answer: 'Yes'), isTrue);
+    });
+
+    testWidgets('a cancelled first print stays locked when the question is closed unanswered', (tester) async {
+      expect(await lockedAfter(tester, cancelled, dismiss: true), isTrue);
+    });
+
+    testWidgets('a cancelled print of a quiz printed before asks nothing and stays locked', (tester) async {
+      expect(await lockedAfter(tester, cancelled, before: true), isTrue);
+    });
+
+    testWidgets('a print that throws still locks the quiz: the sheet may have reached a printer', (tester) async {
+      expect(await lockedAfter(tester, (_, _) async => throw Exception('no printer')), isTrue);
+    });
 
     testWidgets('the key comes before scanning', (tester) async {
       final db = testDb(tester);
