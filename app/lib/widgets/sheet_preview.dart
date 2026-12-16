@@ -13,7 +13,7 @@ import 'zoom_screen.dart';
 /// The page that will print: page 1 of the bytes [sheetPdf] makes, the same call printing uses.
 /// [specKey] names the sheet (anything that changes it changes the key); [template] is only called when a render starts,
 /// and may return null when the sheet cannot be printed yet: what is shown stays as it is.
-/// Changes render after a short pause; the last image stays up meanwhile. It is small; a tap opens it full screen.
+/// Changes render after a short pause; the last image stays up meanwhile. A tap opens it full screen.
 class SheetPreview extends ConsumerStatefulWidget {
   const SheetPreview({super.key, required this.specKey, required this.template, this.info = const SheetInfo()});
 
@@ -143,21 +143,15 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
         child: InkWell(
           onTap: open,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: _failed
                 ? Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Center(child: Text("Can't show the preview", style: sheetText(13, color: p.muted))),
                   )
-                : Row(spacing: 14, children: [
-                    SizedBox(width: 92, child: _paper(context, page?.png, page?.aspect ?? 210 / 297)), // A4 until the first page arrives
-                    Expanded(
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-                        Text('Preview', style: sheetText(15, weight: FontWeight.w700, color: p.ink)),
-                        if (open != null) Text('Tap to enlarge', style: sheetText(13, color: p.muted)),
-                        if (two) Text('${page!.perPage} sheets per page', style: sheetText(13, color: p.muted)),
-                      ]),
-                    ),
+                : Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
+                    _paper(context, page?.png, page?.aspect ?? 210 / 297), // A4 until the first page arrives
+                    Text('Tap to zoom in', style: sheetText(13, weight: FontWeight.w700, color: open == null ? Colors.transparent : p.accent)),
                   ]),
           ),
         ),

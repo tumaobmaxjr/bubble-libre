@@ -214,7 +214,7 @@ void main() {
       await tester.enterText(_name(), 'Quiz B');
       await _tap(tester, '50');
       await _customPass(tester, '75');
-      await _tap(tester, 'B');
+      await tapClass(tester, 'B');
       await _tap(tester, 'Save changes');
       await _tap(tester, 'Save as a new copy');
 
@@ -258,7 +258,7 @@ void main() {
       final before = await _get(tester, db, id);
       await tester.enterText(_name(), 'Renamed');
       await _customPass(tester, '75');
-      await _tap(tester, 'B');
+      await tapClass(tester, 'B');
       await openQuizSettings(tester);
       await _tap(tester, 'Wed, Nov 4, 2026');
       await tester.tap(find.text('10'));
@@ -288,12 +288,12 @@ void main() {
 
     testWidgets('a class with sheets cannot be unticked', (tester) async {
       await seed(tester);
-      expect(classPicked(tester, classA), isTrue);
-      expect(tester.widget<Semantics>(find.byKey(ValueKey('class-$classA'))).properties.label, 'A, 1 sheet scanned');
-      await _tap(tester, 'A');
-      expect(classPicked(tester, classA), isTrue);
-      expect(find.text('A has scanned sheets, so it stays on this quiz.'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5)); // the message sits over the footer until it goes
+      await tapClass(tester, 'A');
+      await tester.tap(find.byKey(const ValueKey('classes-field')));
+      await settle(tester);
+      expect(find.text('1 sheet scanned'), findsOneWidget); // why it stays
+      expect(tester.widget<Checkbox>(find.descendant(of: find.byKey(ValueKey('class-$classA')), matching: find.byType(Checkbox))).value, isTrue);
+      await tester.tap(find.text('Done').last);
       await settle(tester);
       await _tap(tester, 'Save changes');
       expect(await tester.runAsync(() => db.classesOf(id)), [classA]);
@@ -303,7 +303,7 @@ void main() {
   testWidgets('with no class on the phone, one can be added from here', (tester) async {
     final db = testDb(tester);
     await _pump(tester, db, await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 20}]));
-    await tester.tap(find.byTooltip('Add a class'));
+    await tester.tap(find.text('Add a class'));
     await settle(tester);
     expect(find.byType(NewClassScreen), findsOneWidget);
   });
@@ -317,9 +317,8 @@ void main() {
       return c;
     });
     await _pump(tester, db, id);
-    expect(tester.widget<Semantics>(find.byKey(ValueKey('class-${cls!}'))).properties.label, 'A, Not scanned');
-    await _tap(tester, 'A');
-    expect(classPicked(tester, cls), isFalse);
+    await tapClass(tester, 'A');
+    expect(classPicked(tester, cls!), isFalse);
     await _tap(tester, 'Save changes');
     expect(changeTitle('Classes: A → none'), findsOneWidget); // a class change is listed in the sheet
     await _tap(tester, 'Save changes');
@@ -425,7 +424,7 @@ void main() {
       });
       await _sheet(tester, db, id, a);
       await _pump(tester, db, id);
-      await _tap(tester, 'Grade 8 Narra');
+      await tapClass(tester, 'Grade 8 Narra');
       await _tap(tester, 'Save changes');
       expect(changeTitle('Classes: Grade 8 Malunggay → Grade 8 Malunggay, Grade 8 Narra'), findsOneWidget);
       expect(find.text('Scanning for a new class can start right away.'), findsOneWidget);
@@ -541,7 +540,7 @@ void main() {
     bool saveOn(WidgetTester tester) => !saveBlocked(tester);
 
     Future<void> tickRizal(WidgetTester tester) async {
-      await _tap(tester, 'Grade 8 Rizal');
+      await tapClass(tester, 'Grade 8 Rizal');
     }
 
     testWidgets('with no sheet out, ticking a class with longer IDs raises them', (tester) async {
@@ -575,7 +574,7 @@ void main() {
       await _tap(tester, 'Save changes'); // on, but it only reveals
       expect(find.text('Fix 1 thing.'), findsOneWidget);
       expect(await tester.runAsync(() => db.classesOf(id)), isEmpty);
-      await _tap(tester, 'Grade 8 Rizal');
+      await tapClass(tester, 'Grade 8 Rizal');
       expect(find.text(line), findsNothing);
       expect(saveOn(tester), isTrue);
     });
@@ -598,10 +597,10 @@ void main() {
         // a class picked now still blocks, and the line is about it
         await longClass(tester, db, name: 'Grade 8 Narra');
         await settle(tester);
-        await _tap(tester, 'Grade 8 Narra');
+        await tapClass(tester, 'Grade 8 Narra');
         expect(find.widgetWithText(FieldProblem, line.replaceFirst('Rizal', 'Narra')), findsOneWidget);
         expect(saveOn(tester), isFalse);
-        await _tap(tester, 'Grade 8 Narra');
+        await tapClass(tester, 'Grade 8 Narra');
         expect(saveOn(tester), isTrue);
       });
     }

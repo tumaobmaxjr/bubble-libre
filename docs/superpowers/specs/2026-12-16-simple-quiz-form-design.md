@@ -53,3 +53,11 @@ the screen. The owner could not see the progress bar.
 - The enlarged page is sharp enough to read: it renders at a higher dpi than the thumbnail.
 - Progress: visible on the first frame, at least 500 ms, gone after an error too.
 - The owner's phone test before the merge into `dev`.
+
+## Owner's changes after the phone test (2026-12-16)
+
+- **Classes:** one field that opens a list that scrolls, not chips: a teacher may have many classes.
+- **Preview:** big again, as before; a tap still opens it full screen.
+- **Removing a section:** a red button and a warning first.
+- **Add section:** filled and coloured, so it is seen.
+- **Colour:** New and Edit quiz are no longer black and white only. The accent is `Palette.accent`.

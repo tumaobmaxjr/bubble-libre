@@ -69,9 +69,11 @@ void main() {
       child: MaterialApp(
         theme: bubbleLibreTheme(brightness),
         home: Scaffold(
-          body: ValueListenableBuilder(
-            valueListenable: form,
-            builder: (_, v, _) => SheetPreview(specKey: jsonEncode(v.$1), template: () => _template(v.$1), info: v.$2),
+          body: SingleChildScrollView(
+            child: ValueListenableBuilder(
+              valueListenable: form,
+              builder: (_, v, _) => SheetPreview(specKey: jsonEncode(v.$1), template: () => _template(v.$1), info: v.$2),
+            ),
           ),
         ),
       ),
@@ -128,13 +130,13 @@ void main() {
     await tester.pump(const Duration(hours: 2)); // let the pending timer finish
   });
 
-  testWidgets('is small, and a tap opens the same sheet full screen, sharper', (tester) async {
+  testWidgets('a tap opens the same sheet full screen, sharper', (tester) async {
     await pump(tester);
-    expect(tester.getSize(find.byType(Image)).width, lessThanOrEqualTo(110));
-    expect(tester.getSize(find.byType(SheetPreview)).height, lessThan(200));
     expect(find.byType(ZoomScreen), findsNothing);
 
-    await tester.tap(find.text('Tap to enlarge'));
+    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.pump();
+    await tester.tap(find.text('Tap to zoom in'));
     await _settle(tester);
     expect(find.byType(ZoomScreen), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
@@ -153,7 +155,9 @@ void main() {
   testWidgets('enlarged, a sharper page that fails keeps the one there', (tester) async {
     await pump(tester);
     raster = (_) async => throw Exception('out of memory');
-    await tester.tap(find.text('Tap to enlarge'));
+    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.pump();
+    await tester.tap(find.text('Tap to zoom in'));
     await _settle(tester);
     expect(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -162,7 +166,7 @@ void main() {
   testWidgets('says so when the sheet cannot be shown, and does not open', (tester) async {
     raster = (_) async => throw Exception('no renderer');
     await pump(tester);
-    expect(find.text('Tap to enlarge'), findsNothing);
+    expect(find.text('Tap to zoom in'), findsNothing);
     await tester.tap(find.byType(SheetPreview));
     await _settle(tester);
     expect(find.byType(ZoomScreen), findsNothing);

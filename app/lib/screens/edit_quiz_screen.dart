@@ -300,7 +300,6 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                     longestId: longest,
                     onQuiz: sheets > 0 || _startClasses.contains(c.id),
                     locked: sheets > 0,
-                    shownFirst: d.assigned.contains(c.id),
                   );
                 }(),
             ];

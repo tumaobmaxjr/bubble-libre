@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
-import 'dashed_border.dart';
 import 'item_scoring_sheet.dart' show HowToScore, PointsStepper, pointsValue;
 import 'page.dart' show largeText;
 import 'quiz_form.dart';
@@ -38,7 +37,7 @@ class SectionCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: sheetText(17, weight: FontWeight.w800)),
+              Text(title, style: sheetText(17, weight: FontWeight.w800, color: p.accent)),
               if (detail != null) Text(detail!, style: sheetText(13, color: p.muted)),
             ]),
           ),
@@ -56,19 +55,22 @@ class AddSectionButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-        foregroundPainter: DashedBorder(context.palette.muted, radius: 14),
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            side: BorderSide.none,
-          ),
-          onPressed: onPressed,
-          icon: const Icon(Icons.add, size: 20),
-          label: const Text('Add section'),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(54),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: BorderSide(color: p.accent, width: 1.5),
+        backgroundColor: p.accentSoft,
+        foregroundColor: p.accent,
+        textStyle: sheetText(17, weight: FontWeight.w800),
+      ),
+      onPressed: onPressed,
+      icon: const Icon(Icons.add_circle, size: 24),
+      label: const Text('Add section'),
+    );
+  }
 }
 
 /// The sections of a quiz that has several, or one of an older type: each card changes its own choices, number of
@@ -118,6 +120,30 @@ class _SectionCardsState extends State<SectionCards> {
     _set(i, {...s, 'count': n});
   }
 
+  /// Asks first: the section's settings go with it, and there is no undo.
+  Future<void> _askRemove(int i) async {
+    final s = widget.sections[i], n = questionsIn(s), field = _counts[i];
+    final red = context.palette.red;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: red, size: 32),
+        title: Text('Remove section ${i + 1}?'),
+        content: Text(n == 1 ? 'Its question is removed too.' : 'Its $n questions are removed too.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    final now = _counts.indexOf(field);
+    if (yes == true && mounted && now >= 0) _remove(now);
+  }
+
   void _remove(int i) {
     final gone = _counts.removeAt(i);
     WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose()); // its field is still on screen this frame
@@ -156,7 +182,18 @@ class _SectionCardsState extends State<SectionCards> {
       title: 'Section $section',
       detail: n <= 1 ? 'Question $first' : 'Questions $first to ${first + n - 1}',
       action: editable && widget.sections.length > 1
-          ? StepButton(icon: Icons.delete_outline, label: 'Remove section $section', onPressed: () => _remove(i))
+          ? IconButton(
+              tooltip: 'Remove section $section',
+              onPressed: () => _askRemove(i),
+              icon: const Icon(Icons.delete_outline, size: 20),
+              style: IconButton.styleFrom(
+                foregroundColor: p.red,
+                backgroundColor: p.dangerSoft,
+                fixedSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            )
           : null,
       children: [
         if (editable)

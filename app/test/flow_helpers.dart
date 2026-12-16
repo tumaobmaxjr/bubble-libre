@@ -74,7 +74,7 @@ Future<void> fillNewQuiz(WidgetTester tester) async {
   // On a phone the keyboard is really up, and FormPage hides its footer under it: close it as a teacher would.
   FocusManager.instance.primaryFocus?.unfocus();
   await settle(tester);
-  await tapText(tester, 'Period 3');
+  await tapClass(tester, 'Period 3');
   expect(classPicked(tester, 1), isTrue);
   expect(find.text('Pass 70% · Key: type it in'), findsOneWidget);
   await tapFooter(tester, 'Create quiz');

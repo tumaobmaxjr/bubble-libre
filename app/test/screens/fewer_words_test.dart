@@ -42,7 +42,7 @@ void main() {
     for (final label in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Preview']) tester.getTopLeft(find.text(l)).dy];
+    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.text(l)).dy];
     expect(tops, [...tops]..sort(), reason: 'the board\'s order');
     expect(find.text('For example, Math Quiz 4'), findsOneWidget);
     await openQuizSettings(tester);
@@ -55,14 +55,12 @@ void main() {
     }
   });
 
-  testWidgets('one tap on a class picks it and another drops it, on the form', (tester) async {
+  testWidgets('a tap on a class in the list picks it and another drops it', (tester) async {
     await _open(tester, classes: ['Grade 8 Malunggay', 'Grade 8 Narra', 'Grade 8 Rizal']);
     expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, false, false]);
-    await tester.tap(find.text('Grade 8 Narra'));
-    await settle(tester);
+    await tapClass(tester, 'Grade 8 Narra');
     expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, true, false]);
-    await tester.tap(find.text('Grade 8 Narra'));
-    await settle(tester);
+    await tapClass(tester, 'Grade 8 Narra');
     expect(classPicked(tester, 2), isFalse);
   });
 

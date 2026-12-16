@@ -8,7 +8,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/progress.dart' show ProgressBar;
-import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage;
+import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage, QuizForm;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -74,8 +74,25 @@ Future<void> settle(WidgetTester tester) async {
 /// The ID digits in Quiz settings, when they are [n].
 Finder digitsShown(int n) => find.descendant(of: find.ancestor(of: find.text('Student ID digits'), matching: find.byType(Row)).first, matching: find.text('$n'));
 
-/// New and Edit quiz: whether the chip of class [id] is picked.
-bool classPicked(WidgetTester tester, int id) => tester.widget<Semantics>(find.byKey(ValueKey('class-$id'))).properties.checked!;
+/// New and Edit quiz: whether the class [id] is on the quiz.
+bool classPicked(WidgetTester tester, int id) => tester.widget<QuizForm>(find.byType(QuizForm)).values.classIds.contains(id);
+
+/// New and Edit quiz: opens the list of classes, taps [name] there and closes it.
+Future<void> tapClass(WidgetTester tester, String name) async {
+  await closeQuizSettings(tester);
+  final field = find.byKey(const ValueKey('classes-field'));
+  await tester.ensureVisible(field);
+  await tester.pump();
+  await tester.tap(field);
+  await settle(tester);
+  final row = find.descendant(of: find.byType(BottomSheet), matching: find.text(name));
+  await tester.ensureVisible(row);
+  await tester.pump();
+  await tester.tap(row);
+  await settle(tester);
+  await tester.tap(find.text('Done').last);
+  await settle(tester);
+}
 
 /// New and Edit quiz: opens the Quiz settings sheet (Change ›) unless it is open already.
 Future<void> openQuizSettings(WidgetTester tester) async {

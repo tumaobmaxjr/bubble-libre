@@ -2,6 +2,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/section_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,13 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.pump();
   await tester.tap(f);
   await settle(tester);
+}
+
+/// Taps the trash and says yes to the warning.
+Future<void> _remove(WidgetTester tester, String tooltip) async {
+  await _tap(tester, find.byTooltip(tooltip));
+  expect(find.text('$tooltip?'), findsOneWidget);
+  await _tap(tester, find.text('Remove'));
 }
 
 /// The cards alone, holding [sections]; returns what they hold now.
@@ -60,7 +68,7 @@ void main() {
       await _tap(tester, find.text('Add section'));
       await tester.enterText(_count(1), '35');
       await settle(tester);
-      await _tap(tester, find.byTooltip('Remove section 1'));
+      await _remove(tester, 'Remove section 1');
       expect(find.text('Section 2'), findsNothing);
       expect(find.text('35'), findsOneWidget); // in the place of Custom
       expect(find.text('Custom'), findsNothing);
@@ -72,7 +80,7 @@ void main() {
       await _tap(tester, find.text('Add section'));
       await tester.enterText(_count(0), '');
       await settle(tester);
-      await _tap(tester, find.byTooltip('Remove section 2'));
+      await _remove(tester, 'Remove section 2');
       expect(find.byKey(const ValueKey('custom-count')), findsOneWidget);
     });
 
@@ -161,9 +169,20 @@ void main() {
     final now = await _cards(tester, [{...abcd, 'count': 2}, {...abcd, 'count': 5}, {...abcd, 'count': 9}]);
     await tester.enterText(_count(2), '12');
     await settle(tester);
-    await _tap(tester, find.byTooltip('Remove section 2'));
+    await _remove(tester, 'Remove section 2');
     expect(tester.widget<TextField>(_count(1)).controller!.text, '12');
     expect([for (final s in now()) s['count']], [2, 12]);
+  });
+
+  testWidgets('the trash is red and warns first; Keep removes nothing', (tester) async {
+    final now = await _cards(tester, [{...abcd, 'count': 2}, {...abcd, 'count': 5}]);
+    final trash = find.byTooltip('Remove section 2');
+    final button = tester.widget<IconButton>(find.ancestor(of: find.byIcon(Icons.delete_outline).last, matching: find.byType(IconButton)));
+    expect(button.style!.foregroundColor!.resolve({}), Palette.light.red);
+    await _tap(tester, trash);
+    expect(find.text('Its 5 questions are removed too.'), findsOneWidget);
+    await _tap(tester, find.text('Keep'));
+    expect(now(), hasLength(2));
   });
 
   testWidgets('every type New quiz makes is offered', (tester) async {

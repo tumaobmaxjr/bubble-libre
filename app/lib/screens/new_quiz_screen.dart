@@ -198,8 +198,8 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         _retakeOf ??= retake; // the name and the original are fixed when the form starts
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
         final choices = [
-          for (final (i, (c, size, longest)) in lists.indexed)
-            ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest, shownFirst: i < 3),
+          for (final (c, size, longest) in lists)
+            ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest),
         ];
         final v = _values ??= _start(savedPaper ?? region, fromClasses, choices, last);
         return ListenableBuilder(
