@@ -70,7 +70,7 @@ void main() {
         // on a small phone at 2x the tabs start below the fold: the page scrolls to them
         if (height < 1000) await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
         await settle(tester);
-        for (final tab in ['Quizzes', 'Hard questions']) {
+        for (final tab in ['Quizzes', 'Item analysis']) {
           await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text(tab)));
           await settle(tester);
           expectTextWhole(tester);

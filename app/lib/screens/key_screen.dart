@@ -528,7 +528,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           if (sheets.isNotEmpty)
             NoteBox(
               'Changing a letter re-scores the ${plural(sheets.length, tabs == null ? 'sheet' : 'Set $_letter sheet')} already scanned.'
-              '${hard.isEmpty ? '' : ' Yellow rows were the hardest for ${classes == 1 ? 'this class' : 'these classes'}.'}',
+              '${hard.isEmpty ? '' : ' Yellow rows were missed most by ${classes == 1 ? 'this class' : 'these classes'}.'}',
               margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
           Padding(
@@ -557,7 +557,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                     context,
                     MaterialPageRoute(
                         builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId, set: tabs == null ? null : _letter))),
-                child: const Text('Hard items'),
+                child: const Text('Item analysis'),
               ),
             const SizedBox(width: 12),
           ]),
@@ -625,7 +625,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final input = letters
         ? Semantics(
             container: true,
-            label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the hardest questions'}',
+            label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the most missed questions'}',
             child: Wrap(spacing: 2, runSpacing: 2, children: [
               for (final label in q.colLabels)
                 _LetterPill(

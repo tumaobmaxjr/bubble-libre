@@ -1,4 +1,4 @@
-// Sets on New and Edit quiz, and after scanning: Results, the student's sheet, Hard questions, the quiz page, Home (spec 2026-12-18).
+// Sets on New and Edit quiz, and after scanning: Results, the student's sheet, Item analysis, the quiz page, Home (spec 2026-12-18).
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -177,6 +177,18 @@ void main() {
       await expectLater(find.byType(ResultsScreen), matchesGoldenFile('goldens/results_sets.png'));
     });
 
+    testWidgets('Results opens the item analysis of its class; none while nothing is scored', (tester) async {
+      final (db, id, cls) = await seed(tester, 1);
+      await pumpScreen(tester, db, ResultsScreen(quizId: id, classListId: cls), height: 900);
+      expect(find.text('Item analysis'), findsNothing);
+      await scan(tester, db, id, cls, 'Cruz, Ben', '004218', 'AD');
+      await settle(tester);
+      expect(find.text('Most missed: Q2, 0 of 1 right'), findsOneWidget);
+      await tester.tap(find.text('Item analysis'));
+      await settle(tester);
+      expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, cls);
+    });
+
     testWidgets('a quiz with one set shows no set anywhere in Results', (tester) async {
       final (db, id, cls) = await seed(tester, 1);
       await scan(tester, db, id, cls, 'Cruz, Ben', '004218', 'CD');
@@ -192,13 +204,13 @@ void main() {
       expect(find.text('key D'), findsOneWidget);
     });
 
-    testWidgets('Hard questions: each set by itself; the quiz page and the dashboard name the set', (tester) async {
+    testWidgets('Item analysis: each set by itself; the quiz page and the dashboard name the set', (tester) async {
       final (db, id, cls) = await seed(tester, 2, b: 'CD');
       await scan(tester, db, id, cls, 'Ana', '1', 'AB'); // all right
       await scan(tester, db, id, cls, 'Ben', '2', 'CA', set: 'B'); // q2 missed
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 900);
-      expect(find.text('Hardest: Set B Q2'), findsOneWidget);
-      await tester.tap(find.text('Hardest: Set B Q2'));
+      expect(find.text('Most missed: Set B Q2, 0 of 1 right'), findsOneWidget);
+      await tester.tap(find.text('Item analysis'));
       await settle(tester);
       expect(find.byType(ItemAnalysisScreen), findsOneWidget);
       expect(tester.widget<SetTabs>(find.byType(SetTabs)).selected, 'B');

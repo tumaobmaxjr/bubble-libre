@@ -10,6 +10,7 @@ import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
+import '../widgets/item_analysis_row.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/class_picker_sheet.dart';
 import '../widgets/delete_quiz_sheet.dart';
@@ -195,7 +196,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ]),
             );
         final chevron = BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
-        final hardest = closer?.item;
         final scanLabel = scanFocus == null ? 'Scan' : 'Scan ${scanFocus.name} sheets';
 
         return Scaffold(
@@ -344,41 +344,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         return Semantics(button: true, label: '${c.name}, not started. Scan this class', excludeSemantics: true, onTap: start, child: row);
                       }(),
                   ]),
-                  if (hardest != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
-                      child: Material(
-                        color: Colors.transparent,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.outline)),
-                        clipBehavior: Clip.antiAlias,
-                        child: MergeSemantics(
-                          child: InkWell(
-                            onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!, set: closer!.set)),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              child: Row(spacing: 12, children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
-                                  child: BoardIcons.bars(size: 20, color: p.ink),
-                                ),
-                                Expanded(
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: ${closer!.set == null ? '' : 'Set ${closer.set} '}Q${hardest.label.replaceAll('.', '')}',
-                                        style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
-                                    if (hardest.right != hardest.counted)
-                                      Text('${hardest.right} of ${hardest.counted} right', style: sheetText(13, color: p.muted)),
-                                  ]),
-                                ),
-                                chevron,
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (closer != null)
+                    ItemAnalysisRow(most: closer, onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!, set: closer.set))),
                   if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(
                       set: keys.sets.isEmpty ? null : 'A',
                       specKey: quiz.templateJson,

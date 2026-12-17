@@ -42,7 +42,7 @@ void main() {
   setUpAll(loadBundledFont);
 
   for (final scale in [1.15, 1.3, 2.0]) {
-    testWidgets('Item analysis keeps question numbers, scores and the Reteach card whole at $scale text', (tester) async {
+    testWidgets('Item analysis keeps question numbers, scores and the Most missed card whole at $scale text', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final db = testDb(tester);

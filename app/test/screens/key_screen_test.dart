@@ -213,13 +213,13 @@ void main() {
     expect(find.textContaining('Yellow rows'), findsOneWidget);
   });
 
-  testWidgets('with no sheets there is no note, no hard row and no Hard items', (tester) async {
+  testWidgets('with no sheets there is no note, no hard row and no Item analysis', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     expect(find.textContaining('Changing a letter'), findsNothing);
     expect(find.textContaining('\nright'), findsNothing);
-    expect(find.text('Hard items'), findsNothing);
+    expect(find.text('Item analysis'), findsNothing);
     expect(find.text('Re-scores'), findsNothing); // nothing scanned, nothing to re-score
   });
 
@@ -228,7 +228,7 @@ void main() {
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    expect(find.text('Changing a letter re-scores the 1 sheet already scanned. Yellow rows were the hardest for this class.'),
+    expect(find.text('Changing a letter re-scores the 1 sheet already scanned. Yellow rows were missed most by this class.'),
         findsOneWidget);
   });
 
@@ -238,7 +238,7 @@ void main() {
     await scanned(tester, db, quiz, ['AB']);
     await scanned(tester, db, quiz, ['AB'], list: 'Grade 8 Luna');
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    expect(find.text('Changing a letter re-scores the 2 sheets already scanned. Yellow rows were the hardest for these classes.'),
+    expect(find.text('Changing a letter re-scores the 2 sheets already scanned. Yellow rows were missed most by these classes.'),
         findsOneWidget);
     expect(find.text('1 of 2\nright'), findsNothing);
     expect(find.text('0 of 2\nright'), findsOneWidget);
@@ -250,7 +250,7 @@ void main() {
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
     expect(find.text('Changing a letter re-scores the 1 sheet already scanned.'), findsOneWidget);
-    expect(find.text('Hard items'), findsNothing);
+    expect(find.text('Item analysis'), findsNothing);
   });
 
   group('saving a changed key', () {
@@ -367,12 +367,12 @@ void main() {
     });
   });
 
-  testWidgets('Hard items opens the item analysis of the class', (tester) async {
+  testWidgets('Item analysis opens the item analysis of the class', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(find.text('Hard items'));
+    await tester.tap(find.text('Item analysis'));
     await settle(tester);
     expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     expect(find.text('Grade 8 Rizal'), findsOneWidget);

@@ -201,30 +201,28 @@ void main() {
     });
   });
 
-  group('hardest question', () {
+  group('item analysis', () {
     testWidgets('is hidden until a sheet has a final score', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': []}, flagged: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.textContaining('Hardest'), findsNothing);
+      expect(find.text('Item analysis'), findsNothing);
     });
 
     testWidgets('names a question most missed, and opens item analysis for the class', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [6, 6, 6]}); // q7 to q20 all missed; q7 comes first
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Hardest: Q7'), findsOneWidget);
-      expect(find.text('0 of 3 right'), findsOneWidget);
-      await _tap(tester, 'Hardest: Q7');
+      expect(find.text('Most missed: Q7, 0 of 3 right'), findsOneWidget);
+      await _tap(tester, 'Item analysis');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
 
-    testWidgets('a question only one missed is still the hardest', (tester) async {
+    testWidgets('a question only one missed is still the most missed', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20, 20, 19]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Hardest: Q20'), findsOneWidget);
-      expect(find.text('2 of 3 right'), findsOneWidget);
+      expect(find.text('Most missed: Q20, 2 of 3 right'), findsOneWidget);
     });
 
     testWidgets('says when no question was missed', (tester) async {
@@ -244,7 +242,7 @@ void main() {
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
       expect(scan('Next'), findsOneWidget);
-      await _tap(tester, 'Hardest: Q7');
+      await _tap(tester, 'Item analysis');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
   });
@@ -894,7 +892,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id!), height: 1000);
       expect(tester.takeException(), isNull);
       expect(find.text('Survey'), findsOneWidget);
-      expect(find.textContaining('Hardest'), findsNothing);
+      expect(find.text('Item analysis'), findsNothing);
       await _options(tester);
       await _tap(tester, 'Delete quiz');
       expect(find.byType(DeleteQuizSheet), findsOneWidget);

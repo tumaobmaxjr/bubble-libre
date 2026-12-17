@@ -9,10 +9,16 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 - Sets, for different test papers side by side: choose up to four on New quiz or Edit quiz. Each set prints its own sheet,
   "SET A" or "SET B", and has its own answer key. Scan them all mixed: the app knows the set, and students shade nothing extra.
-- Results shows each sheet's set, and Hard questions looks at each set by itself. A set with no key yet has a red asterisk.
+- Results shows each sheet's set, and Item analysis looks at each set by itself. A set with no key yet has a red asterisk.
 - A key sheet you can print: in Answer key, tap Scan key sheet, then Print key sheet. Shade the right answers and scan it.
   It needs no name or Student ID, and one is enough for all the classes.
 - If you scan a key sheet among the students' sheets, the app says so and saves nothing. You can use it as the answer key.
+- Print the item analysis: every question, how many got it right, and the wrong answer most chose.
+
+### Changed
+
+- Item analysis is on Results, under the chart, and on the quiz's page. It has one name everywhere (it was Hard questions), and
+  it lists every question, most missed first.
 
 ## 1.1.0 - 2026-12-17
 

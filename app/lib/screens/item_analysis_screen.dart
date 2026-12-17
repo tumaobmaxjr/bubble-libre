@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
 import '../data/db.dart';
+import '../data/dates.dart';
 import '../data/export_csv.dart';
 import '../data/quiz_data.dart';
+import '../widgets/charts.dart';
 import '../data/stats.dart';
+import '../sheet/item_analysis_pdf.dart';
 import '../theme.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
@@ -16,7 +19,7 @@ import '../widgets/set_tabs.dart';
 import 'key_screen.dart';
 import '../widgets/board_icons.dart';
 
-/// Which questions a class found hardest, and what to reteach first.
+/// How many of a class got each question right, most missed first, and the wrong answer most chose.
 class ItemAnalysisScreen extends ConsumerStatefulWidget {
   const ItemAnalysisScreen({super.key, required this.quizId, required this.classListId, this.set});
 
@@ -45,16 +48,58 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
     }
   }
 
+  var _printing = false; // a double tap must not open the print menu twice
+
+  Future<void> _print(Quiz quiz, String? set, String? keyJson, ClassList list, List<ItemStat> items, List<double> percents) async {
+    if (_printing) return;
+    _printing = true;
+    final messenger = ScaffoldMessenger.of(context), db = ref.read(dbProvider);
+    final region = defaultPaper(View.of(context).platformDispatcher.locale);
+    final name = '${quiz.name}${set == null ? '' : ' Set $set'}', day = quizDay(quiz);
+    final missed = [for (final i in hardestFirst(items)) if (i.right < i.counted) finding(i, keyJson).question];
+    var failure = 'Could not make the PDF. Try again.';
+    try {
+      final pdf = await itemAnalysisPdf(
+        quiz: name,
+        facts: [
+          list.name,
+          if (day != null) '${months[day.month - 1]} ${day.day}, ${day.year}',
+          plural(percents.length, 'sheet'),
+          if (percents.isNotEmpty) 'average ${shownPercent(percents.reduce((a, b) => a + b) / percents.length, quiz.passPercent)}%',
+        ].join(' · '),
+        mostMissed: missed.take(5).join(', '),
+        lines: [
+          for (final i in items)
+            if (finding(i, keyJson) case final f)
+              (
+                question: f.question,
+                answer: f.answer,
+                right: '${f.right} of ${f.total}',
+                percent: '${i.percent.round()}%',
+                wrong: f.mostChosenWrong == null ? '' : '${f.mostChosenWrong == blank ? 'left blank' : f.mostChosenWrong} (${f.mostChosenCount})',
+              )
+        ],
+        paper: await db.getPref('paper') ?? region,
+      );
+      failure = 'Could not open printing. Try again.';
+      await ref.read(printPdfProvider)(pdf, '$name, ${list.name}, item analysis'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failure)));
+    } finally {
+      _printing = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Live(
       load: (db) async {
         final quiz = (await db.getQuiz(widget.quizId))!, keys = await keysOf(db, quiz);
         final sheets = await sheetViews(db, quiz, classListId: widget.classListId);
-        return (keys, await db.getClassList(widget.classListId), itemAnalysisBySet(keys, sheets, templateOf(quiz)));
+        return (keys, await db.getClassList(widget.classListId), itemAnalysisBySet(keys, sheets, templateOf(quiz)), sheets);
       },
-      builder: (context, (QuizKeys, ClassList, List<({String? set, List<ItemStat> items})>) data) {
-        final (keys, list, sets) = data;
+      builder: (context, (QuizKeys, ClassList, List<({String? set, List<ItemStat> items})>, List<SheetView>) data) {
+        final (keys, list, sets, sheets) = data;
         final quiz = keys.quiz;
         final shown = sets.where((s) => s.set == _set).firstOrNull ?? sets.where((s) => s.items.isNotEmpty).firstOrNull ?? sets.first;
         final items = shown.items, keyJson = keys.jsonOf(shown.set);
@@ -65,6 +110,11 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
               tooltip: 'Answer key',
               icon: BoardIcons.key(),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: widget.quizId, set: shown.set ?? 'A'))),
+            ),
+            IconButton(
+              tooltip: 'Print item analysis',
+              icon: BoardIcons.printer(),
+              onPressed: items.isEmpty ? null : () => _print(quiz, shown.set, keyJson, list, items, [for (final s in sheets) if (s.set == shown.set && s.percent != null) s.percent!]),
             ),
             IconButton(
               tooltip: 'Export item analysis',
@@ -81,7 +131,7 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
                     Eyebrow(quiz.name, padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0)),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
-                      child: Text('Hard questions',
+                      child: Text('Item analysis',
                           style: pageTitle(p.ink)),
                     ),
                     Padding(
@@ -111,8 +161,8 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
                 child: Row(spacing: 8, children: [
                   BoardIcons.shield(size: 16, color: p.muted),
                   Expanded(
-                    child: Text('Exports show names and IDs. Staff only.',
-                        semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
+                    child: Text('Exports show the answers. Staff only.',
+                        semanticsLabel: 'The printout and the export show the answers. Share them only with school staff.',
                         style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
                   ),
                 ]),
@@ -126,44 +176,25 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
 
   List<Widget> _findings(BuildContext context, String? keyJson, List<ItemStat> items) {
     final p = context.palette;
-    final hardest = hardestFirst(items);
-    // More than 75% is the copy for those left out, so exactly 75% stays listed. At least the 5 hardest show.
-    final below = hardest.where((i) => i.percent <= _target).length;
-    final listed = below == 0 ? <ItemStat>[] : hardest.take(max(5, below)).toList();
-    final others = items.length - listed.length;
-    final were = others == 1 ? 'was' : 'were';
+    final missed = hardestFirst(items);
     final head = sheetText(13, weight: FontWeight.w700, color: p.muted);
     return [
-      if (hardest.first.right < hardest.first.counted) _Reteach(finding(hardest.first, keyJson)),
-      if (listed.isNotEmpty) ...[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
-          child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
-            Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-              Text('Hardest first', style: head),
-              Container(width: 2, height: 12, color: p.muted),
-              Text('75% target', style: head),
-            ]),
-            Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-              Text('most chosen wrong', style: head),
-              Text('right', style: head),
-            ]),
+      if (missed.first.right < missed.first.counted) _MostMissed(finding(missed.first, keyJson)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
+        child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Most missed', style: head),
+            Container(width: 2, height: 12, color: p.muted),
+            Text('75% target', style: head),
           ]),
-        ),
-        RuledList(rows: [for (final i in listed) _row(context, i, keyJson)]),
-      ],
-      if (others > 0)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 14),
-          child: Semantics(
-            label: '${listed.isEmpty ? 'All' : 'The other'} ${plural(others, 'question')} $were answered correctly by more than 75% of the class.',
-            excludeSemantics: true,
-            child: Row(spacing: 6, children: [
-              BoardIcons.circleCheck(size: 15, color: p.ink),
-              Text(listed.isEmpty ? 'All $others above 75%' : '$others more above 75%', style: sheetText(13, color: p.muted)),
-            ]),
-          ),
-        ),
+          Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+            Text('most chosen wrong', style: head),
+            Text('right', style: head),
+          ]),
+        ]),
+      ),
+      RuledList(rows: [for (final i in missed) _row(context, i, keyJson)]),
     ];
   }
 
@@ -171,8 +202,10 @@ class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
     final p = context.palette;
     final f = finding(i, keyJson);
     final color = i.percent < _target ? p.red : p.ink; // 75% is a teaching target, not the quiz's pass mark
-    final wrong = f.spread ? null : f.mostChosenWrong == blank ? 'blank' : 'chose ${f.mostChosenWrong}';
-    final detail = f.spread
+    final wrong = f.spread || f.right == f.total ? null : f.mostChosenWrong == blank ? 'blank' : 'chose ${f.mostChosenWrong}';
+    final detail = f.right == f.total
+        ? 'nobody missed it'
+        : f.spread
         ? 'wrong answers spread evenly'
         : f.mostChosenWrong == blank
             ? 'most left it blank'
@@ -242,9 +275,9 @@ class _TargetBar extends StatelessWidget {
   }
 }
 
-/// The dark card: the hardest question and why it probably went wrong. In dark mode it is `soft`, so the yellow label reads.
-class _Reteach extends StatelessWidget {
-  const _Reteach(this.f);
+/// The dark card: the most missed question and what was chosen instead. In dark mode it is `soft`, so the yellow label reads.
+class _MostMissed extends StatelessWidget {
+  const _MostMissed(this.f);
 
   final ItemFinding f;
 
@@ -258,8 +291,8 @@ class _Reteach extends StatelessWidget {
     final isBlank = f.mostChosenWrong == blank;
     // The chips say it short; a screen reader still gets the whole sentence.
     final said = f.spread
-        ? 'Reteach this first. ${f.question}, ${f.right} of ${f.total} got it right. Wrong answers are spread out.'
-        : 'Reteach this first. ${f.question}, ${f.right} of ${f.total} got it right. The answer is ${f.answer}, but '
+        ? 'Most missed. ${f.question}, ${f.right} of ${f.total} got it right. Wrong answers are spread out.'
+        : 'Most missed. ${f.question}, ${f.right} of ${f.total} got it right. The answer is ${f.answer}, but '
             '${isBlank ? '$who left it blank' : '$who chose ${f.mostChosenWrong}'}'
             '${!isBlank && f.mostChosenCount > 1 ? '. Likely a shared misunderstanding.' : '.'}';
     return Semantics(
@@ -272,8 +305,8 @@ class _Reteach extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(spacing: 6, children: [
             BoardIcons.flag(size: 14, color: p.needsYou),
-            Text('RETEACH FIRST',
-                semanticsLabel: 'Reteach this first',
+            Text('MOST MISSED',
+                semanticsLabel: 'Most missed',
                 style: sheetText(12, weight: FontWeight.w700, color: p.needsYou).copyWith(letterSpacing: 0.72)),
           ]),
           const SizedBox(height: 10),

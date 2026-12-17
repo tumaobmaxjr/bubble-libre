@@ -6,7 +6,7 @@ import '../../data/stats.dart';
 import '../../data/tries.dart';
 import 'parts.dart';
 
-/// A quiz's hardest question for the Hard questions tab; [top] is null when nothing is scored yet.
+/// A quiz's most missed question for the Item analysis tab; [top] is null when nothing is scored yet.
 typedef HardLine = ({ItemFinding? top, int below, int sheets});
 
 /// Everything the class dashboard shows, read in one go.
@@ -25,7 +25,7 @@ class DashboardData {
   /// Every quiz the class is on: more than [quizzes] when the class has no students yet.
   final int quizCount;
 
-  /// The target a question is held to on the Hard questions tab, whatever the pass mark.
+  /// The target a question is held to on the Item analysis tab, whatever the pass mark.
   static const hardTarget = 75;
 
   /// The newest quiz with a sheet, else the newest.
