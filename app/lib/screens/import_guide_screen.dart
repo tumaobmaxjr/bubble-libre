@@ -27,6 +27,9 @@ Future<ParsedList?> importExcel(BuildContext context,
       tabs = await readListFile(picked.bytes);
     } on ImportFileProblem catch (e) {
       problem = e.message;
+    } catch (_) {
+      // the picker can't copy the file: usually one that is only in Drive, with no signal
+      problem = "This file can't be opened. If it is in Google Drive, download it to the phone first, then try again.";
     } finally {
       _choosing = false;
     }

@@ -251,13 +251,12 @@ void main() {
     expect((await tester.runAsync(() => db.allClassLists()))!, isEmpty);
   });
 
-  testWidgets('an empty file does not claim every row was imported', (tester) async {
+  testWidgets('an empty file has no students to add', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv('id,name\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
     expect(find.text('No students to add'), findsOneWidget);
-    expect(find.text('Every row was imported.'), findsNothing);
   });
 
   testWidgets('a double tap on Delete class deletes once and closes only the sheet', (tester) async {

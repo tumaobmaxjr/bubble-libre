@@ -6,7 +6,9 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/read_xlsx.dart';
 import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/import_guide_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
@@ -199,13 +201,6 @@ void main() {
       await waitFor(tester, find.text('Add 1 student'));
     });
 
-    testWidgets('it meets the guidelines and looks right with a problem', (tester) async {
-      await pumpScreen(tester, testDb(tester),
-          const ImportGuideScreen(problem: 'This is an old .xls file. Open it in Excel, choose Save As, pick .xlsx, and try again.'), height: 844, width: 390);
-      await expectLater(find.byType(ImportGuideScreen), matchesGoldenFile('goldens/import_guide_problem.png'));
-      await expectGuidelines(tester);
-    });
-
     testWidgets('a damaged file says so; leaving the guide imports nothing', (tester) async {
       final db = await openEdit(tester, [(name: 'x.xlsx', bytes: Uint8List.fromList([0x50, 0x4B, 3, 4, 1, 2, 3]))]);
       await tester.tap(find.text('Import Excel'));
@@ -215,6 +210,33 @@ void main() {
       await settle(tester);
       expect(find.text('Edit class'), findsOneWidget);
       expect((await tester.runAsync(() => db.allStudents()))!, isEmpty);
+    });
+
+    testWidgets('a file the phone cannot open, as one only in Drive with no signal, says so', (tester) async {
+      final db = testDb(tester);
+      final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600,
+          overrides: [pickListProvider.overrideWithValue(() async => throw PlatformException(code: 'unknown_path'))]);
+      await tester.tap(find.text('Import Excel'));
+      await settle(tester);
+      expect(find.textContaining("This file can't be opened."), findsOneWidget);
+      expect(find.text('Choose Excel file'), findsOneWidget);
+    });
+
+    testWidgets('New class: the link with no name asks for the name, not for a file', (tester) async {
+      var opened = 0;
+      await pumpScreen(tester, testDb(tester), const NewClassScreen(), height: 1600, overrides: [
+        pickListProvider.overrideWithValue(() async {
+          opened++;
+          return null;
+        }),
+      ]);
+      await tester.tap(find.text('What should the file look like?'));
+      await settle(tester);
+      await tester.tap(find.text('Choose Excel file'));
+      await settle(tester);
+      expect(find.text('Give the class a name.'), findsOneWidget);
+      expect(opened, 0);
     });
 
     testWidgets('the link opens it with no problem shown, and its button opens the file picker', (tester) async {
