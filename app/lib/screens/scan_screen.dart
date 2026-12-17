@@ -264,8 +264,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         trailing: quizId == null
             ? Live(
                 key: ValueKey(_flow.savedIds.join(',')), // reload when a sheet is added to the visit: the database changes first
-                load: _flagged, builder: (context, flagged) => _checkPill(flagged?.n ?? 0, flagged == null ? null : ResultsScreen(quizId: flagged.quizId, classListId: flagged.classId)))
-            : Live(load: (db) => _progress(db, quizId, classId!), builder: _toCheckButton),
+                load: _visit,
+                builder: (context, v) => v == null ? const SizedBox.shrink() : _resultsButton(v.toCheck, ResultsScreen(quizId: v.quizId, classListId: v.classId)))
+            : Live(load: (db) => _progress(db, quizId, classId!), builder: _toResults),
       ),
     );
   }
@@ -277,23 +278,27 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     await sheetViews(db, (await db.getQuiz(quizId))!, classListId: classId),
   );
 
-  /// The sheets this visit saved that still have something to check, and where the newest of them is (exam D5).
-  Future<({int n, int quizId, int classId})?> _flagged(AppDb db) async {
+  /// How many sheets this visit saved still have something to check, and where the newest of those is (exam D5);
+  /// with none, where the newest saved sheet is. Null before the first.
+  Future<({int toCheck, int quizId, int classId})?> _visit(AppDb db) async {
     final ids = _flow.savedIds.toSet();
     if (ids.isEmpty) return null;
     final rows = await (db.select(db.sheets)..where((s) => s.id.isIn(ids))).get();
     var n = 0;
-    SheetRow? newest;
+    SheetRow? newest, flagged;
     for (final where in {for (final r in rows) (r.quizId, r.classListId)}) {
       final quiz = await db.getQuiz(where.$1);
       if (quiz == null) continue;
       for (final v in await sheetViews(db, quiz, classListId: where.$2)) {
-        if (!ids.contains(v.row.id) || v.toCheck == 0) continue;
-        n++;
+        if (!ids.contains(v.row.id)) continue;
         if (newest == null || v.row.id > newest.id) newest = v.row;
+        if (v.toCheck == 0) continue;
+        n++;
+        if (flagged == null || v.row.id > flagged.id) flagged = v.row;
       }
     }
-    return newest == null ? null : (n: n, quizId: newest.quizId, classId: newest.classListId);
+    final open = flagged ?? newest;
+    return open == null ? null : (toCheck: n, quizId: open.quizId, classId: open.classListId);
   }
 
   Widget _anyCounter(BuildContext context) {
@@ -445,16 +450,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
-  /// The yellow pill to the class's Results; nothing while no sheet waits for a check.
-  Widget _toCheckButton(BuildContext context, (ClassList, int, List<SheetView>) data) {
+  /// The class's Results; nothing while it has no sheet.
+  Widget _toResults(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, _, sheets) = data;
-    return _checkPill(sheets.where((s) => s.toCheck > 0).length, ResultsScreen(quizId: widget.quizId!, classListId: list.id));
+    if (sheets.isEmpty) return const SizedBox.shrink();
+    return _resultsButton(sheets.where((s) => s.toCheck > 0).length, ResultsScreen(quizId: widget.quizId!, classListId: list.id));
   }
+
+  /// Right of the shutter: the yellow pill while sheets wait for a check, else Results. Both open [results].
+  Widget _resultsButton(int toCheck, Widget results) => toCheck > 0
+      ? _checkPill(toCheck, results)
+      : CameraButton(
+          icon: BoardIcons.bars,
+          label: 'Results',
+          tooltip: 'Results',
+          onPressed: _busy || _picking || _flow.waiting ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => results)),
+        );
 
   /// [open] is where the pill goes; [toCheck] sheets wait. While a card waits the teacher answers it first:
   /// the check screen would change the sheet the card holds.
-  Widget _checkPill(int toCheck, Widget? open) {
-    if (toCheck == 0 || open == null) return const SizedBox.shrink();
+  Widget _checkPill(int toCheck, Widget open) {
     final p = context.palette;
     final label = '${plural(toCheck, 'sheet')} to check';
     final pill = Semantics(

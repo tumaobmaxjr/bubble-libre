@@ -104,6 +104,46 @@ void main() {
     expect(find.descendant(of: find.byTooltip('1 sheet to check'), matching: find.text('1')), findsOneWidget);
   });
 
+  testWidgets('Results shows once a sheet is saved, opens this class, and has no second scanner', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([
+          () => outcome('004217', {'q1': 'A'}),
+          () => outcome('004217', {'q1': 'A'}),
+        ]));
+    expect(find.byTooltip('Results'), findsNothing);
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    await expectGuidelines(tester);
+    await tester.tap(find.byTooltip('Results'));
+    await settle(tester);
+    final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect((results.quizId, results.classListId), (quiz, list));
+    expect(find.widgetWithText(FilledButton, 'Scan'), findsNothing);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(ScanScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    expect(find.textContaining('Already scanned'), findsOneWidget); // a card waits: answer it first
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Results'), matching: find.byType(IconButton))).onPressed, isNull);
+  });
+
+  testWidgets('scan anywhere: Results opens the quiz and class of the newest sheet', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(), width: 390, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, quiz: quiz)]));
+    expect(find.byTooltip('Results'), findsNothing);
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Results'));
+    await settle(tester);
+    final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect((results.quizId, results.classListId), (quiz, list));
+  });
+
   testWidgets('the to check button is hidden while a card waits for an answer (review finding 2)', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

@@ -20,6 +20,7 @@ import '../widgets/ruled.dart';
 import 'check_screen.dart';
 import 'class_dashboard/students_tab.dart' show numWidth;
 import 'key_screen.dart';
+import 'scan_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
@@ -70,6 +71,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   ColumnSort _sort = defaultSort; // lasts this visit only
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
   final _search = TextEditingController();
+  final _overScanner = ScanScreen.open > 0; // opened from the scanner: Back returns to it, and two never open the camera
 
   @override
   void dispose() {
@@ -277,21 +279,32 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                           ),
                       ]);
                     }),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
+                      child: Row(spacing: 8, children: [
+                        BoardIcons.shield(size: 16, color: p.muted),
+                        Expanded(
+                          child: Text('Exports show names and IDs. Staff only.',
+                              semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
+                              style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+                        ),
+                      ]),
+                    ),
                   ]),
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: p.hairline),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
-                child: Row(spacing: 8, children: [
-                  BoardIcons.shield(size: 16, color: p.muted),
-                  Expanded(
-                    child: Text('Exports show names and IDs. Staff only.',
-                        semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
-                        style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+              if (!_overScanner)
+                Container(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+                  padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                    icon: BoardIcons.scan(size: 24, color: context.scanGlyph, stroke: 2.2),
+                    label: const Text('Scan'),
+                    onPressed: () => Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: widget.classListId))),
                   ),
-                ]),
-              ),
+                ),
             ]),
           ),
         );

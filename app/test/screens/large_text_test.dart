@@ -92,6 +92,8 @@ void main() {
         expect(find.text('System'), findsOneWidget);
         final system = tester.renderObject<RenderParagraph>(find.text('System'));
         expect(system.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(system.size.width + 0.5));
+        await tester.scrollUntilVisible(find.text('Letter'), 200, scrollable: find.byType(Scrollable).first);
+        expect(tester.takeException(), isNull);
       });
 
       testWidgets('Student report', (tester) async {

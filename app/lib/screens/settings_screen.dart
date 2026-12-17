@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException, rootBundle;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -11,15 +11,11 @@ import '../data/backup_reminder.dart';
 import '../data/backup_xlsx.dart';
 import '../data/db.dart';
 import '../data/exclusive.dart' show exclusiveBusy;
-import '../app_version.dart';
 import '../data/quiz_data.dart';
 import '../feedback.dart';
-import '../open_link.dart';
 import '../theme.dart';
 import '../widgets/backup_sheet.dart';
-import '../widgets/beta_pill.dart';
 import '../widgets/board_icons.dart';
-import '../widgets/brand_mark.dart';
 import '../widgets/gradebook_sheet.dart';
 import '../widgets/link_row.dart';
 import '../widgets/page.dart';
@@ -27,8 +23,7 @@ import '../widgets/restore_sheet.dart';
 import '../widgets/ruled.dart';
 import '../widgets/paper_switch.dart';
 import '../widgets/app_bottom_bar.dart';
-import '../widgets/whats_new_sheet.dart';
-import '../whats_new.dart';
+import 'help_screen.dart';
 import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -295,23 +290,6 @@ class SettingsScreen extends ConsumerWidget {
     if (!saved) await db.setPref('${place}_folder_error', '1');
   }
 
-  Future<void> _pickPaper(BuildContext context, WidgetRef ref) async {
-    final paper = await showPaperSheet<String>(context, (context) {
-      final p = context.palette;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 26),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12), child: Text('Paper size', style: sheetTitle(p.ink))),
-          RuledList(rows: [
-            for (final (value, label) in _papers)
-              RuledRow(title: Text(label, style: sheetText(17, color: p.ink)), onTap: () => Navigator.pop(context, value)),
-          ]),
-        ]),
-      );
-    });
-    if (paper != null) await ref.read(dbProvider).setPref('paper', paper);
-  }
-
   static const _papers = [('a4', 'A4'), ('letter', 'Letter')];
 
   @override
@@ -330,7 +308,6 @@ class SettingsScreen extends ConsumerWidget {
         Expanded(child: small(status.substring(status.characters.first.length).trimLeft())),
       ]);
     }
-    Text value(String t) => Text(t, style: sheetText(16, weight: FontWeight.w800, color: p.muted));
     Widget chevron() => BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
     return TitledPage(
       title: 'Settings',
@@ -356,7 +333,11 @@ class SettingsScreen extends ConsumerWidget {
             const Eyebrow('Appearance', padding: _eyebrow),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: gutter),
-              child: _Appearance(current: theme, onPick: ref.read(themeModeProvider.notifier).set),
+              child: _Choices(
+                [(ThemeMode.light, 'Light', BoardIcons.sun), (ThemeMode.dark, 'Dark', BoardIcons.moon), (ThemeMode.system, 'System', BoardIcons.halfCircle)],
+                current: theme,
+                onPick: ref.read(themeModeProvider.notifier).set,
+              ),
             ),
             const Eyebrow('After each scan', padding: _eyebrow),
             RuledList(rows: [
@@ -389,15 +370,21 @@ class SettingsScreen extends ConsumerWidget {
             ]),
             const Eyebrow('Printing', padding: _eyebrow),
             RuledList(rows: [
-              RuledRow(
-                gap: 14,
-                leading: IconTile(BoardIcons.paper),
-                title: title('Paper size', say: 'Paper size, used for answer sheets and student summaries'),
-                trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                  value(_papers.firstWhere((e) => e.$1 == paper, orElse: () => _papers.first).$2),
-                  chevron(),
+              // not a RuledRow: that is read as one button, and these are two
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
+                child: Row(spacing: 14, children: [
+                  IconTile(BoardIcons.paper),
+                  Expanded(child: title('Paper size', say: 'Paper size, used for answer sheets and student summaries')),
+                  SizedBox(
+                    width: 150,
+                    child: _Choices(
+                      [for (final (value, label) in _papers) (value, label, null)],
+                      current: paper,
+                      onPick: (v) => ref.read(dbProvider).setPref('paper', v),
+                    ),
+                  ),
                 ]),
-                onTap: () => _pickPaper(context, ref),
               ),
             ]),
             const Eyebrow('Save your data', padding: _eyebrow),
@@ -497,60 +484,15 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
               ),
               LinkRow(
-                icon: BoardIcons.flag,
-                title: 'Report a problem',
-                said: 'Report a problem, opens the website\'s form in your browser. $privacyWarning',
-                subtitle: const PrivacyWarning(),
-                onTap: () => openLink(context, reportUrl(versionQuery(ref.read(appVersionProvider).value ?? pubspecVersion)), noBrowser),
+                icon: BoardIcons.info,
+                title: 'Help and about',
+                said: 'Help and about, opens a screen',
+                subtitle: small("How to use, report a problem, what's new"),
+                trailing: chevron(),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const HelpScreen())),
               ),
-              const MessageDeveloperRow(),
             ]),
-            const Eyebrow('About', padding: _eyebrow),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(gutter, 2, gutter, 14),
-              child: Row(spacing: 14, children: [
-                const BrandMark(size: 36),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    // Wrap: at big text the pill goes under the name instead of past the edge
-                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text('BubbleLibre', style: sheetText(17, weight: FontWeight.w800, color: p.ink).copyWith(letterSpacing: -0.17)),
-                      const BetaPill(),
-                    ]),
-                    // its own consumer: the version arriving must not rebuild the whole screen
-                    Consumer(builder: (context, ref, _) => small('Version ${ref.watch(appVersionProvider).value ?? pubspecVersion}')),
-                    Consumer(builder: (context, ref, _) => watchBeta(ref) ? Padding(padding: const EdgeInsets.only(top: 6), child: small(betaNote)) : const SizedBox.shrink()),
-                  ]),
-                ),
-              ]),
-            ),
-            RuledList(rows: [
-              LinkRow(
-                icon: BoardIcons.sparkle,
-                title: "What's new",
-                said: "What's new, what changed in each version",
-                subtitle: small('What changed in each version'),
-                trailing: BoardIcons.chevronRight(size: 18, color: p.muted),
-                onTap: () async {
-                  final sections = parseChangelog(await rootBundle.loadString('assets/CHANGELOG.md'));
-                  if (context.mounted && sections.isNotEmpty) await showWhatsNew(context, sections, title: "What's new");
-                },
-              ),
-              for (final (icon, name, line, url) in [
-                (BoardIcons.book, 'How to use', 'Make, print, scan and check a quiz', guideUrl),
-                (BoardIcons.info, 'About BubbleLibre', 'What it does and who makes it', aboutUrl),
-                (BoardIcons.shield, 'Privacy', 'What the app keeps, and where', privacyUrl),
-                (BoardIcons.globe, 'Website', 'bubblelibre.vercel.app', websiteUrl),
-              ])
-                LinkRow(icon: icon, title: name, said: '$name, opens in your browser', subtitle: small(line), onTap: () => openLink(context, url, noBrowser)),
-            ]),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 18),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-                BoardIcons.lock(size: 16, color: p.muted),
-                Expanded(child: small('These open in your browser. The app itself never goes online.')),
-              ]),
-            ),
+            const SizedBox(height: 24),
           ]);
         },
         ),
@@ -561,7 +503,6 @@ class SettingsScreen extends ConsumerWidget {
 
 const _eyebrow = EdgeInsets.fromLTRB(gutter, 24, gutter, 8);
 
-/// Light, Dark or System: a soft pill with 48 high choices, 14/700 with an icon.
 /// Describes, once when Settings opens, the folders picked by an older build and stores the answer;
 /// Settings itself only reads prefs, so a slow provider or a save in flight never holds it up.
 class _DescribeOnce extends ConsumerStatefulWidget {
@@ -596,36 +537,38 @@ class _DescribeOnceState extends ConsumerState<_DescribeOnce> {
   Widget build(BuildContext context) => widget.child;
 }
 
-class _Appearance extends StatelessWidget {
-  const _Appearance({required this.current, required this.onPick});
-  final ThemeMode current;
-  final ValueChanged<ThemeMode> onPick;
+/// One of a few: a soft pill with 48 high choices, 14/700, each a value, its label and perhaps an icon.
+class _Choices<T> extends StatelessWidget {
+  const _Choices(this.options, {required this.current, required this.onPick});
+  final List<(T, String, BoardIcon?)> options;
+  final T current;
+  final ValueChanged<T> onPick;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final options = [(ThemeMode.light, 'Light', BoardIcons.sun), (ThemeMode.dark, 'Dark', BoardIcons.moon), (ThemeMode.system, 'System', BoardIcons.halfCircle)];
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: ShapeDecoration(color: p.soft, shape: const StadiumBorder()),
       child: Row(spacing: 4, children: [
-        for (final (mode, label, icon) in options)
+        for (final (value, label, icon) in options)
           Expanded(
             child: Semantics(
               inMutuallyExclusiveGroup: true,
-              checked: mode == current,
+              checked: value == current,
               button: true,
+              label: label,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => onPick(mode),
+                onTap: () => onPick(value),
                 child: Container(
                   height: 48,
                   alignment: Alignment.center,
-                  decoration: ShapeDecoration(color: mode == current ? p.ink : null, shape: const StadiumBorder()),
+                  decoration: ShapeDecoration(color: value == current ? p.ink : null, shape: const StadiumBorder()),
                   child: ExcludeSemantics(
                     child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                      icon(size: 18, color: mode == current ? p.paper : p.ink),
-                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: sheetText(14, weight: FontWeight.w700, color: mode == current ? p.paper : p.ink)))),
+                      if (icon != null) icon(size: 18, color: value == current ? p.paper : p.ink),
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: sheetText(14, weight: FontWeight.w700, color: value == current ? p.paper : p.ink)))),
                     ]),
                   ),
                 ),
