@@ -163,12 +163,12 @@ class ItemAnalysisScreen extends ConsumerWidget {
     final question = ConstrainedBox(constraints: const BoxConstraints(minWidth: 40), child: Text(f.question, softWrap: false, style: sheetText(17, weight: FontWeight.w800, color: p.ink)));
     // 26, or as tall as the letter at larger text
     final side = max(26.0, MediaQuery.textScalerOf(context).scale(13) * 1.3 + 8);
+    // round for one letter; it grows for "A, B, C" or "A or C"
     final circle = Container(
-      width: side,
-      height: side,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
-      child: Text(f.answer, style: sheetText(13, weight: FontWeight.w800, color: p.paper)),
+      constraints: BoxConstraints(minWidth: side, minHeight: side),
+      padding: EdgeInsets.symmetric(horizontal: f.answer.length > 1 ? 8 : 0),
+      decoration: BoxDecoration(color: p.ink, borderRadius: BorderRadius.circular(side / 2)),
+      child: Center(widthFactor: 1, heightFactor: 1, child: Text(f.answer, softWrap: false, style: sheetText(13, weight: FontWeight.w800, color: p.paper))),
     );
     final said = wrong == null ? null : Text(wrong, style: sheetText(12, color: p.muted));
     final score = ConstrainedBox(constraints: const BoxConstraints(minWidth: 52), child: Text('${f.right}/${f.total}', softWrap: false, textAlign: TextAlign.end, style: sheetText(16, weight: FontWeight.w800, color: color)));

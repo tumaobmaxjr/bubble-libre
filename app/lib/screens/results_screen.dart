@@ -20,6 +20,7 @@ import '../widgets/ruled.dart';
 import 'check_screen.dart';
 import 'class_dashboard/students_tab.dart' show numWidth;
 import 'key_screen.dart';
+import 'scan_screen.dart';
 import 'student_sheet_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
@@ -56,10 +57,13 @@ typedef _Listed = ({String? name, String id, num? score, Widget row});
 
 /// The class's gradebook for one quiz, and Export.
 class ResultsScreen extends ConsumerStatefulWidget {
-  const ResultsScreen({super.key, required this.quizId, required this.classListId});
+  const ResultsScreen({super.key, required this.quizId, required this.classListId, this.overScanner = false});
 
   final int quizId;
   final int classListId;
+
+  /// Opened from the scanner: Back returns to it, so there is no Scan button. Two never open the camera.
+  final bool overScanner;
 
   @override
   ConsumerState<ResultsScreen> createState() => _ResultsScreenState();
@@ -277,21 +281,32 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                           ),
                       ]);
                     }),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
+                      child: Row(spacing: 8, children: [
+                        BoardIcons.shield(size: 16, color: p.muted),
+                        Expanded(
+                          child: Text('Exports show names and IDs. Staff only.',
+                              semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
+                              style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+                        ),
+                      ]),
+                    ),
                   ]),
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: p.hairline),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 20),
-                child: Row(spacing: 8, children: [
-                  BoardIcons.shield(size: 16, color: p.muted),
-                  Expanded(
-                    child: Text('Exports show names and IDs. Staff only.',
-                        semanticsLabel: 'Exports include full student names and IDs. Share them only with school staff.',
-                        style: sheetText(13, color: p.muted).copyWith(height: 1.4)),
+              if (!widget.overScanner)
+                Container(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+                  padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                    icon: BoardIcons.scan(size: 24, color: context.scanGlyph, stroke: 2.2),
+                    label: const Text('Scan'),
+                    onPressed: () => Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => ScanScreen(quizId: widget.quizId, classListId: widget.classListId))),
                   ),
-                ]),
-              ),
+                ),
             ]),
           ),
         );

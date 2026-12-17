@@ -7,6 +7,7 @@ import 'package:bubblelibre/sheet/pdf.dart';
 import 'package:bubblelibre/sheet/template.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
+import 'package:bubblelibre/widgets/zoom_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,27 +48,32 @@ final _info = SheetInfo(date: DateTime(2026, 1, 7), classes: const [('Kamagong',
 
 void main() {
   late List<Uint8List> asked;
+  late List<double> dpis;
   Future<Uint8List> Function(Uint8List) raster = (_) async => _png;
 
   setUp(() {
     clearSheetPreviewCache();
     asked = [];
+    dpis = [];
     raster = (pdf) async => _png;
   });
 
   Future<ValueNotifier<(Map<String, dynamic>, SheetInfo)>> pump(WidgetTester tester, {Brightness brightness = Brightness.light, SheetInfo info = const SheetInfo()}) async {
     final form = ValueNotifier((_spec(), info));
     await tester.pumpWidget(ProviderScope(
-      overrides: [sheetRasterProvider.overrideWithValue((pdf) {
+      overrides: [sheetRasterProvider.overrideWithValue((pdf, {double dpi = 96}) {
         asked.add(pdf);
+        dpis.add(dpi);
         return raster(pdf);
       })],
       child: MaterialApp(
         theme: bubbleLibreTheme(brightness),
         home: Scaffold(
-          body: ValueListenableBuilder(
-            valueListenable: form,
-            builder: (_, v, _) => SheetPreview(specKey: jsonEncode(v.$1), template: () => _template(v.$1), info: v.$2),
+          body: SingleChildScrollView(
+            child: ValueListenableBuilder(
+              valueListenable: form,
+              builder: (_, v, _) => SheetPreview(specKey: jsonEncode(v.$1), template: () => _template(v.$1), info: v.$2),
+            ),
           ),
         ),
       ),
@@ -124,16 +130,53 @@ void main() {
     await tester.pump(const Duration(hours: 2)); // let the pending timer finish
   });
 
-  testWidgets('says so when the sheet cannot be shown', (tester) async {
+  testWidgets('a tap opens the same sheet full screen, sharper', (tester) async {
+    await pump(tester);
+    expect(find.byType(ZoomScreen), findsNothing);
+
+    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.pump();
+    await tester.tap(find.text('Tap to zoom in'));
+    await _settle(tester);
+    expect(find.byType(ZoomScreen), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(dpis, [96, greaterThanOrEqualTo(200)]);
+    expect(asked.last, asked.first); // the very page of the thumbnail
+    final big = tester.getSize(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)));
+    expect(big.width / big.height, closeTo(210 / 297, .01), reason: 'the sheet keeps its shape');
+    expect(big.height, greaterThan(400));
+    expect(find.bySemanticsLabel('Preview of the sheet'), findsOneWidget);
+
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.byType(ZoomScreen), findsNothing);
+  });
+
+  testWidgets('enlarged, a sharper page that fails keeps the one there', (tester) async {
+    await pump(tester);
+    raster = (_) async => throw Exception('out of memory');
+    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.pump();
+    await tester.tap(find.text('Tap to zoom in'));
+    await _settle(tester);
+    expect(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('says so when the sheet cannot be shown, and does not open', (tester) async {
     raster = (_) async => throw Exception('no renderer');
     await pump(tester);
+    expect(find.text('Tap to zoom in'), findsNothing);
+    await tester.tap(find.byType(SheetPreview));
+    await _settle(tester);
+    expect(find.byType(ZoomScreen), findsNothing);
     expect(find.text("Can't show the preview"), findsOneWidget);
     expect(find.byType(Image), findsNothing);
   });
 
   testWidgets('says so when the form has no sheet yet', (tester) async {
     await tester.pumpWidget(ProviderScope(
-      overrides: [sheetRasterProvider.overrideWithValue((pdf) async => _png)],
+      overrides: [sheetRasterProvider.overrideWithValue((pdf, {double dpi = 96}) async => _png)],
       child: MaterialApp(theme: bubbleLibreTheme(Brightness.light), home: Scaffold(body: SheetPreview(specKey: 'bad', template: () => _template({..._spec(), 'sections': [{'type': 'options', 'options': 4, 'count': 0}]})))),
     ));
     await _settle(tester);

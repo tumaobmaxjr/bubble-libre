@@ -175,6 +175,13 @@ void main() {
     });
   }
 
+  testWidgets('golden: Import guide with a problem', (tester) async {
+    await pumpScreen(tester, testDb(tester),
+        const ImportGuideScreen(problem: 'This is an old .xls file. Open it in Excel, choose Save As, pick .xlsx, and try again.'), height: 844, width: 390);
+    await expectLater(find.byType(ImportGuideScreen), matchesGoldenFile('goldens/import_guide_problem.png'));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline)); // the contrast check misreads its muted lines, see above
+  });
+
   testWidgets('golden: Import guide and Import check', (tester) async {
     final db = testDb(tester);
     await pumpScreen(tester, db, const ImportGuideScreen(), height: 844, width: 390);

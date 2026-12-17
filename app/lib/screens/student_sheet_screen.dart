@@ -18,6 +18,7 @@ import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/remove_sheet_dialog.dart';
 import '../widgets/status_pill.dart';
+import '../widgets/zoom_screen.dart';
 import '../widgets/type_score_sheet.dart';
 import 'check_screen.dart';
 import 'scan_screen.dart';
@@ -120,7 +121,8 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         final byId = {for (final q in grade?.questions ?? <QuestionScore>[]) q.questionId: q};
         final scored = [for (final q in template.questions) if (byId[q.id] case final r? when r.maxPoints > 0) (q, r)];
         final right = scored.where((e) => !e.$2.needsReview && e.$2.points >= e.$2.maxPoints).length;
-        final wrong = scored.where((e) => !e.$2.needsReview && e.$2.points < e.$2.maxPoints).length;
+        final partly = scored.where((e) => !e.$2.needsReview && _partly(e.$2)).length;
+        final wrong = scored.where((e) => !e.$2.needsReview && e.$2.points <= 0).length;
         final student = s.student;
         return Scaffold(
           appBar: AppBar(actions: [
@@ -166,6 +168,12 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                       ),
                     ),
                   if (grade != null && s.typedScore == null) _strip(context, right, wrong, s.toCheck, s.percent == null ? null : s.percent! >= pass ? Status.passed : Status.below),
+                  if (partly > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
+                      child: Text('$partly partly right.${s.score == null ? '' : ' ${fmtNum(s.score!)} of ${fmtNum(grade!.maxScore)} points.'}',
+                          style: sheetText(14, color: p.muted)),
+                    ),
                   if (student == null) _unmatched(context, s),
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
@@ -271,7 +279,10 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
   Widget _photoCard(BuildContext context, SheetView s, Uint8List? photo) {
     final p = context.palette;
     final when = 'Scanned ${scannedLabel(s.row.createdAt)}';
-    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhotoScreen(name: lastFirst(s.name), photo: photo!)));
+    void view() => Navigator.push(context, MaterialPageRoute(builder: (_) => ZoomScreen(
+            title: lastFirst(s.name),
+            image: Image.memory(photo!, semanticLabel: 'Photo of the sheet', errorBuilder: _noPhoto),
+          )));
     ButtonStyle pill() => OutlinedButton.styleFrom(
           minimumSize: const Size(48, 36),
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -324,6 +335,9 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       ]),
     );
   }
+
+  /// Some of the points, not all: a select-all scored by its letters.
+  static bool _partly(QuestionScore r) => r.points > 0 && r.points < r.maxPoints;
 
   /// Right, wrong, and what is left to check; once nothing is, the [result].
   Widget _strip(BuildContext context, int right, int wrong, int toCheck, Status? result) {
@@ -427,13 +441,15 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         ]),
       );
     }
-    final read = flagMarks(f, q).toSet();
+    // a select-all's clear letters come with the first tap on an unclear one, as on the Check screen
+    final clear = [if (multi && f.suggestion is List) for (final l in f.suggestion as List) '$l'];
+    final read = {...flagMarks(f, q), ...clear};
     final held = _held[q.id];
     final blank = _held.containsKey(q.id) && held == null;
     bool picked(String l) => held is List ? held.contains(l) : held == l;
     void tap(String l) => setState(() {
           if (multi) {
-            final list = [...(held as List? ?? const [])];
+            final list = [if (_held.containsKey(q.id)) ...?(held as List?) else for (final x in clear) if (x != l) x];
             list.contains(l) ? list.remove(l) : list.add(l);
             if (list.isEmpty) {
               _held.remove(q.id); // nothing picked is not an answer
@@ -497,7 +513,8 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
       // A check shows the marks the engine saw ("B+C"), not its guess.
       final flag = open[q.id];
       final given = flag != null ? flagMarks(flag, q).join('+') : resp is List ? resp.join('+') : '${resp ?? ''}';
-      final ok = r.points >= r.maxPoints;
+      final ok = r.points >= r.maxPoints, partly = _partly(r);
+      final tone = partly ? p.ink : p.red;
       final scale = MediaQuery.textScalerOf(context);
       final side = scale.scale(26);
       // A pill that is round for one letter and grows for "A+B+C" or a number, never cut off.
@@ -508,14 +525,14 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         decoration: BoxDecoration(
           color: r.needsReview ? p.needsYou : ok ? p.ink : null,
           borderRadius: BorderRadius.circular(side / 2),
-          border: r.needsReview || ok ? null : Border.all(color: p.red, width: 2),
+          border: r.needsReview || ok ? null : Border.all(color: tone, width: 2),
         ),
         child: Text(given.isEmpty ? (r.needsReview ? '?' : '–') : given,
-            maxLines: 1, softWrap: false, style: sheetText(13, weight: FontWeight.w800, color: r.needsReview ? p.onNeedsYou : ok ? p.paper : p.red)),
+            maxLines: 1, softWrap: false, style: sheetText(13, weight: FontWeight.w800, color: r.needsReview ? p.onNeedsYou : ok ? p.paper : tone)),
       );
       return Semantics(
         container: true,
-        label: 'Question ${q.label}: ${r.needsReview ? 'to check' : ok ? 'right' : 'wrong'}',
+        label: 'Question ${q.label}: ${r.needsReview ? 'to check' : ok ? 'right' : partly ? 'partly right, ${fmtNum(r.points)} of ${r.maxPoints == 1 ? '1 point' : '${fmtNum(r.maxPoints)} points'}' : 'wrong'}',
         child: Container(
           constraints: const BoxConstraints(minHeight: 38),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
@@ -532,8 +549,8 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                 BoardIcons.check(size: 15, color: p.ink, stroke: 2.4)
               else
                 Flexible(
-                  child: Text('key ${keyAnswer(quiz.keyJson, r.questionId)}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w700, color: p.red)),
+                  child: Text('${partly ? '${fmtNum(r.points)} of ${fmtNum(r.maxPoints)}\n' : ''}key ${keyAnswer(quiz.keyJson, r.questionId)}',
+                      maxLines: partly ? 2 : 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w700, color: tone)),
                 ),
             ]),
           ),
@@ -584,21 +601,4 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
 
   /// A photo that cannot be decoded shows nothing, like a sheet without one.
   static Widget _noPhoto(BuildContext _, Object _, StackTrace? _) => const SizedBox.shrink();
-}
-
-/// The sheet's photo, full screen: pinch to zoom in on a mark.
-class _PhotoScreen extends StatelessWidget {
-  const _PhotoScreen({required this.name, required this.photo});
-
-  final String name;
-  final Uint8List photo;
-
-  @override
-  Widget build(BuildContext context) => TitledPage(
-        title: name,
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Image.memory(photo, semanticLabel: 'Photo of the sheet', errorBuilder: _StudentSheetScreenState._noPhoto),
-        ),
-      );
 }

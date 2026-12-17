@@ -7,7 +7,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/theme.dart';
-import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage;
+import 'package:bubblelibre/widgets/quiz_form.dart' show FieldWithLabel, FormPage, QuizForm;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +27,7 @@ Future<void> loadBundledFont() async {
 
 /// A real page for the sheet preview (pdftoppm of a 20-question sheet): the real renderer needs the phone's PDF engine,
 /// which flutter test has not got.
-Future<Uint8List> fakeSheetRaster(Uint8List pdf) async => File('test/screens/assets/sheet_page.png').readAsBytes();
+Future<Uint8List> fakeSheetRaster(Uint8List pdf, {double dpi = 96}) async => File('test/screens/assets/sheet_page.png').readAsBytes();
 
 /// A PDF's trailer carries a random document ID: two calls for the same sheet differ only there.
 String withoutId(List<int> pdf) => latin1.decode(pdf).replaceAll(RegExp(r'/ID\s*\[[^\]]*\]'), '');
@@ -49,7 +49,7 @@ Future<void> pumpScreen(WidgetTester tester, AppDb db, Widget screen,
   await tester.pumpWidget(ProviderScope(
     overrides: [
       dbProvider.overrideWithValue(db),
-      sheetRasterProvider.overrideWithValue(raster),
+      sheetRasterProvider.overrideWithValue((pdf, {double dpi = 96}) => raster(pdf)),
       if (version != null) appVersionProvider.overrideWith((ref) async => version),
       ...overrides,
     ],
@@ -65,6 +65,68 @@ Future<void> settle(WidgetTester tester) async {
     await tester.pump();
   }
   await tester.pumpAndSettle();
+}
+
+/// The ID digits in Quiz settings, when they are [n].
+Finder digitsShown(int n) => find.descendant(of: find.ancestor(of: find.text('Student ID digits'), matching: find.byType(Row)).first, matching: find.text('$n'));
+
+/// New and Edit quiz: whether the class [id] is on the quiz.
+bool classPicked(WidgetTester tester, int id) => tester.widget<QuizForm>(find.byType(QuizForm)).values.classIds.contains(id);
+
+/// New and Edit quiz: opens the list of classes, taps [name] there and closes it.
+Future<void> tapClass(WidgetTester tester, String name) async {
+  await closeQuizSettings(tester);
+  final field = find.byKey(const ValueKey('classes-field'));
+  await tester.ensureVisible(field);
+  await tester.pump();
+  await tester.tap(field);
+  await settle(tester);
+  final row = find.descendant(of: find.byType(BottomSheet), matching: find.text(name));
+  await tester.ensureVisible(row);
+  await tester.pump();
+  await tester.tap(row);
+  await settle(tester);
+  await tester.tap(find.text('Done').last);
+  await settle(tester);
+}
+
+/// New and Edit quiz: opens the Quiz settings sheet (Change ›) unless it is open already.
+Future<void> openQuizSettings(WidgetTester tester) async {
+  if (find.text('Quiz settings').evaluate().isNotEmpty) return;
+  await tester.ensureVisible(find.text('Change ›'));
+  await tester.pump();
+  await tester.tap(find.text('Change ›'));
+  await settle(tester);
+}
+
+/// New and Edit quiz: closes the Quiz settings sheet if it is open.
+Future<void> closeQuizSettings(WidgetTester tester) async {
+  if (find.text('Quiz settings').evaluate().isEmpty) return;
+  await tester.tap(find.text('Done').last);
+  await settle(tester);
+}
+
+/// New and Edit quiz: taps [text] wherever it is now. A field of Quiz settings opens the sheet; a field of the form
+/// under an open sheet closes it first.
+Future<void> tapQuizText(WidgetTester tester, String text) async {
+  final open = find.text('Quiz settings').evaluate().isNotEmpty;
+  final inSheet = find.descendant(of: find.byType(BottomSheet), matching: find.text(text)).evaluate().isNotEmpty;
+  if (open && !inSheet) {
+    await closeQuizSettings(tester);
+  } else if (!open && find.text(text).hitTestable().evaluate().isEmpty) {
+    await openQuizSettings(tester);
+  }
+  await tester.pump();
+  await tester.tap(find.text(text).last);
+  await settle(tester);
+}
+
+/// New and Edit quiz: closes the Quiz settings sheet if it is open, then taps the footer button [label].
+Future<void> tapFooter(WidgetTester tester, String label) async {
+  await closeQuizSettings(tester);
+  await tester.pump(); // a name typed just now reaches the footer first
+  await tester.tap(find.text(label).last);
+  await settle(tester);
 }
 
 /// [settle] without waiting for animations to end: for a progress dialog, which never settles.

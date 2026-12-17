@@ -3,9 +3,35 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.0 - 2026-12-17
+
+### Added
+
+- Select all that apply: turn it on for a section when you make a quiz, and students shade every right letter. Choose
+  one of four ways to score it. How to score explains each one, with examples.
+- Points for each question: set them for the whole quiz, for a section, or for one question on the answer key.
+- More than one right answer: pick two or more letters on a choose-one question, and any of them is right. Tap a picked
+  letter again to drop it.
+- A question left with no answer gives everyone the point. Save key asks first.
+- Changing the points or how a question scores re-scores the sheets you already scanned. There is nothing to print again.
+
+### Changed
+
+- New quiz takes fewer taps. Pick classes and add sections on one screen, and the rest starts as it was on your last
+  quiz. Edit quiz works the same way.
+- Import Excel opens your files at once. "What should the file look like?" has the guide and a blank template, and it
+  opens by itself if a file can't be read.
+- Scan and Results are one tap apart.
+- Settings is shorter. How to use, Report a problem, What's new and the links are now in Help and about.
+- Restore shows each backup's file name, when it was saved, and if it is on the phone or in the cloud.
+- Tap the preview of a sheet to see it full screen and zoom in.
+- Removing a section asks first.
+- If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the
+  questions and layout.
+
 ## 1.0.0 - 2026-12-13
 
-The first version on Google Play.
+The first version that is not a test build.
 
 ### Added
 

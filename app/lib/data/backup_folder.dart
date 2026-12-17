@@ -33,6 +33,12 @@ class BackupFolder {
   Future<List<String>> list(String uri, String sub) async =>
       (await _call<List<Object?>>('list', {'uri': uri, 'sub': sub, 'name': ''}) ?? const []).cast<String>();
 
+  /// The files of [list], each with when it was last saved; null when the folder doesn't say.
+  Future<Map<String, DateTime?>> listTimes(String uri, String sub) async => {
+        for (final MapEntry(:key, :value) in (await _call<Map<Object?, Object?>>('listTimes', {'uri': uri, 'sub': sub, 'name': ''}) ?? const {}).entries)
+          key! as String: value == null ? null : DateTime.fromMillisecondsSinceEpoch(value as int),
+      };
+
   Future<void> delete(String uri, String sub, String name) => _call<void>('delete', {'uri': uri, 'sub': sub, 'name': name});
 
   Future<void> copyOut(String uri, String sub, String name, String destPath) =>

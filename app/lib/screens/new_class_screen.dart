@@ -141,6 +141,11 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
         if (mounted) _openClass(id);
       });
 
+  void _importNew() => FormPage.reveal(_formContext) ? null : _importExcel();
+
+  void _importInto(ClassList list, List<StudentReport> reports) =>
+      importIntoClass(context, ref.read(dbProvider), list.id, [for (final r in reports) r.student]);
+
   /// A field's label: 14/700 muted, with an optional icon. A problem shows in the field's border and the reason under it.
   Widget _label(String text, {BoardIcon? icon, double bottom = 6}) {
     final color = context.palette.muted;
@@ -173,10 +178,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
                 padding: const EdgeInsets.only(top: 8, bottom: 6),
                 child: Row(spacing: 10, children: [
                   _studentButton(BoardIcons.plus, 'Add student', () => showPaperSheet(context, (_) => AddStudentSheet(classListId: list.id)), height: 48),
-                  _studentButton(BoardIcons.export, 'Import Excel',
-                      () => importIntoClass(this.context, ref.read(dbProvider), list.id, [for (final r in reports) r.student]), height: 48),
+                  _studentButton(BoardIcons.export, 'Import Excel', () => _importInto(list, reports), height: 48),
                 ]),
               ),
+              ImportGuideLink(onChoose: () => _importInto(list, reports)),
               SearchField(key: const ValueKey('student-search'), hint: 'Name or ID', label: 'Find a student by name or ID', height: 40, onChanged: (v) => setState(() => _query = v)),
               Container(
                 margin: const EdgeInsets.only(top: 6),
@@ -453,9 +458,10 @@ class _NewClassScreenState extends ConsumerState<NewClassScreen> {
             'Students',
             Row(spacing: 10, children: [
               // they make the class too, so they show what is wrong as Create does
-              _studentButton(BoardIcons.export, 'Import Excel', () => FormPage.reveal(_formContext) ? null : _importExcel()),
+              _studentButton(BoardIcons.export, 'Import Excel', _importNew),
               _studentButton(BoardIcons.pencil, 'Type names', () => FormPage.reveal(_formContext) ? null : _typeNames()),
             ]),
+            after: ImportGuideLink(onChoose: _importNew),
           ),
       ],
     );

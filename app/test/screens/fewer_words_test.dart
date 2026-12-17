@@ -1,7 +1,6 @@
 import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
-import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +11,13 @@ Finder _name() => find.byKey(const ValueKey('quiz-name'));
 Finder _note() => find.byKey(const ValueKey('quiz-instructions'));
 const _noFit = "100 won't fit: A to E fits up to 78 on A4. Pick fewer choices or a custom number.";
 
+/// Taps [text]; with Quiz settings open, closes it first when [text] is on the form under it.
 Future<void> _tap(WidgetTester tester, String text) async {
+  if (find.text('Quiz settings').evaluate().isNotEmpty &&
+      find.descendant(of: find.byType(BottomSheet), matching: find.text(text)).evaluate().isEmpty) {
+    await tester.tap(find.text('Done').last);
+    await settle(tester);
+  }
   await tester.tap(find.text(text).last);
   await settle(tester);
 }
@@ -34,63 +39,51 @@ void main() {
 
   testWidgets('the labels, the placeholder, the pass helper and the key lines are the short ones', (tester) async {
     await _open(tester);
-    for (final label in ['Quiz name', 'Questions', 'Choices', 'Pass mark', 'Classes', 'Answer key', 'More options']) {
+    for (final label in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    final tops = [for (final l in ['Quiz name', 'Questions', 'Choices', 'Pass mark', 'Classes']) tester.getTopLeft(find.text(l)).dy];
+    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.text(l)).dy];
     expect(tops, [...tops]..sort(), reason: 'the board\'s order');
     expect(find.text('For example, Math Quiz 4'), findsOneWidget);
+    await openQuizSettings(tester);
+    for (final label in ['Pass mark', 'Answer key']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
     expect(find.text('14 of 20 to pass'), findsOneWidget);
-    expect(find.text('Mix question types'), findsNothing); // inside More options
-    await _tap(tester, 'Answer key');
     for (final line in ['Tap each right answer', 'Fill in one sheet, then scan it', 'Add it before you scan']) {
       expect(find.text(line), findsOneWidget, reason: line);
     }
   });
 
-  testWidgets('the footer names no class, the one class, or how many', (tester) async {
-    await _open(tester, classes: ['Grade 8 Malunggay', 'Grade 8 Narra']);
-    expect(find.text('20 questions · no class yet · 1 per A4 page'), findsOneWidget);
-    await _tap(tester, 'Classes');
-    await _tap(tester, 'Grade 8 Malunggay');
-    expect(find.text('20 questions · Grade 8 Malunggay · 1 per A4 page'), findsOneWidget);
-    await _tap(tester, 'Grade 8 Narra');
-    expect(find.text('20 questions · 2 classes · 1 per A4 page'), findsOneWidget);
+  testWidgets('a tap on a class in the list picks it and another drops it', (tester) async {
+    await _open(tester, classes: ['Grade 8 Malunggay', 'Grade 8 Narra', 'Grade 8 Rizal']);
+    expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, false, false]);
+    await tapClass(tester, 'Grade 8 Narra');
+    expect([for (final id in [1, 2, 3]) classPicked(tester, id)], [false, true, false]);
+    await tapClass(tester, 'Grade 8 Narra');
+    expect(classPicked(tester, 2), isFalse);
   });
 
-  testWidgets('the footer and the closed More options follow the sheets per page', (tester) async {
+  testWidgets('the settings line says the pass mark and how the key goes in', (tester) async {
     await _open(tester);
-    expect(find.text('Wed, Nov 11 · 6 ID digits · 1 per page'), findsOneWidget);
-    await _tap(tester, 'More options');
-    await _tap(tester, 'cut in half');
-    expect(find.text('20 questions · no class yet · 2 per A4 page'), findsOneWidget);
-    await _tap(tester, 'More options');
-    expect(find.text('Wed, Nov 11 · 6 ID digits · 2 per page'), findsOneWidget);
+    expect(find.text('Pass 70% · Key: type it in'), findsOneWidget);
   });
 
-  testWidgets('More options holds the rare settings in order, with Mix question types last', (tester) async {
+  testWidgets('Quiz settings holds the rare settings in order', (tester) async {
     await _open(tester, height: 2200);
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     expect(find.text('Columns on the sheet'), findsOneWidget);
     expect(find.text('Prints on every sheet'), findsOneWidget);
-    expect(find.text('Different choices in one quiz'), findsOneWidget);
     final tops = [
-      for (final t in ['Student ID digits', 'Date', 'Sheets per A4 page', 'Instructions', 'Mix question types']) tester.getTopLeft(find.text(t)).dy,
+      for (final t in ['Pass mark', 'Answer key', 'Student ID digits', 'Date', 'Sheets per A4 page', 'Points each', 'Instructions']) tester.getTopLeft(find.text(t)).dy,
     ];
     expect(tops, [...tops]..sort());
-    await _tap(tester, 'Mix question types');
-    expect(find.byType(SectionsEditorScreen), findsOneWidget);
-    await _tap(tester, 'Add a section');
-    await _tap(tester, 'Use these sections');
-    expect(find.text('Mix question types'), findsNothing); // the sections row in the main list stands for it
-    expect(find.text('Edit sections'), findsOneWidget);
   });
 
   testWidgets('on Letter the control is named for Letter', (tester) async {
     await _open(tester, paper: 'letter');
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     expect(find.text('Sheets per Letter page'), findsOneWidget);
-    expect(find.text('20 questions · no class yet · 1 per Letter page'), findsOneWidget);
   });
 
   testWidgets('a greyed count keeps the count and says why until the next change', (tester) async {
@@ -102,7 +95,6 @@ void main() {
     expect(find.text(_noFit), findsOneWidget);
     expect(tester.widget<Text>(find.text(_noFit)).style?.color, Palette.light.muted);
     expect(tester.getSemantics(find.text(_noFit)).flagsCollection.isLiveRegion, isTrue);
-    expect(find.text('20 questions · no class yet · 1 per A4 page'), findsOneWidget);
     await tester.enterText(_name(), 'Quiz');
     await settle(tester);
     expect(find.text(_noFit), findsNothing);
@@ -110,6 +102,7 @@ void main() {
     await _tap(tester, '20'); // the count already chosen
     expect(find.text(_noFit), findsNothing);
     await _tap(tester, '100');
+    await openQuizSettings(tester); // the pass mark lives there
     await _tap(tester, '80%');
     expect(find.text(_noFit), findsNothing);
     await _tap(tester, '70%'); // back to how it was: the line stays gone
@@ -119,7 +112,8 @@ void main() {
 
   testWidgets('an invalid pass mark shows its reason, never an old count or the helper', (tester) async {
     await _open(tester);
-    await _tap(tester, 'Custom'); // the pass mark's: the last one
+    await openQuizSettings(tester); // the pass mark lives there
+    await _tap(tester, 'Custom'); // the pass mark's
     expect(find.text('14 of 20 to pass\nAny number from 1 to 100'), findsOneWidget);
     for (final bad in ['0', '', '101']) {
       await tester.enterText(find.byKey(const ValueKey('custom-pass')), bad);
@@ -130,10 +124,10 @@ void main() {
     }
   });
 
-  testWidgets('a note too long for 2 per page: red counter, the line, and More options opens on the tap', (tester) async {
+  testWidgets('a note too long for 2 per page: red counter, the line, and Quiz settings opens on Create quiz', (tester) async {
     final db = await _open(tester);
     await tester.enterText(_name(), 'Quiz');
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     await tester.enterText(_note(), 'x' * 84);
     await settle(tester);
     expect(tester.widget<Text>(find.text('84 / 160')).style?.color, Palette.light.muted);
@@ -141,20 +135,20 @@ void main() {
     const line = 'Shorten it to 60 characters to fit 2 per page.';
     expect(find.text(line), findsOneWidget);
     expect(tester.widget<Text>(find.text('84 / 60')).style?.color, Palette.light.red);
-    await _tap(tester, 'More options');
-    expect(_note(), findsNothing);
-    await _tap(tester, 'Save draft');
-    expect(find.text(line), findsOneWidget);
+    await tapFooter(tester, 'Create quiz'); // closes the sheet; the problem opens it again
+    expect(find.text('Quiz settings'), findsOneWidget);
+    expect(find.text(line), findsWidgets);
     expect(await tester.runAsync(db.allQuizzes), isEmpty);
   });
 
   testWidgets('a quiz laid out beside the ID has the two-line note: 60 characters, said with its question count', (tester) async {
     await _open(tester);
     await tester.enterText(_name(), 'Quiz');
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     await tester.enterText(_note(), 'x' * 85); // the field stops growing past its limit, so type first
     await settle(tester);
     await _tap(tester, '100');
+    await openQuizSettings(tester); // the note lives there
     expect(tester.widget<Text>(find.text('85 / 60')).style?.color, Palette.light.red);
     expect(find.text('Shorten it to 60 characters to fit 100 questions.'), findsOneWidget);
     expect(saveBlocked(tester), isTrue);
@@ -163,7 +157,7 @@ void main() {
   testWidgets('a note that passes the length but not the band says so; the same note at 50 questions is fine', (tester) async {
     await _open(tester);
     await tester.enterText(_name(), 'Quiz');
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     for (var i = 0; i < 6; i++) {
       await tester.tap(find.byTooltip('More ID digits')); // 12 digits leave the least room beside the ID block
       await settle(tester);
@@ -174,6 +168,7 @@ void main() {
     expect(find.textContaining("doesn't fit"), findsNothing);
     await _tap(tester, '100');
     await settle(tester);
+    await openQuizSettings(tester); // the note lives there
     expect(find.text("This note doesn't fit beside 100 questions. Shorten it, or use fewer questions."), findsOneWidget);
     expect(saveBlocked(tester), isTrue);
     await _tap(tester, '50');
@@ -189,7 +184,7 @@ void main() {
       return (await db.getQuiz(id))!;
     }))!;
     await pumpScreen(tester, db, NewQuizScreen(from: from), height: 1800);
-    await _tap(tester, 'More options');
+    await openQuizSettings(tester);
     expect(find.text('Shorten it to 160 characters.'), findsOneWidget);
     expect(tester.widget<Text>(find.text('170 / 160')).style?.color, Palette.light.red);
     expect(saveBlocked(tester), isTrue);
@@ -207,7 +202,7 @@ void main() {
     testWidgets('new_quiz_why$suffix', (tester) async {
       await _open(tester, brightness: brightness);
       await tester.enterText(_name(), 'Math Quiz 4');
-      await _tap(tester, 'More options');
+      await openQuizSettings(tester);
       await tester.enterText(_note(), 'Choose the best answer. Show your solutions on the back page, and write your section.');
       await _tap(tester, 'cut in half');
       await tester.testTextInput.receiveAction(TextInputAction.done);

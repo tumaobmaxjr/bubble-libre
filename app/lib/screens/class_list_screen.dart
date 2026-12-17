@@ -65,7 +65,7 @@ Future<void> importIntoClass(BuildContext context, AppDb db, int classListId, Li
 /// From this many students on, an import shows that it is working.
 const _bigList = 100;
 
-/// Adds the students of [list] to the class and says what it did with every row. An [existing] ID is not added twice;
+/// Adds the students of [list] to the class. When every row went in, a message that goes away says so; else a dialog lists the rows to look at. An [existing] ID is not added twice;
 /// a removed student's ID brings them back.
 Future<void> importStudents(BuildContext context, AppDb db, int classListId, List<Student> existing, ParsedList list) async {
   final (:students, :problems) = list;
@@ -100,6 +100,10 @@ Future<void> importStudents(BuildContext context, AppDb db, int classListId, Lis
   }
   already.addAll(problems.duplicates);
   if (!context.mounted) return;
+  if (added > 0 && already.isEmpty && problems.isEmpty && !short) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported ${plural(added, 'student')}')));
+    return;
+  }
   await showImportResult(context, added: added, already: already, problems: problems, shortIdsThan: short ? digits : null);
 }
 
@@ -120,7 +124,7 @@ Future<void> showImportResult(BuildContext context, {int added = 0, List<String>
             for (final row in problems.badIds) Text('ID in row $row is not all digits'),
             for (final row in problems.noNames) Text('No name in row $row'),
             for (final e in problems.unreadable.entries) Text('Row ${e.key}: ${e.value}'),
-            if (already.isEmpty && problems.isEmpty) Text(added == 0 ? 'The file has no students in it.' : 'Every row was imported.'),
+            if (added == 0 && already.isEmpty && problems.isEmpty) const Text('The file has no students in it.'),
           ],
         ),
         actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],

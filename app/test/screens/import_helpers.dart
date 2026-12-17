@@ -17,15 +17,8 @@ Override pickedCsv(String? csv) =>
 /// The file picker answering with these bytes.
 Override pickedFile(String name, Uint8List bytes) => pickListProvider.overrideWithValue(() async => (name: name, bytes: bytes));
 
-/// On the guide: choose the file and wait for the check screen (a workbook is read on another thread).
-Future<void> chooseFile(WidgetTester tester) async {
-  await tester.tap(find.text('Choose Excel file'));
-  await settle(tester);
-}
-
-/// On the guide: choose the file, then tap the "Add N students" button.
-Future<void> chooseAndAdd(WidgetTester tester) async {
-  await chooseFile(tester);
+/// On Check your list: tap the "Add N students" button.
+Future<void> addChecked(WidgetTester tester) async {
   await tester.tap(find.textContaining(RegExp(r'^Add \d+ students?$')));
   await settle(tester);
 }

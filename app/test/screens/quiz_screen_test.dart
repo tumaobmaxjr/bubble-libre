@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -298,7 +299,7 @@ void main() {
 
         if (screen == 'Edit quiz') {
           await pump(EditQuizScreen(quizId: id));
-          await tester.tap(find.text('More options')); // the sheet shows under Sheets per A4 page
+          // the sheet preview is on the form, under the summary card
           await tester.pump(const Duration(milliseconds: 350));
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
           await tester.pump();
@@ -312,19 +313,85 @@ void main() {
       });
     }
 
-    for (final (what, printer) in [
-      ('returns false', (Uint8List pdf, String name) async => false),
-      ('throws', (Uint8List pdf, String name) async => throw Exception('no printer')),
-    ]) {
-      testWidgets('a print that $what still locks the quiz: the sheet may have reached a printer', (tester) async {
-        final db = testDb(tester);
-        final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
-        await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
-        await tester.tap(find.byTooltip('Print answer sheets'));
-        await settle(tester);
+    /// Prints a quiz whose print dialog ends as [printer] does; returns whether it is locked after [answer].
+    Future<bool> lockedAfter(WidgetTester tester, Future<bool> Function(Uint8List, String) printer, {bool before = false, String? answer, bool dismiss = false}) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      if (before) await tester.runAsync(() => db.markPrinted(id));
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [printPdfProvider.overrideWithValue(printer)]);
+      await tester.tap(find.byTooltip('Print answer sheets'));
+      await settle(tester);
+      final asks = answer != null || dismiss;
+      expect(find.text('Did any sheets print?'), asks ? findsOneWidget : findsNothing);
+      if (asks) {
+        // locked while the question is open: the app may be closed here
         expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
-      });
+        dismiss ? await tester.binding.handlePopRoute() : await tester.tap(find.text(answer!));
+        await settle(tester);
+        expect(find.text('Did any sheets print?'), findsNothing);
+      }
+      return (await tester.runAsync(() => db.getQuiz(id)))!.printedAt != null;
     }
+
+    Future<bool> cancelled(Uint8List pdf, String name) async => false;
+
+    testWidgets('a first print that is cancelled asks if any sheets printed: No unlocks', (tester) async {
+      expect(await lockedAfter(tester, cancelled, answer: 'No'), isFalse);
+    });
+
+    testWidgets('a cancelled first print stays locked on Yes: some sheets are out there', (tester) async {
+      expect(await lockedAfter(tester, cancelled, answer: 'Yes'), isTrue);
+    });
+
+    testWidgets('a cancelled first print stays locked when the question is closed unanswered', (tester) async {
+      expect(await lockedAfter(tester, cancelled, dismiss: true), isTrue);
+    });
+
+    testWidgets('a cancelled print of a quiz printed before asks nothing and stays locked', (tester) async {
+      expect(await lockedAfter(tester, cancelled, before: true), isTrue);
+    });
+
+    testWidgets('No after a later print does not unlock: those sheets are out there', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      final stuck = Completer<bool>();
+      var prints = 0;
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) => ++prints == 1 ? stuck.future : Future.value(true)),
+      ]);
+      await tester.tap(find.byTooltip('Print answer sheets')); // waits for a printer that is off
+      await settle(tester);
+      await tester.tap(find.byTooltip('Print answer sheets')); // this one comes out
+      await settle(tester);
+      expect(prints, 2);
+      stuck.complete(false); // the first job is cancelled from the notification
+      await settle(tester);
+      if (find.text('No').evaluate().isNotEmpty) {
+        await tester.tap(find.text('No'));
+        await settle(tester);
+      }
+      expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
+    });
+
+    testWidgets('two quick taps on Print print once', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
+      var prints = 0;
+      await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: [
+        printPdfProvider.overrideWithValue((pdf, name) async => ++prints > 0),
+      ]);
+      await tester.tap(find.byTooltip('Print answer sheets'));
+      await tester.tap(find.byTooltip('Print answer sheets')); // while the sheets of the first tap are being made
+      await settle(tester);
+      expect(prints, 1);
+      await tester.tap(find.byTooltip('Print answer sheets')); // and it is free again afterwards
+      await settle(tester);
+      expect(prints, 2);
+    });
+
+    testWidgets('a print that throws still locks the quiz: the sheet may have reached a printer', (tester) async {
+      expect(await lockedAfter(tester, (_, _) async => throw Exception('no printer')), isTrue);
+    });
 
     testWidgets('the key comes before scanning', (tester) async {
       final db = testDb(tester);
@@ -538,10 +605,9 @@ void main() {
       expect(tester.widget<TextField>(find.byKey(const ValueKey('quiz-name'))).controller!.text, 'Stats (copy)');
       expect((await tester.runAsync<List<Quiz>>(db.allQuizzes))!.map((q) => q.id), [id]);
 
-      await _tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz'); // the key is copied, so Create quiz prints it (Save draft is gone)
       final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
       expect(copy.name, 'Stats (copy)');
-      expect(copy.printedAt, isNull);
       expect(copy.keyJson, isNotNull); // the key comes with it
       expect(await tester.runAsync(() => db.sheetsFor(copy.id)), isEmpty);
       expect(await tester.runAsync(() => db.sheetsFor(id)), hasLength(1));
@@ -554,7 +620,7 @@ void main() {
       await _options(tester);
       await _tap(tester, 'Duplicate');
       await _tap(tester, 'T / F');
-      await _tap(tester, 'Save draft');
+      await tapFooter(tester, 'Create quiz');
       final copy = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!.singleWhere((q) => q.id != id);
       expect(templateOf(copy).question('q1').answerType, 'true_false');
       expect(copy.keyJson, isNull); // a key for A to D would mark every True / False answer wrong
@@ -732,10 +798,12 @@ void main() {
 
     await _options(tester);
     await _tap(tester, 'Edit quiz');
-    await _tap(tester, 'Custom');
+    await openQuizSettings(tester); // the pass mark lives there
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Custom')));
+    await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('custom-pass')), '75');
     await settle(tester);
-    await _tap(tester, 'Save changes');
+    await tapFooter(tester, 'Save changes');
     await _tap(tester, 'Save and re-score');
 
     await _tapRow(tester, 'Malunggay');

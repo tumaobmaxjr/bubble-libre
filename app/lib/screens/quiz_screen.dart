@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../data/tries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,19 +29,46 @@ import 'scan_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
 
+/// The newest print of each quiz: a job can wait at the printer for minutes while the quiz is printed again.
+final _newestPrint = <int, Object>{};
+
+/// Quizzes whose PDF is being made now.
+final _making = <int>{};
+
 /// Prints the sheet; a failed print is said on [messenger].
-Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz) async {
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
+  final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
+  if (!_making.add(quiz.id)) return; // a second tap while the sheets are made
+  final job = _newestPrint[quiz.id] = Object();
   try {
-    final db = ref.read(dbProvider);
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
     final pdf = await sheetPdf(templateOf(quiz),
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
+    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-    await ref.read(dbProvider).markPrinted(quiz.id);
-    await ref.read(printPdfProvider)(pdf, quiz.name);
+    await db.markPrinted(quiz.id);
+    _making.remove(quiz.id);
+    final done = await print(pdf, quiz.name);
+    bool newest() => identical(_newestPrint[quiz.id], job);
+    if (done || !first || !newest() || !navigator.mounted) return;
+    // a job stopped halfway is "cancelled" too: only the teacher knows if paper came out
+    final none = await showDialog<bool>(
+      context: navigator.context,
+      builder: (context) => AlertDialog(
+        title: const Text('Did any sheets print?'),
+        content: Text('If no sheet of ${quiz.name} printed, you can still change its questions and layout.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('No')),
+          FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Yes')),
+        ],
+      ),
+    );
+    if (none == true && newest()) await db.unmarkPrinted(quiz.id);
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
+  } finally {
+    _making.remove(quiz.id);
   }
 }
 
@@ -57,7 +85,7 @@ class QuizScreen extends ConsumerStatefulWidget {
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
-  void _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz);
+  void _print(Quiz quiz) => printQuiz(ref, ScaffoldMessenger.of(context), quiz, navigator: Navigator.of(context));
 
   /// The copy exists only once its New quiz form is saved.
   void _duplicate(Quiz quiz) => _open(NewQuizScreen(from: quiz));

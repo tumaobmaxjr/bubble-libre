@@ -71,6 +71,25 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('an answer of several letters is on one line, inside its pill', (tester) async {
+    final db = testDb(tester);
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'multi_select', 'options': 4, 'count': 1}], key: {
+      'questions': {'q1': {'answer': ['A', 'B', 'C', 'D']}}
+    });
+    final list = (await tester.runAsync(() async {
+      final l = await db.addClassList('P');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'S1');
+      await db.addSheet(quizId: quiz, classListId: l, studentRowId: s, responsesJson: jsonEncode({'student_id': '1', 'q1': ['A']}), flagsJson: '[]', resolvedJson: '{}');
+      return l;
+    }))!;
+    await pumpScreen(tester, db, ItemAnalysisScreen(quizId: quiz, classListId: list), height: 900);
+    final text = find.text('A, B, C, D');
+    final pill = find.ancestor(of: text, matching: find.byType(Container)).first;
+    expect(tester.getSize(text).height, lessThan(26));
+    expect(tester.getSize(pill).width, greaterThan(tester.getSize(text).width));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('spread wrong answers say so', (tester) async {
     final handle = tester.ensureSemantics();
     final db = testDb(tester);

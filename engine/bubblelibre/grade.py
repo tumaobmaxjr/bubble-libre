@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-SCORING_RULES = ("exact", "partial", "tolerance", "per_position", "record_only")
+SCORING_RULES = ("exact", "partial", "tolerance", "per_position", "record_only",
+                 "any_of", "everyone", "partial_right", "partial_letters")
 
 
 @dataclass
@@ -70,8 +71,19 @@ def score_question(response: Any, k: dict) -> float:
     """Fraction of the question's points earned, in [0, 1]."""
     rule = k.get("scoring", "exact")
     answer = k.get("answer")
+    if rule == "everyone":  # a thrown-out item: full points, blank included
+        return 1.0
     if response is None or rule == "record_only":
         return 0.0
+    if rule == "any_of":
+        return float(response in answer)
+    if rule == "partial_right":
+        return len(set(response) & set(answer)) / len(set(answer))
+    if rule == "partial_letters":  # each letter judged: a right one shaded, a wrong one left blank
+        if not response:
+            return 0.0
+        chosen, correct, n = set(response), set(answer), int(k["options"])
+        return (len(chosen & correct) + n - len(chosen | correct)) / n
     if rule == "exact":
         if isinstance(answer, list):
             return float(sorted(response) == sorted(answer)) if isinstance(response, list) else 0.0
@@ -103,7 +115,7 @@ def grade(responses: dict[str, Any], key: dict, flagged: set[str] = frozenset())
         out.append(QuestionScore(qid, response, earned, pts, qid in flagged))
         total += earned
         maximum += pts
-        unchecked |= qid in flagged and rule != "record_only"
+        unchecked |= qid in flagged and rule not in ("record_only", "everyone")
     return Grade(None if unchecked else total, maximum, out)
 
 

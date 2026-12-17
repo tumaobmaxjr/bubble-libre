@@ -53,34 +53,36 @@ Future<void> _answerAll(WidgetTester tester, int n) async {
   await settle(tester);
 }
 
-FilledButton _saveAndPrint(WidgetTester tester) =>
-    tester.widget<FilledButton>(find.ancestor(of: find.text('Save and print'), matching: find.bySubtype<FilledButton>()));
 
 void main() {
   setUpAll(loadBundledFont);
 
-  testWidgets('the primary button follows the key method', (tester) async {
+  testWidgets('one Create quiz button; the card follows the key method', (tester) async {
     await _newQuiz(tester, []);
-    expect(find.text('Next: answer key'), findsOneWidget);
-    await _tap(tester, 'Answer key');
-    for (final method in ['Scan a key sheet', 'Set it later']) {
+    expect(find.text('Create quiz'), findsOneWidget);
+    expect(find.text('Pass 70% · Key: type it in'), findsOneWidget);
+    await openQuizSettings(tester);
+    for (final (method, line) in [('Scan a key sheet', 'Pass 70% · Key: scan a key sheet'), ('Set it later', 'Pass 70% · Key: set it later')]) {
       await _tap(tester, method);
-      expect(find.text('Create and print'), findsOneWidget, reason: method);
-      expect(find.text('Next: answer key'), findsNothing, reason: method);
+      expect(find.text(line), findsOneWidget, reason: method);
+      expect(find.text('Create quiz'), findsOneWidget, reason: method);
     }
   });
 
   testWidgets('Type it in now makes the quiz and opens the key unprinted; Save and print saves, prints once and lands on the quiz', (tester) async {
     final printed = <String>[];
     final db = await _newQuiz(tester, printed);
-    await _tap(tester, 'Next: answer key');
+    await tapFooter(tester, 'Create quiz');
     expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).thenPrint, isTrue);
     expect(find.text(_line), findsOneWidget);
     expect(find.text('Save key'), findsNothing);
     expect(find.text('Scan key sheet'), findsNothing); // nothing is printed yet, so there is no sheet to scan
     expect(printed, isEmpty);
     expect((await _only(tester, db)).printedAt, isNull);
-    expect(_saveAndPrint(tester).onPressed, isNull);
+    await _tap(tester, 'Save and print'); // blank questions: asked first, and Go back prints nothing
+    expect(find.text('20 questions have no answer. Everyone gets the point for them.'), findsOneWidget);
+    await _tap(tester, 'Go back');
+    expect(printed, isEmpty);
     await _answerAll(tester, 20);
     await _tap(tester, 'Save and print');
     expect(printed, ['Math Quiz 4']);
@@ -95,10 +97,12 @@ void main() {
   testWidgets('a cancelled print keeps the key', (tester) async {
     final printed = <String>[];
     final db = await _newQuiz(tester, printed, answer: false);
-    await _tap(tester, 'Next: answer key');
+    await tapFooter(tester, 'Create quiz');
     await _answerAll(tester, 20);
     await _tap(tester, 'Save and print');
     expect(printed, ['Math Quiz 4']);
+    await _tap(tester, 'No'); // no sheet came out: the quiz is free to change again
+    expect((await _only(tester, db)).printedAt, isNull);
     expect((await _only(tester, db)).keyJson, isNotNull);
     expect(find.byType(QuizScreen), findsOneWidget);
     expect(find.text(_snack), findsNothing);
@@ -107,7 +111,7 @@ void main() {
   testWidgets('back from the key without saving: the quiz stays with no key, unprinted, and a snack bar says so once', (tester) async {
     final printed = <String>[];
     final db = await _newQuiz(tester, printed);
-    await _tap(tester, 'Next: answer key');
+    await tapFooter(tester, 'Create quiz');
     await tester.pageBack();
     await settle(tester);
     expect(find.byType(QuizScreen), findsOneWidget);
@@ -136,9 +140,9 @@ void main() {
       engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
-    await _tap(tester, 'Answer key');
+    await openQuizSettings(tester);
     await _tap(tester, 'Scan a key sheet');
-    await _tap(tester, 'Create and print');
+    await tapFooter(tester, 'Create quiz');
     expect(printed, ['Math Quiz 4']);
     expect(find.text(_cardTitle), findsOneWidget);
     expect(find.text(_cardBody), findsOneWidget);
@@ -154,9 +158,9 @@ void main() {
 
   testWidgets('a camera that does not open says so, with no card over it', (tester) async {
     await _newQuiz(tester, [], overrides: [captureProvider.overrideWithValue(() async => throw Exception('no camera'))]);
-    await _tap(tester, 'Answer key');
+    await openQuizSettings(tester);
     await _tap(tester, 'Scan a key sheet');
-    await _tap(tester, 'Create and print');
+    await tapFooter(tester, 'Create quiz');
     expect(find.text("The camera didn't start. If another app is using it, close that app, then tap Try again."), findsOneWidget);
     expect(find.text(_cardTitle), findsNothing);
   });
@@ -173,9 +177,9 @@ void main() {
         return camera;
       }),
     ]);
-    await _tap(tester, 'Answer key');
+    await openQuizSettings(tester);
     await _tap(tester, 'Scan a key sheet');
-    await _tap(tester, 'Create and print');
+    await tapFooter(tester, 'Create quiz');
     expect(find.text('BubbleLibre needs the camera to scan sheets.'), findsOneWidget);
     expect(find.text(_cardTitle), findsNothing);
     tester.view.physicalSize = const Size(390, 672); // the board's phone; pumpScreen resets it at the end
@@ -190,9 +194,9 @@ void main() {
   testWidgets('Set it later prints and opens no key screen', (tester) async {
     final printed = <String>[];
     await _newQuiz(tester, printed);
-    await _tap(tester, 'Answer key');
+    await openQuizSettings(tester);
     await _tap(tester, 'Set it later');
-    await _tap(tester, 'Create and print');
+    await tapFooter(tester, 'Create quiz');
     expect(printed, ['Math Quiz 4']);
     expect(find.byType(QuizScreen), findsOneWidget);
     expect(find.byType(KeyScreen, skipOffstage: false), findsNothing);
@@ -214,10 +218,10 @@ void main() {
 
   testWidgets('key_scan_card', (tester) async {
     await _newQuiz(tester, [], overrides: [captureProvider.overrideWithValue(() async => FakeCaptureSource(Uint8List(0)))]);
-    await _tap(tester, 'Answer key');
+    await openQuizSettings(tester);
     await _tap(tester, 'Scan a key sheet');
     tester.view.physicalSize = const Size(390, 760);
-    await _tap(tester, 'Create and print');
+    await tapFooter(tester, 'Create quiz');
     await expectGuidelines(tester);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_scan_card.png'));
   });

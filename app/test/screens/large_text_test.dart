@@ -6,7 +6,6 @@ import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
-import 'package:bubblelibre/screens/sections_editor_screen.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/screens/student_report_screen.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
@@ -58,10 +57,7 @@ void main() {
           await tester.tap(find.text('Custom').first);
           await settle(tester);
           expectTextWhole(tester);
-          for (final box in ['Classes', 'Answer key', 'More options']) {
-            await tester.tap(find.text(box));
-            await settle(tester);
-          }
+          await openQuizSettings(tester); // classes, the key and the rest, in Quiz settings
           expectTextWhole(tester);
         }
       });
@@ -96,6 +92,11 @@ void main() {
         expect(find.text('System'), findsOneWidget);
         final system = tester.renderObject<RenderParagraph>(find.text('System'));
         expect(system.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(system.size.width + 0.5));
+        await pumpScreen(tester, db, const SettingsScreen(), height: height, width: 320);
+        await tester.scrollUntilVisible(find.text('Letter'), 200, scrollable: find.byType(Scrollable).first);
+        final paper = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Paper size'), matching: find.byType(RichText)));
+        expect(paper.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(paper.size.width + 0.5)); // no word is cut
+        expect(tester.takeException(), isNull);
       });
 
       testWidgets('Student report', (tester) async {
@@ -141,22 +142,13 @@ void main() {
         expectTextWhole(tester);
       });
 
-      testWidgets('Sections', (tester) async {
-        final db = testDb(tester);
-        await _open(tester, db, height, const SectionsEditorScreen(
-          heading: 'New quiz · Math Quiz 4',
-          base: {'paper': 'a4', 'student_id_digits': 6},
-          sections: [{'type': 'true_false', 'count': 10}, {...abcd, 'count': 20}],
-          passPercent: 70,
-        ));
-        expectTextWhole(tester);
-      });
-
       testWidgets('Answer key, past Q10', (tester) async {
         final db = testDb(tester);
         final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 12}, {'type': 'true_false', 'count': 2}]);
         await _open(tester, db, height, KeyScreen(quizId: id, start: KeyStart.typeIn));
-        if (height > 640) expect(find.text('Q10'), findsOneWidget);
+        expectTextWhole(tester);
+        await tester.scrollUntilVisible(find.text('Q10'), 300, scrollable: find.byType(Scrollable).first); // rows past Q10 too
+        await settle(tester);
         expectTextWhole(tester);
       });
 

@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/delete_quiz_sheet.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
+import '../widgets/item_scoring_sheet.dart' show pointsText;
 import '../widgets/quiz_form.dart';
 import '../widgets/save_changes_sheet.dart';
 import 'key_screen.dart';
@@ -64,6 +65,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     return values;
   }
 
+  static double _pointsOf(Map<String, dynamic> section) => (section['points'] as num?)?.toDouble() ?? 1;
+
   static const _printedNote = 'Changing this means printing new sheets.';
 
   /// Pops true once saved. Stays on the form if the write fails, with nothing half written.
@@ -76,7 +79,8 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final quiz = (await db.getQuiz(widget.quizId))!; // the key may have been set since this screen opened
       final n = (await db.sheetsFor(quiz.id)).length;
       final locked = AppDb.isLocked(quiz, scanned: n > 0);
-      final newQuestions = !sameSections(v.sections, _startSections);
+      final newQuestions = !sameLayout(v.sections, _startSections);
+      final scoring = !newQuestions && !sameSections(v.sections, _startSections); // points or how to score only: a re-score
       final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage;
       final copy = changed && locked;
       final lists = await db.allClassLists();
@@ -92,6 +96,15 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             note: copy
                 ? 'Applies to the new copy; the original keeps ${quiz.passPercent}%.'
                 : n == 1 ? 'Re-scores the sheet and refreshes its student summary.' : 'Re-scores the $n sheets and refreshes their student summaries.',
+            warn: false,
+            icon: BoardIcons.bars,
+          ),
+        if (scoring && n > 0)
+          (
+            title: _startSections.length == 1 && sameSections([{...v.sections.single}..remove('points')], [{..._startSections.single}..remove('points')])
+                ? 'Points each ${pointsText(_pointsOf(_startSections.single))} → ${pointsText(_pointsOf(v.sections.single))}'
+                : 'Points and scoring',
+            note: n == 1 ? 'Re-scores the sheet and refreshes its student summary.' : 'Re-scores the $n sheets and refreshes their student summaries.',
             warn: false,
             icon: BoardIcons.bars,
           ),
@@ -148,8 +161,11 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           await updateQuizSpec(db, quiz.id, v.spec);
           // Only the ID columns moved: the same questions, so the key still fits them.
           if (!newQuestions && quiz.keyJson != null) await db.setKey(quiz.id, quiz.keyJson!);
-        } else if (v.trimmedName != quiz.name || v.instructions.text.trim() != _startNote) {
-          await db.renameQuiz(quiz.id, v.trimmedName, instructions: v.instructions.text.trim()); // a note is not layout
+        } else {
+          if (scoring) await db.setSections(quiz.id, v.sections);
+          if (v.trimmedName != quiz.name || v.instructions.text.trim() != _startNote) {
+            await db.renameQuiz(quiz.id, v.trimmedName, instructions: v.instructions.text.trim()); // a note is not layout
+          }
         }
         await _writeOther(db, quiz.id, v);
         if (quiz.retakeOf == null) await _writeRule(db, quiz.id);
@@ -271,7 +287,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         return ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final changed = !sameSections(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
+            final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
             final classes = [
               for (final (c, longest) in d.lists)
                 () {
@@ -282,7 +298,6 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                     longestId: longest,
                     onQuiz: sheets > 0 || _startClasses.contains(c.id),
                     locked: sheets > 0,
-                    shownFirst: d.assigned.contains(c.id),
                   );
                 }(),
             ];
@@ -318,7 +333,6 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                 QuizForm(
                   values: v,
                   templateId: d.quiz.id,
-                  heading: 'Edit quiz · ${d.quiz.name}',
                   editing: true,
                   countNote: locked ? _printedNote : null,
                   countError: changed ? v.error : null,
