@@ -3,6 +3,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
 import 'package:bubblelibre/screens/new_quiz_screen.dart';
 import 'package:bubblelibre/theme.dart';
+import 'package:bubblelibre/widgets/quiz_form.dart' show sectionsLine;
 import 'package:bubblelibre/widgets/section_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 
 Finder _count(int section) => find.byKey(ValueKey('section-count-$section'));
+
+/// The switch's row.
+final _selectAll = find.text('Select all that apply');
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
@@ -219,19 +223,84 @@ void main() {
     }
   });
 
-  testWidgets('a type the form does not offer is kept and read-only, but its points and scoring change', (tester) async {
-    const old = {'type': 'multi_select', 'options': 5, 'count': 5};
+  testWidgets('a type the form does not offer is kept and read-only, but its points change', (tester) async {
+    const old = {'type': 'ordinal_scale', 'options': 5, 'count': 5};
     final now = await _cards(tester, [old, {...abcd, 'count': 3}]);
-    expect(find.text('Select all that apply'), findsWidgets);
+    expect(find.text('Rating scale'), findsWidgets);
     expect(find.byTooltip('Remove section 1'), findsNothing);
     expect(find.byTooltip('More questions in section 1'), findsNothing);
     expect(_count(0), findsNothing);
     expect(find.text('Questions 6 to 8'), findsOneWidget);
+    expect(_selectAll, findsOneWidget); // section 2's
+    await _tap(tester, find.byTooltip('More points in section 1'));
+    expect(now(), [{...old, 'points': 1.5}, {...abcd, 'count': 3}]);
+  });
+
+  testWidgets('Select all that apply: off at first; on, it keeps the rest and shows How to score', (tester) async {
+    const section = {'type': 'options', 'options': 5, 'count': 5, 'points': 2};
+    final now = await _cards(tester, [section, {'type': 'true_false', 'count': 3}]);
+    expect(_selectAll, findsOneWidget); // T / F has one answer: no switch
+    expect(find.text('How to score'), findsNothing);
+
+    await _tap(tester, _selectAll);
+    expect(now().first, {...section, 'type': 'multi_select'});
     expect(find.text('How to score'), findsOneWidget);
+    expect(find.text('All or nothing'), findsOneWidget);
     await _tap(tester, find.text('All or nothing'));
     await _tap(tester, find.text('Count each right answer').last);
-    expect(now(), [{...old, 'scoring': 'partial_right'}, {...abcd, 'count': 3}]);
+    expect(now().first, {...section, 'type': 'multi_select', 'scoring': 'partial_right'});
+
+    await _tap(tester, find.text('A to C').first); // other letters: still select-all
+    expect(now().first, {...section, 'type': 'multi_select', 'options': 3, 'scoring': 'partial_right'});
+    expect(find.byTooltip('Remove section 1'), findsOneWidget);
+
+    await _tap(tester, _selectAll);
+    expect(now().first, {...section, 'options': 3});
+    expect(find.text('How to score'), findsNothing);
+
+    await _tap(tester, _selectAll);
+    await _tap(tester, find.text('T / F').first);
+    expect(now().first, {'type': 'true_false', 'count': 5, 'points': 2});
   });
+
+  testWidgets('a quiz of one section has the switch too, and is made and described as select-all', (tester) async {
+    final db = testDb(tester);
+    await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
+    await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'All of them');
+    await settle(tester);
+    await _tap(tester, _selectAll);
+    expect(find.text('How to score'), findsOneWidget);
+    expect(find.byTooltip('Remove section 1'), findsNothing); // still the one-section form
+    await _tap(tester, find.text('50'));
+    await _tap(tester, find.text('A to E'));
+    await tapFooter(tester, 'Create quiz');
+    final quiz = (await tester.runAsync(db.allQuizzes))!.single;
+    expect(specOf(quiz)!['sections'], [{'type': 'multi_select', 'options': 5, 'count': 50}]);
+    expect([for (final q in templateOf(quiz).questions) if (q.answerType == 'multi_select') q.id], hasLength(50));
+  });
+
+  testWidgets('the switch says its name and state to a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _cards(tester, [{...abcd, 'count': 5}]);
+    expect(tester.getSemantics(_selectAll), isSemantics(hasToggledState: true, isToggled: false, hasTapAction: true, label: 'Select all that apply\nStudents shade every right letter.'));
+    handle.dispose();
+  });
+
+  test('a section is described with its letters', () {
+    expect(sectionsLine([{'type': 'multi_select', 'options': 4, 'count': 10}, {...abcd, 'count': 20}]), '10 Select all, A to D + 20 A to D');
+  });
+
+  for (final b in Brightness.values) {
+    testWidgets('golden: a select-all section, ${b.name}', (tester) async {
+      final db = testDb(tester);
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 1500, brightness: b);
+      await _tap(tester, find.text('Add section'));
+      await _tap(tester, _selectAll.last);
+      await settleImages(tester);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/new_quiz_select_all${b == Brightness.dark ? '_dark' : ''}.png'));
+    });
+  }
 
   testWidgets('each section has its own Points each', (tester) async {
     final now = await _cards(tester, [{...abcd, 'count': 5}, {'type': 'true_false', 'count': 5}]);

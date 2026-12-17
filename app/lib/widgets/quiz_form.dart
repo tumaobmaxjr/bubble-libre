@@ -40,11 +40,14 @@ int questionsIn(Map<String, dynamic> section) =>
 
 int totalQuestions(List<Map<String, dynamic>> sections) => sections.fold(0, (n, s) => n + questionsIn(s));
 
-/// "True / False", "A to D", or an old section type's name.
+/// "True / False", "A to D", "Select all, A to D", or an old section type's name.
 String sectionLabel(Map<String, dynamic> s) => switch ((s['type'], s['options'])) {
       ('options', 3) => 'A to C',
       ('options', 4) => 'A to D',
       ('options', 5) => 'A to E',
+      ('multi_select', 3) => 'Select all, A to C',
+      ('multi_select', 4) => 'Select all, A to D',
+      ('multi_select', 5) => 'Select all, A to E',
       (final type, _) => _oldTypes[type] ?? '$type',
     };
 
@@ -177,12 +180,7 @@ class QuizFormValues extends ChangeNotifier {
   }
 
   /// One section of a type the count and choices fields can show.
-  bool get simple =>
-      _sections.length == 1 &&
-      switch ((_sections.single['type'], _sections.single['options'])) {
-        ('true_false', _) || ('options', 3 || 4 || 5) => true,
-        _ => false,
-      };
+  bool get simple => _sections.length == 1 && isFormSection(_sections.single);
 
   int get count => _sections.single['count'] as int? ?? 0;
 
@@ -1057,7 +1055,12 @@ class _QuizFormState extends State<QuizForm> {
   /// The quiz's sections, each on a card, and the button that adds one.
   Widget _sections(Palette p) => Column(key: _v._countKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_v.simple)
-          SectionCard(title: 'Section 1', children: [_choices(), const SizedBox(height: 12), _count(p)])
+          SectionCard(title: 'Section 1', children: [
+            _choices(),
+            const SizedBox(height: 12),
+            _count(p),
+            SelectAllField(section: _v.sections.single, onChanged: (s) => _v.sections = [s]),
+          ])
         else ...[
           SectionCards(sections: _v.sections, onChanged: _setSections),
           Padding(

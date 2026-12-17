@@ -11,6 +11,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
   question has its points beside it: tap them to change.
 - On the answer key, tap a picked letter again to drop it. Pick two or more letters on a choose-one question and
   any of them is right. A question left with no answer gives everyone the point, and Save key asks first.
+- A section can be Select all that apply: turn it on when you make the quiz, and students shade every right letter.
 - Select-all questions have four ways to score: All or nothing, Count each right answer, Right answers minus wrong
   ones, and Each letter right or wrong.
 - Changing points or how a question scores re-scores the sheets already scanned, with no new sheets to print.
