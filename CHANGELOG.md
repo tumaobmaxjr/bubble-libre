@@ -3,40 +3,35 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.1.0 - 2026-12-17
 
 ### Added
 
-- Points each, for the whole quiz in Quiz settings or for each section on its card. On the answer key, every
-  question has its points beside it: tap them to change.
-- On the answer key, tap a picked letter again to drop it. Pick two or more letters on a choose-one question and
-  any of them is right. A question left with no answer gives everyone the point, and Save key asks first.
-- A section can be Select all that apply: turn it on when you make the quiz, and students shade every right letter.
-- Select-all questions have four ways to score: All or nothing, Count each right answer, Right answers minus wrong
-  ones, and Each letter right or wrong. How to score says what each one means, with examples.
-- Changing points or how a question scores re-scores the sheets already scanned, with no new sheets to print.
+- Select all that apply: turn it on for a section when you make a quiz, and students shade every right letter. Choose
+  one of four ways to score it. How to score explains each one, with examples.
+- Points for each question: set them for the whole quiz, for a section, or for one question on the answer key.
+- More than one right answer: pick two or more letters on a choose-one question, and any of them is right. Tap a picked
+  letter again to drop it.
+- A question left with no answer gives everyone the point. Save key asks first.
+- Changing the points or how a question scores re-scores the sheets you already scanned. There is nothing to print again.
 
 ### Changed
 
-- Making a quiz takes fewer taps. Classes and sections are on New quiz itself: pick classes from one list that scrolls,
-  tap Add section to mix question types. Pass mark, answer key, date and paper are behind Change, and start as they were on your last
-  quiz. One Create quiz button makes it. Edit quiz works the same way.
-- Importing a class takes fewer taps. Import Excel opens your files at once, and the class opens when you tap Add. What the
-  file needs, with a blank template, is behind "What should the file look like?" under the button, and shows by itself
-  when a file can't be read. A slow file shows "Opening file…" while you wait.
-- The scanner has a Results button beside the shutter, and Results has a Scan button, so you go from one to the other in
-  one tap.
-- Settings is shorter. How to use, Report a problem, What's new and the links are together in Help and about, and Paper
-  size changes with one tap.
-- The list of backups in Restore shows each file's name, when it was saved, and if it is on the phone or in the cloud.
-- Tap the preview of the sheet to see the page full screen and zoom in.
-- Add section stands out, and removing a section is red and asks first.
+- New quiz takes fewer taps. Pick classes and add sections on one screen, and the rest starts as it was on your last
+  quiz. Edit quiz works the same way.
+- Import Excel opens your files at once. "What should the file look like?" has the guide and a blank template, and it
+  opens by itself if a file can't be read.
+- Scan and Results are one tap apart.
+- Settings is shorter. How to use, Report a problem, What's new and the links are now in Help and about.
+- Restore shows each backup's file name, when it was saved, and if it is on the phone or in the cloud.
+- Tap the preview of a sheet to see it full screen and zoom in.
+- Removing a section asks first.
 - If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the
   questions and layout.
 
 ## 1.0.0 - 2026-12-13
 
-The first version on Google Play.
+The first version that is not a test build.
 
 ### Added
 
