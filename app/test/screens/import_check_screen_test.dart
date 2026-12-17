@@ -248,6 +248,23 @@ void main() {
       await waitFor(tester, find.text('Add 1 student'));
     });
 
+    testWidgets('a file that is slow to open says so, and the class cannot be closed meanwhile', (tester) async {
+      final answer = Completer<PickedFile?>();
+      final db = testDb(tester);
+      final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickListProvider.overrideWithValue(() => answer.future)]);
+      await tester.tap(find.text('Import Excel'));
+      await waitFor(tester, find.text('Opening file…')); // it spins, so nothing settles
+      await tester.tap(find.byTooltip('Close'), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 1));
+      answer.complete(good);
+      await waitFor(tester, find.text('Add 1 student'));
+      expect(find.text('Opening file…'), findsNothing);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.text('Edit class'), findsOneWidget);
+    });
+
     testWidgets('two quick taps open one file picker', (tester) async {
       var opened = 0;
       final answer = Completer<PickedFile?>();
@@ -260,9 +277,10 @@ void main() {
         }),
       ]);
       await tester.tap(find.text('Import Excel'));
-      await settle(tester);
-      await tester.tap(find.text('Import Excel'));
-      await settle(tester);
+      await tester.tap(find.text('Import Excel'), warnIfMissed: false);
+      await waitFor(tester, find.text('Opening file…'));
+      await tester.tap(find.text('Import Excel'), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 1));
       expect(opened, 1);
       answer.complete(null);
       await settle(tester);

@@ -297,26 +297,12 @@ class _CameraPaneState extends State<CameraPane> {
                           alignment: Alignment.centerLeft,
                           child: widget.onPickPhoto == null
                               ? null
-                              : Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                                  IconButton(
-                                    tooltip: 'Scan a photo from your phone',
-                                    style: IconButton.styleFrom(
-                                      fixedSize: const Size(56, 56),
-                                      backgroundColor: Colors.white.withValues(alpha: .14),
-                                      disabledBackgroundColor: Colors.white.withValues(alpha: .06),
-                                      side: BorderSide(color: Colors.white.withValues(alpha: widget.busy ? .2 : .5), width: 1.5),
-                                    ),
-                                    color: Colors.white,
-                                    disabledColor: Colors.white38,
-                                    icon: BoardIcons.image(size: 26, stroke: 2.2),
-                                    onPressed: widget.busy ? null : widget.onPickPhoto,
-                                  ),
-                                  // the tooltip already names the button for a screen reader
-                                  ExcludeSemantics(
-                                    child: Text('Photos',
-                                        style: sheetText(12, weight: FontWeight.w700, color: widget.busy ? Colors.white38 : Colors.white70)),
-                                  ),
-                                ]),
+                              : CameraButton(
+                                  icon: BoardIcons.image,
+                                  label: 'Photos',
+                                  tooltip: 'Scan a photo from your phone',
+                                  onPressed: widget.busy ? null : widget.onPickPhoto,
+                                ),
                         ),
                       ),
                       Semantics(
@@ -638,4 +624,37 @@ class _FrozenState extends State<_Frozen> {
             ),
         ]),
       );
+}
+
+/// A round button beside the shutter with its name under it. Dim while [onPressed] is null.
+class CameraButton extends StatelessWidget {
+  const CameraButton({super.key, required this.icon, required this.label, required this.tooltip, required this.onPressed});
+
+  final BoardIcon icon;
+  final String label, tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final off = onPressed == null;
+    return Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+      IconButton(
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          fixedSize: const Size(56, 56),
+          backgroundColor: Colors.white.withValues(alpha: .14),
+          disabledBackgroundColor: Colors.white.withValues(alpha: .06),
+          side: BorderSide(color: Colors.white.withValues(alpha: off ? .2 : .5), width: 1.5),
+        ),
+        color: Colors.white,
+        disabledColor: Colors.white38,
+        icon: icon(size: 26, stroke: 2.2),
+        onPressed: onPressed,
+      ),
+      // the tooltip already names the button for a screen reader
+      ExcludeSemantics(
+        child: Text(label, style: sheetText(12, weight: FontWeight.w700, color: off ? Colors.white38 : Colors.white70)),
+      ),
+    ]);
+  }
 }

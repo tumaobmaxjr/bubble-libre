@@ -22,7 +22,11 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
   quiz. One Create quiz button makes it. Edit quiz works the same way.
 - Importing a class takes fewer taps. Import Excel opens your files at once, and the class opens when you tap Add. What the
   file needs, with a blank template, is behind "What should the file look like?" under the button, and shows by itself
-  when a file can't be read.
+  when a file can't be read. A slow file shows "Opening file…" while you wait.
+- The scanner has a Results button beside the shutter, and Results has a Scan button, so you go from one to the other in
+  one tap.
+- Settings is shorter. How to use, Report a problem, What's new and the links are together in Help and about, and Paper
+  size changes with one tap.
 - Tap the preview of the sheet to see the page full screen and zoom in.
 - Add section stands out, and removing a section is red and asks first.
 - If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the

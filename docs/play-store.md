@@ -46,7 +46,7 @@ downloads and testers through the closed test (2026-12-10), our own key for Play
 > • No account, no ads, no trackers.
 > • Copies go only to the folders you pick: a folder on your phone, a cloud folder such as Google Drive, or both.
 >
-> BubbleLibre is free and made by one developer, Max. Questions and problems: the Report a problem link in Settings.
+> BubbleLibre is free and made by one developer, Max. Questions and problems: the Report a problem link in Settings, under Help and about.
 
 **Graphics needed:**
 - App icon 512×512 PNG: from `app/assets/brand/` (the plain icon, not the BETA one).
@@ -87,7 +87,7 @@ Why this is true (keep it true):
   taps them, through Android's own folder picker or share menu. Play counts user-initiated transfers by the system as
   not collected by the app.
 - The camera is used on the phone only; photos never leave the app except inside a backup the teacher makes.
-- Links in Settings (help, privacy, Report a problem) open the phone's browser; the app itself never goes online.
+- Links in Settings, under Help and about (how to use, privacy, Report a problem) open the phone's browser; the app itself never goes online.
 
 If a future version adds anything that sends data (crash reports, sync with sign-in), this form must change first.
 

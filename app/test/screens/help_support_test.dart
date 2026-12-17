@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bubblelibre/app_version.dart';
+import 'package:bubblelibre/screens/help_screen.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
 import 'package:bubblelibre/open_link.dart';
 import 'package:bubblelibre/screens/support_screen.dart';
@@ -60,6 +61,9 @@ void main() {
   Future<void> pumpSettings(WidgetTester tester, {List<Override>? overrides, double height = 2000, Brightness brightness = Brightness.light}) =>
       pumpScreen(tester, testDb(tester), const SettingsScreen(), height: height, overrides: overrides ?? faked, brightness: brightness, version: null);
 
+  Future<void> pumpHelp(WidgetTester tester, {List<Override>? overrides, double height = 1400}) =>
+      pumpScreen(tester, testDb(tester), const HelpScreen(), height: height, overrides: overrides ?? faked, version: null);
+
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
     await tester.pump();
@@ -70,10 +74,22 @@ void main() {
   /// The Settings row, not the About eyebrow or the Privacy one above it.
   Finder row(String said) => find.bySemanticsLabel(said);
 
-  testWidgets('the foot of Settings: Save your data, More ways, Help and support, About', (tester) async {
+  /// The texts of [order] are on the screen, each under the one before.
+  void expectOrder(WidgetTester tester, List<String> order) {
+    var above = 0.0;
+    for (final text in order) {
+      final found = find.text(text);
+      expect(found, findsWidgets, reason: text);
+      final y = tester.getTopLeft(found.last).dy;
+      expect(y, greaterThan(above), reason: text);
+      above = y;
+    }
+  }
+
+  testWidgets('the foot of Settings: Save your data, More ways, Help and support, and no row that moved', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpSettings(tester, height: 2200);
-    final order = [
+    expectOrder(tester, [
       'SAVE YOUR DATA',
       'On this phone',
       'Not set. Tap to pick a folder.',
@@ -89,6 +105,26 @@ void main() {
       'HELP AND SUPPORT',
       'Support BubbleLibre',
       'Buy me a coffee',
+      'Help and about',
+      "How to use, report a problem, what's new",
+    ]);
+    expect(row('Support BubbleLibre, opens a screen'), findsOneWidget);
+    for (final (_, said, _, _) in rows) {
+      expect(row(said), findsNothing, reason: said);
+    }
+    await tap(tester, find.text('Help and about'));
+    expect(find.byType(HelpScreen), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('Help and about: help first, then the app and its links', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpHelp(tester);
+    expectOrder(tester, [
+      'Help and about',
+      'How to use',
+      'Make, print, scan and check a quiz',
       'Report a problem',
       'Message the developer',
       'ABOUT',
@@ -96,35 +132,39 @@ void main() {
       'Version 1.2.0 (14)',
       "What's new",
       'What changed in each version',
-      'How to use',
-      'Make, print, scan and check a quiz',
       'About BubbleLibre',
       'What it does and who makes it',
       'What the app keeps, and where',
       'Website',
       'bubblelibre.vercel.app',
       'These open in your browser. The app itself never goes online.',
-    ];
-    var above = 0.0;
-    for (final text in order) {
-      final found = find.text(text);
-      expect(found, findsWidgets, reason: text);
-      final y = tester.getTopLeft(found.last).dy;
-      expect(y, greaterThan(above), reason: text);
-      above = y;
-    }
+    ]);
     expect(find.text(warning), findsNWidgets(2));
     expect(find.text('Version 1.0'), findsNothing);
-    expect(row('Support BubbleLibre, opens a screen'), findsOneWidget);
     for (final (_, said, _, _) in rows) {
       expect(row(said), findsOneWidget, reason: said);
     }
     handle.dispose();
   });
 
+  for (final b in Brightness.values) {
+    testWidgets('golden: Help and about, ${b.name}', (tester) async {
+      await pumpScreen(tester, testDb(tester), const HelpScreen(), height: 1000, width: 390, overrides: faked, version: null, brightness: b);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(HelpScreen), matchesGoldenFile('goldens/help_screen${b == Brightness.dark ? '_dark' : ''}.png'));
+    });
+  }
+
+  testWidgets('Help and about at large text on a small phone does not overflow', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, testDb(tester), const HelpScreen(), height: 3000, width: 320, overrides: faked, version: null);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets("What's new opens the whole changelog in the app, newest first", (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpSettings(tester);
+    await pumpHelp(tester);
     launcher.opened.clear();
     await tap(tester, row("What's new, what changed in each version"));
     expect(launcher.opened, isEmpty);
@@ -138,7 +178,7 @@ void main() {
 
   testWidgets('each row opens exactly its URL, outside the app', (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpSettings(tester);
+    await pumpHelp(tester);
     for (final (title, said, url, _) in rows) {
       launcher.opened.clear();
       await tap(tester, row(said));
@@ -151,13 +191,13 @@ void main() {
   for (final (name, answer) in [('returns false', false as Object), ('throws', PlatformException(code: 'no') as Object)]) {
     testWidgets('a launch that $name shows the row\'s snack bar', (tester) async {
       final handle = tester.ensureSemantics();
-      await pumpSettings(tester);
+      await pumpHelp(tester);
       launcher.answer = answer;
       for (final (title, said, _, failed) in rows) {
         await tap(tester, row(said));
         expect(find.text(failed), findsOneWidget, reason: title);
         expect(tester.takeException(), isNull);
-        ScaffoldMessenger.of(tester.element(find.byType(SettingsScreen))).removeCurrentSnackBar();
+        ScaffoldMessenger.of(tester.element(find.byType(HelpScreen))).removeCurrentSnackBar();
         await tester.pump();
       }
       handle.dispose();
@@ -176,7 +216,7 @@ void main() {
   }
 
   testWidgets('Report a problem sends the pubspec version while the real one loads, and nothing else', (tester) async {
-    await pumpSettings(tester, overrides: [appVersionProvider.overrideWith((ref) => Future<String>.delayed(const Duration(days: 1), () => ''))]);
+    await pumpHelp(tester, overrides: [appVersionProvider.overrideWith((ref) => Future<String>.delayed(const Duration(days: 1), () => ''))]);
     await tap(tester, find.text('Report a problem'));
     final url = Uri.parse(launcher.opened.single.$1);
     final pubspec = RegExp(r'^version: (.+)$', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())![1]!;
@@ -189,14 +229,14 @@ void main() {
     const channel = MethodChannel('bubblelibre/app');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => call.method == 'version' ? '3.4.5 (67)' : null);
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-    await pumpSettings(tester, overrides: []);
+    await pumpHelp(tester, overrides: []);
     expect(find.text('Version 3.4.5 (67)'), findsOneWidget);
     await tap(tester, find.text('Report a problem'));
     expect(launcher.opened.single.$1, 'https://bubblelibre.vercel.app/contact?v=3.4.5%2B67');
 
     await tester.pumpWidget(const SizedBox());
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => throw PlatformException(code: 'none'));
-    await pumpSettings(tester, overrides: []);
+    await pumpHelp(tester, overrides: []);
     expect(find.text('Version $pubspecVersion'), findsOneWidget);
   });
 

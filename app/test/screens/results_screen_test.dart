@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
+import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/charts.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'harness.dart';
+import 'scan_helpers.dart';
 
 const privacy = 'Exports show names and IDs. Staff only.';
 
@@ -339,6 +341,19 @@ void main() {
       expect(find.bySemanticsLabel(status), findsNothing); // neither passed nor below pass, and nothing to check
     }
     handle.dispose();
+  });
+
+  testWidgets('Scan opens the scanner for this quiz and class', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seed(tester, db, [('1', 'Ana Reyes', 10, false), ('2', 'Ben Cruz', null, false)]);
+    await pumpScreen(tester, db, ResultsScreen(quizId: quiz, classListId: list), overrides: scanOverrides([]));
+    await tester.tap(find.widgetWithText(FilledButton, 'Scan'));
+    await settle(tester);
+    final scanner = tester.widget<ScanScreen>(find.byType(ScanScreen));
+    expect((scanner.quizId, scanner.classListId), (quiz, list));
+    await tester.tap(find.byTooltip('Stop scanning'));
+    await settle(tester);
+    expect(find.widgetWithText(FilledButton, 'Scan'), findsOneWidget); // still there after the visit
   });
 
   testWidgets('no sheets yet: Export is off, the class is still listed as Not scanned', (tester) async {

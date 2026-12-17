@@ -9,7 +9,6 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/feedback.dart';
 import 'package:bubblelibre/main.dart';
 import 'package:bubblelibre/screens/settings_screen.dart';
-import 'package:bubblelibre/widgets/brand_mark.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bubblelibre/widgets/paper_switch.dart';
 import 'package:flutter/material.dart';
@@ -144,9 +143,8 @@ void main() {
       'SAVE YOUR DATA',
       'Works offline. Copies go only to the folders you pick.',
       'Exports show names and IDs. Staff only.',
-      'BubbleLibre',
       'MORE WAYS',
-      'Version $stableVersion',
+      'HELP AND SUPPORT',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -167,17 +165,11 @@ void main() {
     expect(find.textContaining('Moving to a new phone'), findsNothing);
     expect(find.text('Restore'), findsOneWidget);
     handle.dispose();
-    expect(find.byType(BrandMark), findsOneWidget);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen.png'));
     await pumpScreen(tester, db, const SettingsScreen(), height: 2000, brightness: Brightness.dark);
     await expectGuidelines(tester);
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_screen_dark.png'));
-    await tester.pumpWidget(const SizedBox()); // a new scope: overrides can't change on a live one
-    for (final (b, name) in [(Brightness.light, 'settings_screen_beta'), (Brightness.dark, 'settings_screen_beta_dark')]) {
-      await pumpScreen(tester, db, const SettingsScreen(), height: 2000, brightness: b, version: betaVersion);
-      await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/$name.png'));
-    }
   });
 
   testWidgets('Beep and Vibrate switch separately and can both be off', (tester) async {
@@ -196,16 +188,20 @@ void main() {
     expect(await stored(), FeedbackMode.sound);
   });
 
-  testWidgets('Paper size starts from the region and the choice is stored', (tester) async {
+  testWidgets('Paper size starts from the region, and one tap changes and stores it', (tester) async {
     final db = testDb(tester);
+    final handle = tester.ensureSemantics();
     await pumpScreen(tester, db, const SettingsScreen(), height: 2000);
-    expect(find.text('Letter'), findsOneWidget); // the test phone is en_US
-    await tester.tap(find.text('Paper size'));
-    await settle(tester);
+    expect(find.bySemanticsLabel('Dark'), findsOneWidget); // Appearance says its choices too
+    Matcher choice({required bool on}) => isSemantics(isButton: true, isInMutuallyExclusiveGroup: true, hasCheckedState: true, isChecked: on);
+    expect(tester.getSemantics(find.bySemanticsLabel('Letter')), choice(on: true)); // the test phone is en_US
+    expect(tester.getSemantics(find.bySemanticsLabel('A4')), choice(on: false));
     await tester.tap(find.text('A4'));
     await settle(tester);
-    expect(find.text('A4'), findsOneWidget);
+    expect(tester.getSemantics(find.bySemanticsLabel('A4')), choice(on: true));
+    expect(tester.getSemantics(find.bySemanticsLabel('Letter')), choice(on: false));
     expect(await tester.runAsync(() => db.getPref('paper')), 'a4');
+    handle.dispose();
   });
 
   testWidgets('back up shares one .xlsx file named bubblelibre-backup-<date>.xlsx', (tester) async {

@@ -25,6 +25,7 @@ import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show refusalCopy;
 import 'item_analysis_screen.dart';
 import 'quiz_screen.dart' show printQuiz;
+import 'scan_screen.dart';
 import '../widgets/board_icons.dart';
 
 const _recordOnly = {'matrix', 'ordinal_scale'}; // recorded, not scored (spec)
@@ -331,17 +332,20 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(t, explain: true));
         }
         final answers = _answers;
+        final canScan = ScanScreen.open == 0; // as Rescan: two never open the camera
         if (answers == null) {
           return TitledPage(
             title: 'Answer key',
             subtitle: quiz.name,
-            body: const EmptyNote('Fill in one sheet with the right answers and scan it, or type the answers in.'),
+            body: EmptyNote(canScan
+                ? 'Fill in one sheet with the right answers and scan it, or type the answers in.'
+                : 'Type the answers in. To scan them from a sheet, close the scanner first.'),
             bottom: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                FilledButton.icon(
+                if (canScan) FilledButton.icon(
                     onPressed: () => _scan(t),
                     icon: BoardIcons.scan(),
                     label: const Text('Scan the answer sheet')),
@@ -434,7 +438,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
                 child: Row(spacing: 10, children: [
                   // from New quiz nothing is printed yet, so there is no key sheet to scan
-                  if (!widget.thenPrint)
+                  if (!widget.thenPrint && canScan)
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),

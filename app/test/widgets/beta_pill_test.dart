@@ -1,6 +1,6 @@
 import 'package:bubblelibre/app_version.dart';
 import 'package:bubblelibre/screens/quizzes_screen.dart';
-import 'package:bubblelibre/screens/settings_screen.dart';
+import 'package:bubblelibre/screens/help_screen.dart';
 import 'package:bubblelibre/widgets/beta_pill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,8 +23,8 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Beta test build')), shows);
     });
 
-    testWidgets('Settings, About shows BETA and the test-build line only on a beta: $version', (tester) async {
-      await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2400, version: null, overrides: [appVersionProvider.overrideWith((ref) async => version)]);
+    testWidgets('Help and about shows BETA and the test-build line only on a beta: $version', (tester) async {
+      await pumpScreen(tester, testDb(tester), const HelpScreen(), height: 1400, version: null, overrides: [appVersionProvider.overrideWith((ref) async => version)]);
       await tester.pumpAndSettle();
       expect(find.text('BETA'), shows);
       expect(find.text(betaNote), shows);
