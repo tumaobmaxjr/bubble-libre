@@ -94,7 +94,7 @@ Future<void> tapClass(WidgetTester tester, String name) async {
 Future<void> openQuizSettings(WidgetTester tester) async {
   if (find.text('Quiz settings').evaluate().isNotEmpty) return;
   await tester.ensureVisible(find.text('Change ›'));
-  await tester.pump();
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Change ›'));
   await settle(tester);
 }

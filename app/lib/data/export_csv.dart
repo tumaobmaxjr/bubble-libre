@@ -20,9 +20,10 @@ String resultsCsv(List<SheetView> sheets, Template t, {List<SheetView>? family, 
   }
   final counted = {for (final s in countedSheets(all, rule)) s.row.id};
   final questions = [for (final q in t.questions) if (q.answerType != 'code') q.id];
+  final sets = sheets.any((s) => s.set != null); // the column only where there are sets
   String cell(Object? r) => _text(switch (r) { null => '', List l => l.join('|'), _ => '$r' });
   return Csv().encode([
-    ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', ...questions, 'Typed'],
+    ['name', 'student_id', 'score', 'max_score', 'percent', 'status', 'try', 'counts', ...questions, 'Typed', if (sets) 'Set'],
     for (final s in byName(sheets))
       [
         _text(s.student == null ? '' : s.name),
@@ -35,6 +36,7 @@ String resultsCsv(List<SheetView> sheets, Template t, {List<SheetView>? family, 
         counted.contains(s.row.id) ? 'yes' : 'no',
         for (final q in questions) s.openFlags.any((f) => f.questionId == q) ? 'REVIEW' : cell(s.responses[q]),
         s.typed ? 'yes' : '',
+        if (sets) s.set ?? '',
       ]
   ]);
 }

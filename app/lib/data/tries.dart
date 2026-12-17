@@ -58,7 +58,7 @@ Future<List<Try>> triesFor(AppDb db, int quizId, int studentRowId) async {
   final out = [
     for (final q in quizzes)
       for (final r in await db.sheetsFor(q.id))
-        if (r.studentRowId == studentRowId) tryOf(SheetView(r, student, keys[q.id]!.of(r.setLetter)))
+        if (r.studentRowId == studentRowId) tryOf(keys[q.id]!.view(r, student))
   ];
   return out..sort((a, b) {
     final c = a.createdAt.compareTo(b.createdAt);
@@ -193,7 +193,7 @@ Future<TriesList?> triesList(AppDb db, int quizId, int studentRowId) async {
   final quizzes = {for (final q in [original, ...await db.retakesOf(root)]) q.id: q};
   final sheets = await sheetsOfStudent(db, root, studentRowId);
   final keys = await keysOfAll(db, quizzes.values);
-  final views = [for (final r in sheets) SheetView(r, student, keys[r.quizId]!.of(r.setLetter))];
+  final views = [for (final r in sheets) keys[r.quizId]!.view(r, student)];
   final counted = countedTry([for (final v in views) tryOf(v)], original.retakeRule);
   return (
     student: student,

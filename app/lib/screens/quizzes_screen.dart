@@ -118,7 +118,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           q.quiz.printedAt == null ? StatusPill('Not printed', icon: BoardIcons.dashedCircle, muted: true) : const StatusChip(Status.notScanned, text: 'Not started')
         else if (q.quiz.retakeOf != null)
           const SizedBox.shrink() // a retake quiz has no progress of its own: its tries count with the original
-        else if (q.quiz.keyJson != null && doneOnHome(q, all))
+        else if (!q.keys.none && doneOnHome(q, all))
           const StatusChip(Status.done)
         else
           ProgressPill(q.latestClass?.scanned ?? 0, q.latestClass?.total ?? 0, typed: q.latestClass?.typed ?? 0),
@@ -153,8 +153,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           IconCount(BoardIcons.doc, '${q.own.length}', label: plural(q.own.length, 'sheet')),
         ] else
           IconCount(BoardIcons.list, '${q.questions}', label: plural(q.questions, 'question')),
-        if (q.quiz.keyJson == null)
-          IconCount(BoardIcons.key, 'No key', label: 'Answer key not set', color: p.red, weight: FontWeight.w700),
+        if (q.missingKey case final text?)
+          IconCount(BoardIcons.key, text, label: q.keys.none ? 'Answer key not set' : setKeysLine(q.keys), color: p.red, weight: FontWeight.w700),
       ]),
     );
   }

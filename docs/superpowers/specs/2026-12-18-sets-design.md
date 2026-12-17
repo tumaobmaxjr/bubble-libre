@@ -19,7 +19,8 @@ Builds on the key sheet (2026-12-18).
    and waits for it, as on a quiz with no key. The student's sheet shows its set and the key of that set.
 7. **Hard questions:** the same slim tabs; each set on its own. The quiz screen's and the class dashboard's one-line finding
    names the set.
-8. **Typed answers** ask for the set, Set A picked. A typed score does not.
+8. **Typed answers** ask for the set, Set A picked. A typed score asks only when the sets' totals differ or Set A has no
+   key: its percent would be of the wrong total (review, 2026-12-18).
 9. **Quiz screen:** "Key: 1 of 3 sets" until all have one.
 10. **After printing:** sets can be added (what was printed is Set A, though its paper does not say so). A set with a sheet
     cannot be removed; one without can, with a warning when the quiz was printed. A change that makes a copy copies the sets

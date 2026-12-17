@@ -157,7 +157,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final quiz = q.quiz;
         final p = context.palette;
         final printed = quiz.printedAt != null;
-        final hasKey = quiz.keyJson != null;
+        final keys = q.keys, hasKey = keys.missing.isEmpty;
         final editable = specOf(quiz) != null;
         final sheets = q.own;
         final scans = sheets.where((s) => !s.typed).length;
@@ -183,7 +183,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 ? focus!.id
                 : (latestSheet(scored) ?? scored.first.row).classListId;
         // Empty when nothing is scored, as with only rating scales or grids.
-        final closerItems = closerClass == null ? const <ItemStat>[] : itemAnalysis(ofClass(closerClass), templateOf(quiz));
+        final closer = closerClass == null ? null : hardestOfSets(itemAnalysisBySet(keys, ofClass(closerClass), templateOf(quiz)));
 
         final scanFocus = classes.where((c) => c.id == _scanClass).firstOrNull ?? focus;
 
@@ -195,7 +195,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ]),
             );
         final chevron = BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
-        final hardest = closerItems.isEmpty ? null : closerItems.reduce((a, b) => b.percent < a.percent ? b : a);
+        final hardest = closer?.item;
         final scanLabel = scanFocus == null ? 'Scan' : 'Scan ${scanFocus.name} sheets';
 
         return Scaffold(
@@ -252,7 +252,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
-                      answerKey: hasKey ? 'Key set' : 'No key yet',
+                      answerKey: hasKey ? 'Key set' : keys.none ? 'No key yet' : '${keys.letters.length - keys.missing.length} of ${keys.letters.length} sets',
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
                       scanned: quiz.retakeOf != null ? '$scans' : '$scanned/$total',
@@ -353,7 +353,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         clipBehavior: Clip.antiAlias,
                         child: MergeSemantics(
                           child: InkWell(
-                            onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!)),
+                            onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!, set: closer!.set)),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               child: Row(spacing: 12, children: [
@@ -366,7 +366,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                 ),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: Q${hardest.label.replaceAll('.', '')}',
+                                    Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: ${closer!.set == null ? '' : 'Set ${closer.set} '}Q${hardest.label.replaceAll('.', '')}',
                                         style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
                                     if (hardest.right != hardest.counted)
                                       Text('${hardest.right} of ${hardest.counted} right', style: sheetText(13, color: p.muted)),
@@ -380,6 +380,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       ),
                     ),
                   if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(
+                      set: keys.sets.isEmpty ? null : 'A',
                       specKey: quiz.templateJson,
                       template: () => templateOf(quiz),
                       info: SheetInfo(date: quizDay(quiz), classes: [for (final c in classes) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)], instructions: specOf(quiz)?['instructions'] as String? ?? ''))),

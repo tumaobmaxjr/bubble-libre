@@ -12,21 +12,32 @@ import '../theme.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/page.dart';
 import '../widgets/ruled.dart';
+import '../widgets/set_tabs.dart';
 import 'key_screen.dart';
 import '../widgets/board_icons.dart';
 
 /// Which questions a class found hardest, and what to reteach first.
-class ItemAnalysisScreen extends ConsumerWidget {
-  const ItemAnalysisScreen({super.key, required this.quizId, required this.classListId});
+class ItemAnalysisScreen extends ConsumerStatefulWidget {
+  const ItemAnalysisScreen({super.key, required this.quizId, required this.classListId, this.set});
 
   final int quizId;
   final int classListId;
 
-  Future<void> _save(BuildContext context, WidgetRef ref, Quiz quiz, ClassList list, List<ItemStat> items) async {
+  /// The set shown first, on a quiz with more than one; else the first with something scored.
+  final String? set;
+
+  @override
+  ConsumerState<ItemAnalysisScreen> createState() => _ItemAnalysisScreenState();
+}
+
+class _ItemAnalysisScreenState extends ConsumerState<ItemAnalysisScreen> {
+  late String? _set = widget.set;
+
+  Future<void> _save(Quiz quiz, String? set, String? keyJson, ClassList list, List<ItemStat> items) async {
     final messenger = ScaffoldMessenger.of(context);
-    final name = '${quiz.name}, ${list.name}, item analysis'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
+    final name = '${quiz.name}${set == null ? '' : ' Set $set'}, ${list.name}, item analysis'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
     try {
-      final status = await ref.read(shareCsvProvider)(itemAnalysisCsv(items, quiz.keyJson), '$name.csv');
+      final status = await ref.read(shareCsvProvider)(itemAnalysisCsv(items, keyJson), '$name.csv');
       final said = csvSharedMessage(status);
       if (said != null) messenger.showSnackBar(SnackBar(content: Text(said)));
     } catch (_) {
@@ -35,27 +46,30 @@ class ItemAnalysisScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Live(
       load: (db) async {
-        final quiz = (await db.getQuiz(quizId))!;
-        final sheets = await sheetViews(db, quiz, classListId: classListId);
-        return (quiz, await db.getClassList(classListId), itemAnalysis(sheets, templateOf(quiz)), sheets.length);
+        final quiz = (await db.getQuiz(widget.quizId))!, keys = await keysOf(db, quiz);
+        final sheets = await sheetViews(db, quiz, classListId: widget.classListId);
+        return (keys, await db.getClassList(widget.classListId), itemAnalysisBySet(keys, sheets, templateOf(quiz)));
       },
-      builder: (context, (Quiz, ClassList, List<ItemStat>, int) data) {
-        final (quiz, list, items, _) = data;
+      builder: (context, (QuizKeys, ClassList, List<({String? set, List<ItemStat> items})>) data) {
+        final (keys, list, sets) = data;
+        final quiz = keys.quiz;
+        final shown = sets.where((s) => s.set == _set).firstOrNull ?? sets.where((s) => s.items.isNotEmpty).firstOrNull ?? sets.first;
+        final items = shown.items, keyJson = keys.jsonOf(shown.set);
         final p = context.palette;
         return Scaffold(
           appBar: AppBar(actions: [
             IconButton(
               tooltip: 'Answer key',
               icon: BoardIcons.key(),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quizId))),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: widget.quizId, set: shown.set ?? 'A'))),
             ),
             IconButton(
               tooltip: 'Export item analysis',
               icon: BoardIcons.export(),
-              onPressed: items.isEmpty ? null : () => _save(context, ref, quiz, list, items),
+              onPressed: items.isEmpty ? null : () => _save(quiz, shown.set, keyJson, list, items),
             ),
             const SizedBox(width: 12),
           ]),
@@ -78,10 +92,15 @@ class ItemAnalysisScreen extends ConsumerWidget {
                         Flexible(child: Text(list.name, style: sheetText(15, weight: FontWeight.w600, color: p.muted))),
                       ]),
                     ),
+                    if (shown.set case final set?)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 14),
+                        child: SetTabs(letters: keys.letters, selected: set, onChanged: (l) => setState(() => _set = l)),
+                      ),
                     if (items.isEmpty)
                       const EmptyNote('Scan sheets to see which questions were hard')
                     else
-                      ..._findings(context, quiz, items),
+                      ..._findings(context, keyJson, items),
                   ]),
                 ),
               ),
@@ -105,7 +124,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
     );
   }
 
-  List<Widget> _findings(BuildContext context, Quiz quiz, List<ItemStat> items) {
+  List<Widget> _findings(BuildContext context, String? keyJson, List<ItemStat> items) {
     final p = context.palette;
     final hardest = hardestFirst(items);
     // More than 75% is the copy for those left out, so exactly 75% stays listed. At least the 5 hardest show.
@@ -115,7 +134,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
     final were = others == 1 ? 'was' : 'were';
     final head = sheetText(13, weight: FontWeight.w700, color: p.muted);
     return [
-      if (hardest.first.right < hardest.first.counted) _Reteach(finding(hardest.first, quiz.keyJson)),
+      if (hardest.first.right < hardest.first.counted) _Reteach(finding(hardest.first, keyJson)),
       if (listed.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(gutter, 22, gutter, 6),
@@ -131,7 +150,7 @@ class ItemAnalysisScreen extends ConsumerWidget {
             ]),
           ]),
         ),
-        RuledList(rows: [for (final i in listed) _row(context, i, quiz)]),
+        RuledList(rows: [for (final i in listed) _row(context, i, keyJson)]),
       ],
       if (others > 0)
         Padding(
@@ -148,9 +167,9 @@ class ItemAnalysisScreen extends ConsumerWidget {
     ];
   }
 
-  Widget _row(BuildContext context, ItemStat i, Quiz quiz) {
+  Widget _row(BuildContext context, ItemStat i, String? keyJson) {
     final p = context.palette;
-    final f = finding(i, quiz.keyJson);
+    final f = finding(i, keyJson);
     final color = i.percent < _target ? p.red : p.ink; // 75% is a teaching target, not the quiz's pass mark
     final wrong = f.spread ? null : f.mostChosenWrong == blank ? 'blank' : 'chose ${f.mostChosenWrong}';
     final detail = f.spread

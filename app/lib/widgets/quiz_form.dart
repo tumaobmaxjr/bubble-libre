@@ -158,6 +158,15 @@ class QuizFormValues extends ChangeNotifier {
   final Set<int> classIds;
   DateTime? date;
 
+  /// How many sets, 1 to 4 (spec 2026-12-18), and the fewest there can be: a set with a sheet stays.
+  int _sets = 1;
+  int fewestSets = 1;
+  int get sets => _sets;
+  set sets(int n) {
+    _sets = n;
+    notifyListeners();
+  }
+
   List<Map<String, dynamic>> _sections;
   List<Map<String, dynamic>> get sections => _sections;
   set sections(List<Map<String, dynamic>> s) {
@@ -1046,6 +1055,7 @@ class _QuizFormState extends State<QuizForm> {
       ])),
       _gap(top: 14, _classes(p)),
       _gap(top: 14, _sections(p)),
+      _gap(top: 14, _setsCard(p)),
       _gap(top: 16, _summaryCard(p)),
       if (widget.answerKey != null) _gap(widget.answerKey!),
       _gap(top: 14, _preview()),
@@ -1077,13 +1087,34 @@ class _QuizFormState extends State<QuizForm> {
         AddSectionButton(onPressed: () => _setSections([..._v.sections, newSection()])),
       ]);
 
+  /// Sets: 1 | 2 | 3 | 4. With 1, nothing else in the app mentions sets.
+  Widget _setsCard(Palette p) {
+    final n = _v.sets, least = _v.fewestSets, names = AppDb.setLetters;
+    final stays = 'Set ${names[least - 1]} has scanned sheets, so it stays.';
+    return SectionCard(
+      title: 'Sets',
+      detail: n == 1 ? 'Different test papers for students side by side' : 'Set ${names.sublist(0, n).join(', ')}. Each has its own key.',
+      children: [
+        PillChoice<int>(
+          options: [for (var i = 1; i <= names.length; i++) (i, '$i')],
+          current: n,
+          disabled: {for (var i = 1; i < least; i++) i},
+          whyNot: (_) => stays,
+          onPick: (i) => _v.sets = i,
+        ),
+        if (least > 1) Padding(padding: const EdgeInsets.only(top: 6), child: Text(stays, style: sheetText(13, color: p.muted))),
+      ],
+    );
+  }
+
   /// The page as it will print, for what is filled in now.
   Widget _preview() {
     final v = _v;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: SheetPreview(
-        specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}',
+        specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}${v.sets > 1}',
+        set: v.sets > 1 ? 'A' : null,
         // a note the half page may not hold is being checked, or has no room: sheetPdf refuses it, so keep the last page
         template: () => v.noteOk ? Template.fromJson(layoutSheet({...v.spec, 'id': widget.templateId})) : null,
         info: SheetInfo(

@@ -98,6 +98,15 @@ void main() {
     expect(book.noKey, isEmpty);
   });
 
+  test('where the totals differ the gradebook says By set, not that a key is missing', () async {
+    await db.setSetCount(quiz, 2);
+    await db.setKey(quiz, _key('AB'));
+    await db.setSetKey(quiz, 'B', _key('CD', points: {'q1': 5}));
+    await sheet(await student('Ana', '1'), 'AB');
+    final book = await classGradebook(db, cls);
+    expect((book.columns.single.outOf, book.columns.single.status), (null, 'Done'));
+  });
+
   test('the gradebook waits only for a set that was used', () async {
     await db.setSetCount(quiz, 2);
     await db.setKey(quiz, _key('AB'));

@@ -484,7 +484,7 @@ void main() {
       expect(find.text('Student ID digits'), findsOneWidget);
       expect(find.text('6'), findsOneWidget);
       await step(tester, 'Fewer ID digits', 2);
-      expect(find.text('4'), findsOneWidget);
+      expect(digitsShown(4), findsOneWidget);
       expect(button(tester, 'Fewer ID digits').onPressed, isNull);
       await step(tester, 'More ID digits', 8);
       expect(find.text('12'), findsOneWidget);

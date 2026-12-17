@@ -436,6 +436,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     required int? number,
     required String name,
     required String id,
+    String? set,
     required String say,
     required List<Widget> end,
     required VoidCallback onTap,
@@ -446,7 +447,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     return Semantics(
       container: true,
       button: true,
-      label: '${number == null ? '' : '$number. '}$name, ID $id. $say',
+      label: '${number == null ? '' : '$number. '}$name, ID $id${set == null ? '' : ', Set $set'}. $say',
       onTap: onTap,
       onTapHint: tapHint,
       customSemanticsActions: actions,
@@ -463,7 +464,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           ),
           title: Text(name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-            Text(id, style: sheetText(12, color: p.muted, tabular: true)),
+            if (set == null)
+              Text(id, style: sheetText(12, color: p.muted, tabular: true))
+            else
+              Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(id, style: sheetText(12, color: p.muted, tabular: true)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                  decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: p.outline))),
+                  child: Text('Set $set', style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
+                ),
+              ]),
             if (narrow) status(CrossAxisAlignment.start),
           ]),
           trailing: ConstrainedBox(
@@ -550,6 +561,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       number: number,
       name: s.name,
       id: id,
+      set: sheet.set,
       say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed && (say != 'Typed' || reason != null)) [if (say != 'Typed') 'typed', ?reason].join(', '), if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
       actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
       end: [

@@ -97,6 +97,8 @@ class _Draft {
 
   /// Something is picked: a set only looked at is not a key.
   bool get begun => answers?.values.any((a) => !_blank(a)) ?? false;
+
+  bool get complete => answers != null && !answers!.values.any(_blank);
 }
 
 class _KeyScreenState extends ConsumerState<KeyScreen> {
@@ -211,8 +213,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                     }))));
   }
 
-  /// The sets with no key, saved or begun here.
-  Set<String> _needsKey(QuizKeys keys) => {for (final l in keys.letters) if (keys.jsonOf(l) == null && !_drafts[l]!.begun) l};
+  /// The sets with no key saved, nor every answer picked here: one letter tapped is not a key yet.
+  Set<String> _needsKey(QuizKeys keys) => {for (final l in keys.letters) if (keys.jsonOf(l) == null && !_drafts[l]!.complete) l};
+
+  /// Goes to a set's tab. The number fields are made again: they keep their own text, which is the other set's.
+  void _openTab(String letter) => setState(() {
+        _letter = letter;
+        _generation++;
+      });
 
   void _fill(ScanOutcome outcome, Template t) {
     final (:key, :toFix) = keyFromScan(outcome, t);
@@ -291,13 +299,19 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     }
   }
 
-  /// "Q1 and Q5 have no answer…": asked before a key with blank items is saved. True to save.
-  Future<bool> _confirmNoAnswer(List<String> items) async =>
+  /// "Q1 and Q5 have no answer…": asked before a key with blank items is saved. True to save. [blank] holds each set's
+  /// items; with [many] sets the question says whose they are.
+  Future<bool> _confirmNoAnswer(Map<String, List<String>> blank, {required bool many}) async {
+    final items = [for (final MapEntry(:key, :value) in blank.entries) for (final q in value) many ? 'Set $key $q' : q];
+    final counts = many
+        ? joinNames([for (final MapEntry(:key, :value) in blank.entries) 'Set $key has ${plural(value.length, 'question')} with no answer'])
+        : '${items.length} questions have no answer';
+    return
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           content: Text(items.length > 5
-              ? '${items.length} questions have no answer. Everyone gets the point for them.'
+              ? '$counts. Everyone gets the point for them.'
               : '${joinNames(items)} ${items.length == 1 ? 'has' : 'have'} no answer. Everyone gets the point for ${items.length == 1 ? 'it' : 'them'}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
@@ -306,6 +320,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         ),
       ) ??
       false;
+  }
 
   Future<void> _saveKey(QuizKeys keys, Template t, List<SheetView> sheets) async {
     final quiz = keys.quiz, many = keys.sets.isNotEmpty;
@@ -314,13 +329,12 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final letters = [for (final l in keys.letters) if (_drafts[l]!.answers != null && (!many || _drafts[l]!.begun || keys.jsonOf(l) != null)) l];
     if (letters.isEmpty && !widget.thenPrint) letters.add(_letter); // nothing picked at all: ask about this tab, as with one set
     // an unclear mark on another tab: go there, as Save is off while this one has some
-    if (letters.where((l) => _drafts[l]!.toFix.isNotEmpty).firstOrNull case final l?) return setState(() => _letter = l);
-    final blank = [
+    if (letters.where((l) => _drafts[l]!.toFix.isNotEmpty).firstOrNull case final l?) return _openTab(l);
+    final blank = {
       for (final l in letters)
-        for (final q in t.questions.where(_scored))
-          if (_blank(_drafts[l]!.answers![q.id])) many ? 'Set $l Q${_number(q)}' : 'Q${_number(q)}'
-    ];
-    if (blank.isNotEmpty && !await _confirmNoAnswer(blank)) return;
+        if (!_drafts[l]!.complete) l: [for (final q in t.questions.where(_scored)) if (_blank(_drafts[l]!.answers![q.id])) 'Q${_number(q)}']
+    };
+    if (blank.isNotEmpty && !await _confirmNoAnswer(blank, many: many)) return;
     if (!mounted) return;
     // A key that changes what scanned sheets scored says so first, as Edit quiz does. With no sheets there is nothing to re-score.
     final rescored = [
@@ -422,7 +436,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       builder: (context, (QuizKeys, List<SheetView>) data) {
         final (keys, allSheets) = data;
         final quiz = keys.quiz, t = templateOf(quiz);
-        if (!keys.letters.contains(_letter)) _letter = 'A'; // its set was removed meanwhile
+        if (!keys.letters.contains(_letter)) {
+          _letter = 'A'; // its set was removed meanwhile
+          _generation++;
+        }
         for (final l in keys.letters) {
           if (keys.jsonOf(l) case final saved? when _drafts[l]!.answers == null) _loadSaved(_drafts[l]!, saved, t);
         }
@@ -444,10 +461,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 letters: keys.letters,
                 selected: _letter,
                 needsKey: needsKey,
-                onChanged: (l) => setState(() {
-                      _letter = l;
-                      _generation++; // the number fields are another set's now
-                    }));
+                onChanged: _openTab);
         final answers = _answers;
         final canScan = ScanScreen.open == 0; // as Rescan: two never open the camera
         if (answers == null) {
@@ -542,7 +556,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId))),
+                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId, set: tabs == null ? null : _letter))),
                 child: const Text('Hard items'),
               ),
             const SizedBox(width: 12),
@@ -953,11 +967,16 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       final outcome = await ref.read(engineProvider).scan(bytes, _templates);
       if (!mounted) return true;
       final letter = widget.sheets.firstWhere((s) => s.$1.id == outcome.templateId).$2 ?? 'A';
+      // the camera stays on between sets: a student's sheet that comes into view must not replace a key already there
+      if (_left.isNotEmpty && !_left.contains(letter) && !outcome.keySheet) {
+        _banner = 'Set $letter has its key already. Now scan Set ${_left.first}.';
+        return true;
+      }
       widget.onRead(outcome, letter);
       _left.remove(letter);
       if (_left.isEmpty) {
         read = true; // the frozen key stays on screen while the route closes
-        Navigator.pop(context);
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context); // not when the teacher went back meanwhile
       } else {
         _read = letter;
       }

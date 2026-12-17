@@ -433,7 +433,9 @@ class ScanFlow extends ChangeNotifier {
             (student != null
                 ? s.studentRowId == student.id
                 // no student: the same clearly read ID, or with no clear ID the very same answers (the same paper again)
+                                // two sets' sheets are two papers, even with the same answers
                 : s.studentRowId == null &&
+                      s.setLetter == held.letter &&
                       (held.sentId != null
                           ? jsonDecode(s.responsesJson)['student_id'] == held.sentId
                           : s.responsesJson == answers)))
@@ -610,7 +612,7 @@ class ScanFlow extends ChangeNotifier {
       _ when view.student == null => noId ? NoStudentId(view, quiz, list) : UnknownId(view, quiz, list),
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
-      _ when quiz.keyJson == null => SavedNoKey(view, quiz, list),
+      _ when view.grade == null => SavedNoKey(view, quiz, list),
       _ => Saved(view, quiz, list, tryNo: tryNo),
     })
       ..photo = photo);

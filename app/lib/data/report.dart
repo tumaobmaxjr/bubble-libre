@@ -211,7 +211,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   for (final r in classSheets) {
     final into = sheets[home[r.quizId]]; // null: a quiz the class is not on, or one that can't be read
     if (into == null) continue;
-    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId]!.of(r.setLetter), onBad) case final v?) {
+    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId]!, onBad) case final v?) {
       into.add(v);
     } else {
       unsure.add(home[r.quizId]!);

@@ -126,7 +126,7 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
       for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
-          q.quiz.keyJson == null ? 'Not set' : 'Set', q.own.length,
+          q.keys.none ? 'Not set' : q.keys.missing.isEmpty ? 'Set' : setKeysLine(q.keys), q.own.length,
         ],
     ]),
     'Scores': tab('Scores', [...scores, if (typed.isNotEmpty) ...[[], ['\u270E Typed: ${typed.join(', ')}']]], percent: 8),

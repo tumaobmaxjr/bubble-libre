@@ -80,11 +80,7 @@ class _ClassPickerSheetState extends ConsumerState<ClassPickerSheet> {
     try {
       final db = ref.read(dbProvider);
       await db.transaction(() async {
-        if (v.digits != _startDigits) {
-          final key = (await db.getQuiz(widget.quizId))!.keyJson;
-          await updateQuizSpec(db, widget.quizId, v.spec); // refused once a sheet is out
-          if (key != null) await db.setKey(widget.quizId, key); // only the ID columns moved: the key still fits
-        }
+        if (v.digits != _startDigits) await updateQuizSpecKeepingKeys(db, widget.quizId, v.spec); // refused once a sheet is out
         await db.setQuizClasses(widget.quizId, v.classIds.toList());
       });
       nav.pop();

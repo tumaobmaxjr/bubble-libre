@@ -65,7 +65,7 @@ class ScanCardView extends StatelessWidget {
         ),
         SavedNoKey c => _Shell(
           title: 'Saved to ${c.quiz.name}, no key yet',
-          line: 'Add the key to see scores.',
+          line: c.sheet.set == null ? 'Add the key to see scores.' : 'Add the key of Set ${c.sheet.set} to see scores.',
           place: _home(c),
           extra: flow.quizId == null ? [Text(c.sheet.name, style: sheetText(15, weight: FontWeight.w700, color: p.ink))] : const [],
           actions: [_Button('Scan next sheet', flow.setAside, filled: true)],
@@ -226,7 +226,7 @@ class ScanCardView extends StatelessWidget {
   String _pickName(ClassList k, List<ClassList> all) =>
       all.where((o) => shortClassName(o.name) == shortClassName(k.name)).length > 1 ? k.name : shortClassName(k.name);
 
-  String _noScore(SheetCard c) => c.quiz.keyJson == null ? ', no score yet' : '';
+  String _noScore(SheetCard c) => c.sheet.grade == null ? ', no score yet' : '';
 
   Widget _disc(Color bg, Widget icon) => Container(
     width: 40,

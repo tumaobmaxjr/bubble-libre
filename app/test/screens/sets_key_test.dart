@@ -90,6 +90,59 @@ void main() {
     expect(find.text('Set B Q2 has no answer. Everyone gets the point for it.'), findsOneWidget);
   });
 
+  testWidgets('a set with one letter tapped still needs its key, and Save names it', (tester) async {
+    final (db, id, _) = await quizWith(tester, 2, a: 'ABCDABCDAB', count: 10);
+    await pumpScreen(tester, db, KeyScreen(quizId: id, start: KeyStart.typeIn, set: 'B'), height: 800);
+    await tester.tap(pill('q1', 'C'));
+    await settle(tester);
+    expect(starred(tester), {'B'});
+    await tab(tester, 'A');
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect(find.text('Set B has 9 questions with no answer. Everyone gets the point for them.'), findsOneWidget);
+    await tester.tap(find.text('Go back'));
+    await settle(tester);
+    expect((await answers(tester, db, id))['B'], isNull);
+  });
+
+  testWidgets("while the key camera waits for Set B, a student's Set A sheet does not replace Set A's key", (tester) async {
+    final (db, id, sets) = await quizWith(tester, 2);
+    ScanOutcome sheet(int t, String l, {bool key = true}) => ScanOutcome(templateId: t, responses: {'q1': l, 'q2': l}, flags: const [], keySheet: key);
+    await pumpScreen(tester, db, KeyScreen(quizId: id), height: 800, overrides: scanOverrides([
+      () => sheet(id, 'A'), () => sheet(id, 'D', key: false), () => sheet(sets.single.id, 'B', key: false),
+    ]));
+    await openKeyCamera(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Take the photo now'));
+      await settle(tester);
+      if (i == 1) expect(find.text('Set A has its key already. Now scan Set B.'), findsOneWidget);
+    }
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect(await answers(tester, db, id), {'A': 'AA', 'B': 'BB'});
+  });
+
+  testWidgets('number answers are never shown on another set, also when Save goes to a tab with a mark to fix', (tester) async {
+    final db = testDb(tester);
+    final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'numerical', 'digits': 3}, {...abcd, 'count': 1}], key: {
+      'questions': {'q1': {'answer': '123'}, 'q2': {'answer': 'A'}}
+    });
+    final b = (await tester.runAsync(() async {
+      await db.setSetCount(id, 2);
+      return (await db.setsOf(id)).single.id;
+    }))!;
+    await pumpScreen(tester, db, KeyScreen(quizId: id, set: 'B',
+        scanned: ScanOutcome(templateId: b, responses: {'q1': '456', 'q2': 'C'}, flags: [Flag(questionId: 'q2', reason: 'erased', cells: [(0, 2)], suggestion: 'C')])), height: 800);
+    expect(find.text('456'), findsOneWidget);
+    await tab(tester, 'A');
+    expect(find.text('123'), findsOneWidget);
+    await tester.tap(find.text('Save key'));
+    await settle(tester);
+    expect(tester.widget<SetTabs>(find.byType(SetTabs)).selected, 'B');
+    expect(find.text('456'), findsOneWidget);
+    expect(find.text('123'), findsNothing);
+  });
+
   testWidgets("a changed key re-scores only its own set's sheets, and says so", (tester) async {
     final (db, id, _) = await quizWith(tester, 2, a: 'AB', b: 'CD');
     await tester.runAsync(() async {

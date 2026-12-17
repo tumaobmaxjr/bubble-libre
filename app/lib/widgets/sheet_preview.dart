@@ -5,21 +5,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
-import '../sheet/pdf.dart' show SheetInfo, sheetPdf;
+import '../sheet/pdf.dart' show SheetInfo, sheetsPdf;
 import '../sheet/template.dart';
 import '../theme.dart';
 import 'zoom_screen.dart';
 
-/// The page that will print: page 1 of the bytes [sheetPdf] makes, the same call printing uses.
+/// The page that will print: page 1 of the bytes [sheetsPdf] makes, the same call printing uses.
 /// [specKey] names the sheet (anything that changes it changes the key); [template] is only called when a render starts,
 /// and may return null when the sheet cannot be printed yet: what is shown stays as it is.
 /// Changes render after a short pause; the last image stays up meanwhile. A tap opens it full screen.
 class SheetPreview extends ConsumerStatefulWidget {
-  const SheetPreview({super.key, required this.specKey, required this.template, this.info = const SheetInfo()});
+  const SheetPreview({super.key, required this.specKey, required this.template, this.info = const SheetInfo(), this.set});
 
   final String specKey;
   final Template? Function() template;
   final SheetInfo info;
+
+  /// The set shown, on a quiz with more than one.
+  final String? set;
 
   @override
   ConsumerState<SheetPreview> createState() => _SheetPreviewState();
@@ -80,7 +83,7 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
     try {
       final t = widget.template();
       if (t == null) return;
-      final pdf = await sheetPdf(t, info: widget.info);
+      final pdf = await sheetsPdf([(t, widget.set)], info: widget.info);
       final png = await ref.read(sheetRasterProvider)(pdf);
       // 2 per page prints on a whole A4; 1 per page on the template's own paper (A4 or Letter)
       final aspect = t.perPage > 1 ? 210 / 297 : t.widthMm / t.heightMm;
