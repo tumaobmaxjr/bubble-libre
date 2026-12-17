@@ -505,32 +505,40 @@ List<(int, List<Offset>)> locateFourth(cv.Mat gray, List<(int, List<Offset>)> ma
 
 const double _keyInk = 0.75;
 
-/// scan.py `key_square`: nearly every pixel of a 3 mm window near the start of the Name line is as dark as the
-/// corner squares' ink.
+/// scan.py `key_square`: within 2 mm of its place, a solid 3 mm window with clean paper 2.8 to 3.6 mm from its middle.
 bool keySquare(cv.Mat dark, Template t, [double ppm = pxPerMm]) {
   final b = t.nameBox;
   if (b == null) return false;
-  final n = (3 * ppm).toInt() | 1, r = (2 * ppm).toInt(), m = r + n ~/ 2, side = 2 * m + 1;
+  final half = (1.5 * ppm).toInt(), r = (2 * ppm).toInt(), inner = (2.8 * ppm).toInt(), outer = (3.6 * ppm).toInt();
+  final m = r + outer, side = 2 * m + 1;
   final x0 = ((b.x + keySquareMm / 2) * ppm).toInt() - m, y0 = ((b.y + b.h / 2) * ppm).toInt() - m;
-  final w = dark.cols, px = floatsOf(dark), ink = _keyInk * markerInk(dark, t, ppm);
-  final sums = List.filled((side + 1) * (side + 1), 0); // dark pixels above and left of each point
-  for (var y = 0; y < side; y++) {
-    for (var x = 0; x < side; x++) {
-      sums[(y + 1) * (side + 1) + x + 1] = sums[y * (side + 1) + x + 1] + sums[(y + 1) * (side + 1) + x] - sums[y * (side + 1) + x] +
-          (px[(y0 + y) * w + x0 + x] >= ink ? 1 : 0);
+  final w = dark.cols, px = floatsOf(dark), ink = markerInk(dark, t, ppm);
+
+  /// How many pixels at least [level] dark lie in the (2k + 1) square round (x, y).
+  int Function(int x, int y, int k) counter(double level) {
+    final sums = List.filled((side + 1) * (side + 1), 0);
+    for (var y = 0; y < side; y++) {
+      for (var x = 0; x < side; x++) {
+        sums[(y + 1) * (side + 1) + x + 1] = sums[y * (side + 1) + x + 1] + sums[(y + 1) * (side + 1) + x] - sums[y * (side + 1) + x] +
+            (px[(y0 + y) * w + x0 + x] >= level ? 1 : 0);
+      }
     }
+    int at(int x, int y) => sums[y * (side + 1) + x];
+    return (x, y, k) => at(x + k + 1, y + k + 1) - at(x - k, y + k + 1) - at(x + k + 1, y - k) + at(x - k, y - k);
   }
-  int at(int x, int y) => sums[y * (side + 1) + x];
-  for (var y = 0; y + n <= side; y++) {
-    for (var x = 0; x + n <= side; x++) {
-      if (at(x + n, y + n) - at(x, y + n) - at(x + n, y) + at(x, y) >= 0.9 * n * n) return true;
+
+  int area(int k) => (2 * k + 1) * (2 * k + 1);
+  final solid = counter(_keyInk * ink), marked = counter(0.5 * ink);
+  for (var y = outer; y <= outer + 2 * r; y++) {
+    for (var x = outer; x <= outer + 2 * r; x++) {
+      if (solid(x, y, half) >= 0.9 * area(half) && marked(x, y, outer) - marked(x, y, inner) <= 0.05 * (area(outer) - area(inner))) return true;
     }
   }
   return false;
 }
 
 /// scan.py `fit_sheet`: the page fit, the template as printed, and whether this is a key sheet: the solid square and
-/// no Student ID outlines. A name in thick marker can pass for the square, but its sheet has the outlines.
+/// no Student ID outlines. Both, as glare or a slip of paper can hide a student's outlines too.
 (PageFit, Template, bool) fitSheet(cv.Mat dark, Template t, [double ppm = pxPerMm]) {
   final page = fitPage(dark, t, ppm);
   if (!keySquare(dark, t, ppm)) return (page, t, false);

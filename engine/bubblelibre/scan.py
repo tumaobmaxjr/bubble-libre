@@ -491,22 +491,34 @@ KEY_INK = 0.75       # of the corner squares' ink: key sheets 0.98; a pen's name
 
 
 def key_square(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> bool:
-    """Does the Name line start with a solid square? Nearly every pixel of a 3 mm window within 2 mm of its place is
-    as dark as the corner squares' ink."""
+    """Does the Name line start with the solid square, alone on clean paper? Within 2 mm of its place, nearly every pixel
+    of a 3 mm window is as dark as the corner squares' ink, and the paper 2.8 to 3.6 mm from its middle is not: a name in
+    thick marker can be as solid, but its next stroke is there."""
     b = t.name_box
     if b is None:
         return False
-    n, r = int(3 * ppm) | 1, int(2 * ppm)
+    half, r = int(1.5 * ppm), int(2 * ppm)
+    inner, outer = int(2.8 * ppm), int(3.6 * ppm)
     cx, cy = int((b.x + KEY_SQUARE_MM / 2) * ppm), int((b.y + b.h / 2) * ppm)
-    m = r + n // 2
+    m = r + outer
     near = dark[cy - m : cy + m + 1, cx - m : cx + m + 1]
-    solid = cv2.blur((near >= KEY_INK * marker_ink(dark, t, ppm)).astype(np.float32), (n, n))
-    return float(solid[n // 2 : -(n // 2), n // 2 : -(n // 2)].max()) >= 0.9
+    ink = marker_ink(dark, t, ppm)
+
+    def share(mask: np.ndarray, k: int) -> np.ndarray:
+        """Dark pixels in the (2k + 1) square round each place searched."""
+        s = np.pad(mask.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        i = np.arange(outer, outer + 2 * r + 1)
+        lo, hi = i - k, i + k + 1
+        return s[np.ix_(hi, hi)] - s[np.ix_(lo, hi)] - s[np.ix_(hi, lo)] + s[np.ix_(lo, lo)]
+    solid = share(near >= KEY_INK * ink, half) >= 0.9 * (2 * half + 1) ** 2
+    marked = near >= 0.5 * ink
+    clean = share(marked, outer) - share(marked, inner) <= 0.05 * ((2 * outer + 1) ** 2 - (2 * inner + 1) ** 2)
+    return bool((solid & clean).any())
 
 
 def fit_sheet(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> tuple[PageFit, Template, bool]:
     """The page fit, the template as printed and whether this is a key sheet: the solid square, and no Student ID
-    outlines. A name in thick marker can pass for the square, but its sheet has the outlines."""
+    outlines. Both, as glare or a slip of paper can hide a student's outlines too."""
     page = fit_page(dark, t, ppm)
     if not key_square(dark, t, ppm):
         return page, t, False
@@ -1080,6 +1092,8 @@ def debug_overlay(result: ScanResult, t: Template) -> np.ndarray:
     r = int(t.bubble_d_mm / 2 * PX_PER_MM)
     flagged = result.flagged()
     for q in t.questions:
+        if q.id not in result.fill_scores:
+            continue  # a key sheet has no Student ID
         dx, dy = result.shifts.get(q.id, (0, 0))
         sc = result.fill_scores[q.id]
         for (rr, cc), v in np.ndenumerate(sc):
