@@ -92,7 +92,10 @@ void main() {
         expect(find.text('System'), findsOneWidget);
         final system = tester.renderObject<RenderParagraph>(find.text('System'));
         expect(system.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(system.size.width + 0.5));
+        await pumpScreen(tester, db, const SettingsScreen(), height: height, width: 320);
         await tester.scrollUntilVisible(find.text('Letter'), 200, scrollable: find.byType(Scrollable).first);
+        final paper = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Paper size'), matching: find.byType(RichText)));
+        expect(paper.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(paper.size.width + 0.5)); // no word is cut
         expect(tester.takeException(), isNull);
       });
 

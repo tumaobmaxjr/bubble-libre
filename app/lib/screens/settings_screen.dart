@@ -373,18 +373,21 @@ class SettingsScreen extends ConsumerWidget {
               // not a RuledRow: that is read as one button, and these are two
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
-                child: Row(spacing: 14, children: [
-                  IconTile(BoardIcons.paper),
-                  Expanded(child: title('Paper size', say: 'Paper size, used for answer sheets and student summaries')),
-                  SizedBox(
-                    width: 150,
-                    child: _Choices(
-                      [for (final (value, label) in _papers) (value, label, null)],
-                      current: paper,
-                      onPick: (v) => ref.read(dbProvider).setPref('paper', v),
-                    ),
-                  ),
-                ]),
+                child: () {
+                  final name = title('Paper size', say: 'Paper size, used for answer sheets and student summaries');
+                  final choices = _Choices(
+                    [for (final (value, label) in _papers) (value, label, null)],
+                    current: paper,
+                    onPick: (v) => ref.read(dbProvider).setPref('paper', v),
+                  );
+                  // at large text the choices go under the name, which would break beside them
+                  return largeText(context)
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
+                          Row(spacing: 14, children: [IconTile(BoardIcons.paper), Expanded(child: name)]),
+                          choices,
+                        ])
+                      : Row(spacing: 14, children: [IconTile(BoardIcons.paper), Expanded(child: name), SizedBox(width: 150, child: choices)]);
+                }(),
               ),
             ]),
             const Eyebrow('Save your data', padding: _eyebrow),

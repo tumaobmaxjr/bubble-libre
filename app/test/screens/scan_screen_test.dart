@@ -131,6 +131,41 @@ void main() {
     expect(tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Results'), matching: find.byType(IconButton))).onPressed, isNull);
   });
 
+  testWidgets('from the scanner, Results to Answer key has no scan button: two never open the camera', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.customStatement('UPDATE quizzes SET key_json = NULL'));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', {'q1': 'A'})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Results'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Answer key and print'));
+    await settle(tester);
+    expect(find.text('Scan the answer sheet'), findsNothing);
+    expect(find.textContaining('close the scanner first'), findsOneWidget);
+    await tester.tap(find.text('Type it in'));
+    await settle(tester);
+    expect(find.text('Scan key sheet'), findsNothing);
+    expect(find.text('Save key'), findsOneWidget);
+  });
+
+  testWidgets('a sheet removed from Results no longer counts in the scanner', (tester) async {
+    final db = testDb(tester);
+    final (quiz, _) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, const ScanScreen(), width: 390, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, quiz: quiz)]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    expect(find.text('1 sheet saved so far'), findsOneWidget);
+    await tester.tap(find.byTooltip('Results'));
+    await settle(tester);
+    await tester.runAsync(() async => db.deleteSheet((await db.sheetsFor(quiz)).single.id));
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('0 sheets saved so far'), findsOneWidget);
+    expect(find.byTooltip('Results'), findsNothing);
+  });
+
   testWidgets('scan anywhere: Results opens the quiz and class of the newest sheet', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

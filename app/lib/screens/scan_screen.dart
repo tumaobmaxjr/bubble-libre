@@ -265,7 +265,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             ? Live(
                 key: ValueKey(_flow.savedIds.join(',')), // reload when a sheet is added to the visit: the database changes first
                 load: _visit,
-                builder: (context, v) => v == null ? const SizedBox.shrink() : _resultsButton(v.toCheck, ResultsScreen(quizId: v.quizId, classListId: v.classId)))
+                builder: (context, v) => v == null ? const SizedBox.shrink() : _resultsButton(v.toCheck, ResultsScreen(quizId: v.quizId, classListId: v.classId, overScanner: true)))
             : Live(load: (db) => _progress(db, quizId, classId!), builder: _toResults),
       ),
     );
@@ -454,7 +454,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Widget _toResults(BuildContext context, (ClassList, int, List<SheetView>) data) {
     final (list, _, sheets) = data;
     if (sheets.isEmpty) return const SizedBox.shrink();
-    return _resultsButton(sheets.where((s) => s.toCheck > 0).length, ResultsScreen(quizId: widget.quizId!, classListId: list.id));
+    return _resultsButton(sheets.where((s) => s.toCheck > 0).length, ResultsScreen(quizId: widget.quizId!, classListId: list.id, overScanner: true));
+  }
+
+  /// Sheets removed there no longer count as saved or moved here.
+  Future<void> _openResults(Widget results) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => results));
+    if (!mounted) return;
+    final db = ref.read(dbProvider);
+    final ids = {..._flow.savedIds, ..._flow.movedThisVisit};
+    final left = {for (final s in await (db.select(db.sheets)..where((s) => s.id.isIn(ids))).get()) s.id};
+    if (mounted) ids.difference(left).forEach(_flow.forget);
   }
 
   /// Right of the shutter: the yellow pill while sheets wait for a check, else Results. Both open [results].
@@ -464,7 +474,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           icon: BoardIcons.bars,
           label: 'Results',
           tooltip: 'Results',
-          onPressed: _busy || _picking || _flow.waiting ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => results)),
+          onPressed: _busy || _picking || _flow.waiting ? null : () => _openResults(results),
         );
 
   /// [open] is where the pill goes; [toCheck] sheets wait. While a card waits the teacher answers it first:
@@ -484,7 +494,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => open)),
+            onTap: () => _openResults(open),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 52, minWidth: 52),
               child: Padding(

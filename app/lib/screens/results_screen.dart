@@ -57,10 +57,13 @@ typedef _Listed = ({String? name, String id, num? score, Widget row});
 
 /// The class's gradebook for one quiz, and Export.
 class ResultsScreen extends ConsumerStatefulWidget {
-  const ResultsScreen({super.key, required this.quizId, required this.classListId});
+  const ResultsScreen({super.key, required this.quizId, required this.classListId, this.overScanner = false});
 
   final int quizId;
   final int classListId;
+
+  /// Opened from the scanner: Back returns to it, so there is no Scan button. Two never open the camera.
+  final bool overScanner;
 
   @override
   ConsumerState<ResultsScreen> createState() => _ResultsScreenState();
@@ -71,7 +74,6 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   ColumnSort _sort = defaultSort; // lasts this visit only
   bool? _reveal; // "Show / Hide scores" lasts this visit only; null follows the setting
   final _search = TextEditingController();
-  final _overScanner = ScanScreen.open > 0; // opened from the scanner: Back returns to it, and two never open the camera
 
   @override
   void dispose() {
@@ -293,7 +295,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   ]),
                 ),
               ),
-              if (!_overScanner)
+              if (!widget.overScanner)
                 Container(
                   decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                   padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
