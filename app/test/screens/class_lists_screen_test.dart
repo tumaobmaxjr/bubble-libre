@@ -7,6 +7,7 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_dashboard/parts.dart' show DashTabs;
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/class_lists_screen.dart';
+import 'package:bubblelibre/screens/import_guide_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/widgets/class_dot.dart';
@@ -228,13 +229,12 @@ void main() {
     ]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     await tester.enterText(find.byType(TextField).last, 'Period 3');
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(find.text('Imported 2 students'), findsOneWidget);
-    await tester.tap(find.text('OK'));
-    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(ClassListScreen), findsOneWidget);
     expect(find.text('Reyes, Ana'), findsOneWidget);
   });
@@ -244,7 +244,6 @@ void main() {
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv('id,name\r\nabc,Ana\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text("Row 2 has an ID that isn't all digits."), findsOneWidget);
     expect(find.text('No students to add'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'No students to add')).onPressed, isNull);
@@ -257,7 +256,6 @@ void main() {
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv('id,name\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text('No students to add'), findsOneWidget);
     expect(find.text('Every row was imported.'), findsNothing);
   });
@@ -305,8 +303,8 @@ void main() {
     await pumpScreen(tester, db, const ClassListsScreen(), overrides: [pickedCsv(null)]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
-    expect(find.text('Choose Excel file'), findsOneWidget); // still on the guide
+    expect(find.byType(ClassListsScreen), findsOneWidget); // back where it was tapped
+    expect(find.byType(ImportGuideScreen), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
     expect((await tester.runAsync(() => db.allClassLists()))!, isEmpty);
   });
@@ -401,7 +399,7 @@ void main() {
     ]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     expect(find.text('Imported 2 students'), findsOneWidget);
     expect(find.text('Already on the list: 004217, 004219'), findsOneWidget);
     expect(find.text('No ID in row 4'), findsOneWidget);
@@ -423,7 +421,7 @@ void main() {
     ]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     expect(find.text('Imported 2 students'), findsOneWidget);
     expect(find.text('Already on the list: 4217'), findsOneWidget);
     expect(find.text(shortIdWarning(6)), findsOneWidget);
@@ -446,7 +444,7 @@ void main() {
     ]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     expect(find.text('Imported 1 student'), findsOneWidget);
     expect(find.textContaining('leading zeros'), findsNothing);
   });
@@ -485,9 +483,7 @@ void main() {
     ]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
-    await tester.tap(find.text('OK'));
-    await settle(tester);
+    await addChecked(tester);
     final sheet = (await tester.runAsync(() => db.sheetsFor(quiz)))!.single;
     expect(sheet.studentRowId, isNotNull);
   });

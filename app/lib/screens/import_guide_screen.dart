@@ -7,61 +7,70 @@ import '../data/read_xlsx.dart';
 import '../theme.dart';
 import 'import_check_screen.dart';
 
-/// Opens the import guide. Returns the students the teacher confirmed on the check screen, else null; nothing is saved here.
+var _choosing = false; // two quick taps on Import Excel open one file picker
+
+/// Asks for a class list file and shows what it has. Returns the students the teacher confirmed on the check screen, else null;
+/// nothing is saved here. A file that can't be read opens the guide with the reason, where another can be chosen.
 /// [removedIdKeys] are the class's removed students, who come back; [existingIdKeys] those already on it; [idDigits] is the ID length quizzes of the class use.
 /// [otherClasses] maps the name of every other class to its IDs (by `studentIdKey`), so the check can say which IDs are also there.
 Future<ParsedList?> importExcel(BuildContext context,
-        {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6, Map<String, Set<String>> otherClasses = const {}}) =>
-    Navigator.push<ParsedList>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => ImportGuideScreen(removedIdKeys: removedIdKeys, existingIdKeys: existingIdKeys, idDigits: idDigits, otherClasses: otherClasses)));
-
-/// What a class list needs, before the teacher chooses a file.
-class ImportGuideScreen extends ConsumerStatefulWidget {
-  const ImportGuideScreen({super.key, this.removedIdKeys = const {}, this.existingIdKeys = const {}, this.idDigits = 6, this.otherClasses = const {}});
-
-  final Set<String> removedIdKeys, existingIdKeys;
-  final int idDigits;
-  final Map<String, Set<String>> otherClasses;
-
-  @override
-  ConsumerState<ImportGuideScreen> createState() => _ImportGuideScreenState();
-}
-
-class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
-  String? _problem;
-  var _busy = false;
-
-  Future<void> _choose() async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6, Map<String, Set<String>> otherClasses = const {}}) async {
+  final pick = ProviderScope.containerOf(context, listen: false).read(pickListProvider);
+  while (!_choosing) {
+    String name = '', problem = '';
+    Map<String, List<List<String>>>? tabs;
+    _choosing = true;
     try {
-      final picked = await ref.read(pickListProvider)();
-      if (picked == null || !mounted) return;
-      final Map<String, List<List<String>>> tabs;
-      try {
-        tabs = await readListFile(picked.bytes);
-      } on ImportFileProblem catch (e) {
-        if (mounted) setState(() => _problem = e.message);
-        return;
-      }
-      if (!mounted) return;
-      setState(() => _problem = null);
-      final result = await Navigator.push<ParsedList>(
+      final picked = await pick();
+      if (picked == null) return null;
+      name = picked.name;
+      tabs = await readListFile(picked.bytes);
+    } on ImportFileProblem catch (e) {
+      problem = e.message;
+    } finally {
+      _choosing = false;
+    }
+    if (!context.mounted) return null;
+    if (tabs case final tabs?) {
+      return Navigator.push<ParsedList>(
           context,
           MaterialPageRoute(
-              builder: (_) => ImportCheckScreen(fileName: picked.name, tabs: tabs, removedIdKeys: widget.removedIdKeys, existingIdKeys: widget.existingIdKeys, idDigits: widget.idDigits, otherClasses: widget.otherClasses)));
-      if (result != null && mounted) Navigator.pop(context, result);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+              builder: (_) => ImportCheckScreen(fileName: name, tabs: tabs, removedIdKeys: removedIdKeys, existingIdKeys: existingIdKeys, idDigits: idDigits, otherClasses: otherClasses)));
     }
+    if (!await _showGuide(context, problem: problem) || !context.mounted) return null;
   }
+  return null;
+}
 
-  Future<void> _template() => ref.read(shareTemplateProvider)(templateXlsx(), 'class-list-template.xlsx');
+/// True when the teacher tapped Choose Excel file there.
+Future<bool> _showGuide(BuildContext context, {String? problem}) async =>
+    await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => ImportGuideScreen(problem: problem))) ?? false;
+
+/// The link under an Import Excel button to the guide. [onChoose] does what that button does.
+class ImportGuideLink extends StatelessWidget {
+  const ImportGuideLink({super.key, required this.onChoose});
+
+  final VoidCallback onChoose;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TextButton(
+        style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48), textStyle: sheetText(14, weight: FontWeight.w700).copyWith(decoration: TextDecoration.underline)),
+        onPressed: () async {
+          if (await _showGuide(context) && context.mounted) onChoose();
+        },
+        child: const Text('What should the file look like?', textAlign: TextAlign.center),
+      );
+}
+
+/// What a class list file needs. Pops true when the teacher wants to choose a file; [problem] says why the last one can't be read.
+class ImportGuideScreen extends ConsumerWidget {
+  const ImportGuideScreen({super.key, this.problem});
+
+  final String? problem;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     Widget cell(String t, {bool head = false}) =>
         Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Text(t, style: sheetText(14, weight: head ? FontWeight.w800 : FontWeight.w400)));
@@ -76,9 +85,9 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
               Semantics(header: true, child: Text('Import your class list', style: pageTitle(p.ink).copyWith(fontSize: 28))),
               const SizedBox(height: 8),
               Text('Use the Excel file you already have. Each student needs an ID and a name.', style: sheetText(16).copyWith(height: 1.4)),
-              if (_problem != null) ...[
+              if (problem != null) ...[
                 const SizedBox(height: 12),
-                Semantics(liveRegion: true, child: Text(_problem!, style: sheetText(15, weight: FontWeight.w700, color: p.red))),
+                Semantics(liveRegion: true, child: Text(problem!, style: sheetText(15, weight: FontWeight.w700, color: p.red))),
               ],
               const SizedBox(height: 16),
               for (final (i, step) in [
@@ -113,12 +122,12 @@ class _ImportGuideScreenState extends ConsumerState<ImportGuideScreen> {
             decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.hairline))),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              FilledButton(onPressed: _busy ? null : _choose, style: FilledButton.styleFrom(minimumSize: const Size(48, 54), textStyle: sheetText(17, weight: FontWeight.w800)), child: const Text('Choose Excel file')),
+              FilledButton(onPressed: () => Navigator.pop(context, true), style: FilledButton.styleFrom(minimumSize: const Size(48, 54), textStyle: sheetText(17, weight: FontWeight.w800)), child: const Text('Choose Excel file')),
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: TextButton(
                   style: TextButton.styleFrom(textStyle: sheetText(15, weight: FontWeight.w700).copyWith(decoration: TextDecoration.underline)),
-                  onPressed: _template,
+                  onPressed: () => ref.read(shareTemplateProvider)(templateXlsx(), 'class-list-template.xlsx'),
                   child: const Text('Get a blank template'),
                 ),
               ),

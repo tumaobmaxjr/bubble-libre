@@ -175,10 +175,9 @@ void main() {
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
     expect(await tester.runAsync(db.allClassLists), isEmpty); // nothing is made until the check screen's button
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     expect(find.text('Imported 1 student'), findsOneWidget);
-    await tester.tap(find.text('OK'));
-    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(ClassListScreen), findsOneWidget);
     final c = (await tester.runAsync(db.allClassLists))!.single;
     expect((await tester.runAsync(() => db.studentsIn(c.id)))!.single.studentId, '004217');
@@ -191,7 +190,6 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text('No students to add'), findsOneWidget);
     expect(await tester.runAsync(db.allClassLists), isEmpty);
   });
