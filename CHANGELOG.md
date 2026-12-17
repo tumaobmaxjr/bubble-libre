@@ -27,6 +27,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
   one tap.
 - Settings is shorter. How to use, Report a problem, What's new and the links are together in Help and about, and Paper
   size changes with one tap.
+- The list of backups in Restore shows each file's name, when it was saved, and if it is on the phone or in the cloud.
 - Tap the preview of the sheet to see the page full screen and zoom in.
 - Add section stands out, and removing a section is red and asks first.
 - If you cancel the first print of a quiz, the app asks if any sheets printed. Answer No and you can still change the

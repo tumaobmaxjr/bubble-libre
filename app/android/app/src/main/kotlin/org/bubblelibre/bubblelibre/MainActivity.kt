@@ -44,6 +44,18 @@ class MainActivity : FlutterActivity() {
         return out
     }
 
+    /** Each name in the folder with when it was last saved, in ms; null when the provider doesn't say. */
+    private fun times(tree: Uri, parentId: String): Map<String, Long?> {
+        val out = HashMap<String, Long?>()
+        val cols = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId), cols, null, null, null)?.use {
+            val name = it.getColumnIndexOrThrow(cols[0])
+            val at = it.getColumnIndex(cols[1])
+            while (it.moveToNext()) out[it.getString(name)] = if (at < 0 || it.isNull(at)) null else it.getLong(at)
+        } ?: throw FileNotFoundException("no listing")
+        return out
+    }
+
     private fun displayName(tree: Uri, docId: String): String =
         contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, docId), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
@@ -174,6 +186,7 @@ class MainActivity : FlutterActivity() {
         return when (method) {
             "write" -> { writeFile(tree, dir, name, File(args["src"] as String)); null }
             "list" -> children(tree, dir).filter { it.third != DocumentsContract.Document.MIME_TYPE_DIR }.map { it.second }
+            "listTimes" -> times(tree, dir)
             "delete" -> { drop(tree, dir, name); null }
             "rename" -> {
                 val id = findFile(tree, dir, name) ?: throw FileNotFoundException(name)
@@ -311,7 +324,7 @@ class MainActivity : FlutterActivity() {
                 } else if (call.method == "open") {
                     val tree = Uri.parse((call.arguments as Map<*, *>)["uri"] as String)
                     runFolder(result, after = { show(it as Uri) }) { openCall(tree) }
-                } else if (call.method in listOf("write", "list", "delete", "copyOut", "rename")) {
+                } else if (call.method in listOf("write", "list", "listTimes", "delete", "copyOut", "rename")) {
                     val args = call.arguments as Map<*, *>
                     runFolder(result) { folderCall(call.method, args) }
                 } else {
