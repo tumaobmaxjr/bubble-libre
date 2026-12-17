@@ -1059,7 +1059,7 @@ class _QuizFormState extends State<QuizForm> {
             _choices(),
             const SizedBox(height: 12),
             _count(p),
-            SelectAllField(section: _v.sections.single, onChanged: (s) => _v.sections = [s]),
+            SelectAllField(section: _v.sections.single, number: 1, onChanged: (s) => _v.sections = [s]),
           ])
         else ...[
           SectionCards(sections: _v.sections, onChanged: _setSections),

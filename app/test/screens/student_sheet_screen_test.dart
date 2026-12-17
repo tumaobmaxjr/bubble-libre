@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/screens/check_screen.dart';
 import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:flutter/material.dart';
@@ -210,9 +211,52 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('C').first);
     await settle(tester);
+    await tester.tap(find.text('B').first); // B was read, so it came with the first tap
+    await settle(tester);
     await tester.tap(find.text('Save and re-score'));
     await settle(tester);
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson, '{}');
+  });
+
+  /// A select-all quiz scored by each right answer (key A and C), and Ana's sheet.
+  Future<(int, int)> selectAll(WidgetTester tester, AppDb db, Map<String, Object?> responses, {List<Map<String, Object?>> flags = const []}) async {
+    final quiz = await seedQuiz(tester, db, 'Quiz', [{'type': 'multi_select', 'options': 4, 'count': 3, 'scoring': 'partial_right'}], key: {
+      'questions': {for (var i = 1; i <= 3; i++) 'q$i': {'answer': ['A', 'C']}}
+    });
+    final sheet = (await tester.runAsync(() async {
+      final l = await db.addClassList('G');
+      final s = await db.addStudent(classListId: l, studentId: '1', name: 'Ana');
+      return db.addSheet(quizId: quiz, classListId: l, studentRowId: s, responsesJson: jsonEncode(responses), flagsJson: jsonEncode(flags), resolvedJson: '{}');
+    }))!;
+    return (quiz, sheet);
+  }
+
+  testWidgets('sheet: fixing a faint letter of a select-all keeps the letters that were read', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await selectAll(tester, db, {'q1': ['A', 'C'], 'q2': null, 'q3': ['A', 'C']}, flags: [
+      {'question': 'q2', 'reason': 'ambiguous', 'cells': [[0, 2]], 'suggestion': ['A']}
+    ]);
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 900);
+    await tester.tap(find.text('C').first);
+    await settle(tester);
+    await tester.tap(find.text('Save and re-score'));
+    await settle(tester);
+    expect(jsonDecode((await tester.runAsync(() => db.sheetsFor(quiz)))!.single.resolvedJson), {'q2': ['A', 'C']});
+  });
+
+  testWidgets('sheet: a partly right answer is not called wrong, and the score is said', (tester) async {
+    final db = testDb(tester);
+    final (quiz, sheet) = await selectAll(tester, db, {'q1': ['A', 'C'], 'q2': ['A'], 'q3': ['B']});
+    await tester.runAsync(() => db.customStatement('UPDATE sheets SET created_at = ${DateTime(2026, 11, 4, 9, 47).millisecondsSinceEpoch ~/ 1000}'));
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, db, StudentSheetScreen(quizId: quiz, sheetId: sheet), height: 900);
+    expect(find.bySemanticsLabel('Wrong\n1'), findsOneWidget);
+    expect(find.text('1 partly right. 1.5 of 3 points.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Question 2: partly right, 0.5 of 1 point'), findsOneWidget);
+    expect(find.text('0.5 of 1\nkey A, C'), findsOneWidget);
+    await expectGuidelines(tester);
+    await expectLater(find.byType(StudentSheetScreen), matchesGoldenFile('goldens/student_sheet_partly.png'));
+    handle.dispose();
   });
 
   testWidgets('sheet: at 2x text 12 questions keep their numbers and letters whole', (tester) async {

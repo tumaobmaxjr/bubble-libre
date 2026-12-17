@@ -147,8 +147,8 @@ _Avoid:_ test (reserved for software tests), quiz, assessment (in code).
 on the answer key. Stored on the item only when it differs from its section.
 
 **Accepted answers**
-: Shown to teachers as "Also accept": letters a choose-one item accepts besides its key letter, any one of them
-earning full points (`any_of`). "Everyone gets the point" (`everyone`) throws an item out: every sheet earns it,
+: Two or more letters picked on a choose-one item's key: any one of them earns full points (`any_of`), and the student
+shades one. Not a select-all item, where the student shades every right letter. "Everyone gets the point" (`everyone`) throws an item out: every sheet earns it,
 blank or flagged.
 
 **How to score**

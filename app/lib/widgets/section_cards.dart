@@ -33,8 +33,9 @@ Map<String, dynamic> withSelectAll(Map<String, dynamic> s, bool on) =>
 
 /// The Select all that apply switch of a lettered section and, while it is on, how it scores. Nothing for other types.
 class SelectAllField extends StatelessWidget {
-  const SelectAllField({super.key, required this.section, required this.onChanged});
+  const SelectAllField({super.key, required this.section, required this.number, required this.onChanged});
   final Map<String, dynamic> section;
+  final int number; // 1 for the first, for a screen reader
   final ValueChanged<Map<String, dynamic>> onChanged;
 
   @override
@@ -52,7 +53,7 @@ class SelectAllField extends StatelessWidget {
               child: Row(spacing: 12, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Select all that apply', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                    Text('Select all that apply', semanticsLabel: 'Select all that apply in section $number', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
                     Text('Students shade every right letter.', style: sheetText(13, color: p.muted)),
                   ]),
                 ),
@@ -64,9 +65,12 @@ class SelectAllField extends StatelessWidget {
       if (on) ...[
         const SizedBox(height: 10),
         Text('How to score', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-        HowToScore(
-          value: s['scoring'] as String? ?? 'exact',
-          onChanged: (v) => onChanged(v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
+        Semantics(
+          label: 'How to score section $number',
+          child: HowToScore(
+            value: s['scoring'] as String? ?? 'exact',
+            onChanged: (v) => onChanged(v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
+          ),
         ),
       ],
     ]);
@@ -297,7 +301,7 @@ class _SectionCardsState extends State<SectionCards> {
           what: ' in section $section',
           onChanged: (x) => _set(i, x == 1 ? ({...s}..remove('points')) : {...s, 'points': pointsValue(x)}),
         )),
-        SelectAllField(section: s, onChanged: (x) => _set(i, x)),
+        SelectAllField(section: s, number: section, onChanged: (x) => _set(i, x)),
       ],
     );
   }

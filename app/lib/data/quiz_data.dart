@@ -166,7 +166,8 @@ class SheetView {
 
   double? get percent {
     final s = score, g = grade;
-    return s == null || g == null || g.maxScore == 0 ? null : 100 * s / g.maxScore;
+    // to 1e-9: thirds of a point that add up to exactly the pass mark can come out a hair under it
+    return s == null || g == null || g.maxScore == 0 ? null : (100 * s / g.maxScore * 1e9).round() / 1e9;
   }
 
   String get status => score == null ? 'needs review' : 'ok';

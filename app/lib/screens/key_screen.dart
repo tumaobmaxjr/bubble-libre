@@ -303,7 +303,8 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         classes: classes.join(', '),
         day: quizDay(quiz) ?? DateTime.now(),
         spread: _spread(questions, answers),
-        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : _show(answers[q.id]))],
+        // the saved key's words: "A or C" where either is right, "A, C" where both are
+        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : keyAnswer(quiz.keyJson, q.id))],
         paper: paper,
       );
       failure = 'Could not open printing. Try again.';

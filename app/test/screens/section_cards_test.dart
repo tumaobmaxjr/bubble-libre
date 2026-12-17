@@ -282,7 +282,7 @@ void main() {
   testWidgets('the switch says its name and state to a screen reader', (tester) async {
     final handle = tester.ensureSemantics();
     await _cards(tester, [{...abcd, 'count': 5}]);
-    expect(tester.getSemantics(_selectAll), isSemantics(hasToggledState: true, isToggled: false, hasTapAction: true, label: 'Select all that apply\nStudents shade every right letter.'));
+    expect(tester.getSemantics(_selectAll), isSemantics(hasToggledState: true, isToggled: false, hasTapAction: true, label: 'Select all that apply in section 1\nStudents shade every right letter.'));
     handle.dispose();
   });
 

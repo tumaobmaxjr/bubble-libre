@@ -760,6 +760,45 @@ void main() {
       expect(quiz.keyJson, isNotNull);
     });
 
+    testWidgets('How to score alone on a scanned select-all quiz re-scores it in place and keeps the key', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{'type': 'multi_select', 'options': 4, 'count': 2}], key: {
+        'questions': {'q1': {'answer': ['A']}, 'q2': {'answer': ['B', 'C']}}
+      });
+      final cls = (await tester.runAsync(() => db.addClassList('7-A')))!;
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tap(tester, 'All or nothing');
+      await tester.tap(find.text('Count each right answer').last);
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(find.textContaining('copy'), findsNothing);
+      await _tap(tester, 'Save and re-score');
+      final quiz = await _get(tester, db, id);
+      expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), hasLength(1));
+      expect((specOf(quiz)!['sections'] as List).single['scoring'], 'partial_right');
+      expect(quiz.keyJson, isNotNull);
+    });
+
+    testWidgets('Select all that apply on a scanned quiz saves a copy; the original stays as printed', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: _key);
+      final cls = (await tester.runAsync(() => db.addClassList('7-A')))!;
+      await _sheet(tester, db, id, cls);
+      await _pump(tester, db, id);
+      await _tap(tester, 'Select all that apply');
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Choices A to D → Select all, A to D'), findsOneWidget);
+      expect(find.textContaining('This saves as a new copy.'), findsWidgets);
+      await tester.tap(find.byType(FilledButton).last);
+      await settle(tester);
+      final all = (await tester.runAsync<List<Quiz>>(db.allQuizzes))!;
+      expect(all, hasLength(2));
+      Map section(Quiz q) => (specOf(q)!['sections'] as List).single as Map;
+      expect(section(all.singleWhere((q) => q.id == id))['type'], 'options');
+      expect(section(all.singleWhere((q) => q.id != id))['type'], 'multi_select');
+    });
+
     testWidgets('a choose-one quiz has no How to score', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
