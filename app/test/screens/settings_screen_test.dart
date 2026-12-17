@@ -837,6 +837,9 @@ void main() {
     // Everything v2 did not have yet, as a real file of that age.
     await tamper(tester, backup, [
       for (final t in AppDb.triggers) 'DROP TRIGGER ${RegExp(r'EXISTS (\w+)').firstMatch(t)!.group(1)}', // v9's, which name the columns below
+      'DROP TABLE quiz_sets',
+      'ALTER TABLE sheets DROP COLUMN set_letter',
+      'ALTER TABLE quizzes DROP COLUMN key_sheet_at',
       'ALTER TABLE quizzes DROP COLUMN changed_at',
       'ALTER TABLE class_lists DROP COLUMN changed_at',
       'DROP TABLE student_marks',

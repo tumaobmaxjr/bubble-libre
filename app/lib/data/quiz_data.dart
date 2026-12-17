@@ -40,7 +40,7 @@ Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as M
 
 final _parsedTemplates = <String, Template>{};
 
-/// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
+/// The template of every quiz and set by the number on its sheets. A template is parsed once per version of its row, so a scan does not
 /// re-parse them all; one that changed or was deleted drops out of the cache here. A quiz whose template
 /// can't be read is left out.
 Future<Map<int, Template>> allTemplates(AppDb db) async {
@@ -54,7 +54,16 @@ Future<Map<int, Template>> allTemplates(AppDb db) async {
     }
   }
   _parsedTemplates..clear()..addAll(fresh);
+  for (final s in await db.allSets()) {
+    if (all[s.quizId] case final t?) all[s.id] = t.withId(s.id);
+  }
   return all;
+}
+
+/// What to print for [quiz]: its sheet, or each set's with its letter.
+Future<List<(Template, String?)>> sheetsOf(AppDb db, Quiz quiz) async {
+  final t = templateOf(quiz), sets = await db.setsOf(quiz.id);
+  return [(t, sets.isEmpty ? null : 'A'), for (final s in sets) (t.withId(s.id), s.letter)];
 }
 
 /// How many digits the sheet has for the Student ID.

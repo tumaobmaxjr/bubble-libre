@@ -44,7 +44,7 @@ Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz qui
   try {
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    final pdf = await sheetPdf(templateOf(quiz), keySheet: keySheet,
+    final pdf = await sheetsPdf(await sheetsOf(db, quiz), keySheet: keySheet,
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
     final now = await db.getQuiz(quiz.id), first = (keySheet ? now?.keySheetAt : now?.printedAt) == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.

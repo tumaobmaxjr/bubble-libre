@@ -87,7 +87,12 @@ class Template {
   bool letters = false;
 
   /// This template with other [questions], e.g. bubble centres fitted to a photo.
-  Template withQuestions(List<Question> questions) =>
+  Template withQuestions(List<Question> questions) => _copy(id, questions);
+
+  /// The same sheet under another number: another set of the quiz.
+  Template withId(int id) => _copy(id, questions);
+
+  Template _copy(int id, List<Question> questions) =>
       Template._(id, name, widthMm, heightMm, bubbleDiameterMm, markerSizeMm, markerMarginMm)
         ..questions.addAll(questions)
         ..texts.addAll(texts)
