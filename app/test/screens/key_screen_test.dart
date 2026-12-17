@@ -382,7 +382,7 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
-        overrides: scanOverrides([() => outcome('000000', {'q1': 'C', 'q2': 'D'})]));
+        overrides: scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'C', 'q2': 'D'})]));
     await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
@@ -410,7 +410,7 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
-      ...scanOverrides([() => outcome('000000', {'q1': 'B', 'q2': 'C'})]),
+      ...scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'B', 'q2': 'C'})]),
       pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([1])),
     ]);
     await openKeyCamera(tester);
@@ -424,7 +424,7 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1200, overrides: scanOverrides([
-      () => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
+      () => outcome(quiz: quiz, '000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
           flags: [Flag(questionId: 'q4', reason: 'erased', cells: [(0, 2), (0, 1)], suggestion: 'C')]),
     ]));
     await openKeyCamera(tester);
@@ -552,7 +552,7 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
-        overrides: scanOverrides([() => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
+        overrides: scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
             auto: [Uint8List.fromList([1])]));
     await openKeyCamera(tester);
     expect(find.text('? tap to fix'), findsNothing);

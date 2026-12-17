@@ -207,7 +207,7 @@ class ScanCardView extends StatelessWidget {
           close: 'Close, nothing is saved',
           leading: _disc(p.soft, BoardIcons.key(size: 22, color: p.ink)),
           title: 'This is a key sheet',
-          line: "${c.quiz.name}. It was not saved as a student's sheet.",
+          line: "${c.quiz.name}${c.letter == null ? '' : ', Set ${c.letter}'}. It was not saved as a student's sheet.",
           actions: [_Button('Use it as the answer key', () => onKey(c), filled: true)],
         ),
         NotOnPhone() => _Shell(

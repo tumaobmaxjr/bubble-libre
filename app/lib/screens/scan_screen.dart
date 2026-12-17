@@ -539,7 +539,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       },
       onKey: (c) {
         _flow.setAside();
-        Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: c.quiz.id, scanned: c.outcome)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: c.quiz.id, scanned: c.outcome, set: c.letter ?? 'A')));
       },
     );
   }
