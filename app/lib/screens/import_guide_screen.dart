@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data/import_csv.dart';
 import '../data/read_xlsx.dart';
 import '../theme.dart';
+import '../widgets/backup_sheet.dart' show withProgress;
 import 'import_check_screen.dart';
 
 var _choosing = false; // two quick taps on Import Excel open one file picker
@@ -16,15 +17,19 @@ var _choosing = false; // two quick taps on Import Excel open one file picker
 Future<ParsedList?> importExcel(BuildContext context,
     {Set<String> removedIdKeys = const {}, Set<String> existingIdKeys = const {}, int idDigits = 6, Map<String, Set<String>> otherClasses = const {}}) async {
   final pick = ProviderScope.containerOf(context, listen: false).read(pickListProvider);
+  final navigator = Navigator.of(context, rootNavigator: true);
   while (!_choosing) {
     String name = '', problem = '';
     Map<String, List<List<String>>>? tabs;
     _choosing = true;
     try {
-      final picked = await pick();
-      if (picked == null) return null;
-      name = picked.name;
-      tabs = await readListFile(picked.bytes);
+      // under the phone's picker; seen while a slow file, as one in Drive, is copied and read
+      final read = await withProgress(navigator, 'Opening file…', () async {
+        final picked = await pick();
+        return picked == null ? null : (picked.name, await readListFile(picked.bytes));
+      });
+      if (read == null) return null;
+      (name, tabs) = read;
     } on ImportFileProblem catch (e) {
       problem = e.message;
     } catch (_) {
