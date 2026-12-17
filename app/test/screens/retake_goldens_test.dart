@@ -39,7 +39,7 @@ void main() {
       // the board's Cruz card comes from the any-quiz scanner, which names the quiz and class
       final anyQuiz = ScanFlow(db);
       Widget view(ScanCard c, [ScanFlow? f]) =>
-          Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: f ?? flow, db: db, onFix: (_) {}));
+          Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: ScanCardView(card: c, flow: f ?? flow, db: db, onFix: (_) {}, onKey: (_) {}));
 
       tester.view.physicalSize = const Size(390, 1090);
       await pumpScreen(tester, db, Scaffold(
@@ -66,7 +66,7 @@ void main() {
           responsesJson: jsonEncode({'student_id': '004217'}), flagsJson: '[]', resolvedJson: '{}');
       return Saved((await sheetViews(db, q, classListId: list)).single, q, l, tryNo: 3);
     }))!;
-    await pumpScreen(tester, db, Scaffold(body: ScanCardView(card: saved, flow: ScanFlow(db), db: db, onFix: (_) {})));
+    await pumpScreen(tester, db, Scaffold(body: ScanCardView(card: saved, flow: ScanFlow(db), db: db, onFix: (_) {}, onKey: (_) {})));
     expect(find.text('Saved as try 3'), findsOneWidget);
     expect(find.text('Math Quiz 3'), findsOneWidget);
   });

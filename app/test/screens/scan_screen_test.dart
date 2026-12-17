@@ -142,7 +142,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Answer key and print'));
     await settle(tester);
-    expect(find.text('Scan the answer sheet'), findsNothing);
+    expect(find.text('Scan key sheet'), findsNothing);
     expect(find.textContaining('close the scanner first'), findsOneWidget);
     await tester.tap(find.text('Type it in'));
     await settle(tester);

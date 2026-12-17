@@ -67,8 +67,11 @@ double halfNoteCapMm = 0;
 @visibleForTesting
 final newInkMm = <Rect>[];
 
-/// The sheet for [t] as PDF bytes, page size = the template's (A4 or Letter).
-Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) async {
+/// The sheet for [t] as PDF bytes, page size = the template's (A4 or Letter). [keySheet]: the teacher's copy to shade
+/// as the answer key. Its bubbles are where the answer sheet has them; only the top differs (spec 2026-12-18).
+Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo(), bool keySheet = false}) async {
+  final nameLine = t.nameBox;
+  if (keySheet) t = t.withoutStudentId;
   newInkMm.clear();
   // DICT_5X5_1000 inner bits per marker id, row by row, '1' = white (engine/tools/export_app_fixtures.py).
   final bits = _arucoBits ??= (jsonDecode(await rootBundle.loadString(_arucoAsset)) as List).cast<String>();
@@ -181,8 +184,12 @@ Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) asy
       g.setFillColor(PdfColors.black);
       newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
     }
-    _header(g, t, info, font, bold, px, py, capPerPt);
-    _panel(g, t, info, font, bold, px, py);
+    _header(g, t, info, font, bold, px, py, capPerPt, keySheet: keySheet);
+    if (keySheet) {
+      _keyTop(g, nameLine!, font, bold, px, py);
+    } else {
+      _panel(g, t, info, font, bold, px, py);
+    }
 
     // small footer so a printed sheet can be traced back to its template
     g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
@@ -329,7 +336,7 @@ String _fit(PdfFont f, String s, double size, double room) {
 
 /// The board's header (AS2 to AS5, AS7): mark and meta line, quiz name, class, and the rule under them.
 void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py,
-    double capPerPt) {
+    double capPerPt, {bool keySheet = false}) {
   const grey = PdfColor.fromInt(0xFF5A5F65);
   final right = t.widthMm - 22;
   double baseline(double centre, double size) => py(centre) - size * capPerPt / 2;
@@ -367,21 +374,22 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   final nameW = _width(bold, name, 16.5) / PdfPageFormat.mm;
   if (info.classes.isNotEmpty) {
     final one = info.classes.length == 1;
-    final cls = one ? _printable(bold, info.classes.first.$1) : 'Class';
+    // one key serves every class: a key sheet says how many, where a student writes theirs
+    final cls = one ? _printable(bold, info.classes.first.$1) : keySheet ? 'All ${info.classes.length} classes' : 'Class';
     var label = _fit(bold, cls, 9.75, px(62));
     // a long name takes the room first: the class gets 40 mm, not 62, so the name stays readable
     if (22 + nameW + 4 + _width(bold, label, 9.75) / PdfPageFormat.mm + 4.45 > right) label = _fit(bold, cls, 9.75, px(40));
     final w = _width(bold, label, 9.75) / PdfPageFormat.mm;
-    final lineW = one ? 0.0 : 32.0;
+    final lineW = one || keySheet ? 0.0 : 32.0;
     final swatch = one ? 2.6 + 1.85 : 0.0;
-    classLeft = right - w - swatch - lineW - (one ? 0 : 1.5);
+    classLeft = right - w - swatch - lineW - (lineW == 0 ? 0 : 1.5);
     g.drawString(bold, 9.75, label, px(right - w - lineW), baseline(17, 9.75));
     if (one) {
       final c = info.classes.first.$2;
       g.setFillColor(PdfColor.fromInt(0xFF000000 | c));
       g.drawRect(px(classLeft), py(17 + 1.3), px(2.6), px(2.6));
       g.fillPath();
-    } else {
+    } else if (!keySheet) {
       g.setStrokeColor(PdfColors.black);
       g.setLineWidth(px(0.25));
       g.drawLine(px(right - lineW), py(18.4), px(right), py(18.4));
@@ -401,6 +409,30 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   g.drawLine(px(20), py(22), px(t.widthMm - 20), py(22));
   g.strokePath();
   newInkMm.add(Rect.fromLTRB(20, 21.8, t.widthMm - 20, 22.2));
+}
+
+/// A key sheet's top, on the Name line [b] and where the Student ID was. The solid square is how the engine knows it
+/// (scan.py `key_square`): keep its place and size.
+void _keyTop(PdfGraphics g, Box b, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py) {
+  final mid = b.y + b.h / 2, capPerPt = font.stringMetrics('H').height;
+  void line(PdfFont f, double size, String s, double x, double centre) {
+    g.drawString(f, size, s, px(x), py(centre) - size * capPerPt / 2);
+    newInkMm.add(Rect.fromLTWH(x, centre - 2, _width(f, s, size) / PdfPageFormat.mm, 4));
+  }
+
+  g.setFillColor(PdfColors.black);
+  g.drawRect(px(b.x), py(mid + keySquareMm / 2), px(keySquareMm), px(keySquareMm));
+  g.fillPath();
+  newInkMm.add(Rect.fromLTWH(b.x, mid - keySquareMm / 2, keySquareMm, keySquareMm));
+  line(bold, 16.5, 'KEY SHEET', b.x + keySquareMm + 2.5, mid);
+  g.setStrokeColor(PdfColors.black);
+  g.setLineWidth(px(.25));
+  g.drawLine(px(b.x), py(b.y + b.h), px(b.x + b.w), py(b.y + b.h));
+  g.strokePath();
+  line(font, 9.75, 'For the teacher. Shade the right answers, then scan this in Answer key.', b.x, b.y + b.h + 4.5);
+  g.setFillColor(const PdfColor.fromInt(0xFF5A5F65));
+  line(font, 9.75, 'No name or ID needed. Keep it away from students.', b.x, b.y + b.h + 9.5);
+  g.setFillColor(PdfColors.black);
 }
 
 /// The side panel right of the ID block (AS6, AS10): the teacher's note, then how to mark.

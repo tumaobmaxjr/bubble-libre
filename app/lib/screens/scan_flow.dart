@@ -188,6 +188,15 @@ class CutFirst extends ScanCard {
 
 class NotOnPhone extends ScanCard {}
 
+/// The teacher's own key sheet, scanned among the students': nothing is saved until they choose to use it.
+class KeySheetRead extends ScanCard {
+  KeySheetRead(this.quiz, this.outcome);
+  final Quiz quiz;
+  final ScanOutcome outcome;
+  @override
+  bool get waits => true;
+}
+
 /// One scanning visit: turns what the engine read into one card at a time. A sheet is saved only once its quiz and
 /// class are known and any duplicate question is answered; until then it is held in memory.
 class ScanFlow extends ChangeNotifier {
@@ -246,6 +255,7 @@ class ScanFlow extends ChangeNotifier {
     try {
       final quiz = await _db.getQuiz(outcome.templateId);
       if (quiz == null) return _show(NotOnPhone());
+      if (outcome.keySheet) return _show(KeySheetRead(quiz, outcome));
       final sid = outcome.responses['student_id'];
       final unclear = outcome.flags.any((f) => f.questionId == 'student_id');
       // a flagged or missing ID never routes: the sheet stays where it was scanned

@@ -135,6 +135,11 @@ _Avoid:_ test (reserved for software tests), quiz, assessment (in code).
 **Answer key**
 : The correct response and scoring rule for each question of a template.
 
+**Key sheet**
+: The quiz's answer sheet with "KEY SHEET" where the name and Student ID go, for the teacher to shade as the answer key.
+The bubbles are where the answer sheet has them. The engine knows it by the solid square on the Name line and the missing
+Student ID outlines; it is never saved as a student's sheet. An answer sheet can be scanned as the key too.
+
 **Key version**
 : One of several answer keys for the same template (A, B, …), used when questions are shuffled.
 

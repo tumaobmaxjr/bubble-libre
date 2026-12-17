@@ -3,6 +3,14 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- A key sheet you can print: in Answer key, tap Scan key sheet, then Print key sheet. Shade the right answers and scan it.
+  It needs no name or Student ID, and one is enough for all the classes.
+- If you scan a key sheet among the students' sheets, the app says so and saves nothing. You can use it as the answer key.
+
 ## 1.1.0 - 2026-12-17
 
 ### Added

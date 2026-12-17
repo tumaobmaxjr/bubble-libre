@@ -219,3 +219,11 @@ bool saveBlocked(WidgetTester tester) {
 /// A Save sheet title: its arrow is drawn as an icon, so it reads as a placeholder in the text.
 Finder changeTitle(String text) => find.byWidgetPredicate(
     (w) => w is RichText && w.text.toPlainText() == text.replaceAll(' → ', '\uFFFC'));
+
+/// The key camera, from the answer key: Scan key sheet, then Scan key sheet again on the sheet that also prints one.
+Future<void> openKeyCamera(WidgetTester tester) async {
+  await tester.tap(find.text('Scan key sheet'));
+  await settle(tester);
+  await tester.tap(find.text('Scan key sheet').last);
+  await settle(tester);
+}

@@ -383,8 +383,7 @@ void main() {
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
         overrides: scanOverrides([() => outcome('000000', {'q1': 'C', 'q2': 'D'})]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('A0 · B0 · C1 · D1'), findsOneWidget);
@@ -394,8 +393,7 @@ void main() {
     final db = testDb(tester);
     final quiz = (await tester.runAsync(() => createQuiz(db, {'name': 'Quiz', 'paper': 'letter', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 2}]})))!;
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     final guide = tester.widget<CameraPane>(find.byType(CameraPane)).guide!;
     expect(guide.widthMm / guide.heightMm, closeTo(215.9 / 279.4, 1e-9));
   });
@@ -415,8 +413,7 @@ void main() {
       ...scanOverrides([() => outcome('000000', {'q1': 'B', 'q2': 'C'})]),
       pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([1])),
     ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Scan a photo from your phone'));
     await settle(tester);
     expect(find.text('? tap to fix'), findsNothing);
@@ -430,8 +427,7 @@ void main() {
       () => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
           flags: [Flag(questionId: 'q4', reason: 'erased', cells: [(0, 2), (0, 1)], suggestion: 'C')]),
     ]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
 
@@ -558,8 +554,7 @@ void main() {
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
         overrides: scanOverrides([() => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
             auto: [Uint8List.fromList([1])]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     expect(find.text('? tap to fix'), findsNothing);
     expect(saveEnabled(tester), isTrue);
   });
@@ -572,8 +567,7 @@ void main() {
       engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining("Can't read this sheet"), findsOneWidget);

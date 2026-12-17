@@ -70,13 +70,16 @@ enum KeyStart { choose, typeIn, scan }
 /// The answer key, scanned from a filled sheet or typed in. Nothing is saved until every
 /// scored question has an answer the teacher has seen.
 class KeyScreen extends ConsumerStatefulWidget {
-  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose, this.thenPrint = false});
+  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose, this.thenPrint = false, this.scanned});
 
   final int quizId;
   final KeyStart start;
 
   /// From New quiz: nothing is printed yet, and saving the key prints the sheets.
   final bool thenPrint;
+
+  /// A key sheet the regular scanner read: its letters fill the screen, to check and save.
+  final ScanOutcome? scanned;
 
   @override
   ConsumerState<KeyScreen> createState() => _KeyScreenState();
@@ -176,16 +179,50 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
   Future<void> _scan(Template t, {bool explain = false}) async {
     final outcome = await Navigator.push<ScanOutcome>(
         context, MaterialPageRoute(builder: (_) => _KeyCaptureScreen(template: t, explain: explain)));
-    if (outcome == null) return;
+    if (outcome != null) setState(() => _fill(outcome, t));
+  }
+
+  void _fill(ScanOutcome outcome, Template t) {
     final (:key, :toFix) = keyFromScan(outcome, t);
     final questions = key['questions'] as Map<String, dynamic>;
-    setState(() {
-      _generation++;
-      _answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
-      _toFix
-        ..clear()
-        ..addAll([for (final q in toFix) if (!_blank(_answers![q])) q]); // a blank one is "no answer", not a mark to check
-    });
+    _generation++;
+    _answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
+    _toFix
+      ..clear()
+      ..addAll([for (final q in toFix) if (!_blank(_answers![q])) q]); // a blank one is "no answer", not a mark to check
+  }
+
+  /// Scan key sheet: print one to shade, or scan the one already shaded.
+  Future<void> _scanOrPrint(Quiz quiz, Template t) async {
+    final scan = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        final p = context.palette;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+            Text('Scan a key sheet', style: sheetText(18, weight: FontWeight.w800, color: p.ink)),
+            Text('Print it, shade the right answers, then scan it. A normal answer sheet of this quiz works too.', style: sheetText(14, color: p.muted).copyWith(height: 1.4)),
+            const SizedBox(height: 2),
+            OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 54)),
+                onPressed: () => Navigator.pop(context, false),
+                icon: BoardIcons.printer(size: 20),
+                label: const Text('Print key sheet')),
+            FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+                onPressed: () => Navigator.pop(context, true),
+                icon: BoardIcons.scan(),
+                label: const Text('Scan key sheet')),
+          ]),
+        );
+      },
+    );
+    if (scan == null || !mounted) return;
+    if (scan) return _scan(t);
+    await printQuiz(ref, ScaffoldMessenger.of(context), quiz, navigator: Navigator.of(context), keySheet: true);
   }
 
   void _set(String qid, Object? answer) => setState(() {
@@ -327,6 +364,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         final (quiz, sheets) = data;
         final t = templateOf(quiz);
         if (_answers == null && quiz.keyJson != null) _loadSaved(quiz, t);
+        if (widget.scanned case final scanned? when !_started) {
+          _started = true;
+          _fill(scanned, t); // over the saved key, whose points and ways to score stay
+        }
         if (_answers == null && !_started) {
           _started = true;
           if (widget.start == KeyStart.typeIn) _beginTyping(t);
@@ -339,7 +380,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             title: 'Answer key',
             subtitle: quiz.name,
             body: EmptyNote(canScan
-                ? 'Fill in one sheet with the right answers and scan it, or type the answers in.'
+                ? 'Scan a key sheet with the right answers shaded, or type the answers in.'
                 : 'Type the answers in. To scan them from a sheet, close the scanner first.'),
             bottom: Column(
               mainAxisSize: MainAxisSize.min,
@@ -347,9 +388,9 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               spacing: 10,
               children: [
                 if (canScan) FilledButton.icon(
-                    onPressed: () => _scan(t),
+                    onPressed: () => _scanOrPrint(quiz, t),
                     icon: BoardIcons.scan(),
-                    label: const Text('Scan the answer sheet')),
+                    label: const Text('Scan key sheet')),
                 OutlinedButton.icon(
                     onPressed: () => _typeIn(t),
                     icon: const Icon(Icons.keyboard_outlined),
@@ -443,7 +484,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-                        onPressed: () => _scan(t),
+                        onPressed: () => _scanOrPrint(quiz, t),
                         child: const Text('Scan key sheet'),
                       ),
                     ),
@@ -820,7 +861,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
       return true;
     } on QuizNotOnPhone {
       // only this quiz's template was given, so the markers name another quiz
-      _banner = "This isn't this quiz's sheet. Scan the answer sheet printed for this quiz.";
+      _banner = "This isn't this quiz's sheet. Scan the key sheet or an answer sheet printed for this quiz.";
     } on UncutSheet catch (e) {
       _banner = '${e.message}. Show one sheet at a time.';
     } on ScanFailure catch (e) {

@@ -35,21 +35,22 @@ final _newestPrint = <int, Object>{};
 /// Quizzes whose PDF is being made now.
 final _making = <int>{};
 
-/// Prints the sheet; a failed print is said on [messenger].
-Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
+/// Prints the answer sheet, or the [keySheet] the teacher shades; a failed print is said on [messenger]. Both lock the
+/// layout: a key sheet of an older layout would be read wrong.
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator, bool keySheet = false}) async {
   final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
   if (!_making.add(quiz.id)) return; // a second tap while the sheets are made
   final job = _newestPrint[quiz.id] = Object();
   try {
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    final pdf = await sheetPdf(templateOf(quiz),
+    final pdf = await sheetPdf(templateOf(quiz), keySheet: keySheet,
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
     final first = (await db.getQuiz(quiz.id))?.printedAt == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
     await db.markPrinted(quiz.id);
     _making.remove(quiz.id);
-    final done = await print(pdf, quiz.name);
+    final done = await print(pdf, keySheet ? '${quiz.name} key sheet' : quiz.name);
     bool newest() => identical(_newestPrint[quiz.id], job);
     if (done || !first || !newest() || !navigator.mounted) return;
     // a job stopped halfway is "cancelled" too: only the teacher knows if paper came out

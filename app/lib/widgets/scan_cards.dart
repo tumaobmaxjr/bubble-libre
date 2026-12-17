@@ -32,14 +32,15 @@ String answersRead(SheetCard c) {
   return '${questions.where((q) => read(c.sheet.responses[q.id])).length}/${questionCount(t)}';
 }
 
-/// The scanner's card for [card]. [onFix] opens the check screen for a sheet.
+/// The scanner's card for [card]. [onFix] opens the check screen for a sheet, [onKey] the answer key with a key sheet.
 class ScanCardView extends StatelessWidget {
-  const ScanCardView({super.key, required this.card, required this.flow, required this.db, required this.onFix});
+  const ScanCardView({super.key, required this.card, required this.flow, required this.db, required this.onFix, required this.onKey});
 
   final ScanCard card;
   final ScanFlow flow;
   final AppDb db;
   final void Function(SheetCard) onFix;
+  final void Function(KeySheetRead) onKey;
 
   @override
   Widget build(BuildContext context) {
@@ -200,6 +201,14 @@ class ScanCardView extends StatelessWidget {
           title: c.title,
           line: 'One sheet at a time',
           actions: [_Button('Retake', flow.setAside, filled: true)],
+        ),
+        KeySheetRead c => _Shell(
+          onClose: flow.setAside,
+          close: 'Close, nothing is saved',
+          leading: _disc(p.soft, BoardIcons.key(size: 22, color: p.ink)),
+          title: 'This is a key sheet',
+          line: "${c.quiz.name}. It was not saved as a student's sheet.",
+          actions: [_Button('Use it as the answer key', () => onKey(c), filled: true)],
         ),
         NotOnPhone() => _Shell(
           title: "This quiz isn't on this phone",
