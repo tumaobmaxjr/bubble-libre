@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:bubblelibre/app_state.dart';
@@ -5,7 +6,9 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/read_xlsx.dart';
 import 'package:bubblelibre/screens/import_check_screen.dart';
 import 'package:bubblelibre/screens/import_guide_screen.dart';
+import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
@@ -93,7 +96,6 @@ void main() {
     await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,name\r\n4217,Someone Else\r\n4218,Ben\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text('Add 1 student'), findsOneWidget);
     await tester.tap(find.text('Add 1 student'));
     await settle(tester);
@@ -134,18 +136,15 @@ void main() {
     await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,name\r\n004218,Ben Cruz\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text('Add 1 student'), findsOneWidget);
     expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
-    await tester.pageBack(); // back to the guide, then out of it
-    await settle(tester);
-    await tester.pageBack();
+    await tester.pageBack(); // out of the check screen
     await settle(tester);
     expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(1));
     expect(find.byType(AlertDialog), findsNothing);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseAndAdd(tester);
+    await addChecked(tester);
     expect(find.text('Imported 1 student'), findsOneWidget);
     expect((await tester.runAsync(() => db.studentsIn(list)))!, hasLength(2));
   });
@@ -161,7 +160,6 @@ void main() {
     await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [pickedCsv('id,last,first\r\n4217,Reyes,Ana Maria\r\n')]);
     await tester.tap(find.text('Import Excel'));
     await settle(tester);
-    await chooseFile(tester);
     expect(find.text('Returning · 4217'), findsOneWidget);
     expect(find.text('Add 1 student'), findsOneWidget);
     await tester.tap(find.text('Add 1 student'));
@@ -173,33 +171,104 @@ void main() {
   });
 
   group('the guide', () {
-    Future<void> openGuide(WidgetTester tester, PickedFile? file) async {
+    /// Edit class, with the picker answering with each of [files] in turn.
+    Future<AppDb> openEdit(WidgetTester tester, List<PickedFile?> files) async {
+      final db = testDb(tester);
+      final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
+      final left = [...files];
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600,
+          overrides: [pickListProvider.overrideWithValue(() async => left.removeAt(0))]);
+      return db;
+    }
+
+    final good = (name: 'list.xlsx', bytes: simpleXlsx([['ID', 'Name'], [4217, 'Ana Reyes']]));
+    final old = (name: 'old.xls', bytes: Uint8List.fromList([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0]));
+
+    testWidgets('a workbook goes straight to the check screen, without the guide', (tester) async {
+      await openEdit(tester, [good]);
+      await tester.tap(find.text('Import Excel'));
+      await waitFor(tester, find.text('Add 1 student'));
+      expect(find.text('Reyes, Ana'), findsOneWidget);
+      expect(find.byType(ImportGuideScreen, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('an old .xls opens the guide with the reason; another file can be chosen there', (tester) async {
+      await openEdit(tester, [old, good]);
+      await tester.tap(find.text('Import Excel'));
+      await waitFor(tester, find.textContaining('old .xls file. Open it'));
+      await settle(tester);
+      await tester.tap(find.text('Choose Excel file'));
+      await waitFor(tester, find.text('Add 1 student'));
+    });
+
+    testWidgets('a damaged file says so; leaving the guide imports nothing', (tester) async {
+      final db = await openEdit(tester, [(name: 'x.xlsx', bytes: Uint8List.fromList([0x50, 0x4B, 3, 4, 1, 2, 3]))]);
+      await tester.tap(find.text('Import Excel'));
+      await waitFor(tester, find.textContaining("can't be read"));
+      await settle(tester);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.text('Edit class'), findsOneWidget);
+      expect((await tester.runAsync(() => db.allStudents()))!, isEmpty);
+    });
+
+    testWidgets('a file the phone cannot open, as one only in Drive with no signal, says so', (tester) async {
       final db = testDb(tester);
       final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
       await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600,
-          overrides: [pickListProvider.overrideWithValue(() async => file)]);
+          overrides: [pickListProvider.overrideWithValue(() async => throw PlatformException(code: 'unknown_path'))]);
       await tester.tap(find.text('Import Excel'));
       await settle(tester);
-    }
-
-    testWidgets('a workbook is read and checked', (tester) async {
-      await openGuide(tester, (name: 'list.xlsx', bytes: simpleXlsx([['ID', 'Name'], [4217, 'Ana Reyes']])));
-      await tester.tap(find.text('Choose Excel file'));
-      await waitFor(tester, find.text('Add 1 student'));
-      expect(find.text('Reyes, Ana'), findsOneWidget);
-    });
-
-    testWidgets('an old .xls says how to save it, and nothing is imported', (tester) async {
-      await openGuide(tester, (name: 'old.xls', bytes: Uint8List.fromList([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0])));
-      await tester.tap(find.text('Choose Excel file'));
-      await waitFor(tester, find.textContaining('old .xls file'));
+      expect(find.textContaining("This file can't be opened."), findsOneWidget);
       expect(find.text('Choose Excel file'), findsOneWidget);
     });
 
-    testWidgets('a damaged file says so', (tester) async {
-      await openGuide(tester, (name: 'x.xlsx', bytes: Uint8List.fromList([0x50, 0x4B, 3, 4, 1, 2, 3])));
+    testWidgets('New class: the link with no name asks for the name, not for a file', (tester) async {
+      var opened = 0;
+      await pumpScreen(tester, testDb(tester), const NewClassScreen(), height: 1600, overrides: [
+        pickListProvider.overrideWithValue(() async {
+          opened++;
+          return null;
+        }),
+      ]);
+      await tester.tap(find.text('What should the file look like?'));
+      await settle(tester);
       await tester.tap(find.text('Choose Excel file'));
-      await waitFor(tester, find.textContaining("can't be read"));
+      await settle(tester);
+      expect(find.text('Give the class a name.'), findsOneWidget);
+      expect(opened, 0);
+    });
+
+    testWidgets('the link opens it with no problem shown, and its button opens the file picker', (tester) async {
+      await openEdit(tester, [good]);
+      await tester.tap(find.text('What should the file look like?'));
+      await settle(tester);
+      expect(find.text('Import your class list'), findsOneWidget);
+      await tester.tap(find.text('Choose Excel file'));
+      await waitFor(tester, find.text('Add 1 student'));
+    });
+
+    testWidgets('two quick taps open one file picker', (tester) async {
+      var opened = 0;
+      final answer = Completer<PickedFile?>();
+      final db = testDb(tester);
+      final list = (await tester.runAsync(() => db.addClassList('Period 3')))!;
+      await pumpScreen(tester, db, await editingClass(tester, db, list), height: 1600, overrides: [
+        pickListProvider.overrideWithValue(() {
+          opened++;
+          return answer.future;
+        }),
+      ]);
+      await tester.tap(find.text('Import Excel'));
+      await settle(tester);
+      await tester.tap(find.text('Import Excel'));
+      await settle(tester);
+      expect(opened, 1);
+      answer.complete(null);
+      await settle(tester);
+      await tester.tap(find.text('Import Excel')); // cancelled: it can be opened again
+      await settle(tester);
+      expect(opened, 2);
     });
 
     testWidgets('the blank template is shared as a workbook that reads back empty', (tester) async {
@@ -213,7 +282,7 @@ void main() {
           return ShareResultStatus.success;
         }),
       ]);
-      await tester.tap(find.text('Import Excel'));
+      await tester.tap(find.text('What should the file look like?'));
       await settle(tester);
       await tester.tap(find.text('Get a blank template'));
       await settle(tester);

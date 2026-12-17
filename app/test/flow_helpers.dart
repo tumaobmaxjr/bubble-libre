@@ -61,9 +61,8 @@ Future<void> addPeriod3(WidgetTester tester) async {
   await tester.enterText(find.byKey(const ValueKey('class-name')), 'Period 3');
   await settle(tester);
   await tapText(tester, 'Import Excel');
-  await chooseAndAdd(tester);
+  await addChecked(tester);
   expect(find.text('Imported 3 students'), findsOneWidget);
-  await tapText(tester, 'OK');
   await tester.pageBack();
   await settle(tester);
 }

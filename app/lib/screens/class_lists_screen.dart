@@ -75,8 +75,12 @@ class _ClassListsScreenState extends ConsumerState<ClassListsScreen> {
                   child: SearchField(hint: 'Search', label: 'Search classes', onChanged: (v) => setState(() => _query = v)),
                 ),
               Padding(
-                padding: EdgeInsets.fromLTRB(gutter, lists.isEmpty ? 16 : 0, gutter, lists.isEmpty ? 16 : 10),
+                padding: EdgeInsets.fromLTRB(gutter, lists.isEmpty ? 16 : 0, gutter, 0),
                 child: OutlinedButton.icon(onPressed: _importClass, icon: BoardIcons.export(size: 20), label: const Text('Import Excel')),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gutter),
+                child: ImportGuideLink(onChoose: _importClass),
               ),
               if (lists.isNotEmpty) ...[
                 listSortStrip(
