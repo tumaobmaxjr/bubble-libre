@@ -13,9 +13,8 @@ come next and print their letter on it.
    sheet of this quiz works too." with Print key sheet and Scan key sheet. Same where the quiz has no key yet.
 4. **New quiz, Scan a key sheet** prints the answer sheets as before; the key sheet is printed from the Answer key.
 5. Printing a key sheet locks the quiz's layout as printing answer sheets does, and asks the same when cancelled: a key
-   sheet of an older layout would be read wrong. The quiz then counts as printed everywhere, also when only its key sheet
-   was: Home says "Not started", not "Not printed". Telling them apart needs a database column; left for Sets, which
-   changes the database anyway.
+   sheet of an older layout would be read wrong. It does not count as printing the quiz: Home
+   still says "Not printed" (`Quizzes.keySheetAt`, schema 11, with Sets).
 6. **In the regular scanner** a key sheet is never saved as a student's: "This is a key sheet. It was not saved as a
    student's sheet." with Use it as the answer key, which opens the Answer key with the letters read, to check and save.
 

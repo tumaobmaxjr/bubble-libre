@@ -36,7 +36,7 @@ final _newestPrint = <int, Object>{};
 final _making = <int>{};
 
 /// Prints the answer sheet, or the [keySheet] the teacher shades; a failed print is said on [messenger]. Both lock the
-/// layout: a key sheet of an older layout would be read wrong.
+/// layout, as a key sheet of an older one would be read wrong, but only the answer sheet makes the quiz printed.
 Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator, bool keySheet = false}) async {
   final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
   if (!_making.add(quiz.id)) return; // a second tap while the sheets are made
@@ -46,9 +46,9 @@ Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz qui
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
     final pdf = await sheetPdf(templateOf(quiz), keySheet: keySheet,
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
-    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
+    final now = await db.getQuiz(quiz.id), first = (keySheet ? now?.keySheetAt : now?.printedAt) == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-    await db.markPrinted(quiz.id);
+    await (keySheet ? db.markKeySheet(quiz.id) : db.markPrinted(quiz.id));
     _making.remove(quiz.id);
     final done = await print(pdf, keySheet ? '${quiz.name} key sheet' : quiz.name);
     bool newest() => identical(_newestPrint[quiz.id], job);
@@ -65,7 +65,7 @@ Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz qui
         ],
       ),
     );
-    if (none == true && newest()) await db.unmarkPrinted(quiz.id);
+    if (none == true && newest()) await (keySheet ? db.unmarkKeySheet(quiz.id) : db.unmarkPrinted(quiz.id));
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
   } finally {

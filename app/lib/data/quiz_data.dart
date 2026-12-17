@@ -214,9 +214,12 @@ double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['qu
 
 /// The quiz's key, each item filled in from its section where it sets nothing of its own: `points`, and for a
 /// select-all section its `scoring` (with `options`, which partial_letters needs). Every grade reads it through here.
-Map<String, dynamic>? keyOf(Quiz quiz) {
-  if (quiz.keyJson == null) return null;
-  final key = jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+/// With sets this is Set A's: to grade a sheet, ask [QuizKeys] for its set's.
+Map<String, dynamic>? keyOf(Quiz quiz) => _filledKey(quiz, quiz.keyJson);
+
+Map<String, dynamic>? _filledKey(Quiz quiz, String? keyJson) {
+  if (keyJson == null) return null;
+  final key = jsonDecode(keyJson) as Map<String, dynamic>;
   final Map<String, dynamic>? spec;
   try {
     spec = specOf(quiz);
@@ -236,6 +239,53 @@ Map<String, dynamic>? keyOf(Quiz quiz) {
     if (item['scoring'] == 'partial_letters') item.putIfAbsent('options', () => sec['options']);
   }
   return key;
+}
+
+/// The keys of a quiz: one, or one for each of its sets (spec 2026-12-18).
+class QuizKeys {
+  QuizKeys(this.quiz, this.sets)
+      : _json = {'A': quiz.keyJson, for (final s in sets) s.letter: s.keyJson},
+        _keys = {'A': keyOf(quiz)} {
+    for (final s in sets) {
+      try {
+        _keys[s.letter] = _filledKey(quiz, s.keyJson);
+      } on FormatException {
+        _keys[s.letter] = null; // damaged: its sheets wait for a key, the other sets still grade
+      }
+    }
+  }
+
+  final Quiz quiz;
+  final List<QuizSet> sets;
+  final Map<String, String?> _json;
+  final Map<String, Map<String, dynamic>?> _keys;
+
+  /// The key for a sheet's [letter]; null is Set A. A letter the quiz has no set for has no key, never Set A's.
+  Map<String, dynamic>? of(String? letter) => _keys[letter ?? 'A'];
+  String? jsonOf(String? letter) => _json[letter ?? 'A'];
+
+  List<String> get letters => [..._keys.keys];
+  List<String> get missing => [for (final MapEntry(:key, :value) in _keys.entries) if (value == null) key];
+
+  /// No set has a key.
+  bool get none => missing.length == _keys.length;
+
+  /// What the quiz is out of, when every set with a key agrees.
+  double? get total {
+    final all = {for (final k in _keys.values) if (k != null) maxScoreOf(k)};
+    return all.length == 1 ? all.single : null;
+  }
+}
+
+Future<QuizKeys> keysOf(AppDb db, Quiz quiz) async => QuizKeys(quiz, await db.setsOf(quiz.id));
+
+/// [keysOf] for many quizzes, by id, with one read of the sets.
+Future<Map<int, QuizKeys>> keysOfAll(AppDb db, Iterable<Quiz> quizzes) async {
+  final sets = <int, List<QuizSet>>{};
+  for (final s in await db.allSets()) {
+    (sets[s.quizId] ??= []).add(s);
+  }
+  return {for (final q in quizzes) q.id: QuizKeys(q, sets[q.id] ?? const [])};
 }
 
 /// The index of the section that holds [qid], by the numbering layout uses: sections in order, numbers from 1,
@@ -280,11 +330,11 @@ SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? k
 Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
     {int? classListId, Map<int, Student>? students, void Function(String)? onBad, bool withCrop = false}) async {
   final byId = students ?? {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
-  final key = keyOf(quiz);
+  final keys = await keysOf(db, quiz);
   return [
     for (final r in await db.sheetsFor(quiz.id, withCrop: withCrop))
       if (classListId == null || r.classListId == classListId)
-        ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
+        ?sheetViewOrNull(r, byId[r.studentRowId], keys.of(r.setLetter), onBad)
   ];
 }
 

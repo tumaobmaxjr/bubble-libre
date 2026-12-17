@@ -39,7 +39,10 @@ void main() {
       await tester.tap(find.text('Print key sheet'));
       await settle(tester);
       expect(names, ['Math Quiz 4 key sheet']);
-      expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNotNull);
+      final q = (await tester.runAsync(() => db.getQuiz(id)))!;
+      expect(q.keySheetAt, isNotNull);
+      expect(q.printedAt, isNull); // the students' sheets are still to print
+      expect(AppDb.isLocked(q, scanned: false), isTrue);
       expect(find.text('Scan key sheet'), findsOneWidget); // back on the answer key
     });
   }
@@ -51,7 +54,8 @@ void main() {
     expect(find.text('Did any sheets print?'), findsOneWidget);
     await tester.tap(find.text('No'));
     await settle(tester);
-    expect((await tester.runAsync(() => db.getQuiz(id)))!.printedAt, isNull);
+    final q = (await tester.runAsync(() => db.getQuiz(id)))!;
+    expect(AppDb.isLocked(q, scanned: false), isFalse);
   });
 
   for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
