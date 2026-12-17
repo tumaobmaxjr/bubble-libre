@@ -682,10 +682,10 @@ void main() {
     expect(inRow('q2', find.text('All or nothing')), findsOneWidget, reason: 'the section rule, shown on the row');
     await tester.tap(find.byTooltip('How to score question 2'));
     await settle(tester);
-    await tester.tap(find.text('All or nothing').last);
+    await tester.ensureVisible(find.text('Each letter right or wrong'));
+    await tester.tap(find.text('Each letter right or wrong'));
     await settle(tester);
-    await tester.tap(find.text('Each letter right or wrong').last);
-    await settle(tester);
+    await tester.ensureVisible(find.text('Done'));
     await tester.tap(find.text('Done'));
     await settle(tester);
     expect(inRow('q2', find.text('Each letter right or wrong')), findsOneWidget);

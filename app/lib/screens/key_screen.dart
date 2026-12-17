@@ -149,7 +149,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   Future<void> _openHowToScore(Quiz quiz, Question q) async {
     final sec = _section(quiz, q).scoring;
-    final r = await showHowToScoreSheet(context, item: _number(q), current: _own[q.id]?['scoring'] as String? ?? sec, section: sec);
+    final r = await showHowToScoreSheet(context, title: 'Question ${_number(q)}', current: _own[q.id]?['scoring'] as String? ?? sec, section: sec);
     if (r == null || !mounted) return;
     setState(() {
       final own = _own[q.id] ??= {};

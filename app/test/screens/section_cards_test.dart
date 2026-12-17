@@ -246,8 +246,14 @@ void main() {
     expect(now().first, {...section, 'type': 'multi_select'});
     expect(find.text('How to score'), findsOneWidget);
     expect(find.text('All or nothing'), findsOneWidget);
+    expect(find.text('Every right letter, and no wrong one.'), findsOneWidget);
+    expect(find.text('Shaded A only, answer is A and C: 0 of 1'), findsOneWidget);
     await _tap(tester, find.text('All or nothing'));
-    await _tap(tester, find.text('Count each right answer').last);
+    expect(find.text('Section 1'), findsNWidgets(2)); // the card's and the sheet's
+    expect(find.text('Reset to section'), findsNothing);
+    await _tap(tester, find.text('Count each right answer'));
+    await _tap(tester, find.text('Done'));
+    expect(find.text('Shaded A only, answer is A and C: 0.5 of 1'), findsOneWidget);
     expect(now().first, {...section, 'type': 'multi_select', 'scoring': 'partial_right'});
 
     await _tap(tester, find.text('A to C').first); // other letters: still select-all

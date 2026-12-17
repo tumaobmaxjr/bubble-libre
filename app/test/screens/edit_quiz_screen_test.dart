@@ -769,8 +769,8 @@ void main() {
       await _sheet(tester, db, id, cls);
       await _pump(tester, db, id);
       await _tap(tester, 'All or nothing');
-      await tester.tap(find.text('Count each right answer').last);
-      await settle(tester);
+      await _tap(tester, 'Count each right answer');
+      await _tap(tester, 'Done');
       await _tap(tester, 'Save changes');
       expect(find.textContaining('copy'), findsNothing);
       await _tap(tester, 'Save and re-score');

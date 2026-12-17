@@ -62,17 +62,12 @@ class SelectAllField extends StatelessWidget {
             ),
           ),
         ),
-      if (on) ...[
-        const SizedBox(height: 10),
-        Text('How to score', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-        Semantics(
-          label: 'How to score section $number',
-          child: HowToScore(
-            value: s['scoring'] as String? ?? 'exact',
-            onChanged: (v) => onChanged(v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
-          ),
+      if (on)
+        HowToScore(
+          value: s['scoring'] as String? ?? 'exact',
+          number: number,
+          onChanged: (v) => onChanged(v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
         ),
-      ],
     ]);
   }
 }

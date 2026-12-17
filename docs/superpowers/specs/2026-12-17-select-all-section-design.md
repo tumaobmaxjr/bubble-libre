@@ -11,6 +11,10 @@ and the scoring know select-all already; no screen made one.
 4. After printing, the switch changes the printed sheet, so it saves as a new copy, as changing the choices does. How to
    score alone re-scores.
 5. "A to D" becomes "Select all, A to D" where a quiz or a change is described.
+6. How to score explains itself (owner, after trying it on the phone, 2026-12-17). Tapping it opens a list of the four
+   ways, each with a sentence and three examples of its own: A, C; A only; A, B, where A and C are right, for 1 point.
+   The app's own scoring works the examples out. The section shows the picked way, its sentence and one example. The
+   answer key opens the same list for a question.
 
 **Not the same as** picking two letters on a choose-one key: there, either letter is right and a student shades one.
 
