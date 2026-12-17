@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import 'item_scoring_sheet.dart' show HowToScore, PointsStepper, pointsValue;
 import 'page.dart' show largeText;
+import 'paper_switch.dart';
 import 'quiz_form.dart';
 
 /// The choices a section can be set to; 0 stands for True / False.
@@ -15,9 +16,61 @@ const sectionChoices = [(trueFalse, 'T / F'), (3, 'A to C'), (4, 'A to D'), (5, 
 /// What Add section adds.
 Map<String, dynamic> newSection() => {'type': 'options', 'options': 4, 'count': 10};
 
-/// [s] with the choices [c]; its points and count stay.
-Map<String, dynamic> withChoices(Map<String, dynamic> s, int c) =>
-    c == trueFalse ? ({...s, 'type': 'true_false'}..remove('options')) : {...s, 'type': 'options', 'options': c};
+bool isSelectAll(Map<String, dynamic> s) => s['type'] == 'multi_select';
+
+/// A section the form can change; any other is kept as it is.
+bool isFormSection(Map<String, dynamic> s) =>
+    s['type'] == 'true_false' || ((s['type'] == 'options' || isSelectAll(s)) && const {3, 4, 5}.contains(s['options']));
+
+/// [s] with the choices [c]; its points and count stay, and select-all unless True / False, which has one answer.
+Map<String, dynamic> withChoices(Map<String, dynamic> s, int c) => c == trueFalse
+    ? ({...s, 'type': 'true_false'}..remove('options')..remove('scoring'))
+    : {...s, 'type': isSelectAll(s) ? 'multi_select' : 'options', 'options': c};
+
+/// [s] with more than one right letter to shade, or one. A way to score is for select-all only.
+Map<String, dynamic> withSelectAll(Map<String, dynamic> s, bool on) =>
+    on ? {...s, 'type': 'multi_select'} : ({...s, 'type': 'options'}..remove('scoring'));
+
+/// The Select all that apply switch of a lettered section and, while it is on, how it scores. Nothing for other types.
+class SelectAllField extends StatelessWidget {
+  const SelectAllField({super.key, required this.section, required this.number, required this.onChanged});
+  final Map<String, dynamic> section;
+  final int number; // 1 for the first, for a screen reader
+  final ValueChanged<Map<String, dynamic>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = section, on = isSelectAll(s);
+    void flip() => onChanged(withSelectAll(s, !on));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (isFormSection(s) && s['type'] != 'true_false')
+        MergeSemantics(
+          child: InkWell(
+            onTap: flip,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(spacing: 12, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Select all that apply', semanticsLabel: 'Select all that apply in section $number', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+                    Text('Students shade every right letter.', style: sheetText(13, color: p.muted)),
+                  ]),
+                ),
+                PaperSwitch(value: on, onChanged: (_) => flip()),
+              ]),
+            ),
+          ),
+        ),
+      if (on)
+        HowToScore(
+          value: s['scoring'] as String? ?? 'exact',
+          number: number,
+          onChanged: (v) => onChanged(v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
+        ),
+    ]);
+  }
+}
 
 /// A card with the section's title, as New and Edit quiz draw each one.
 class SectionCard extends StatelessWidget {
@@ -101,10 +154,6 @@ class _SectionCardsState extends State<SectionCards> {
     super.dispose();
   }
 
-  /// A section this form can change; any other is kept as it is.
-  static bool _editable(Map<String, dynamic> s) =>
-      s['type'] == 'true_false' || (s['type'] == 'options' && const {3, 4, 5}.contains(s['options']));
-
   void _set(int i, Map<String, dynamic> s) => widget.onChanged([...widget.sections]..[i] = s);
 
   void _step(int i, int by) {
@@ -168,7 +217,7 @@ class _SectionCardsState extends State<SectionCards> {
   Widget _card(int i, Map<String, dynamic> s, int first) {
     final p = context.palette;
     final n = questionsIn(s);
-    final editable = _editable(s);
+    final editable = isFormSection(s);
     final section = i + 1;
     final count = s['count'] as int? ?? 0;
     return SectionCard(
@@ -247,14 +296,7 @@ class _SectionCardsState extends State<SectionCards> {
           what: ' in section $section',
           onChanged: (x) => _set(i, x == 1 ? ({...s}..remove('points')) : {...s, 'points': pointsValue(x)}),
         )),
-        if (s['type'] == 'multi_select') ...[
-          const SizedBox(height: 10),
-          Text('How to score', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
-          HowToScore(
-            value: s['scoring'] as String? ?? 'exact',
-            onChanged: (v) => _set(i, v == 'exact' ? ({...s}..remove('scoring')) : {...s, 'scoring': v}),
-          ),
-        ],
+        SelectAllField(section: s, number: section, onChanged: (x) => _set(i, x)),
       ],
     );
   }

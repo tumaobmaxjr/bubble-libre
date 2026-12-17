@@ -149,7 +149,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   Future<void> _openHowToScore(Quiz quiz, Question q) async {
     final sec = _section(quiz, q).scoring;
-    final r = await showHowToScoreSheet(context, item: _number(q), current: _own[q.id]?['scoring'] as String? ?? sec, section: sec);
+    final r = await showHowToScoreSheet(context, title: 'Question ${_number(q)}', current: _own[q.id]?['scoring'] as String? ?? sec, section: sec);
     if (r == null || !mounted) return;
     setState(() {
       final own = _own[q.id] ??= {};
@@ -303,7 +303,8 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         classes: classes.join(', '),
         day: quizDay(quiz) ?? DateTime.now(),
         spread: _spread(questions, answers),
-        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : _show(answers[q.id]))],
+        // the saved key's words: "A or C" where either is right, "A, C" where both are
+        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : keyAnswer(quiz.keyJson, q.id))],
         paper: paper,
       );
       failure = 'Could not open printing. Try again.';
