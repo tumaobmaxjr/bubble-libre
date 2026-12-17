@@ -440,17 +440,23 @@ void main() {
 
   testWidgets('Restore offers both places newest first, tagged, then Choose another file', (tester) async {
     folder.files['Backups'] = {for (final n in [names[0], 'BubbleLibre backup 2026-12-10.xlsx.partial', 'notes.xlsx']) n: [1, 2, 3]};
-    driveFolder().files['Backups'] = {names[1]: [1, 2, 3]};
+    folder.times[names[0]] = DateTime(2026, 12, 9, 21, 40);
+    driveFolder()
+      ..files['Backups'] = {names[1]: [1, 2, 3]}
+      ..times[names[1]] = DateTime(2026, 12, 10, 13, 16);
     await open(tester, prefs: {...set, ...cloudSet});
     await tester.tap(find.text('Restore'));
     await settle(tester);
-    expect(backupRow('Dec 10, 2026, in the cloud'), findsOneWidget);
-    expect(backupRow('Dec 9, 2026, on this phone'), findsOneWidget);
-    expect(tester.getTopLeft(backupRow('Dec 10, 2026, in the cloud')).dy, lessThan(tester.getTopLeft(backupRow('Dec 9, 2026, on this phone')).dy));
+    expect(backupRow('Dec 10, 2026, 1:16 PM, in the cloud'), findsOneWidget);
+    expect(backupRow('Dec 9, 2026, 9:40 PM, on this phone'), findsOneWidget);
+    expect(tester.getTopLeft(backupRow('Dec 10, 2026, 1:16 PM, in the cloud')).dy, lessThan(tester.getTopLeft(backupRow('Dec 9, 2026, 9:40 PM, on this phone')).dy));
+    expect(find.text(names[1]), findsOneWidget); // the file's own name, as Files and Drive show it
+    expect(find.text('Dec 10, 2026, 1:16 PM · In the cloud'), findsOneWidget);
+    expect(find.text('Dec 9, 2026, 9:40 PM · On this phone'), findsOneWidget);
     expect(find.text('Choose another file'), findsOneWidget);
     expect(find.textContaining('partial'), findsNothing);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/restore_sheet.png'));
-    await tester.tap(backupRow('Dec 10, 2026, in the cloud'));
+    await tester.tap(backupRow('Dec 10, 2026, 1:16 PM, in the cloud'));
     await untilIdle(tester);
     final drive = folder.others['content://c']!;
     expect(drive.copyOuts.single.name, names[1]);
@@ -466,6 +472,33 @@ void main() {
     await tester.tap(find.text('Restore'));
     await settle(tester);
     expect(tester.getTopLeft(backupRow('Dec 10, 2026, on this phone')).dy, lessThan(tester.getTopLeft(backupRow('Dec 10, 2026, in the cloud')).dy));
+    await tester.tap(find.text('Choose another file'));
+    await untilIdle(tester);
+  });
+
+  testWidgets('the same day in both places, with times: the later save first', (tester) async {
+    folder
+      ..files['Backups'] = {names[1]: [1]}
+      ..times[names[1]] = DateTime(2026, 12, 10, 9, 5);
+    driveFolder()
+      ..files['Backups'] = {names[1]: [1]}
+      ..times[names[1]] = DateTime(2026, 12, 10, 13, 16);
+    await open(tester, prefs: {...set, ...cloudSet});
+    await tester.tap(find.text('Restore'));
+    await settle(tester);
+    expect(tester.getTopLeft(backupRow('Dec 10, 2026, 1:16 PM, in the cloud')).dy, lessThan(tester.getTopLeft(backupRow('Dec 10, 2026, 9:05 AM, on this phone')).dy));
+    await tester.tap(find.text('Choose another file'));
+    await untilIdle(tester);
+  });
+
+  testWidgets('a file copied on a later day shows its date alone: the copy time is not the backup time', (tester) async {
+    folder
+      ..files['Backups'] = {names[0]: [1]}
+      ..times[names[0]] = DateTime(2026, 12, 12, 8);
+    await open(tester, prefs: set);
+    await tester.tap(find.text('Restore'));
+    await settle(tester);
+    expect(find.text('Dec 9, 2026 · On this phone'), findsOneWidget);
     await tester.tap(find.text('Choose another file'));
     await untilIdle(tester);
   });

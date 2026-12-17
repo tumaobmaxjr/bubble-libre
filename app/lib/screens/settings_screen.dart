@@ -43,18 +43,18 @@ class SettingsScreen extends ConsumerWidget {
         Directory? unpacked, copied;
         try {
           // The places' own backups come first; a lost folder, an empty one or a failure goes to the file picker.
-          final backups = <({String place, String name})>[];
+          final backups = <BackupFile>[];
           final uris = <String, String>{};
           for (final place in places) {
             final uri = await db.getPref('${place}_folder_uri');
             if (uri == null || await db.getPref('${place}_folder_lost') == '1') continue;
             uris[place] = uri;
             try {
-              backups.addAll([for (final n in await folder.list(uri, backupsSub)) if (datedBackupName.hasMatch(n)) (place: place, name: n)]);
+              backups.addAll([for (final MapEntry(key: n, value: at) in (await folder.listTimes(uri, backupsSub)).entries) if (datedBackupName.hasMatch(n)) (place: place, name: n, at: at)]);
             } catch (_) {}
           }
           if (!context.mounted) return;
-          final chosen = backups.isEmpty ? (place: '', name: '') : await showRestoreSheet(context, backups);
+          final chosen = backups.isEmpty ? (place: '', name: '', at: null) : await showRestoreSheet(context, backups);
           if (chosen == null || !context.mounted) return;
           final String? chosenPath;
           if (chosen.name.isEmpty) {

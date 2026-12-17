@@ -25,6 +25,8 @@ class FakeBackupFolder extends BackupFolder {
   /// Runs as a write starts, before the file is touched; may throw to stop it.
   Future<void> Function(String sub, String name)? onWrite;
   bool listFails = false;
+  /// When a file was last saved, by name; null when the folder doesn't say.
+  final times = <String, DateTime>{};
   /// Names of the files written, in order.
   final writes = <String>[];
 
@@ -90,6 +92,12 @@ class FakeBackupFolder extends BackupFolder {
     _check();
     if (listFails) throw PlatformException(code: 'io');
     return [...?files[sub]?.keys];
+  }
+
+  @override
+  Future<Map<String, DateTime?>> listTimes(String uri, String sub) async {
+    if (others[uri] case final o?) return o.listTimes(uri, sub);
+    return {for (final n in await list(uri, sub)) n: times[n]};
   }
 
   @override

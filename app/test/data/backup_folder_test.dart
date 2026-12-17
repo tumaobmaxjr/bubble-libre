@@ -51,6 +51,18 @@ void main() {
     expect(calls[2].arguments, {'uri': 'u', 'sub': '', 'name': 'g.xlsx', 'dest': '/d'});
   });
 
+  test('listTimes gives each file and when it was saved, if the folder says', () async {
+    final at = DateTime(2026, 12, 17, 13, 16);
+    late MethodCall call;
+    mock((c) async {
+      call = c;
+      return {'a': at.millisecondsSinceEpoch, 'b': null};
+    });
+    expect(await const BackupFolder().listTimes('u', 'Backups'), {'a': at, 'b': null});
+    expect(call.method, 'listTimes');
+    expect(call.arguments, {'uri': 'u', 'sub': 'Backups', 'name': ''});
+  });
+
   test('describe and rename use the channel and map lost and io', () async {
     final calls = <MethodCall>[];
     mock((c) async {
