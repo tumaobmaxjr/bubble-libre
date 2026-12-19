@@ -2,6 +2,8 @@
 
 Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
 
+**[Website](https://bubblelibre.vercel.app)** · **[How to use it](https://bubblelibre.vercel.app/guide)** · **[Download](#download)** · **[Contact](https://bubblelibre.vercel.app/contact)**
+
 BubbleLibre is an Android app for teachers. Make a quiz, print its answer sheets on ordinary paper, set the answer key, and
 scan the stack. It scores each sheet and asks you about the marks it is unsure of.
 
