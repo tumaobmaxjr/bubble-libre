@@ -36,4 +36,16 @@ share, or back them up yourself. It asks for the camera, to scan sheets.
 
 ## License
 
-All rights reserved. You may use the app for free and read the code. See [LICENSE](LICENSE).
+BubbleLibre is open source under the [GNU General Public License v3.0](LICENSE). Copyright (C) 2026 Max
+([@tumaobmaxjr](https://github.com/tumaobmaxjr)).
+
+You may use, study, change, and share it. If you give others an app made from this code, you must give them its source code
+under the same license. It comes with no warranty.
+
+The license covers the code. It does not cover these:
+
+- **The BubbleLibre name and logo.** An app made from this code needs its own name and icon.
+- **The MariBank donation card** (`app/assets/support/`). Remove it from your version.
+
+Parts made by others keep their own licenses. These include the Atkinson Hyperlegible Next font
+([OFL](app/assets/fonts/OFL.txt)) and the packages listed in `app/pubspec.yaml` and `engine/pyproject.toml`.
