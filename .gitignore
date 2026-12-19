@@ -35,5 +35,5 @@ corpus/half/*.mov
 corpus/half/frames/
 corpus/half/*.apk
 
-# third-party agent skills: other people's work, installed from skills-lock.json, not republished here
+# agent skills stay on each computer
 .claude/skills/
