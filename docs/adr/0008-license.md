@@ -1,6 +1,6 @@
 # ADR-0008: Project license
 
-**Status:** Accepted, once the owner approves the public repo · **Date:** 2026-11-03, decided 2026-12-19
+**Status:** Accepted · **Date:** 2026-11-03, decided 2026-12-19
 
 ## Context
 
