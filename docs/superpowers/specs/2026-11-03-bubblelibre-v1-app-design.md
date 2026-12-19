@@ -89,7 +89,7 @@ Mockups of steps 1–4 and 6–9 were shown in the brainstorm and accepted.
 - Android and iOS from one codebase (brief; Flutter per ADR-0003).
 - Scanning runs on the phone with OpenCV (brief).
 - Must cope with real photos: shadows, angles, glare, curled paper, cheap printing, photocopies.
-- Free and open source.
+- Free. (The code is public, all rights reserved: ADR-0008.)
 
 ## Decided how
 

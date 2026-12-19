@@ -1,8 +1,8 @@
 # Google Play: what to fill in
 
 Ready to copy into Play Console once the identity check passes. Words follow `bubblelibre-website/docs/app-facts.md`:
-never "open source", no claim the app does not keep. Owner decisions referenced: Play first (2026-12-08), Play-only public
-downloads and testers through the closed test (2026-12-10), our own key for Play App Signing (2026-12-10).
+never "open source", no claim the app does not keep. Owner decisions referenced: Play first (2026-12-08), testers through
+the closed test (2026-12-10), APKs also on the public GitHub releases (2026-12-19), our own key for Play App Signing (2026-12-10).
 
 ## Steps in Play Console, in order
 

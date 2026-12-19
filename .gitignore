@@ -2,14 +2,6 @@
 # Kotlin compiler session files
 app/android/.kotlin/
 
-# Playwright
-node_modules/
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
-
 # Python engine
 .venv/
 __pycache__/
@@ -34,3 +26,6 @@ corpus/half/*.mp4
 corpus/half/*.mov
 corpus/half/frames/
 corpus/half/*.apk
+
+# agent skills stay on each computer
+.claude/skills/
