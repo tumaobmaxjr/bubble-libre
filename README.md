@@ -7,7 +7,7 @@ Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
 BubbleLibre is an Android app for teachers. Make a quiz, print its answer sheets on ordinary paper, set the answer key, and
 scan the stack. It scores each sheet and asks you about the marks it is unsure of.
 
-![Four screens of the app: the list of quizzes, the camera reading a sheet, a question about an unclear mark, and a class's results](docs/images/screens.png)
+![Four steps: print the answer sheets, scan the stack with the phone's camera, check the marks the app is unsure of, and see the results](docs/images/how-it-goes.webp)
 
 ## What it does
 
