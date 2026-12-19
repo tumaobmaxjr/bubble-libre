@@ -176,6 +176,21 @@ def test_full_page_with_one_bad_marker_corner_is_refused(monkeypatch, off_mm):
         scan(photo, full)
 
 
+def test_corner_borrowed_from_another_sheet_of_the_quiz_is_refused():
+    """Two full pages of one quiz on the desk: the near one's bottom right corner is cut off, and only that corner of
+    the far one decodes. The four ids are right, so only the marker fit can tell (corpus: s02-myphone-lamp-f015)."""
+    full = from_dict(layout_sheet({"id": 15, "name": "Full", "sections": [{"type": "options", "options": 4,
+                                                                         "count": 20}]}))
+    far, near = _filled(full, 16).image, _filled(full, 17).image
+    _paint_white(far, full, (0, 1, 3), 0)
+    _paint_white(near, full, (2,), 0)
+    photo = _photo(np.vstack([far, near]), 18, size=(3000, 4000))
+    markers = detect_markers(photo[..., 0])
+    assert sorted(mid for mid, _ in markers) == sorted(full.marker_ids().values())
+    with pytest.raises(MarkerFit, match="retake with all four corner squares in view"):
+        scan(photo, full)
+
+
 def test_repeated_markers_of_a_full_page_keep_the_old_message():
     full = from_dict(layout_sheet({"id": 14, "name": "Full", "sections": [{"type": "options", "options": 4,
                                                                          "count": 20}]}))
@@ -185,14 +200,19 @@ def test_repeated_markers_of_a_full_page_keep_the_old_message():
     assert not isinstance(e.value, UncutSheet)
 
 
+# the near sheet's bottom right corner is out of the photo and the far sheet's is in it
+TWO_SHEETS = {"s02-myphone-lamp-f015.jpg"}
+
+
 def test_marker_fit_on_corpus_frames():
     """Full-page frames get the check too (least squares: median ~0.6 mm, max 1.49 mm here, 1.84 mm on the
-    half-page kit). Measured on every frame whose markers name the template, so a refusal can't hide one."""
+    half-page kit). Measured on every frame whose markers name the template, so a refusal can't hide one.
+    Only a frame that mixes two sheets may be over the bound, and scan refuses it."""
     frames = CORPUS / "frames"
     if not frames.is_dir():
         pytest.skip(f"{frames} is absent (git-ignored); make it with `bubblelibre frames`")
     t = load(CORPUS / "template.json")
-    fits = []
+    fits = {}
     for p in sorted(frames.glob("*.jpg")):
         markers = detect_markers(cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2GRAY))
         try:
@@ -200,11 +220,15 @@ def test_marker_fit_on_corpus_frames():
             H, used = marker_homography(t, markers)
         except ScanError:
             continue
-        fits.append(marker_fit_mm(t, used, H))
-    over = sum(f > MAX_MARKER_FIT_MM for f in fits)
-    print(f"\n{len(fits)} corpus frames aligned: marker fit median {np.median(fits):.3f}, p95 "
-          f"{np.percentile(fits, 95):.3f}, max {max(fits):.3f} mm; {over} over {MAX_MARKER_FIT_MM} mm")
-    assert over == 0
+        fits[p.name] = marker_fit_mm(t, used, H)
+    over = {name for name, f in fits.items() if f > MAX_MARKER_FIT_MM}
+    one = [f for name, f in fits.items() if name not in over]
+    print(f"\n{len(fits)} corpus frames aligned: marker fit median {np.median(one):.3f}, p95 "
+          f"{np.percentile(one, 95):.3f}, max {max(one):.3f} mm; over {MAX_MARKER_FIT_MM} mm: {sorted(over)}")
+    assert over == TWO_SHEETS
+    for name in over:
+        with pytest.raises(MarkerFit):
+            scan(cv2.imread(str(frames / name)), t)
 
 
 def test_eval_reports_marker_fit_and_refusals(tmp_path):
