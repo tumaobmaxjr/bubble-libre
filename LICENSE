@@ -1,0 +1,16 @@
+Copyright (c) 2026 Max. All rights reserved.
+
+You may install and use the BubbleLibre app, free of charge, from the releases
+published in this repository or from Google Play. That includes using it for
+your work as a teacher or in a school.
+
+The source code is published so that anyone can read it. Beyond what the GitHub
+Terms of Service allow, no permission is given to copy, change, distribute, or
+sell the code, or to publish an app made from it, without written permission.
+
+The app and the code are provided "as is", without warranty of any kind. The
+author is not liable for any damages that come from using them.
+
+Parts made by others keep their own licenses. These include the Atkinson
+Hyperlegible Next font (app/assets/fonts/OFL.txt) and the packages listed in
+app/pubspec.yaml and engine/pyproject.toml.

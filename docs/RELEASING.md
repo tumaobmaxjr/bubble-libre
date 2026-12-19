@@ -81,10 +81,10 @@ issue: it is not on Play.
 3. Tag it: `git tag v1.1.0 main && git push origin v1.1.0`.
 4. Build from the tag: `app/tool/release.sh` (needs flutter on PATH). It writes to `~/bubblelibre-releases/`:
    - `bubblelibre-<version>.aab` for Google Play;
-   - `bubblelibre-<version>-arm64-v8a.apk` and `-armeabi-v7a.apk`, kept with the release.
+   - `bubblelibre-<version>-arm64-v8a.apk` and `-armeabi-v7a.apk`, for teachers to download.
 5. The owner uploads the AAB in Play Console to the **closed test** track.
-6. Attach the APKs and the AAB to a GitHub release (not a pre-release) in this private repo. No APK goes on the
-   website, which offers only Google Play (owner, 2026-12-10).
+6. Attach the APKs and the AAB to a GitHub release (not a pre-release) in this repo, which is public. Teachers download the
+   APK there, and the website has a guide that links to it (owner, 2026-12-19). No APK is stored on the website itself.
 7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part and the goldens touched:
    the website describes the app on `main`, nothing newer (owner, 2026-12-13).
 8. When the closed test passes, the owner **promotes that same build** to production in Play Console.
@@ -133,4 +133,4 @@ When all pass:
 1. A PR from `dev` into `main`, approved by the owner.
 2. Version `1.0.0` with no `-beta`. The BETA mark leaves the icon, the name and Settings.
 3. The AAB goes to Play production; the APKs and the AAB are kept in a GitHub release (not a pre-release) in this
-   private repo. The website's Download is the Google Play link only.
+   public repo, where teachers can download the APK until and after the app is on Google Play.
