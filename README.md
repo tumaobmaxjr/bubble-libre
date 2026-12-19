@@ -3,7 +3,17 @@
 Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
 
 BubbleLibre is an Android app for teachers. Make a quiz, print its answer sheets on ordinary paper, set the answer key, and
-scan the stack. It scores each sheet and shows you the marks it was unsure about.
+scan the stack. It scores each sheet and asks you about the marks it is unsure of.
+
+![Four screens of the app: the list of quizzes, the camera reading a sheet, a question about an unclear mark, and a class's results](docs/images/screens.png)
+
+## What it does
+
+- Makes and prints its own answer sheets: up to 100 questions on a page, or two sheets per page to save paper
+- Reads sheets with the camera as you hold the phone over them, or from photos you already have
+- Scores true or false, multiple choice, and select all that apply, with points you choose
+- Shows results, item analysis, and a report for each student, and exports to Excel
+- Works with no signal. Backups go where you choose.
 
 ## Download
 
@@ -25,6 +35,34 @@ the old one, because that deletes your quizzes and scores.
 The app has no internet permission, no account, and no ads. Quizzes, names, and scores stay on the phone unless you export,
 share, or back them up yourself. It asks for the camera, to scan sheets.
 
+## How it works
+
+A wrong score that nobody notices is worse than a question to the teacher. So the scanner's main rule is to **flag what it is
+unsure of, never guess**.
+
+1. **Find the sheet.** Four ArUco markers at the corners locate the page and say which quiz it belongs to.
+2. **Straighten it.** A homography maps the photo to the printed layout, then a local fit corrects for curled paper.
+3. **Even out the light.** The app measures each bubble against the paper around it, so shadows and yellow lamps matter less.
+4. **Read the marks.** Each sheet sets its own thresholds, because a light pencil and a dark pen look very different.
+5. **Flag or refuse.** Faint, erased, and double marks go to the teacher. A photo that is too blurred or cut off is refused.
+
+The scanner was written first in Python with OpenCV, as the [reference engine](engine/README.md). The app runs a Dart port of
+it, and tests check that both read the same photos the same way. The reasons are in
+[ADR-0002](docs/adr/0002-python-reference-engine-then-cpp.md) and
+[ADR-0005](docs/adr/0005-per-sheet-adaptive-classification.md).
+
+## How it is tested
+
+- **Over 2,200 app tests and 460 engine tests** pass in CI before each release, including screenshot tests of the screens.
+- **3,080 frames of real paper**, filmed with a phone under a lamp, by a window, and in shadow. Three of the sheets were shaded by
+  hand, and the rest were printed already filled in, so the right answers are known. In the full run recorded on
+  2026-12-06, no wrong reading went unflagged. The engine read 52% of the full-page frames and 66% of the half-page frames. It
+  refused the rest, because every frame of a moving video counts, blurred ones too. The app waits for a good frame.
+- **Synthetic photos** with glare, curl, lens distortion, and faint marks find the rare cases.
+
+The method and numbers are in [ADR-0007](docs/adr/0007-labelled-photo-corpus.md) and
+[ADR-0009](docs/adr/0009-multi-up-sheets.md).
+
 ## For developers
 
 | Folder | What it holds |
@@ -33,6 +71,17 @@ share, or back them up yourself. It asks for the camera, to scan sheets.
 | [`engine/`](engine/README.md) | The Python reference engine, which the app's scanner is held to |
 | [`docs/`](docs/) | Decisions, designs, and how versions are released |
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |
+
+To run the app, install Flutter 3.47.9, CMake, and the Android SDK. Then:
+
+```sh
+cd app
+flutter pub get
+flutter test
+flutter run
+```
+
+The first build takes a while because it compiles OpenCV.
 
 ## License
 
