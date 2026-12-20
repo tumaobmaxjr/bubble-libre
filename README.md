@@ -1,21 +1,42 @@
+<div align="center">
+
+<img src="app/assets/brand/mark.svg" width="96" alt="">
+
 # BubbleLibre
 
-Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
+**Check bubble-sheet quizzes with your phone's camera.**<br>
+Free, no ads, offline. Made for teachers.
 
-**[Website](https://bubblelibre.vercel.app)** · **[How to use it](https://bubblelibre.vercel.app/guide)** · **[Download](#download)** · **[Contact](https://bubblelibre.vercel.app/contact)**
+[![Latest version](https://img.shields.io/github/v/release/tumaobmaxjr/bubble-libre?label=version&labelColor=1B1E21&color=FFE14D)](https://github.com/tumaobmaxjr/bubble-libre/releases/latest)
+[![Android 7.0 or newer](https://img.shields.io/badge/Android-7.0%2B-FFE14D?labelColor=1B1E21&logo=android&logoColor=white)](#download)
+[![Downloads](https://img.shields.io/github/downloads/tumaobmaxjr/bubble-libre/total?label=downloads&labelColor=1B1E21&color=FFE14D)](https://github.com/tumaobmaxjr/bubble-libre/releases)
+[![Built with Flutter](https://img.shields.io/badge/built_with-Flutter-FFE14D?labelColor=1B1E21&logo=flutter&logoColor=white)](#for-developers)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-FFE14D?labelColor=1B1E21)](LICENSE)
 
-BubbleLibre is an Android app for teachers. Make a quiz, print its answer sheets on ordinary paper, set the answer key, and
-scan the stack. It scores each sheet and asks you about the marks it is unsure of.
+[![Download for Android](https://img.shields.io/badge/Download_for_Android-FFE14D?style=for-the-badge&logo=android&logoColor=1B1E21)](#download)
+
+[Website](https://bubblelibre.vercel.app) · [How to use it](https://bubblelibre.vercel.app/guide) · [How it works](#how-it-works) · [Contact](https://bubblelibre.vercel.app/contact)
+
+</div>
 
 ![Four steps: print the answer sheets, scan the stack with the phone's camera, check the marks the app is unsure of, and see the results](docs/images/how-it-goes.webp)
 
 ## What it does
 
-- Makes and prints its own answer sheets: up to 100 questions on a page, or two sheets per page to save paper
-- Reads sheets with the camera as you hold the phone over them, or from photos you already have
-- Scores true or false, multiple choice, and select all that apply, with points you choose
-- Shows results, item analysis, and a report for each student, and exports to Excel
-- Works with no signal. Backups go where you choose.
+<table>
+<tr>
+<td width="50%" valign="top"><strong>Prints its own sheets</strong><br>Up to 100 questions on a page, or two sheets per page to save paper.</td>
+<td width="50%" valign="top"><strong>Scans with the camera</strong><br>Hold the phone over each sheet, or use photos you already have.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><strong>Asks when unsure</strong><br>Faint, erased, and double marks come to you, instead of a guess.</td>
+<td width="50%" valign="top"><strong>Scores your way</strong><br>True or false, multiple choice, and select all that apply, with points you choose.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><strong>Shows the results</strong><br>Item analysis, a report for each student, and export to Excel.</td>
+<td width="50%" valign="top"><strong>Works with no signal</strong><br>Everything runs on the phone. Backups go where you choose.</td>
+</tr>
+</table>
 
 ## Download
 
@@ -25,22 +46,28 @@ scan the stack. It scores each sheet and asks you about the marks it is unsure o
 2. Open the downloaded file. If Android asks, allow your browser or file manager to install apps.
 3. Tap **Install**.
 
+> [!IMPORTANT]
+> **Updating?** Back up first (Settings → Back up everything). Then install the new APK over the old one. Don't uninstall the
+> old one, because that deletes your quizzes and scores.
+
+<details>
+<summary><strong>The app won't install, or you're not sure which file to get</strong></summary>
+
 - If your phone says the app can't be installed, try the file that ends in `armeabi-v7a.apk`. It is for older phones.
 - The `.aab` file is for Google Play and can't be opened on a phone.
 - Download only from this page. The app can't check for updates by itself because it has no internet access.
 
-**To update:** back up first (Settings → Back up everything). Then install the new APK over the old one. Don't uninstall
-the old one, because that deletes your quizzes and scores.
+</details>
 
 ## Privacy
 
-The app has no internet permission, no account, and no ads. Quizzes, names, and scores stay on the phone unless you export,
+The app has **no internet permission, no account, and no ads**. Quizzes, names, and scores stay on the phone unless you export,
 share, or back them up yourself. It asks for the camera, to scan sheets.
 
 ## How it works
 
-A wrong score that nobody notices is worse than a question to the teacher. So the scanner's main rule is to **flag what it is
-unsure of, never guess**.
+> A wrong score that nobody notices is worse than a question to the teacher. So the scanner's main rule is to **flag what it is
+> unsure of, never guess**.
 
 1. **Find the sheet.** Four ArUco markers at the corners locate the page and say which quiz it belongs to.
 2. **Straighten it.** A homography maps the photo to the printed layout, then a local fit corrects for curled paper.
@@ -55,15 +82,29 @@ it, and tests check that both read the same photos the same way. The reasons are
 
 ## How it is tested
 
-- **Over 2,200 app tests and 460 engine tests** pass in CI before each release, including screenshot tests of the screens.
-- **3,080 frames of real paper**, filmed with a phone under a lamp, by a window, and in shadow. Three of the sheets were shaded by
-  hand, and the rest were printed already filled in, so the right answers are known. In the full run recorded on
-  2026-12-06, no wrong reading went unflagged. The engine read 52% of the full-page frames and 66% of the half-page frames. It
-  refused the rest, because every frame of a moving video counts, blurred ones too. The app waits for a good frame.
-- **Synthetic photos** with glare, curl, lens distortion, and faint marks find the rare cases.
+<table>
+<tr>
+<td width="25%" align="center" valign="top"><h3>2,200+</h3>app tests, with screenshot tests of the screens</td>
+<td width="25%" align="center" valign="top"><h3>460</h3>tests of the scanning engine</td>
+<td width="25%" align="center" valign="top"><h3>3,080</h3>video frames of real paper, in lamp light, window light, and shadow</td>
+<td width="25%" align="center" valign="top"><h3>0</h3>wrong readings left unflagged in those frames</td>
+</tr>
+</table>
 
-The method and numbers are in [ADR-0007](docs/adr/0007-labelled-photo-corpus.md) and
-[ADR-0009](docs/adr/0009-multi-up-sheets.md).
+The app and engine tests pass in CI before each release. Synthetic photos with glare, curl, lens distortion, and faint marks
+find the rare cases.
+
+<details>
+<summary><strong>What the numbers mean</strong></summary>
+
+- The frame results are from the full run recorded on 2026-12-06.
+- Three of the filmed sheets were shaded by hand. The rest were printed already filled in, so the right answers are known.
+- The engine read 52% of the full-page frames and 66% of the half-page frames. It refused the rest, because every frame of a
+  moving video counts, blurred ones too. The app waits for a good frame.
+- The method and numbers are in [ADR-0007](docs/adr/0007-labelled-photo-corpus.md) and
+  [ADR-0009](docs/adr/0009-multi-up-sheets.md).
+
+</details>
 
 ## For developers
 
