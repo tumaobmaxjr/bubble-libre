@@ -1,5 +1,8 @@
 # Google Play: what to fill in
 
+> **Halted (owner, 2026-12-20).** The app is given out on GitHub Releases only, and nothing was uploaded to Play. These
+> notes are kept in case the owner picks it up again. Until then, do none of the steps below.
+
 Ready to copy into Play Console once the identity check passes. Words follow `bubblelibre-website/docs/app-facts.md`:
 no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0, ADR-0008). Owner decisions referenced: Play first (2026-12-08), testers through
 the closed test (2026-12-10), APKs also on the public GitHub releases (2026-12-19), our own key for Play App Signing (2026-12-10).

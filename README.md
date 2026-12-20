@@ -54,7 +54,7 @@ Free, no ads, offline. Made for teachers.
 <summary><strong>The app won't install, or you're not sure which file to get</strong></summary>
 
 - If your phone says the app can't be installed, try the file that ends in `armeabi-v7a.apk`. It is for older phones.
-- The `.aab` file is for Google Play and can't be opened on a phone.
+- Skip the `.aab` file. It can't be opened on a phone.
 - Download only from this page. The app can't check for updates by itself because it has no internet access.
 
 </details>
