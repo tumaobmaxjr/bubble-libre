@@ -189,6 +189,20 @@ void main() {
     });
   });
 
+  testWidgets('with a key for Set A only, the quiz page asks for the key of Set B before scanning', (tester) async {
+    final (db, id, cls) = await seed(tester, 2);
+    await tester.runAsync(() => db.addStudent(classListId: cls, studentId: '000001', name: 'Ana Cruz'));
+    await pumpScreen(tester, db, QuizScreen(quizId: id), height: 900);
+    expect(find.byTooltip('Scan Grade 8 Rizal sheets'), findsNothing);
+    await tester.tap(find.text('No sheets yet. Set the answer key first.'));
+    await settle(tester);
+    expect(find.text('No answer key yet for Set B'), findsOneWidget);
+    await expectGuidelines(tester);
+    await tester.tap(find.text('Set answer key'));
+    await settle(tester);
+    expect(find.byType(KeyScreen), findsOneWidget);
+  });
+
   group('after scanning', () {
     testWidgets('Results: one list, each with its set; a set with no key waits', (tester) async {
       final (db, id, cls) = await seed(tester, 3, b: 'CD');

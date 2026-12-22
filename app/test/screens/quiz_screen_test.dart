@@ -396,6 +396,7 @@ void main() {
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: scanOverrides([]));
       expect(nextLabel(tester), 'Answer key');
+      expect(find.byTooltip('Scan'), findsNothing); // one thing to do next
 
       await tester.runAsync(() => db.setKey(id, '{"questions": {}}'));
       await settle(tester);

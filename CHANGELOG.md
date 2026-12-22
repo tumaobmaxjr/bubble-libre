@@ -23,6 +23,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 - New quiz and Edit quiz are simpler: paper size, sets and sheets per page are together under Paper. Paper size in Settings is now
   for student summaries, printed answer keys and item analysis.
+- A quiz with no answer key asks for the key first. You can still scan from a class's row; the scores show once the key is set.
 - Support BubbleLibre is easier to find: a heart at the top of Quizzes, and the first row of Settings.
 - Item analysis is on Results, under the chart, and on the quiz's page. It has one name everywhere (it was Hard questions), and
   it lists every question, most missed first.

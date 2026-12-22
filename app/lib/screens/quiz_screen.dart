@@ -176,6 +176,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
         List<SheetView> ofClass(int id) => [for (final s in sheets) if (s.row.classListId == id) s];
         void scan([int? classListId]) => _open(ScanScreen(quizId: quiz.id, classListId: classListId));
+        // A sheet scanned without a key is saved and scored later, so the teacher may go on, knowing it.
+        Future<bool> scanWithoutKey() async {
+          final setKey = await showDialog<bool>(
+            context: this.context,
+            builder: (context) => AlertDialog(
+              title: Text(keys.none ? 'No answer key yet' : 'No answer key yet for Set ${keys.missing.join(', ')}'),
+              content: const Text('You can scan now, but scores show only after you set the key.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Scan anyway')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Set answer key')),
+              ],
+            ),
+          );
+          if (setKey == true && mounted) _open(KeyScreen(quizId: quiz.id));
+          return setKey == false && mounted;
+        }
         final scored = [for (final s in sheets) if (s.score != null) s];
         // The footer's class while it has scores: it may be one that has only just started.
         final closerClass = scored.isEmpty
@@ -196,7 +212,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ]),
             );
         final chevron = BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
-        final scanLabel = scanFocus == null ? 'Scan' : 'Scan ${scanFocus.name} sheets';
 
         return Scaffold(
           appBar: AppBar(
@@ -289,8 +304,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       () {
                         final has = q.hasSheets(c);
                         // no sheets yet: the row goes to the camera for this class, or to the class while it has nobody
-                        void start() {
+                        Future<void> start() async {
                           if (c.noStudents) return _open(ClassListScreen(classListId: c.id));
+                          if (!hasKey && !await scanWithoutKey()) return;
                           setState(() => _scanClass = c.id);
                           scan(c.id);
                         }
@@ -301,7 +317,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           subtitle: !has
                               ? Padding(
                                   padding: const EdgeInsets.only(top: 4),
-                                  child: Text(c.noStudents ? 'No students yet. Tap to add them.' : 'No sheets yet. Tap to scan.',
+                                  child: Text(c.noStudents ? 'No students yet. Tap to add them.' : hasKey ? 'No sheets yet. Tap to scan.' : 'No sheets yet. Set the answer key first.',
                                       style: sheetText(13, color: p.muted)),
                                 )
                               : quiz.retakeOf != null ? null : Padding(
@@ -323,7 +339,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           trailing: !has
                               ? Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   const StatusChip(Status.notScanned, text: 'Not started'),
-                                  c.noStudents ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
+                                  c.noStudents || !hasKey ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
                                 ])
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   if (c.toCheck > 0)
@@ -341,7 +357,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : start,
                         );
                         if (has || c.noStudents) return row;
-                        return Semantics(button: true, label: '${c.name}, not started. Scan this class', excludeSemantics: true, onTap: start, child: row);
+                        return Semantics(button: true, label: '${c.name}, not started. ${hasKey ? 'Scan this class' : 'Set the answer key first'}', excludeSemantics: true, onTap: start, child: row);
                       }(),
                   ]),
                   if (closer != null)
@@ -356,23 +372,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
-                // The key comes first, but a sheet may be scanned without one ("no score yet"), so a small scan button sits beside it (exam D15).
+                // The key comes first, alone (owner, 2026-12-22): a scan button beside it read as ready to scan. A class's row can still scan.
                 child: !hasKey
-                    ? Row(spacing: 12, children: [
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                            onPressed: () => _open(KeyScreen(quizId: quiz.id)),
-                            child: const Text('Answer key'),
-                          ),
-                        ),
-                        IconButton.filled(
-                          tooltip: scanLabel,
-                          style: IconButton.styleFrom(fixedSize: const Size(56, 56), foregroundColor: context.scanGlyph),
-                          icon: BoardIcons.scan(size: 26, stroke: 2.2),
-                          onPressed: () => scan(scanFocus?.id),
-                        ),
-                      ])
+                    ? FilledButton(
+                        style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                        onPressed: () => _open(KeyScreen(quizId: quiz.id)),
+                        child: const Text('Answer key'),
+                      )
                     : scanFocus == null
                         ? FilledButton(
                             style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
@@ -408,7 +414,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               ),
                             ),
                             IconButton.filled(
-                              tooltip: scanLabel,
+                              tooltip: 'Scan ${scanFocus.name} sheets',
                               iconSize: 30,
                               style: IconButton.styleFrom(fixedSize: const Size(64, 64), foregroundColor: context.scanGlyph),
                               icon: BoardIcons.scan(size: 30, stroke: 2.2),
