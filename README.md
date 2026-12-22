@@ -20,7 +20,7 @@ Free, no ads, offline. Made for teachers.
 
 </div>
 
-![Four steps: print the answer sheets, scan the stack with the phone's camera, check the marks the app is unsure of, and see the results](docs/images/how-it-goes.webp)
+![Four steps: print the answer sheets, scan the stack and see each score, check the marks the app is unsure of, and see which question most students missed](docs/images/how-it-goes.webp)
 
 ## What it does
 
