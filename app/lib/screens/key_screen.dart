@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -631,9 +632,11 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final p = context.palette;
     final multi = q.answerType == 'multi_select';
     final letters = _letters(q);
+    // five letters and their points just fit the line of a 360 dp phone, with no gaps between them
+    final five = letters && q.colLabels.length > 4;
     // five pills leave no room for "9 of 32" on a phone, and four none for a select-all's ⋯ button on a narrow one
     final inline = letters &&
-        q.colLabels.length <= 4 &&
+        !five &&
         MediaQuery.textScalerOf(context).scale(32) + 6 + q.colLabels.length * 50 + 6 + MediaQuery.textScalerOf(context).scale(_PointsChip.width) <=
             MediaQuery.sizeOf(context).width - 40;
     final rule = BorderSide(color: p.hairline);
@@ -645,7 +648,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         ? Semantics(
             container: true,
             label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the most missed questions'}',
-            child: Wrap(spacing: 2, runSpacing: 2, children: [
+            child: Wrap(spacing: five ? 0 : 2, runSpacing: 2, children: [
               for (final label in q.colLabels)
                 _LetterPill(
                   label: label,
@@ -678,6 +681,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       question: _number(q),
       points: _points(quiz, q),
       own: _own[q.id]?['points'] != null,
+      fixedWidth: letters && !inline,
       onChanged: (v) => _setPoints(quiz, q, v),
     );
     return Container(
@@ -695,7 +699,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            spacing: 6,
+            spacing: five ? 0 : 6,
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 32),
@@ -705,7 +709,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 input,
                 Expanded(child: note ?? const SizedBox.shrink()),
                 chip,
-              ] else
+              ] else if (letters)
+                Expanded(
+                  child: _LastAtEnd(children: [
+                    input,
+                    Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [?note, chip]),
+                  ]),
+                )
+              else
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Align(alignment: AlignmentDirectional.centerStart, child: input),
@@ -844,15 +855,19 @@ class _LetterPill extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
               padding: const EdgeInsets.all(4),
-              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected ? p.ink : p.paper,
                 shape: BoxShape.circle,
                 border: Border.all(color: selected ? p.ink : p.outline, width: 1.5),
               ),
-              child: Text(label,
-                  key: const ValueKey('pill'),
-                  style: sheetText(16, weight: selected ? FontWeight.w800 : FontWeight.w700, color: selected ? p.paper : p.muted)),
+              // not the Container's alignment: that fills a Wrap's whole width, one letter a line
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(label,
+                    key: const ValueKey('pill'),
+                    style: sheetText(16, weight: selected ? FontWeight.w800 : FontWeight.w700, color: selected ? p.paper : p.muted)),
+              ),
             ),
           ),
         ),
@@ -861,9 +876,29 @@ class _LetterPill extends StatelessWidget {
   }
 }
 
+/// A [Wrap] with its last child at the right edge: beside the others when it fits, else under them.
+class _LastAtEnd extends Wrap {
+  const _LastAtEnd({required super.children}) : super(crossAxisAlignment: WrapCrossAlignment.center);
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) =>
+      _RenderLastAtEnd(crossAxisAlignment: crossAxisAlignment, textDirection: Directionality.of(context));
+}
+
+class _RenderLastAtEnd extends RenderWrap {
+  _RenderLastAtEnd({required super.crossAxisAlignment, required super.textDirection});
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final last = lastChild!, data = last.parentData! as WrapParentData;
+    data.offset = Offset(size.width - last.size.width, data.offset.dy);
+  }
+}
+
 /// "1 pt" beside a row: a tap opens − points + in a small menu. Filled when the item has points of its own.
 class _PointsChip extends StatelessWidget {
-  const _PointsChip({super.key, required this.question, required this.points, required this.own, required this.onChanged});
+  const _PointsChip({super.key, required this.question, required this.points, required this.own, required this.fixedWidth, required this.onChanged});
 
   /// About the width it takes, before text scaling: what the row keeps free for it.
   static const width = 70.0;
@@ -871,6 +906,9 @@ class _PointsChip extends StatelessWidget {
   final String question;
   final double points;
   final bool own;
+
+  /// One width for all points. Else "1.5 pt" could move under the letters, and the open menu with it, between two taps on +.
+  final bool fixedWidth;
   final ValueChanged<double> onChanged;
 
   @override
@@ -896,12 +934,16 @@ class _PointsChip extends StatelessWidget {
             height: 48,
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                width: fixedWidth ? MediaQuery.textScalerOf(context).scale(13) / 13 * 48 : null,
+                padding: EdgeInsets.symmetric(horizontal: fixedWidth ? 5 : 10, vertical: 6),
                 decoration: ShapeDecoration(
                   color: own ? p.soft : null,
                   shape: StadiumBorder(side: BorderSide(color: own ? p.ink : p.outline)),
                 ),
-                child: Text(text, softWrap: false, style: sheetText(13, weight: FontWeight.w700, color: own ? p.ink : p.muted)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(text, softWrap: false, style: sheetText(13, weight: FontWeight.w700, color: own ? p.ink : p.muted)),
+                ),
               ),
             ),
           ),
