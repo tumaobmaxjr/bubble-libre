@@ -22,7 +22,7 @@ class RuledList extends StatelessWidget {
 }
 
 class RuledRow extends StatelessWidget {
-  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.tapHint, this.actions, this.gap = 10, this.vertical = 12, this.subtitleGap = 0})
+  const RuledRow({super.key, this.leading, this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.tapHint, this.actions, this.gap = 10, this.horizontal = gutter, this.vertical = 12, this.subtitleGap = 0})
     : assert(leading == null || icon == null, 'pass either leading or icon');
 
   final Widget? leading;
@@ -41,6 +41,9 @@ class RuledRow extends StatelessWidget {
   /// Space between the parts of the row: 14 on Home, 12 on Quiz and Results, 10 elsewhere.
   final double gap;
 
+  /// Space at the row's ends: less inside a card, which has its own margin.
+  final double horizontal;
+
   /// Space above and below the row's text: 11 on Results.
   final double vertical;
 
@@ -58,7 +61,7 @@ class RuledRow extends StatelessWidget {
           onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
-            padding: EdgeInsets.symmetric(horizontal: gutter, vertical: vertical),
+            padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical),
             child: Row(
               spacing: gap,
               children: [

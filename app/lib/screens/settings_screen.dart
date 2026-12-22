@@ -336,11 +336,13 @@ class SettingsScreen extends ConsumerWidget {
                 color: p.soft,
                 borderRadius: BorderRadius.circular(14),
                 clipBehavior: Clip.antiAlias,
-                child: LinkRow(
-                  icon: BoardIcons.heart,
-                  title: 'Support BubbleLibre',
-                  said: 'Support BubbleLibre, opens a screen',
-                  subtitle: small('Buy me a coffee'),
+                child: RuledRow(
+                  gap: 14,
+                  horizontal: 12,
+                  leading: ExcludeSemantics(child: BoardIcons.heart(size: 20, color: p.ink)),
+                  title: title('Support BubbleLibre', say: 'Support BubbleLibre, opens a screen'),
+                  subtitleGap: 2,
+                  subtitle: ExcludeSemantics(child: small('Buy me a coffee')),
                   trailing: chevron(),
                   onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
                 ),

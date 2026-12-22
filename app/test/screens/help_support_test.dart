@@ -306,6 +306,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('on a 320-wide phone at 2x text, no word of the Support row in Settings is split', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, testDb(tester), const SettingsScreen(), width: 320, overrides: faked, version: null);
+    final title = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Support BubbleLibre'), matching: find.byType(RichText)));
+    expect(title.size.width, greaterThanOrEqualTo(title.getMinIntrinsicWidth(double.infinity))); // the longest word fits
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the card is at most 320 wide', (tester) async {
     await pumpScreen(tester, testDb(tester), const SupportScreen(), height: 1600, width: 600);
     expect(tester.getSize(find.byType(Image)).width, 320);
@@ -315,8 +324,6 @@ void main() {
     testWidgets('Support screen golden${dark ? ', dark' : ''}', (tester) async {
       // pushed from Settings, so the golden has the back arrow
       await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 1340, width: 390, overrides: faked, version: null, brightness: dark ? Brightness.dark : Brightness.light);
-      // the list builds rows lazily, and Settings is longer than the screen: scroll the row clear of the bottom bar
-      await tester.scrollUntilVisible(find.text('Support BubbleLibre'), 200, scrollable: find.byType(Scrollable).first);
       await tap(tester, find.text('Support BubbleLibre'));
       await settleImages(tester);
       await expectGuidelines(tester);
