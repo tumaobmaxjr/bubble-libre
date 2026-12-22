@@ -58,7 +58,7 @@ void main() {
 
   testWidgets('the Privacy row says what the switch does, as on the board', (tester) async {
     await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000);
-    expect(find.text('Off: scores show only when you open a student'), findsOneWidget);
+    expect(find.text('Off: scores show only after a scan and when you open a student'), findsOneWidget);
   });
 
   late Directory tmp;

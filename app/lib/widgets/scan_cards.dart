@@ -24,12 +24,12 @@ const cantReadText =
   ScanReason.other => ("Can't read this sheet", cantReadText),
 };
 
-/// "18/20": the answers the scanner found, never a score.
-String answersRead(SheetCard c) {
+/// How many answers the scanner found, of how many.
+(int, int) answersRead(SheetCard c) {
   final t = templateOf(c.quiz);
   final questions = t.questions.where((q) => q.answerType != 'code');
   bool read(Object? r) => r != null && r != '' && !(r is List && r.isEmpty);
-  return '${questions.where((q) => read(c.sheet.responses[q.id])).length}/${questionCount(t)}';
+  return (questions.where((q) => read(c.sheet.responses[q.id])).length, questionCount(t));
 }
 
 /// The scanner's card for [card]. [onFix] opens the check screen for a sheet, [onKey] the answer key with a key sheet.
@@ -241,7 +241,7 @@ class ScanCardView extends StatelessWidget {
     Flexible(child: Text(c.name, style: sheetText(size, color: p.muted))),
   ]);
 
-  /// The student under a moved card's rule: name, one detail line, and the answers read.
+  /// The student under a moved card's rule: name, one detail line, and the score.
   Widget _movedBlock(Palette p, String name, Widget detail, Widget answers) => Container(
     margin: const EdgeInsets.only(top: 11),
     padding: const EdgeInsets.only(top: 11),
@@ -257,17 +257,24 @@ class ScanCardView extends StatelessWidget {
     ]),
   );
 
+  /// The score (owner, 2026-12-22; it was the answers read) and how many answers are blank. No score while something is left to
+  /// check or there is no key; a quiz with no points has none, so its answers read show instead.
   Widget _answers(BuildContext context, SheetCard c, {double size = 22}) {
     final p = context.palette;
     final toCheck = c.sheet.toCheck;
+    final (read, total) = answersRead(c);
+    final max = c.sheet.grade?.maxScore ?? 0, score = max == 0 ? null : c.sheet.score;
+    final (value, label) = score != null
+        ? ('${fmtNum(score)}/${fmtNum(max)}', 'score')
+        : c.sheet.grade != null && max == 0
+            ? ('$read/$total', 'answers read')
+            : (null, null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(
-          answersRead(c),
-          style: sheetText(size, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1),
-        ),
-        Text('answers read', style: sheetText(12, color: p.muted)),
+        if (value != null) Text(value, style: sheetText(size, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
+        if (label != null) Text(label, style: sheetText(12, color: p.muted)),
+        if (score != null && read < total) Text('${total - read} blank', style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
         if (toCheck > 0)
           Text(
             '$toCheck to check',

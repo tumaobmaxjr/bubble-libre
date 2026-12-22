@@ -381,7 +381,7 @@ class SettingsScreen extends ConsumerWidget {
                 leading: IconTile(BoardIcons.eyeOff),
                 title: Text('Show scores in lists', style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
                 subtitleGap: 2,
-                subtitle: small('Off: scores show only when you open a student'),
+                subtitle: small('Off: scores show only after a scan and when you open a student'),
                 trailing: PaperSwitch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
                 onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
               ),

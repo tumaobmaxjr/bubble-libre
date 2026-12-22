@@ -42,7 +42,7 @@ void main() {
     expect(find.text('Saved to Science long test'), findsOneWidget);
     expect(find.text('Not Math Quiz 3. Nothing was added to it.'), findsOneWidget);
     expect(find.text('Cruz, Ben'), findsOneWidget);
-    expect(find.text('answers read'), findsOneWidget);
+    expect(find.text('score'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing);
     expect(find.text('0 / 2'), findsOneWidget); // the counter of the quiz being scanned is not changed
     expect(fb.signals, [ScanSignal.moved]);
