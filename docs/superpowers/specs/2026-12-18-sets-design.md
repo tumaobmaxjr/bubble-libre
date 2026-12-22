@@ -3,6 +3,10 @@
 Look approved by the owner on 2026-12-18 (artifact "Sets A to D: design"; tabs: choice B, an asterisk). Spec and plan.
 Builds on the key sheet (2026-12-18).
 
+Changed since: the Sets choice is under Paper on the form, and the preview has a tab for each set
+([2026-12-22](2026-12-22-quiz-form-and-scan-score-design.md)). Hard questions is now called Item analysis
+([2026-12-18](2026-12-18-item-analysis-design.md)).
+
 ## What the teacher gets
 
 1. **New and Edit quiz:** a card, **Sets: 1 | 2 | 3 | 4**, after the sections. 1 at first; with 1, nothing else in the app
