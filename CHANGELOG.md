@@ -5,6 +5,10 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-22
+
+Update every phone you use. A backup made in 1.2.0 can't be restored in 1.1.0.
+
 ### Added
 
 - Sets, for different test papers side by side: choose up to four on New quiz or Edit quiz. Each set prints its own sheet,
