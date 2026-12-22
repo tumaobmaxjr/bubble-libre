@@ -93,7 +93,7 @@ it, and tests check that both read the same photos the same way. The reasons are
 <table>
 <tr>
 <td width="25%" align="center" valign="top"><h3>2,400+</h3>app tests, with screenshot tests of the screens</td>
-<td width="25%" align="center" valign="top"><h3>460</h3>tests of the scanning engine</td>
+<td width="25%" align="center" valign="top"><h3>500+</h3>tests of the scanning engine</td>
 <td width="25%" align="center" valign="top"><h3>3,080</h3>video frames of real paper, in lamp light, window light, and shadow</td>
 <td width="25%" align="center" valign="top"><h3>0</h3>wrong readings left unflagged in those frames</td>
 </tr>
