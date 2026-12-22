@@ -272,15 +272,15 @@ void main() {
     });
   });
 
-  group('Hard questions tab', () {
+  group('Item analysis tab', () {
     testWidgets('the hardest question of each quiz, and a row opens the item analysis', (tester) async {
       final db = testDb(tester);
       final c = await seedDashboard(tester, db);
       await pumpDashboard(tester, db, c);
-      await tester.tap(_tab('Hard questions'));
+      await tester.tap(_tab('Item analysis'));
       await settle(tester);
-      expect(find.text('Pick a quiz to see its hard questions'), findsOneWidget);
-      expect(find.textContaining('Hardest · answer A'), findsWidgets);
+      expect(find.text('Pick a quiz to see its item analysis'), findsOneWidget);
+      expect(find.textContaining('Most missed · answer A'), findsWidgets);
       expect(find.textContaining('below the 75% target'), findsWidgets);
       expect(find.text('Dec 1 · 1 sheet so far'), findsOneWidget);
       await tester.tap(find.text('Quiz 3'));
@@ -314,7 +314,7 @@ void main() {
       expect(find.byType(ClassSummaryCard), findsNothing);
       expect(find.text('Reyes, Ana'), findsOneWidget);
       expect(find.text('To check 0'), findsOneWidget);
-      for (final tab in ['Quizzes', 'Hard questions']) {
+      for (final tab in ['Quizzes', 'Item analysis']) {
         await tester.tap(_tab(tab));
         await settle(tester);
         expect(find.text('No quizzes yet'), findsOneWidget);
@@ -429,7 +429,7 @@ void main() {
       await pumpDashboard(tester, db, c, height: 1200);
       double h(String l) => tester.getSize(find.descendant(of: find.byType(DashTabs), matching: find.text(l))).height;
       expect(h('Quizzes'), h('Students')); // one size, not shrunk each to fit
-      expect(h('Hard questions'), closeTo(2 * h('Students'), 1)); // two lines of it
+      expect(h('Item analysis'), closeTo(2 * h('Students'), 1)); // two lines of it
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byType(DashTabs)).height, greaterThan(48));
     });
@@ -616,7 +616,7 @@ void main() {
 
       testWidgets('hard$suffix', (tester) async {
         await open(tester);
-        await tester.tap(_tab('Hard questions'));
+        await tester.tap(_tab('Item analysis'));
         await settle(tester);
         await shot(tester, 'class_hard$suffix');
       });

@@ -14,3 +14,5 @@ Status is one of **Proposed**, **Accepted**, **Superseded by ADR-NNNN**.
 | [0007](0007-labelled-photo-corpus.md) | A labelled photo corpus gates accuracy | Accepted |
 | [0008](0008-license.md) | Project license | Proposed |
 | [0009](0009-multi-up-sheets.md) | Two (later four) answer sheets per A4 page | Proposed |
+| [0010](0010-copies-to-folders-the-teacher-picks.md) | Copies to folders the teacher picks, still offline | Accepted |
+| [0011](0011-sets-share-the-quiz-layout.md) | Sets share the quiz's layout | Accepted |

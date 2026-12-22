@@ -49,15 +49,15 @@ void main() {
 
   Finder filled(String label) => find.widgetWithText(FilledButton, label);
 
-  Future<void> pumpScan(WidgetTester tester, AppDb db, int quiz, int list, int scans) => pumpScreen(
+  Future<void> pumpScan(WidgetTester tester, AppDb db, int quiz, int list, int scans, {int right = 20}) => pumpScreen(
         tester, db, ScanScreen(quizId: quiz, classListId: list),
-        overrides: scanOverrides([for (var i = 0; i < scans; i++) () => outcome('004217', answers)]));
+        overrides: scanOverrides([for (var i = 0; i < scans; i++) () => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= right ? 'A' : 'B'})]));
 
   testWidgets('a first sheet from an earlier day fills Save as retake; the rule sheet comes once and Back saves nothing', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);
     await seedTries(tester, db, quiz, list, [7]);
-    await pumpScan(tester, db, quiz, list, 3);
+    await pumpScan(tester, db, quiz, list, 3, right: 12); // the first try has 20
     await scanOnce(tester);
     expect(find.text('Already scanned: Reyes, Ana'), findsOneWidget);
     expect(find.textContaining('Save this as a retake, or keep just one?'), findsOneWidget);
@@ -85,6 +85,7 @@ void main() {
     expect((await tester.runAsync(() => db.sheetsFor(quiz)))!, hasLength(2));
     expect((await tester.runAsync(() => db.getQuiz(quiz)))!.retakeRule, 'latest');
     expect(find.text('004217 · Saved as try 2'), findsOneWidget);
+    expect(find.text('12/20'), findsOneWidget); // this sheet's score, not the first try's
 
     // 2 tries now: the labels name the try, and the rule sheet does not come again
     await scanOnce(tester);

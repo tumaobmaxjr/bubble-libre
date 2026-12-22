@@ -333,7 +333,7 @@ void main() {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Old', sections);
       await _pump(tester, db, id);
-      expect(find.textContaining('fits up to'), findsNothing); // it is not being changed
+      expect(find.textContaining('on A4. Pick fewer'), findsNothing); // it is not being changed
       await _tap(tester, '80%');
       await _tap(tester, 'Save changes');
       expect((await _get(tester, db, id)).passPercent, 80);
@@ -518,7 +518,7 @@ void main() {
       await openQuizSettings(tester);
       expect(button(tester, 'More ID digits').onPressed, isNull);
       expect(button(tester, 'Fewer ID digits').onPressed, isNull);
-      expect(find.text('Locked: sheets are out there'), findsNWidgets(2)); // the digits and the sheets per page
+      expect(find.text('Locked: sheets are out there'), findsNWidgets(3)); // the digits, the paper size and the sheets per page
     });
 
     testWidgets('a scanned quiz\'s digits cannot change', (tester) async {
@@ -661,20 +661,56 @@ void main() {
     });
   }
 
-  group('Sheets per A4 page', () {
+  group('Paper', () {
 
     testWidgets('an unprinted quiz changes from 1 to 2 per page and its sheet is re-laid out', (tester) async {
       final db = testDb(tester);
       final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
       await _pump(tester, db, id);
-      await openQuizSettings(tester);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
       await _tap(tester, 'Save changes');
       expect(changeTitle('Sheets per page 1 → 2'), findsOneWidget);
       await _tap(tester, 'Save changes');
       final q = await _get(tester, db, id);
       expect(specOf(q)!['per_page'], 2);
       expect(templateOf(q).perPage, 2);
+    });
+
+    testWidgets('an unprinted quiz changes to Letter: said on the save sheet, and its sheet is re-laid out', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      await pickPaper(tester, 'paper-size', 'Letter');
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Paper A4 → Letter'), findsOneWidget);
+      await _tap(tester, 'Save changes');
+      final q = await _get(tester, db, id);
+      expect(specOf(q)!['paper'], 'letter');
+      expect(templateOf(q).widthMm, closeTo(215.9, .1));
+      expect((await tester.runAsync(db.allQuizzes))!, hasLength(1));
+    });
+
+    testWidgets('printed with the page open, after Letter was picked: the save sheet says it is a copy', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await _pump(tester, db, id);
+      await pickPaper(tester, 'paper-size', 'Letter');
+      await tester.runAsync(() => db.markPrinted(id)); // as a key sheet printed from Edit key does
+      await settle(tester);
+      await _tap(tester, 'Save changes');
+      expect(changeTitle('Paper A4 → Letter'), findsOneWidget);
+      expect(find.text('The sheet is laid out again.'), findsNothing);
+      expect(find.textContaining('This saves as a new copy.'), findsOneWidget);
+    });
+
+    testWidgets('the paper size is locked once printed', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Math Quiz 3', [{...abcd, 'count': 20}]);
+      await tester.runAsync(() => db.markPrinted(id));
+      await _pump(tester, db, id);
+      await pickPaper(tester, 'paper-size', 'Letter');
+      await _tap(tester, 'Save changes');
+      expect(specOf(await _get(tester, db, id))!['paper'], 'a4');
     });
 
     testWidgets('per page is locked once printed or scanned', (tester) async {
@@ -684,12 +720,11 @@ void main() {
       final cls = (await tester.runAsync(() => db.addClassList('Kamagong')))!;
       await _sheet(tester, db, id, cls);
       await _pump(tester, db, id);
-      await openQuizSettings(tester);
       expect(find.text('Locked: sheets are out there'), findsWidgets);
-      expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half, saves paper and trees\. Locked')), findsOneWidget);
+      final two = find.descendant(of: find.byKey(const ValueKey('per-page')), matching: find.text('2'));
+      expect(tester.getSemantics(two).hint, 'Locked: sheets are out there');
       handle.dispose();
-      await tester.tap(find.text('cut in half'));
-      await settle(tester);
+      await pickPaper(tester, 'per-page', '2');
       await _tap(tester, 'Save changes');
       expect(changeTitle('Sheets per page 1 → 2'), findsNothing); // locked: 2 was never picked, so no copy to confirm
       expect((await tester.runAsync(() => db.allQuizzes()))!, hasLength(1));
@@ -708,7 +743,6 @@ void main() {
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '34');
       await settle(tester);
-      await openQuizSettings(tester);
       expect(find.textContaining("Changed to 1 per page: 34 questions don't fit 2 per page."), findsOneWidget);
       await _tap(tester, 'Save changes');
       expect(changeTitle('Sheets per page 2 → 1'), findsOneWidget);
@@ -720,7 +754,8 @@ void main() {
       await tester.runAsync(() => db.renameQuiz(id, 'Math Quiz 3', instructions: 'y' * 100));
       await _pump(tester, db, id);
       await openQuizSettings(tester);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
+      await openQuizSettings(tester); // the note lives there
       expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
       expect(saveBlocked(tester), isTrue);
       await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Show your work.');

@@ -213,13 +213,13 @@ void main() {
     expect(find.textContaining('Yellow rows'), findsOneWidget);
   });
 
-  testWidgets('with no sheets there is no note, no hard row and no Hard items', (tester) async {
+  testWidgets('with no sheets there is no note, no hard row and no Item analysis', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 3}], key: keyOf('AAA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
     expect(find.textContaining('Changing a letter'), findsNothing);
     expect(find.textContaining('\nright'), findsNothing);
-    expect(find.text('Hard items'), findsNothing);
+    expect(find.text('Item analysis'), findsNothing);
     expect(find.text('Re-scores'), findsNothing); // nothing scanned, nothing to re-score
   });
 
@@ -228,7 +228,7 @@ void main() {
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    expect(find.text('Changing a letter re-scores the 1 sheet already scanned. Yellow rows were the hardest for this class.'),
+    expect(find.text('Changing a letter re-scores the 1 sheet already scanned. Yellow rows were missed most by this class.'),
         findsOneWidget);
   });
 
@@ -238,7 +238,7 @@ void main() {
     await scanned(tester, db, quiz, ['AB']);
     await scanned(tester, db, quiz, ['AB'], list: 'Grade 8 Luna');
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    expect(find.text('Changing a letter re-scores the 2 sheets already scanned. Yellow rows were the hardest for these classes.'),
+    expect(find.text('Changing a letter re-scores the 2 sheets already scanned. Yellow rows were missed most by these classes.'),
         findsOneWidget);
     expect(find.text('1 of 2\nright'), findsNothing);
     expect(find.text('0 of 2\nright'), findsOneWidget);
@@ -250,7 +250,7 @@ void main() {
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz, start: KeyStart.typeIn), height: 800);
     expect(find.text('Changing a letter re-scores the 1 sheet already scanned.'), findsOneWidget);
-    expect(find.text('Hard items'), findsNothing);
+    expect(find.text('Item analysis'), findsNothing);
   });
 
   group('saving a changed key', () {
@@ -367,12 +367,12 @@ void main() {
     });
   });
 
-  testWidgets('Hard items opens the item analysis of the class', (tester) async {
+  testWidgets('Item analysis opens the item analysis of the class', (tester) async {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await scanned(tester, db, quiz, ['AB']);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800);
-    await tester.tap(find.text('Hard items'));
+    await tester.tap(find.text('Item analysis'));
     await settle(tester);
     expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     expect(find.text('Grade 8 Rizal'), findsOneWidget);
@@ -382,9 +382,8 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}], key: keyOf('AA'));
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
-        overrides: scanOverrides([() => outcome('000000', {'q1': 'C', 'q2': 'D'})]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
+        overrides: scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'C', 'q2': 'D'})]));
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text('A0 · B0 · C1 · D1'), findsOneWidget);
@@ -394,8 +393,7 @@ void main() {
     final db = testDb(tester);
     final quiz = (await tester.runAsync(() => createQuiz(db, {'name': 'Quiz', 'paper': 'letter', 'student_id_digits': 6, 'sections': [{...abcd, 'count': 2}]})))!;
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: scanOverrides([]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     final guide = tester.widget<CameraPane>(find.byType(CameraPane)).guide!;
     expect(guide.widthMm / guide.heightMm, closeTo(215.9 / 279.4, 1e-9));
   });
@@ -412,11 +410,10 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 2}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800, overrides: [
-      ...scanOverrides([() => outcome('000000', {'q1': 'B', 'q2': 'C'})]),
+      ...scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'B', 'q2': 'C'})]),
       pickPhotoProvider.overrideWithValue(() async => Uint8List.fromList([1])),
     ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Scan a photo from your phone'));
     await settle(tester);
     expect(find.text('? tap to fix'), findsNothing);
@@ -427,11 +424,10 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1200, overrides: scanOverrides([
-      () => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
+      () => outcome(quiz: quiz, '000000', {'q1': 'A', 'q2': 'B', 'q3': null, 'q4': 'C', 'q5': 'D'},
           flags: [Flag(questionId: 'q4', reason: 'erased', cells: [(0, 2), (0, 1)], suggestion: 'C')]),
     ]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
 
@@ -556,10 +552,9 @@ void main() {
     final db = testDb(tester);
     final quiz = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 800,
-        overrides: scanOverrides([() => outcome('000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
+        overrides: scanOverrides([() => outcome(quiz: quiz, '000000', {'q1': 'A', 'q2': 'B', 'q3': 'C', 'q4': 'C', 'q5': 'D'})],
             auto: [Uint8List.fromList([1])]));
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     expect(find.text('? tap to fix'), findsNothing);
     expect(saveEnabled(tester), isTrue);
   });
@@ -572,8 +567,7 @@ void main() {
       engineProvider.overrideWithValue(StubEngine([() => throw ScanFailure('retake it, please')])),
       captureProvider.overrideWithValue(() async => camera),
     ]);
-    await tester.tap(find.text('Scan the answer sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining("Can't read this sheet"), findsOneWidget);

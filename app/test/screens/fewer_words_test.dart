@@ -39,10 +39,10 @@ void main() {
 
   testWidgets('the labels, the placeholder, the pass helper and the key lines are the short ones', (tester) async {
     await _open(tester);
-    for (final label in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›']) {
+    for (final label in ['Quiz name', 'Classes', 'Choices', 'How many', 'Add section', 'Size', 'Sets', 'Per page', 'Change ›']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.text(l)).dy];
+    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'How many', 'Add section', 'Size', 'Sets', 'Per page', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.textContaining(l).last).dy];
     expect(tops, [...tops]..sort(), reason: 'the board\'s order');
     expect(find.text('For example, Math Quiz 4'), findsOneWidget);
     await openQuizSettings(tester);
@@ -75,15 +75,9 @@ void main() {
     expect(find.text('Columns on the sheet'), findsOneWidget);
     expect(find.text('Prints on every sheet'), findsOneWidget);
     final tops = [
-      for (final t in ['Pass mark', 'Answer key', 'Student ID digits', 'Date', 'Sheets per A4 page', 'Points each', 'Instructions']) tester.getTopLeft(find.text(t)).dy,
+      for (final t in ['Pass mark', 'Answer key', 'Student ID digits', 'Date', 'Points each', 'Instructions']) tester.getTopLeft(find.text(t)).dy,
     ];
     expect(tops, [...tops]..sort());
-  });
-
-  testWidgets('on Letter the control is named for Letter', (tester) async {
-    await _open(tester, paper: 'letter');
-    await openQuizSettings(tester);
-    expect(find.text('Sheets per Letter page'), findsOneWidget);
   });
 
   testWidgets('a greyed count keeps the count and says why until the next change', (tester) async {
@@ -131,7 +125,8 @@ void main() {
     await tester.enterText(_note(), 'x' * 84);
     await settle(tester);
     expect(tester.widget<Text>(find.text('84 / 160')).style?.color, Palette.light.muted);
-    await _tap(tester, 'cut in half');
+    await pickPaper(tester, 'per-page', '2');
+    await openQuizSettings(tester); // the note lives there
     const line = 'Shorten it to 60 characters to fit 2 per page.';
     expect(find.text(line), findsOneWidget);
     expect(tester.widget<Text>(find.text('84 / 60')).style?.color, Palette.light.red);
@@ -204,7 +199,7 @@ void main() {
       await tester.enterText(_name(), 'Math Quiz 4');
       await openQuizSettings(tester);
       await tester.enterText(_note(), 'Choose the best answer. Show your solutions on the back page, and write your section.');
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
       await _tap(tester, 'A to E'); // A to D now fits 100 on A4

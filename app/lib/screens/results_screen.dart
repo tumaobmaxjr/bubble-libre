@@ -12,6 +12,7 @@ import '../data/report.dart' show StudentReport, classReports, questionsOf;
 import '../data/stats.dart';
 import '../data/tries.dart';
 import '../theme.dart';
+import '../widgets/item_analysis_row.dart';
 import '../widgets/charts.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/mark_sheet.dart';
@@ -19,6 +20,8 @@ import '../widgets/page.dart';
 import '../widgets/ruled.dart';
 import 'check_screen.dart';
 import 'class_dashboard/students_tab.dart' show numWidth;
+import 'class_dashboard/load.dart' show itemAnalysisOrEmpty;
+import 'item_analysis_screen.dart';
 import 'key_screen.dart';
 import 'scan_screen.dart';
 import 'student_sheet_screen.dart';
@@ -112,11 +115,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           [for (final s in await db.studentsIn(widget.classListId)) if (wasOnList(root, s, tries)) s], // a later joiner is not Missed
           await db.marksFor(root.id),
           {for (final q in [root, ...await db.retakesOf(root.id)]) q.id: questionsOf(q)}, // to tell a try of another length
+          await keysOf(db, quiz),
           await classReports(db, widget.classListId), // the Students tab's numbers, and who is Missed
         );
       },
-      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>, List<StudentReport>) data) {
-        final (quiz, root, list, tries, allStudents, marks, sizes, reports) = data;
+      builder: (context, (Quiz, Quiz, ClassList, List<SheetView>, List<Student>, Map<int, String>, Map<int, int>, QuizKeys, List<StudentReport>) data) {
+        final (quiz, root, list, tries, allStudents, marks, sizes, keys, reports) = data;
         final numbers = classNumbers(reports);
         final ofQuiz = {for (final r in reports) r.student.id: r.rows.where((x) => x.quiz.id == root.id).firstOrNull};
         // Missed students who count as 0, as their summaries say
@@ -125,6 +129,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         final bool scores = _reveal ?? ref.watch(showScoresProvider);
         final v = resultsOf(tries, allStudents, marks, root.retakeRule);
         final sheets = [for (final t in tries) if (t.row.quizId == quiz.id) t]; // the CSV: this quiz's own sheets, on its own questions
+        final most = hardestOfSets(itemAnalysisOrEmpty(keys, sheets));
         final st = classStats(v.counted, root.passPercent, zeros: zeros);
         final matched = v.scanned, students = v.students, marked = v.marked, missing = v.missing;
         // a typed result is not a scan: it is said after the count, so a quiz everyone has a result for doesn't look unfinished
@@ -198,8 +203,13 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
                         child: ScoreBands(bands: st.resultBands, passPercent: root.passPercent),
                       ),
+                    if (most != null)
+                      ItemAnalysisRow(
+                        most: most,
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: widget.classListId, set: most.set))),
+                      ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
+                      padding: EdgeInsets.fromLTRB(gutter, most == null ? 6 : 14, gutter, 0),
                       child: SearchScoresRow(
                         search: _search,
                         onSearch: (_) => setState(() {}),
@@ -436,6 +446,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     required int? number,
     required String name,
     required String id,
+    String? set,
     required String say,
     required List<Widget> end,
     required VoidCallback onTap,
@@ -446,7 +457,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     return Semantics(
       container: true,
       button: true,
-      label: '${number == null ? '' : '$number. '}$name, ID $id. $say',
+      label: '${number == null ? '' : '$number. '}$name, ID $id${set == null ? '' : ', Set $set'}. $say',
       onTap: onTap,
       onTapHint: tapHint,
       customSemanticsActions: actions,
@@ -463,7 +474,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
           ),
           title: Text(name, style: sheetText(17, weight: FontWeight.w700, color: p.ink)),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-            Text(id, style: sheetText(12, color: p.muted, tabular: true)),
+            if (set == null)
+              Text(id, style: sheetText(12, color: p.muted, tabular: true))
+            else
+              Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(id, style: sheetText(12, color: p.muted, tabular: true)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                  decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: p.outline))),
+                  child: Text('Set $set', style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
+                ),
+              ]),
             if (narrow) status(CrossAxisAlignment.start),
           ]),
           trailing: ConstrainedBox(
@@ -550,6 +571,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       number: number,
       name: s.name,
       id: id,
+      set: sheet.set,
       say: '${[if (removed) 'Removed', if (moved) 'Moved here', say, if (s.typed && (say != 'Typed' || reason != null)) [if (say != 'Typed') 'typed', ?reason].join(', '), if (more) '${r.tries} tries'].join('. ')}. Opens the sheet',
       actions: more ? {CustomSemanticsAction(label: 'Show ${r.tries} tries'): tries} : null,
       end: [

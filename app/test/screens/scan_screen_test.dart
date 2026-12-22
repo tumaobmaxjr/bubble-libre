@@ -142,7 +142,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Answer key and print'));
     await settle(tester);
-    expect(find.text('Scan the answer sheet'), findsNothing);
+    expect(find.text('Scan key sheet'), findsNothing);
     expect(find.textContaining('close the scanner first'), findsOneWidget);
     await tester.tap(find.text('Type it in'));
     await settle(tester);
@@ -428,7 +428,7 @@ void main() {
     expect(find.text('Cruz, Ben'), findsNothing);
   });
 
-  testWidgets('a clean sheet gets a saved card with its ID and answers read, never a score, for about 1.5 s', (tester) async {
+  testWidgets('a clean sheet gets a saved card with its ID and score for about 1.5 s', (tester) async {
     final db = testDb(tester);
     final handle = tester.ensureSemantics();
     final (quiz, list) = await seedClassQuiz(tester, db);
@@ -443,15 +443,88 @@ void main() {
     }
     expect(find.text('Reyes, Ana'), findsOneWidget);
     expect(find.text('004217 · Saved'), findsOneWidget);
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text('answers read'), findsOneWidget);
-    expect(find.textContaining('%'), findsNothing); // 18 right would be 90%: a score is never shown here
-    expect(find.text('18/20'), findsNothing);
+    expect(find.text('18/20'), findsOneWidget);
+    expect(find.text('score'), findsOneWidget);
+    expect(find.text('answers read'), findsNothing);
+    expect(find.textContaining('blank'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1000));
     expect(find.text('004217 · Saved'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1000));
     expect(find.text('004217 · Saved'), findsNothing);
     handle.dispose();
+  });
+
+  testWidgets('the saved card says how many answers are blank', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : q == 18 ? 'B' : null})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) { // not settle(): it would wait out the card's time
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('17/20'), findsOneWidget);
+    expect(find.text('2 blank'), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('blank answers that cost nothing are not counted: an ungraded question, and one everyone gets', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.setKey(quiz, jsonEncode({
+          'questions': {
+            for (var q = 1; q <= 20; q++) 'q$q': q == 20 ? {'scoring': 'record_only'} : q == 19 ? {'scoring': 'everyone'} : {'answer': 'A'}
+          }
+        })));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : null})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('18/19'), findsOneWidget);
+    expect(find.text('1 blank'), findsOneWidget); // q18
+    await settle(tester);
+  });
+
+  testWidgets('a long score fits a 320-wide phone at 2x text, and is read as words', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final handle = tester.ensureSemantics();
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.setKey(quiz, jsonEncode({'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': 'A', 'points': 6.5}}})));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 320,
+        overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : 'B'})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('110.5/130'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('110.5 out of 130')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('Reyes, Ana')).width, greaterThan(70)); // room for the name
+    await settle(tester);
+    handle.dispose();
+  });
+
+  testWidgets('a quiz with no points shows the answers read, not a score of 0/0', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.setKey(quiz, '{"questions": {}}'));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q == 1 ? 'A' : null})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) { // not settle(): it would wait out the card's time
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('1/20'), findsOneWidget);
+    expect(find.text('answers read'), findsOneWidget);
+    expect(find.text('score'), findsNothing);
+    await settle(tester);
   });
 
   testWidgets('tap to fix now checks just that sheet', (tester) async {

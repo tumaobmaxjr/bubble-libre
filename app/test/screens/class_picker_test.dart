@@ -4,6 +4,7 @@ import 'package:bubblelibre/data/db.dart';
 import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:bubblelibre/screens/class_list_screen.dart';
 import 'package:bubblelibre/screens/edit_quiz_screen.dart';
+import 'package:bubblelibre/screens/key_screen.dart';
 import 'package:bubblelibre/screens/new_class_screen.dart';
 import 'package:bubblelibre/screens/quiz_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
@@ -21,8 +22,9 @@ Future<(int, Map<String, int>)> _seed(WidgetTester tester, AppDb db,
     {Map<String, List<String>> classes = const {'Narra': ['000001'], 'Rizal': ['000000000012']},
     List<String> on = const [],
     List<String> scanned = const [],
-    bool printed = false}) async {
-  final quiz = await seedQuiz(tester, db, 'Math Quiz 4', [{...abcd, 'count': 20}], key: {
+    bool printed = false,
+    bool key = true}) async {
+  final quiz = await seedQuiz(tester, db, 'Math Quiz 4', [{...abcd, 'count': 20}], key: !key ? null : {
     'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': 'A'}}
   });
   final ids = (await tester.runAsync(() async {
@@ -185,6 +187,35 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(tester);
     expect(find.bySemanticsLabel('Class to scan: Narra. Change class'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('with no key, a class row asks first: Set answer key, Scan anyway, or neither', (tester) async {
+    final db = testDb(tester);
+    final (quiz, ids) = await _seed(tester, db, classes: {'Narra': ['000002']}, on: ['Narra'], key: false);
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, db, QuizScreen(quizId: quiz), height: 900, overrides: scanOverrides([]));
+    expect(find.text('No sheets yet. Tap to scan.'), findsNothing);
+    expect(find.bySemanticsLabel('Narra, not started. Set the answer key first'), findsOneWidget);
+    final row = find.text('No sheets yet. Set the answer key first.');
+
+    await _tap(tester, row);
+    expect(find.text('No answer key yet'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5)); // beside the question: nothing opens
+    await settle(tester);
+    expect(find.text('No answer key yet'), findsNothing);
+    expect(find.byType(QuizScreen), findsOneWidget);
+
+    await _tap(tester, row);
+    await _tap(tester, find.text('Set answer key'));
+    expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).quizId, quiz);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await settle(tester);
+
+    await _tap(tester, row);
+    await _tap(tester, find.text('Scan anyway'));
+    final scan = tester.widget<ScanScreen>(find.byType(ScanScreen));
+    expect((scan.quizId, scan.classListId), (quiz, ids['Narra']));
     handle.dispose();
   });
 

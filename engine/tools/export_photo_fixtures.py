@@ -2,7 +2,7 @@
 
 Run from engine/: .venv/bin/python tools/export_photo_fixtures.py FRAMES_DIR [LABELS_DIR]
 or --refresh (same photos, new reference results) or --real-scans (adds the 2026-12-08 cases) or --sheen (adds
-the pencil-sheen case, 2026-12-09).
+the pencil-sheen case, 2026-12-09) or --key-sheet (adds the key sheet and the thick-marker name, 2026-12-18).
 FRAMES_DIR holds real video frames (`bubblelibre frames corpus/*.mp4 <dir>`; not in git), named
 sNN-<phone>-<light>-fNNN.jpg; their labels are LABELS_DIR/sNN.json (default: FRAMES_DIR's parent).
 Each <name>.json is the reference engine's `ScanResult.to_dict()` or {"error": "<ScanError text>"}, plus
@@ -25,7 +25,8 @@ from PIL import Image
 
 from bubblelibre.layout import layout_sheet
 from bubblelibre.render import render, render_page
-from bubblelibre.scan import (ScanError, align, darkness_map, detect_markers, fit_page, locate_fourth, scan)
+from bubblelibre.scan import (KEY_SQUARE_MM, ScanError, align, darkness_map, detect_markers, fit_page, locate_fourth, scan,
+                              without_id)
 from bubblelibre.synth import Distortion, draw_mark, fill, photograph
 from bubblelibre.template import from_dict
 
@@ -271,6 +272,33 @@ def sheen(sheets: dict) -> None:
         "responses": {**responses, "q21": None}, "expect_flags": ["q21"]}})
 
 
+def key_sheets(sheets: dict) -> None:
+    """A key sheet, and a student's sheet whose name in thick marker is as solid as the key sheet's square: both
+    engines must tell them apart the same way (spec 2026-12-18). The app's PDF is read in test/engine/key_sheet_test.dart."""
+    name, ppm = "half-20abcd", SYNTH_DPI / 25.4
+    doc = json.loads((OUT.parent / f"sheet_{name}.json").read_text())["template"]
+    t = from_dict(doc)
+    b, rng = t.name_box, np.random.default_rng(2500)
+    for case, key in (("synth-2500-key-sheet", True), ("synth-2501-thick-name", False)):
+        img = render(without_id(t) if key else t, SYNTH_DPI)
+        if key:
+            p = np.array([b.x, b.y + (b.h - KEY_SQUARE_MM) / 2]) * ppm
+            cv2.rectangle(img, p.astype(int).tolist(), (p + KEY_SQUARE_MM * ppm).astype(int).tolist(), 0, -1)
+        else:
+            cv2.putText(img, "MWMW", (int(b.x * ppm), int((b.y + 8) * ppm)), 0, 1.8, 0, 13)
+        responses = {} if key else {"student_id": ""}
+        for q in t.questions:
+            if q.id != "student_id":
+                col = int(rng.integers(4))
+                draw_mark(img, q.centers[0, col], t, SYNTH_DPI, "pen", rng)
+                responses[q.id] = "ABCD"[col]
+        photo = photograph(img, rng, size=SYNTH_SIZE, dpi=SYNTH_DPI, shadow=False)
+        jpeg = encode(cv2.cvtColor(photo, cv2.COLOR_BGR2GRAY), SYNTH_QUALITY)
+        ref = reference(jpeg, doc)
+        assert ref.get("key_sheet", False) == key and ref["responses"] == responses, ref
+        write(case, jpeg, {**ref, "template": name, "label": {"responses": responses, "expect_flags": [] if key else ["student_id"]}})
+
+
 def field_numbers(jpeg: bytes, template: dict) -> dict:
     """What the phone's locate and page field must reproduce: the located square, the block margin, the residuals."""
     t = from_dict(template)
@@ -386,6 +414,8 @@ def main() -> None:
         return real_scans(templates())
     if sys.argv[1:] == ["--sheen"]:
         return sheen(templates())
+    if sys.argv[1:] == ["--key-sheet"]:
+        return key_sheets(templates())
     if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
     frames = Path(sys.argv[1])

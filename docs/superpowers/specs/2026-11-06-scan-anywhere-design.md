@@ -37,7 +37,7 @@ A new Settings switch, Privacy > "Show scores in lists", is off by default on ne
 
 | Place | Scores hidden (default) | Scores shown |
 |---|---|---|
-| Scanner card | Answers read, such as 20/20 | Always answers read, never a score |
+| Scanner card (superseded 2026-12-22: it shows the score) | Answers read, such as 20/20 | Always answers read, never a score |
 | Home, Marked rows | "Done", "No key" (a quiz with no answer key) or "N to check" pill | Same; Home never shows a score |
 | Quiz, class rows | To-check pill and chevron, or "Not started" | Same |
 | Results rows | "••" with the eye-off icon | Score |

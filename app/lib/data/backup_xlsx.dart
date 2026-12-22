@@ -73,9 +73,9 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
     final reports = await classReports(db, c.id, includeRemoved: true, onBad: bad.add);
     final quizzes = await db.quizzesOfClass(c.id);
     classes.add([c.name, reports.where((r) => r.student.removedAt == null).length, quizzes.length]);
-    for (final q in quizzes) {
-      final key = quizParses(q) ? keyOf(q) : null;
-      outOf[q.id] = key == null ? null : _shown(maxScoreOf(key));
+    for (final MapEntry(key: id, value: keys) in (await keysOfAll(db, quizzes.where(quizParses))).entries) {
+      final total = keys.total;
+      outOf[id] = total == null ? null : _shown(total);
     }
     for (final report in reports) {
       final s = report.student;
@@ -126,7 +126,7 @@ Future<Map<String, XlsxTab>> _sheets(AppDb db, String? school, String? teacher) 
       for (final q in summaries)
         [
           q.quiz.name, _day(q.day), q.questions, q.classes.map((c) => c.list.name).join(', '), q.quiz.passPercent,
-          q.quiz.keyJson == null ? 'Not set' : 'Set', q.own.length,
+          q.keys.none ? 'Not set' : q.keys.missing.isEmpty ? 'Set' : setKeysLine(q.keys), q.own.length,
         ],
     ]),
     'Scores': tab('Scores', [...scores, if (typed.isNotEmpty) ...[[], ['\u270E Typed: ${typed.join(', ')}']]], percent: 8),

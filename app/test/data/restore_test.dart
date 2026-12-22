@@ -53,7 +53,17 @@ void setWritable(Directory dir, {required bool writable}) =>
 
 /// Takes [db] back to what version 8 wrote: no triggers, no changed_at.
 /// The file as version 9 left it: sheets without typed results.
+Future<void> backToV10(AppDb db) async {
+  for (final t in ['added', 'changed', 'removed']) {
+    await db.customStatement('DROP TRIGGER quiz_set_$t');
+  }
+  await db.customStatement('DROP TABLE quiz_sets');
+  await db.customStatement('ALTER TABLE sheets DROP COLUMN set_letter');
+  await db.customStatement('ALTER TABLE quizzes DROP COLUMN key_sheet_at');
+}
+
 Future<void> backToV9(AppDb db) async {
+  await backToV10(db);
   for (final c in ['typed', 'typed_score', 'typed_reason']) {
     await db.customStatement('ALTER TABLE sheets DROP COLUMN $c');
   }
@@ -213,7 +223,7 @@ void main() {
 
       Future<void> expectKept(ProviderContainer phone) async {
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
         expect((await db.allQuizzes()).single.name, 'Old');
         final students = await db.allStudents(includeRemoved: true);
         expect(students.map((s) => (s.name, s.removedAt)), [('Ana', null)]);
@@ -270,7 +280,7 @@ void main() {
         expect(await phone.read(dbProvider).backupContents(v8.path), (quizzes: 1, sheets: 1));
         await phone.read(restoreDbProvider)(v8.path);
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
         expect((await db.customSelect("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'").getSingle()).read<int>('n'), AppDb.triggers.length);
         expect((await db.customSelect('SELECT changed_at FROM quizzes').getSingle()).read<int>('changed_at'), 1700000000);
         expect((await db.customSelect('SELECT changed_at FROM class_lists').getSingle()).read<int>('changed_at'), 1700000000);
@@ -307,7 +317,7 @@ void main() {
         expect(await phone.read(dbProvider).backupContents(path), (quizzes: 1, sheets: 1));
         await phone.read(restoreDbProvider)(path);
         final db = phone.read(dbProvider);
-        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+        expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
         final sheet = (await db.sheetsFor((await db.allQuizzes()).single.id)).single;
         expect((sheet.typed, sheet.typedScore, sheet.typedReason), (false, null, null));
       });

@@ -131,7 +131,7 @@ Future<void> showImportResult(BuildContext context, {int added = 0, List<String>
       ),
     );
 
-/// One class: its latest quiz at a glance, then the Students, Quizzes and Hard questions tabs.
+/// One class: its latest quiz at a glance, then the Students, Quizzes and Item analysis tabs.
 class ClassListScreen extends ConsumerStatefulWidget {
   const ClassListScreen({super.key, required this.classListId});
 
@@ -218,7 +218,7 @@ class _ClassListScreenState extends ConsumerState<ClassListScreen> {
                     child: Container(
                       color: p.paper,
                       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
-                      child: DashTabs(labels: const ['Students', 'Quizzes', 'Hard questions'], current: _tab, onPick: (i) => setState(() => _tab = i)),
+                      child: DashTabs(labels: const ['Students', 'Quizzes', 'Item analysis'], current: _tab, onPick: (i) => setState(() => _tab = i)),
                     ),
                   ),
                 ),

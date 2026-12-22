@@ -76,6 +76,21 @@ List<ItemStat> itemAnalysis(List<SheetView> sheets, Template t) {
   return out;
 }
 
+/// [itemAnalysis] of each set by itself: question 7 of Set A is not question 7 of Set B. One entry, with no letter, on a
+/// quiz with one set.
+List<({String? set, List<ItemStat> items})> itemAnalysisBySet(QuizKeys keys, List<SheetView> sheets, Template t) => keys.sets.isEmpty
+    ? [(set: null, items: itemAnalysis(sheets, t))]
+    : [for (final l in keys.letters) (set: l, items: itemAnalysis([for (final s in sheets) if (s.set == l) s], t))];
+
+/// The question missed most on any set, and its set; null when nothing is scored.
+({String? set, ItemStat item})? hardestOfSets(List<({String? set, List<ItemStat> items})> sets) {
+  ({String? set, ItemStat item})? worst;
+  for (final s in sets) {
+    if (hardestFirst(s.items).firstOrNull case final i? when worst == null || i.percent < worst.item.percent) worst = (set: s.set, item: i);
+  }
+  return worst;
+}
+
 /// Lowest percent first; ties go to the lower question number, as [items] are in question order.
 List<ItemStat> hardestFirst(List<ItemStat> items) => [...items]
   // sort is not stable, so break ties by question order explicitly.
@@ -84,8 +99,9 @@ List<ItemStat> hardestFirst(List<ItemStat> items) => [...items]
 typedef ItemFinding = ({String question, int right, int total, String answer, String? mostChosenWrong, int mostChosenCount, bool spread});
 
 /// What to say about one question. [ItemFinding.spread]: no wrong answer has more than half of the wrong picks.
-ItemFinding finding(ItemStat s, String? keyJson) => (
-      question: 'Q${s.label.replaceAll('.', '')}',
+/// [set] names its set, on a quiz with more than one.
+ItemFinding finding(ItemStat s, String? keyJson, {String? set}) => (
+      question: '${set == null ? '' : 'Set $set '}Q${s.label.replaceAll('.', '')}',
       right: s.right,
       total: s.counted,
       answer: keyAnswer(keyJson, s.questionId),

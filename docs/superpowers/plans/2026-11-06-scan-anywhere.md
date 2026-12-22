@@ -169,7 +169,7 @@ class ScanFlow extends ChangeNotifier {
 
 `ScanScreen.quizId` becomes `int?`; null is the any-quiz scanner from board `ScanAny`. Task 5 adds the button that opens it.
 
-Boards: `ScanAny`, `ScanMovedQuiz`, `ScanMovedClass`, `ScanAsks`, `ScanProblems`, `MovedSheets`, `Scan`. Durations and signals are in the spec. The scanner card shows answers read, never a score.
+Boards: `ScanAny`, `ScanMovedQuiz`, `ScanMovedClass`, `ScanAsks`, `ScanProblems`, `MovedSheets`, `Scan`. Durations and signals are in the spec. The scanner card shows answers read, never a score (superseded 2026-12-22: [it shows the score](../specs/2026-12-22-quiz-form-and-scan-score-design.md)).
 
 - [ ] **Step 1: Write failing tests** in `scan_flow_test.dart` with an in-memory database:
 `moved_quiz_saved_and_listed`; `moved_class_saved`; `ask_card_saves_nothing_until_answered`; `setAside_saves_nothing`; `add_class_links_it_and_next_sheet_does_not_ask`; `leave_unmatched_chains_to_which_class`; `already_scanned_holds_new_sheet`; `keep_first_discards_new`; `replace_runs_on_destination`; `no_id_saved_before_card`; `unknown_id_add_to_class_restores_removed_student` (Review Focus 4); `pick_student_other_class_moves_without_marker`; `pick_student_runs_duplicate_check`; `same_sheet_in_view_after_answer_no_double_save` (Review Focus 5); `dispose_with_card_open_saves_nothing`; `count_not_changed_by_moved_sheet`; `cant_read_has_no_engine_words` (asserts no "marker" or "template" in any card text); `not_on_phone_message`; `removed_moved_sheet_drops_from_list`.

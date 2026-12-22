@@ -24,6 +24,7 @@ import '../widgets/scan_cards.dart';
 import 'class_list_screen.dart';
 import 'class_lists_screen.dart';
 import 'moved_sheets_screen.dart';
+import 'key_screen.dart';
 import 'results_screen.dart';
 import 'scan_flow.dart';
 import 'student_sheet_screen.dart';
@@ -535,6 +536,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ),
         );
         if (removed == true) _flow.forget(c.sheet.row.id);
+      },
+      onKey: (c) {
+        _flow.setAside();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: c.quiz.id, scanned: c.outcome, set: c.letter ?? 'A')));
       },
     );
   }

@@ -43,7 +43,7 @@ class MarkerFit extends ScanFailure {
 
 /// What the engine read from one photo. The camera's original is never kept, only these images.
 class ScanOutcome {
-  ScanOutcome({required this.templateId, required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp});
+  ScanOutcome({required this.templateId, required this.responses, required this.flags, this.nameCropPng, this.flagCropsPng = const {}, this.photoWebp, this.keySheet = false});
 
   /// The template (quiz) the photo's markers named.
   final int templateId;
@@ -62,6 +62,9 @@ class ScanOutcome {
   /// The whole sheet as the engine straightened it: grayscale WebP, kept as evidence of what the
   /// student marked. Quality 70, long edge 1200 px: name, Student ID and answers stay readable (issue #5).
   final Uint8List? photoWebp;
+
+  /// A printed key sheet: the teacher's, never a student's. It has no Student ID, so [responses] has none.
+  final bool keySheet;
 }
 
 /// A response the engine is not sure about (ADR-0005).

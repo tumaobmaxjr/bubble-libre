@@ -31,6 +31,15 @@ Future<int> createQuiz(AppDb db, Map<String, dynamic> spec, {DateTime? quizDate,
 Future<void> updateQuizSpec(AppDb db, int id, Map<String, dynamic> spec) =>
     db.updateQuiz(id, name: spec['name'] as String, templateJson: jsonEncode(templateFor(spec, id)));
 
+/// [updateQuizSpec] where the questions stay the same, only the ID columns or the paper move: the keys still fit.
+Future<void> updateQuizSpecKeepingKeys(AppDb db, int id, Map<String, dynamic> spec) => db.transaction(() async {
+      final keys = await keysOf(db, (await db.getQuiz(id))!);
+      await updateQuizSpec(db, id, spec);
+      for (final l in keys.letters) {
+        if (keys.jsonOf(l) case final key?) await db.setSetKey(id, l, key);
+      }
+    });
+
 Map<String, dynamic> templateFor(Map<String, dynamic> spec, int id) =>
     {...layoutSheet({...spec, 'id': id}), 'spec': spec};
 
@@ -40,7 +49,7 @@ Template templateOf(Quiz q) => Template.fromJson(jsonDecode(q.templateJson) as M
 
 final _parsedTemplates = <String, Template>{};
 
-/// Every quiz's template by id. A template is parsed once per version of its row, so a scan does not
+/// The template of every quiz and set by the number on its sheets. A template is parsed once per version of its row, so a scan does not
 /// re-parse them all; one that changed or was deleted drops out of the cache here. A quiz whose template
 /// can't be read is left out.
 Future<Map<int, Template>> allTemplates(AppDb db) async {
@@ -54,7 +63,16 @@ Future<Map<int, Template>> allTemplates(AppDb db) async {
     }
   }
   _parsedTemplates..clear()..addAll(fresh);
+  for (final s in await db.allSets()) {
+    if (all[s.quizId] case final t?) all[s.id] = t.withId(s.id);
+  }
   return all;
+}
+
+/// What to print for [quiz]: its sheet, or each set's with its letter.
+Future<List<(Template, String?)>> sheetsOf(AppDb db, Quiz quiz) async {
+  final t = templateOf(quiz), sets = await db.setsOf(quiz.id);
+  return [(t, sets.isEmpty ? null : 'A'), for (final s in sets) (t.withId(s.id), s.letter)];
 }
 
 /// How many digits the sheet has for the Student ID.
@@ -78,7 +96,7 @@ String joinNames(List<String> names) =>
     names.length == 1 ? names.single : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
 /// 46.0 -> "46", 2.5 -> "2.5"
-String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+String fmtNum(double v) => (v - v.roundToDouble()).abs() < 1e-9 ? '${v.round()}' : v.toStringAsFixed(1);
 
 /// The student's first name as the cards show it: "Reyes, Ana" and "Ana Reyes" both give "Ana".
 String firstNameOf(String name) {
@@ -88,7 +106,7 @@ String firstNameOf(String name) {
 
 /// What a typed result is called in the keep-which question: "a typed score (18/20)" or "typed answers".
 String typedPhrase(Quiz quiz, SheetRow typed) {
-  final score = typed.typedScore, key = keyOf(quiz);
+  final score = typed.typedScore, key = typed.setLetter == null ? keyOf(quiz) : null; // another set's total is not at hand
   return score == null ? 'typed answers' : 'a typed score (${fmtNum(score)}${key == null ? '' : '/${fmtNum(maxScoreOf(key))}'})';
 }
 
@@ -116,7 +134,7 @@ String flagsToJson(List<Flag> flags, [Map<String, Uint8List> crops = const {}]) 
 
 /// One scanned sheet with the teacher's checks applied.
 class SheetView {
-  SheetView(this.row, this.student, Map<String, dynamic>? key) {
+  SheetView(this.row, this.student, Map<String, dynamic>? key, {this.set}) {
     final resolved = jsonDecode(row.resolvedJson) as Map<String, dynamic>;
     responses = {...(jsonDecode(row.responsesJson) as Map<String, dynamic>), ...resolved};
     // A flag on the Student ID is checked by picking the student (the unmatched-student check).
@@ -145,6 +163,9 @@ class SheetView {
   bool get typedOverTotal => typedScore != null && grade != null && typedScore! > grade!.maxScore + 1e-9;
 
   final SheetRow row;
+
+  /// 'A' to 'D' on a quiz with sets; null on a quiz with one.
+  final String? set;
   final Student? student; // null until the sheet is matched to the class list
   late final Map<String, Object?> responses;
   late final List<Flag> openFlags;
@@ -214,9 +235,12 @@ double maxScoreOf(Map<String, dynamic> key) => gradeOf({for (final q in (key['qu
 
 /// The quiz's key, each item filled in from its section where it sets nothing of its own: `points`, and for a
 /// select-all section its `scoring` (with `options`, which partial_letters needs). Every grade reads it through here.
-Map<String, dynamic>? keyOf(Quiz quiz) {
-  if (quiz.keyJson == null) return null;
-  final key = jsonDecode(quiz.keyJson!) as Map<String, dynamic>;
+/// With sets this is Set A's: to grade a sheet, ask [QuizKeys] for its set's.
+Map<String, dynamic>? keyOf(Quiz quiz) => _filledKey(quiz, quiz.keyJson);
+
+Map<String, dynamic>? _filledKey(Quiz quiz, String? keyJson) {
+  if (keyJson == null) return null;
+  final key = jsonDecode(keyJson) as Map<String, dynamic>;
   final Map<String, dynamic>? spec;
   try {
     spec = specOf(quiz);
@@ -236,6 +260,63 @@ Map<String, dynamic>? keyOf(Quiz quiz) {
     if (item['scoring'] == 'partial_letters') item.putIfAbsent('options', () => sec['options']);
   }
   return key;
+}
+
+/// The keys of a quiz: one, or one for each of its sets (spec 2026-12-18).
+class QuizKeys {
+  QuizKeys(this.quiz, this.sets)
+      : _json = {'A': quiz.keyJson, for (final s in sets) s.letter: s.keyJson},
+        _keys = {'A': keyOf(quiz)} {
+    for (final s in sets) {
+      try {
+        _keys[s.letter] = _filledKey(quiz, s.keyJson);
+      } on FormatException {
+        _keys[s.letter] = null; // damaged: its sheets wait for a key, the other sets still grade
+      }
+    }
+  }
+
+  final Quiz quiz;
+  final List<QuizSet> sets;
+  final Map<String, String?> _json;
+  final Map<String, Map<String, dynamic>?> _keys;
+
+  /// The key for a sheet's [letter]; null is Set A. A letter the quiz has no set for has no key, never Set A's.
+  Map<String, dynamic>? of(String? letter) => _keys[letter ?? 'A'];
+  String? jsonOf(String? letter) => _json[letter ?? 'A'];
+
+  /// [r] graded with the key of its set.
+  SheetView view(SheetRow r, Student? student) =>
+      SheetView(r, student, of(r.setLetter), set: r.setLetter ?? (sets.isEmpty || r.typedScore != null ? null : 'A')); // a typed score was not asked its set
+
+  List<String> get letters => [..._keys.keys];
+  List<String> get missing => [for (final MapEntry(:key, :value) in _keys.entries) if (value == null) key];
+
+  /// No set has a key.
+  bool get none => missing.length == _keys.length;
+
+  /// What the quiz is out of, when every set with a key agrees.
+  double? get total {
+    final all = {for (final k in _keys.values) if (k != null) maxScoreOf(k)};
+    return all.length == 1 ? all.single : null;
+  }
+}
+
+/// "1 of 3 sets has a key", for a quiz with sets.
+String setKeysLine(QuizKeys keys) {
+  final all = keys.letters.length, n = all - keys.missing.length;
+  return n == all ? 'Every set has a key' : '$n of $all sets ${n == 1 ? 'has' : 'have'} a key';
+}
+
+Future<QuizKeys> keysOf(AppDb db, Quiz quiz) async => QuizKeys(quiz, await db.setsOf(quiz.id));
+
+/// [keysOf] for many quizzes, by id, with one read of the sets.
+Future<Map<int, QuizKeys>> keysOfAll(AppDb db, Iterable<Quiz> quizzes) async {
+  final sets = <int, List<QuizSet>>{};
+  for (final s in await db.allSets()) {
+    (sets[s.quizId] ??= []).add(s);
+  }
+  return {for (final q in quizzes) q.id: QuizKeys(q, sets[q.id] ?? const [])};
 }
 
 /// The index of the section that holds [qid], by the numbering layout uses: sections in order, numbers from 1,
@@ -266,9 +347,9 @@ bool quizParses(Quiz quiz) {
 }
 
 /// A sheet that can't be read, or null; [onBad] gets its key `s<id>` (the backup leaves it out and counts it).
-SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? key, void Function(String)? onBad) {
+SheetView? sheetViewOrNull(SheetRow r, Student? student, QuizKeys keys, void Function(String)? onBad) {
   try {
-    return SheetView(r, student, key);
+    return keys.view(r, student);
   } catch (_) {
     if (onBad == null) rethrow;
     onBad('s${r.id}');
@@ -280,11 +361,11 @@ SheetView? sheetViewOrNull(SheetRow r, Student? student, Map<String, dynamic>? k
 Future<List<SheetView>> sheetViews(AppDb db, Quiz quiz,
     {int? classListId, Map<int, Student>? students, void Function(String)? onBad, bool withCrop = false}) async {
   final byId = students ?? {for (final s in await db.allStudents(includeRemoved: true)) s.id: s};
-  final key = keyOf(quiz);
+  final keys = await keysOf(db, quiz);
   return [
     for (final r in await db.sheetsFor(quiz.id, withCrop: withCrop))
       if (classListId == null || r.classListId == classListId)
-        ?sheetViewOrNull(r, byId[r.studentRowId], key, onBad)
+        ?sheetViewOrNull(r, byId[r.studentRowId], keys, onBad)
   ];
 }
 
@@ -339,8 +420,12 @@ bool wasOnList(Quiz quiz, Student s, Iterable<SheetView> classSheets) {
 }
 
 class QuizSummary {
-  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName});
+  QuizSummary(this.quiz, this.questions, this.classNames, this.sheets, {this.latestClass, this.classes = const [], this.retakeOfName, QuizKeys? keys}) : keys = keys ?? QuizKeys(quiz, const []);
   final Quiz quiz;
+  final QuizKeys keys;
+
+  /// "No key", or "1 of 3 keys" while a set has none; null when nothing is missing.
+  String? get missingKey => keys.missing.isEmpty ? null : keys.none ? 'No key' : '${keys.letters.length - keys.missing.length} of ${keys.letters.length} keys';
 
   /// The original's name, when this is a retake quiz.
   final String? retakeOfName;
@@ -388,7 +473,9 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
     (onList[s.classListId] ??= []).add(s);
   }
   final out = <QuizSummary>[];
-  for (final q in only != null ? [only] : await db.allQuizzes()) {
+  final quizzes = only != null ? [only] : await db.allQuizzes();
+  final keys = await keysOfAll(db, quizzes.where(quizParses));
+  for (final q in quizzes) {
     if (onBad != null && !quizParses(q)) {
       onBad('q${q.id}');
       continue;
@@ -412,7 +499,7 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
         typed: typedOnly(studentsWithResult(sheets.where((s) => s.row.classListId == last.classListId)), scannedStudents(sheets.where((s) => s.row.classListId == last.classListId))),
       );
     }
-    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, classes: [
+    out.add(QuizSummary(q, questionCount(templateOf(q)), classes, sheets, retakeOfName: q.retakeOf == null ? null : (await db.getQuiz(q.retakeOf!))?.name, latestClass: latest, keys: keys[q.id], classes: [
       for (final id in await db.classesOf(q.id))
         if (lists[id] case final list?)
           ClassProgress(
@@ -430,7 +517,8 @@ Future<List<QuizSummary>> quizSummaries(AppDb db, {Quiz? only, void Function(Str
 
 String todo(QuizSummary q) {
   if (q.quiz.printedAt == null && q.sheets.isEmpty) return 'Not printed yet';
-  if (q.quiz.keyJson == null) return 'Answer key not set';
+  if (q.keys.none) return 'Answer key not set';
+  if (q.keys.missing.isNotEmpty) return setKeysLine(q.keys);
   final c = q.latestClass;
   return c == null ? 'Printed, key set' : '${c.scanned} of ${c.total} scanned${typedSuffix(c.typed)}';
 }

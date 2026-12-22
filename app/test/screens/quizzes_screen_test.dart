@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:bubblelibre/app_state.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:share_plus/share_plus.dart' show ShareResultStatus;
-import 'package:flutter/material.dart' show Icons, Brightness, SizedBox, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
+import 'package:bubblelibre/screens/support_screen.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/material.dart' show Icons, RichText, Brightness, SizedBox, ButtonStyleButton, Color, Container, FilledButton, LinearProgressIndicator, TextField;
 import 'dart:convert';
 
 import 'package:bubblelibre/data/db.dart';
@@ -501,6 +503,29 @@ void main() {
       expect(c, [p.red, p.red, p.passed, p.passed, p.passed]);
     });
   });
+
+  testWidgets('the heart opens Support in one tap', (tester) async {
+    await pumpScreen(tester, testDb(tester), QuizzesScreen(today: today));
+    await tester.tap(find.byTooltip('Support BubbleLibre'));
+    await settle(tester);
+    expect(find.byType(SupportScreen), findsOneWidget);
+  });
+
+  for (final (width, scale, version) in [
+    for (final v in [stableVersion, betaVersion])
+      for (final (w, s) in [(320.0, 1.0), (320.0, 2.0), (360.0, 1.0), (360.0, 2.0)]) (w, s, v),
+  ]) {
+    testWidgets('four buttons leave the title whole: $width wide, text x$scale, $version', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpScreen(tester, testDb(tester), QuizzesScreen(today: today), width: width, version: version);
+      expect(tester.takeException(), isNull);
+      expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Quizzes'), matching: find.byType(RichText))).didExceedMaxLines, isFalse);
+      final title = tester.getRect(find.text('Quizzes'));
+      expect(title.left, gutter);
+      expect(title.right, lessThanOrEqualTo(tester.getRect(find.byTooltip('Support BubbleLibre')).left));
+    });
+  }
 
   testWidgets('a rebuild while covered does not leave the title against the edge after going back', (tester) async {
     final db = testDb(tester);

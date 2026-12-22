@@ -317,7 +317,7 @@ void main() {
     await expectGuidelines(tester);
     await pumpScreen(tester, db, ClassListScreen(classListId: rizal), brightness: Brightness.dark, height: 844);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline)); // contrast: see class_dashboard_test.dart
-    for (final tab in ['Quizzes', 'Hard questions']) {
+    for (final tab in ['Quizzes', 'Item analysis']) {
       await tester.tap(find.descendant(of: find.byType(DashTabs), matching: find.text(tab)));
       await settle(tester);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline)); // contrast: see class_dashboard_test.dart

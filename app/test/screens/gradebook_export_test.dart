@@ -89,7 +89,7 @@ void main() {
       pumpScreen(tester, db, ClassListScreen(classListId: cls), height: 844, overrides: [shareGradebookProvider.overrideWithValue(shares.call)]);
 
   Future<void> pumpSettings(WidgetTester tester, AppDb db, Shares shares) =>
-      pumpScreen(tester, db, const SettingsScreen(), height: 1300, overrides: [shareGradebookProvider.overrideWithValue(shares.call)]);
+      pumpScreen(tester, db, const SettingsScreen(), height: 1400, overrides: [shareGradebookProvider.overrideWithValue(shares.call)]);
 
   /// Taps [button], waits for the confirm sheet, and lets it slide in.
   Future<void> openSheet(WidgetTester tester, Finder button) async {

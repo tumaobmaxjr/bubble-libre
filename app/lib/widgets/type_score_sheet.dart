@@ -6,6 +6,7 @@ import '../data/quiz_data.dart';
 import '../theme.dart';
 import 'backup_sheet.dart' show SheetButtons;
 import 'page.dart';
+import 'set_tabs.dart';
 import 'quiz_form.dart' show FieldWithLabel;
 import 'status_pill.dart' show markLabel;
 
@@ -72,8 +73,25 @@ class TypeScoreSheet extends StatefulWidget {
 class _TypeScoreSheetState extends State<TypeScoreSheet> {
   late final _score = TextEditingController(text: switch (widget.sheet?.typedScore) { final v? => _shown(v), _ => '' });
   late String? _reason = widget.sheet?.typedReason;
-  late final Map<String, dynamic>? _key = keyOf(widget.quiz);
+  late var _keys = QuizKeys(widget.quiz, const []); // its sets' keys, once loaded
+  late var _letter = widget.sheet?.setLetter ?? 'A';
+  Map<String, dynamic>? get _key => _keys.of(_letter);
   var _busy = false;
+
+  /// The set matters only when the totals differ, or Set A has no key to go by. A result being changed keeps its set.
+  bool get _askSet => widget.sheet == null && _keys.sets.isNotEmpty && !_keys.none && (_keys.total == null || _keys.of('A') == null);
+
+  @override
+  void initState() {
+    super.initState();
+    keysOf(widget.db, widget.quiz).then((keys) {
+      if (!mounted || keys.sets.isEmpty) return;
+      setState(() {
+        _keys = keys;
+        if (_askSet) _letter = keys.letters.firstWhere((l) => keys.of(l) != null);
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -109,7 +127,7 @@ class _TypeScoreSheetState extends State<TypeScoreSheet> {
     _busy = true;
     try {
       if (s == null) {
-        await widget.db.addTypedSheet(quizId: widget.quiz.id, classListId: widget.student.classListId, studentRowId: widget.student.id, score: v, reason: _reason);
+        await widget.db.addTypedSheet(quizId: widget.quiz.id, classListId: widget.student.classListId, studentRowId: widget.student.id, score: v, reason: _reason, setLetter: _askSet && _letter != 'A' ? _letter : null);
       } else {
         await widget.db.updateTypedSheet(s.id, score: v, reason: Value(_reason));
       }
@@ -129,8 +147,9 @@ class _TypeScoreSheetState extends State<TypeScoreSheet> {
         Eyebrow(widget.quiz.name, padding: EdgeInsets.zero),
         Semantics(header: true, child: Text(widget.sheet == null ? 'Type a score' : 'Change score', style: sheetText(23, weight: FontWeight.w800, color: p.ink))),
         Text(lastFirst(widget.student.name), style: sheetText(15, color: p.muted)),
+        if (_askSet) SetTabs(letters: _keys.letters, selected: _letter, onChanged: (l) => setState(() => _letter = l)),
         if (_key == null)
-          Text('Set the answer key first', style: sheetText(16, weight: FontWeight.w700, color: p.ink))
+          Text(_askSet ? 'Set the answer key of Set $_letter first' : 'Set the answer key first', style: sheetText(16, weight: FontWeight.w700, color: p.ink))
         else ...[
           FieldWithLabel(
             'Score',

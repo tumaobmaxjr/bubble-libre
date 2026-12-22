@@ -20,7 +20,7 @@ void main() {
       final (quiz, list) = await seedClassQuiz(tester, db);
       scanQuizId = quiz;
       await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
-          width: 390, height: 672, brightness: brightness, overrides: scanOverrides([() => outcome('004217', {'q1': 'A'}, photo: photo)]));
+          width: 390, height: 672, brightness: brightness, overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : 'B'}, photo: photo)]));
       if (reduced) {
         tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
         addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

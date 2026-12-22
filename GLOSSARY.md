@@ -135,8 +135,15 @@ _Avoid:_ test (reserved for software tests), quiz, assessment (in code).
 **Answer key**
 : The correct response and scoring rule for each question of a template.
 
-**Key version**
-: One of several answer keys for the same template (A, B, …), used when questions are shuffled.
+**Key sheet**
+: The quiz's answer sheet with "KEY SHEET" where the name and Student ID go, for the teacher to shade as the answer key.
+The bubbles are where the answer sheet has them. The engine knows it by the solid square on the Name line and the missing
+Student ID outlines; it is never saved as a student's sheet. An answer sheet can be scanned as the key too.
+
+**Set**
+: One of up to four versions of a quiz's test paper, Set A to D, given to students side by side. The sets share the questions'
+number, choices and points; each has its own answer key and its own number on the corner squares, so a scan knows the set.
+Set A is the quiz itself (ADR-0011).
 
 **Scoring rule**
 : How a response earns points: `exact`, `partial`, `tolerance`, `per_position`, `record_only`, and since 1.1

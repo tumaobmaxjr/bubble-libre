@@ -186,14 +186,19 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
   final columns = <GradebookColumn>[];
   final toCheck = <String, int>{}, notMatched = <String, int>{};
   final noKey = <String>[];
+  final keys = await keysOfAll(db, onClass.where(quizParses));
   for (final (i, q) in quizzes.indexed) {
-    final key = keyOf(q);
+    final key = keys[q.id]!;
     final cells = [for (final r in rows) r.cells[i]];
     final open = cells.where((c) => c.kind == GradeKind.toCheck).length;
-    final waiting = key == null || cells.any((c) => c.kind == GradeKind.noKey);
+    final waiting = key.none || cells.any((c) => c.kind == GradeKind.noKey);
     if (waiting) {
-      final unkeyed = [for (final o in retakes[q.id]!) if (o.keyJson == null) o.name];
-      noKey.addAll(key == null || unkeyed.isEmpty ? [q.name] : unkeyed);
+      // the quiz or retake quiz with a sheet that waits: a set nobody used needs no key here
+      final unkeyed = [
+        for (final o in [q, ...retakes[q.id]!])
+          if (tries[q.id]!.any((s) => s.quizId == o.id && keys[o.id]!.of(s.setLetter) == null)) o.name
+      ];
+      noKey.addAll(key.none || unkeyed.isEmpty ? [q.name] : unkeyed);
     }
     if (open > 0) toCheck[q.name] = (toCheck[q.name] ?? 0) + open;
     final unmatched = tries[q.id]!.where((s) => s.studentRowId == null).length;
@@ -202,7 +207,7 @@ Future<ClassGradebook> classGradebook(AppDb db, int classListId) async {
     columns.add(GradebookColumn(
       quiz: q,
       date: quizDay(q),
-      outOf: key == null ? null : num.parse(fmtNum(maxScoreOf(key))),
+      outOf: switch (key.total) { null => null, final t => num.parse(fmtNum(t)) },
       passPercent: q.passPercent,
       retakeRule: retakes[q.id]!.isEmpty ? null : q.retakeRule == 'highest' ? 'highest' : 'latest',
       status: waiting ? 'No key yet' : open > 0 ? '$open to check' : reports.any((r) => r.doneQuizzes.contains(q.id)) ? 'Done' : 'In progress',

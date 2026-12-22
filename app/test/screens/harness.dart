@@ -94,7 +94,7 @@ Future<void> tapClass(WidgetTester tester, String name) async {
 Future<void> openQuizSettings(WidgetTester tester) async {
   if (find.text('Quiz settings').evaluate().isNotEmpty) return;
   await tester.ensureVisible(find.text('Change ›'));
-  await tester.pump();
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Change ›'));
   await settle(tester);
 }
@@ -103,6 +103,16 @@ Future<void> openQuizSettings(WidgetTester tester) async {
 Future<void> closeQuizSettings(WidgetTester tester) async {
   if (find.text('Quiz settings').evaluate().isEmpty) return;
   await tester.tap(find.text('Done').last);
+  await settle(tester);
+}
+
+/// New and Edit quiz: picks [label] on a row of Paper: `paper-size`, `sets` or `per-page`.
+Future<void> pickPaper(WidgetTester tester, String row, String label) async {
+  await closeQuizSettings(tester);
+  final pill = find.descendant(of: find.byKey(ValueKey(row)), matching: find.text(label));
+  await tester.ensureVisible(pill);
+  await tester.pump();
+  await tester.tap(pill);
   await settle(tester);
 }
 
@@ -219,3 +229,11 @@ bool saveBlocked(WidgetTester tester) {
 /// A Save sheet title: its arrow is drawn as an icon, so it reads as a placeholder in the text.
 Finder changeTitle(String text) => find.byWidgetPredicate(
     (w) => w is RichText && w.text.toPlainText() == text.replaceAll(' → ', '\uFFFC'));
+
+/// The key camera, from the answer key: Scan key sheet, then Scan key sheet again on the sheet that also prints one.
+Future<void> openKeyCamera(WidgetTester tester) async {
+  await tester.tap(find.text('Scan key sheet'));
+  await settle(tester);
+  await tester.tap(find.text('Scan key sheet').last);
+  await settle(tester);
+}

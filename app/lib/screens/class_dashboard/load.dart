@@ -6,7 +6,7 @@ import '../../data/stats.dart';
 import '../../data/tries.dart';
 import 'parts.dart';
 
-/// A quiz's hardest question for the Hard questions tab; [top] is null when nothing is scored yet.
+/// A quiz's most missed question for the Item analysis tab; [top] is null when nothing is scored yet.
 typedef HardLine = ({ItemFinding? top, int below, int sheets});
 
 /// Everything the class dashboard shows, read in one go.
@@ -25,7 +25,7 @@ class DashboardData {
   /// Every quiz the class is on: more than [quizzes] when the class has no students yet.
   final int quizCount;
 
-  /// The target a question is held to on the Hard questions tab, whatever the pass mark.
+  /// The target a question is held to on the Item analysis tab, whatever the pass mark.
   static const hardTarget = 75;
 
   /// The newest quiz with a sheet, else the newest.
@@ -43,6 +43,7 @@ Future<DashboardData> loadDashboard(AppDb db, int classListId) async {
   final sheetsOf = [for (final quiz in all) await sheetViews(db, quiz, classListId: classListId, students: byId)];
   // every try, on the quiz and on its retake quizzes
   final triesOf = [for (final quiz in all) await triesOfQuiz(db, quiz, classListId: classListId, students: byId)];
+  final keys = await keysOfAll(db, all);
   for (final (i, quiz) in all.indexed) {
     // a student with 2 tries is analysed once: on the quiz where their counted try is, if it is this one
     final sheets = [for (final s in countedSheets(triesOf[i], quiz.retakeRule)) if (s.row.quizId == quiz.id) s];
@@ -51,11 +52,11 @@ Future<DashboardData> loadDashboard(AppDb db, int classListId) async {
     final there = reports.where((r) => wasOnList(quiz, r.student, triesOf[i])).toList();
     final marked = there.where((r) => r.rows[i].result == ReportResult.excused || r.rows[i].result == ReportResult.exempt).length;
     quizzes.add((number: i + 1, quiz: quiz, summary: summarize(triesOf[i], there.length, quiz.passPercent, marked: marked, rule: quiz.retakeRule, retake: quiz.retakeOf != null), newerExists: newer));
-    final items = itemAnalysisOrEmpty(quiz, sheets);
-    final hardest = hardestFirst(items);
+    final sets = itemAnalysisOrEmpty(keys[quiz.id]!, sheets);
+    final hardest = hardestOfSets(sets);
     hard[quiz.id] = (
-      top: hardest.isEmpty ? null : finding(hardest.first, quiz.keyJson),
-      below: items.where((s) => s.percent < DashboardData.hardTarget).length,
+      top: hardest == null ? null : finding(hardest.item, keys[quiz.id]!.jsonOf(hardest.set), set: hardest.set),
+      below: sets.expand((s) => s.items).where((s) => s.percent < DashboardData.hardTarget).length,
       sheets: sheetsOf[i].length,
     );
   }
@@ -63,9 +64,9 @@ Future<DashboardData> loadDashboard(AppDb db, int classListId) async {
 }
 
 /// A quiz whose questions cannot be read has nothing to analyse, instead of stopping the dashboard.
-List<ItemStat> itemAnalysisOrEmpty(Quiz quiz, List<SheetView> sheets) {
+List<({String? set, List<ItemStat> items})> itemAnalysisOrEmpty(QuizKeys keys, List<SheetView> sheets) {
   try {
-    return itemAnalysis(sheets, templateOf(quiz));
+    return itemAnalysisBySet(keys, sheets, templateOf(keys.quiz));
   } catch (_) {
     return const [];
   }

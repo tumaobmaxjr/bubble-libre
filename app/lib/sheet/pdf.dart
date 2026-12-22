@@ -67,138 +67,156 @@ double halfNoteCapMm = 0;
 @visibleForTesting
 final newInkMm = <Rect>[];
 
-/// The sheet for [t] as PDF bytes, page size = the template's (A4 or Letter).
-Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo()}) async {
+/// The sheet for [t] as PDF bytes, page size = the template's (A4 or Letter). [keySheet]: the teacher's copy to shade
+/// as the answer key. Its bubbles are where the answer sheet has them; only the top differs (spec 2026-12-18).
+Future<Uint8List> sheetPdf(Template t, {SheetInfo info = const SheetInfo(), bool keySheet = false}) =>
+    sheetsPdf([(t, null)], info: info, keySheet: keySheet);
+
+/// The sheets of every set of a quiz, each with its letter (null for a quiz with one set). An answer sheet's page holds
+/// one set; key sheets share a page, as one of each is enough.
+Future<Uint8List> sheetsPdf(List<(Template, String?)> sets, {SheetInfo info = const SheetInfo(), bool keySheet = false}) async {
+  final shape = sets.first.$1, perPage = shape.perPage; // the sets differ only in their number
+  final pages = keySheet
+      ? [for (var i = 0; i < sets.length; i += perPage) [for (var k = 0; k < perPage; k++) sets[(i + k) % sets.length]]]
+      : [for (final s in sets) List.filled(perPage, s)];
   newInkMm.clear();
   // DICT_5X5_1000 inner bits per marker id, row by row, '1' = white (engine/tools/export_app_fixtures.py).
   final bits = _arucoBits ??= (jsonDecode(await rootBundle.loadString(_arucoAsset)) as List).cast<String>();
   final doc = PdfDocument();
   final font = PdfTtfFont(doc, await rootBundle.load(_fontAsset));
   final bold = PdfTtfFont(doc, await rootBundle.load(_boldAsset));
-  final page = PdfPage(doc, pageFormat: t.perPage > 1 ? PdfPageFormat.a4 : PdfPageFormat(t.widthMm * PdfPageFormat.mm, t.heightMm * PdfPageFormat.mm));
-  final g = page.getGraphics();
-
   // Template space is mm from the top-left of a cut sheet; PDF space is points from the bottom-left of the page.
-  // A multi-up page (A4) holds the same cut sheet perPage times, each copy moved by a PDF translation.
-  final cols = t.perPage == 4 ? 2 : 1;
-  final pageH = t.perPage > 1 ? 297.0 : t.heightMm;
+  // A multi-up page (A4) holds perPage cut sheets, each moved by a PDF translation.
+  final cols = perPage == 4 ? 2 : 1;
+  final pageH = perPage > 1 ? 297.0 : shape.heightMm;
   double px(double xMm) => xMm * PdfPageFormat.mm;
   double py(double yMm) => (pageH - yMm) * PdfPageFormat.mm;
-  final ink = <Rect>[];
-  for (var copy = 0; copy < t.perPage; copy++) {
-    final ox = copy % cols * t.widthMm, oy = copy ~/ cols * t.heightMm;
-    if (t.perPage > 1) {
-      g.saveContext();
-      g.setTransform(Matrix4.translationValues(px(ox), -px(oy), 0));
-    }
-
-    // Markers: a 7×7 cell square (black border cell around the 5×5 bits), as cv2.aruco draws it.
-    g.setFillColor(PdfColors.black);
-    final ids = t.markerIds();
-    for (final MapEntry(key: corner, value: sq) in t.markerSquaresMm().entries) {
-      final x0 = sq[0].dx, y0 = sq[0].dy, cell = t.markerSizeMm / 7;
-      g.drawRect(px(x0), py(y0 + t.markerSizeMm), px(t.markerSizeMm), px(t.markerSizeMm));
-      g.fillPath();
-      g.setFillColor(PdfColors.white);
-      final b = bits[ids[corner]!];
-      for (var r = 0; r < 5; r++) {
-        // one rectangle per run of white cells, so no seams show between neighbouring cells
-        var c = 0;
-        while (c < 5) {
-          if (b[r * 5 + c] != '1') {
-            c++;
-            continue;
-          }
-          final start = c;
-          while (c < 5 && b[r * 5 + c] == '1') {
-            c++;
-          }
-          g.drawRect(px(x0 + (start + 1) * cell), py(y0 + (r + 2) * cell), px((c - start) * cell), px(cell));
-        }
+  for (final page in pages) {
+    final g = PdfPage(doc, pageFormat: perPage > 1 ? PdfPageFormat.a4 : PdfPageFormat(shape.widthMm * PdfPageFormat.mm, shape.heightMm * PdfPageFormat.mm)).getGraphics();
+    final ink = <Rect>[], before = newInkMm.length;
+    for (var copy = 0; copy < perPage; copy++) {
+      final (sheet, letter) = page[copy];
+      final nameLine = sheet.nameBox;
+      final t = keySheet ? sheet.withoutStudentId : sheet;
+      final ox = copy % cols * t.widthMm, oy = copy ~/ cols * t.heightMm;
+      if (t.perPage > 1) {
+        g.saveContext();
+        g.setTransform(Matrix4.translationValues(px(ox), -px(oy), 0));
       }
-      g.fillPath();
+
+      // Markers: a 7×7 cell square (black border cell around the 5×5 bits), as cv2.aruco draws it.
       g.setFillColor(PdfColors.black);
-    }
+      final ids = t.markerIds();
+      for (final MapEntry(key: corner, value: sq) in t.markerSquaresMm().entries) {
+        final x0 = sq[0].dx, y0 = sq[0].dy, cell = t.markerSizeMm / 7;
+        g.drawRect(px(x0), py(y0 + t.markerSizeMm), px(t.markerSizeMm), px(t.markerSizeMm));
+        g.fillPath();
+        g.setFillColor(PdfColors.white);
+        final b = bits[ids[corner]!];
+        for (var r = 0; r < 5; r++) {
+          // one rectangle per run of white cells, so no seams show between neighbouring cells
+          var c = 0;
+          while (c < 5) {
+            if (b[r * 5 + c] != '1') {
+              c++;
+              continue;
+            }
+            final start = c;
+            while (c < 5 && b[r * 5 + c] == '1') {
+              c++;
+            }
+            g.drawRect(px(x0 + (start + 1) * cell), py(y0 + (r + 2) * cell), px((c - start) * cell), px(cell));
+          }
+        }
+        g.fillPath();
+        g.setFillColor(PdfColors.black);
+      }
 
-    g.setStrokeColor(PdfColors.black);
-    g.setLineWidth(px(0.25));
-    final r = px(t.bubbleDiameterMm / 2);
-    for (final q in t.questions) {
-      for (final row in q.centers) {
-        for (final c in row) {
-          g.drawEllipse(px(c.dx), py(c.dy), r, r);
-          g.strokePath(close: true);
+      g.setStrokeColor(PdfColors.black);
+      g.setLineWidth(px(0.25));
+      final r = px(t.bubbleDiameterMm / 2);
+      for (final q in t.questions) {
+        for (final row in q.centers) {
+          for (final c in row) {
+            g.drawEllipse(px(c.dx), py(c.dy), r, r);
+            g.strokePath(close: true);
+          }
         }
       }
-    }
-    for (final b in t.boxes) {
-      g.drawRect(px(b.x), py(b.y + b.h), px(b.w), px(b.h));
-      g.strokePath();
-    }
-
-    final texts = [...t.texts];
-    final nb = t.nameBox;
-    if (nb != null) {
-      g.drawLine(px(nb.x), py(nb.y + nb.h), px(nb.x + nb.w), py(nb.y + nb.h));
-      g.strokePath();
-    }
-
-    // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
-    final capPerPt = font.stringMetrics('H').height;
-    const grey = PdfColor.fromInt(0xFF5A5F65);
-    for (final txt in texts) {
-      if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
-      var size = textSizePt(font, txt);
-      var w = font.stringMetrics(txt.text).advanceWidth * size;
-      final caption = txt.text == 'Student ID' && txt.align == 'left';
-      if (caption) {
-        size = 9; // the board's 12 px caps caption, letter-spaced
-        w = _spacedWidth(bold, 'STUDENT ID', size);
-        newInkMm.add(Rect.fromLTWH(txt.x, txt.y - 1.5, w / PdfPageFormat.mm, 3));
+      for (final b in t.boxes) {
+        g.drawRect(px(b.x), py(b.y + b.h), px(b.w), px(b.h));
+        g.strokePath();
       }
-      g.setFillColor(caption || txt.size == 2.6 ? grey : PdfColors.black); // column heads and digit labels are grey
-      var x = px(txt.x);
-      if (txt.align == 'right') {
-        x -= w;
-      } else if (txt.align == 'center') {
-        x -= w / 2;
+
+      final texts = [...t.texts];
+      final nb = t.nameBox;
+      if (nb != null) {
+        g.drawLine(px(nb.x), py(nb.y + nb.h), px(nb.x + nb.w), py(nb.y + nb.h));
+        g.strokePath();
       }
-      if (caption) {
-        _spaced(g, bold, size, 'STUDENT ID', x, py(txt.y) - px(txt.size) / 2);
+
+      // Sizes are cap heights in mm, like render.py; y is the vertical centre of the text.
+      final capPerPt = font.stringMetrics('H').height;
+      const grey = PdfColor.fromInt(0xFF5A5F65);
+      for (final txt in texts) {
+        if (txt.text == t.name && txt.align == 'center' && txt.size == 4.5) continue; // the title, drawn in the header below
+        var size = textSizePt(font, txt);
+        var w = font.stringMetrics(txt.text).advanceWidth * size;
+        final caption = txt.text == 'Student ID' && txt.align == 'left';
+        if (caption) {
+          size = 9; // the board's 12 px caps caption, letter-spaced
+          w = _spacedWidth(bold, 'STUDENT ID', size);
+          newInkMm.add(Rect.fromLTWH(txt.x, txt.y - 1.5, w / PdfPageFormat.mm, 3));
+        }
+        g.setFillColor(caption || txt.size == 2.6 ? grey : PdfColors.black); // column heads and digit labels are grey
+        var x = px(txt.x);
+        if (txt.align == 'right') {
+          x -= w;
+        } else if (txt.align == 'center') {
+          x -= w / 2;
+        }
+        if (caption) {
+          _spaced(g, bold, size, 'STUDENT ID', x, py(txt.y) - px(txt.size) / 2);
+        } else {
+          g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+        }
+      }
+      g.setFillColor(PdfColors.black);
+      for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
+        g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
+        g.fillPath();
+        newInkMm.add(r);
+      }
+      if (nb != null) {
+        g.setFillColor(grey);
+        _spaced(g, bold, 9, 'NAME', px(nb.x), py(nb.y + 3.4));
+        g.setFillColor(PdfColors.black);
+        newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
+      }
+      if (letter != null) _setLabel(g, nameLine!, letter, bold, px, py);
+      _header(g, t, info, font, bold, px, py, capPerPt, keySheet: keySheet);
+      if (keySheet) {
+        _keyTop(g, nameLine!, font, bold, px, py);
       } else {
-        g.drawString(font, size, txt.text, x, py(txt.y) - px(txt.size) / 2);
+        _panel(g, t, info, font, bold, px, py);
+      }
+
+      // small footer so a printed sheet can be traced back to its template
+      g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
+      g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
+          py(t.heightMm - t.markerMarginMm - 2));
+      if (t.perPage > 1) g.restoreContext();
+      if (copy == 0) {
+        ink.addAll(newInkMm.skip(before));
+      } else {
+        newInkMm.length = before + ink.length; // the copies are identical: record the first, moved, below
       }
     }
-    g.setFillColor(PdfColors.black);
-    for (final r in sheetTicks(t, (n) => font.stringMetrics(n).advanceWidth * textSizePt(font, SheetText(0, 0, n, 2.8)) / PdfPageFormat.mm)) {
-      g.drawRect(px(r.left), py(r.bottom), px(r.width), px(r.height));
-      g.fillPath();
-      newInkMm.add(r);
-    }
-    if (nb != null) {
-      g.setFillColor(grey);
-      _spaced(g, bold, 9, 'NAME', px(nb.x), py(nb.y + 3.4));
-      g.setFillColor(PdfColors.black);
-      newInkMm.add(Rect.fromLTWH(nb.x, nb.y, 11, 4));
-    }
-    _header(g, t, info, font, bold, px, py, capPerPt);
-    _panel(g, t, info, font, bold, px, py);
-
-    // small footer so a printed sheet can be traced back to its template
-    g.setFillColor(const PdfColor(90 / 255, 90 / 255, 90 / 255));
-    g.drawString(font, px(2.0) / capPerPt, 'BubbleLibre template ${t.id}', px(t.widthMm / 2 - 20),
-        py(t.heightMm - t.markerMarginMm - 2));
-    if (t.perPage > 1) g.restoreContext();
-    if (copy == 0) {
-      ink.addAll(newInkMm);
-    } else {
-      newInkMm.length = ink.length; // the copies are identical: record the first, moved, below
-    }
-  }
-  if (t.perPage > 1) {
-    _cutLines(g, t, font, px, py);
-    for (var copy = 1; copy < t.perPage; copy++) {
-      newInkMm.addAll(ink.map((r) => r.shift(Offset(copy % cols * t.widthMm, copy ~/ cols * t.heightMm))));
+    if (perPage > 1) {
+      _cutLines(g, shape, font, px, py);
+      for (var copy = 1; copy < perPage; copy++) {
+        newInkMm.addAll(ink.map((r) => r.shift(Offset(copy % cols * shape.widthMm, copy ~/ cols * shape.heightMm))));
+      }
     }
   }
   return doc.save();
@@ -329,7 +347,7 @@ String _fit(PdfFont f, String s, double size, double room) {
 
 /// The board's header (AS2 to AS5, AS7): mark and meta line, quiz name, class, and the rule under them.
 void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py,
-    double capPerPt) {
+    double capPerPt, {bool keySheet = false}) {
   const grey = PdfColor.fromInt(0xFF5A5F65);
   final right = t.widthMm - 22;
   double baseline(double centre, double size) => py(centre) - size * capPerPt / 2;
@@ -367,21 +385,22 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   final nameW = _width(bold, name, 16.5) / PdfPageFormat.mm;
   if (info.classes.isNotEmpty) {
     final one = info.classes.length == 1;
-    final cls = one ? _printable(bold, info.classes.first.$1) : 'Class';
+    // one key serves every class: a key sheet says how many, where a student writes theirs
+    final cls = one ? _printable(bold, info.classes.first.$1) : keySheet ? 'All ${info.classes.length} classes' : 'Class';
     var label = _fit(bold, cls, 9.75, px(62));
     // a long name takes the room first: the class gets 40 mm, not 62, so the name stays readable
     if (22 + nameW + 4 + _width(bold, label, 9.75) / PdfPageFormat.mm + 4.45 > right) label = _fit(bold, cls, 9.75, px(40));
     final w = _width(bold, label, 9.75) / PdfPageFormat.mm;
-    final lineW = one ? 0.0 : 32.0;
+    final lineW = one || keySheet ? 0.0 : 32.0;
     final swatch = one ? 2.6 + 1.85 : 0.0;
-    classLeft = right - w - swatch - lineW - (one ? 0 : 1.5);
+    classLeft = right - w - swatch - lineW - (lineW == 0 ? 0 : 1.5);
     g.drawString(bold, 9.75, label, px(right - w - lineW), baseline(17, 9.75));
     if (one) {
       final c = info.classes.first.$2;
       g.setFillColor(PdfColor.fromInt(0xFF000000 | c));
       g.drawRect(px(classLeft), py(17 + 1.3), px(2.6), px(2.6));
       g.fillPath();
-    } else {
+    } else if (!keySheet) {
       g.setStrokeColor(PdfColors.black);
       g.setLineWidth(px(0.25));
       g.drawLine(px(right - lineW), py(18.4), px(right), py(18.4));
@@ -401,6 +420,39 @@ void _header(PdfGraphics g, Template t, SheetInfo info, PdfFont font, PdfFont bo
   g.drawLine(px(20), py(22), px(t.widthMm - 20), py(22));
   g.strokePath();
   newInkMm.add(Rect.fromLTRB(20, 21.8, t.widthMm - 20, 22.2));
+}
+
+/// "SET B" at the right end of the Name line [b], on answer sheets and key sheets alike.
+void _setLabel(PdfGraphics g, Box b, String letter, PdfFont bold, double Function(double) px, double Function(double) py) {
+  const size = 16.5;
+  final text = 'SET $letter', w = _width(bold, text, size) / PdfPageFormat.mm, mid = b.y + b.h / 2;
+  g.setFillColor(PdfColors.black);
+  g.drawString(bold, size, text, px(b.x + b.w - w), py(mid) - size * bold.stringMetrics('H').height / 2);
+  newInkMm.add(Rect.fromLTWH(b.x + b.w - w, mid - 2.5, w, 5));
+}
+
+/// A key sheet's top, on the Name line [b] and where the Student ID was. The solid square is how the engine knows it
+/// (scan.py `key_square`): keep its place and size.
+void _keyTop(PdfGraphics g, Box b, PdfFont font, PdfFont bold, double Function(double) px, double Function(double) py) {
+  final mid = b.y + b.h / 2, capPerPt = font.stringMetrics('H').height;
+  void line(PdfFont f, double size, String s, double x, double centre) {
+    g.drawString(f, size, s, px(x), py(centre) - size * capPerPt / 2);
+    newInkMm.add(Rect.fromLTWH(x, centre - 2, _width(f, s, size) / PdfPageFormat.mm, 4));
+  }
+
+  g.setFillColor(PdfColors.black);
+  g.drawRect(px(b.x), py(mid + keySquareMm / 2), px(keySquareMm), px(keySquareMm));
+  g.fillPath();
+  newInkMm.add(Rect.fromLTWH(b.x, mid - keySquareMm / 2, keySquareMm, keySquareMm));
+  line(bold, 16.5, 'KEY SHEET', b.x + keySquareMm + 2.5, mid);
+  g.setStrokeColor(PdfColors.black);
+  g.setLineWidth(px(.25));
+  g.drawLine(px(b.x), py(b.y + b.h), px(b.x + b.w), py(b.y + b.h));
+  g.strokePath();
+  line(font, 9.75, 'For the teacher. Shade the right answers, then scan this in Answer key.', b.x, b.y + b.h + 4.5);
+  g.setFillColor(const PdfColor.fromInt(0xFF5A5F65));
+  line(font, 9.75, 'No name or ID needed. Keep it away from students.', b.x, b.y + b.h + 9.5);
+  g.setFillColor(PdfColors.black);
 }
 
 /// The side panel right of the ID block (AS6, AS10): the teacher's note, then how to mark.

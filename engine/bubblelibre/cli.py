@@ -84,7 +84,7 @@ def cmd_scan(a) -> int:
             for r in rows:
                 fmt = lambda v: "" if v is None else ("|".join(map(str, v)) if isinstance(v, list) else v)  # noqa: E731
                 flags = ";".join(f"{fl['question']}:{fl['reason']}" for fl in r["flags"])
-                w.writerow([r["photo"], *[fmt(r[k]) for k in extra], flags, *[fmt(r["responses"][q]) for q in qids]])
+                w.writerow([r["photo"], *[fmt(r[k]) for k in extra], flags, *[fmt(r["responses"].get(q)) for q in qids]])
     return 1 if failed else 0
 
 
