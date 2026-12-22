@@ -44,5 +44,5 @@ A long line of sections wraps instead of running past the edge, on narrow phones
 - `e42e86a`: no answer key. `29f0add`, `147cef8`: the score.
 - `6da1336`: the line of sections. `ab7092b`: fixes from the review.
 
-Checked on 2026-12-22: app tests, engine tests, the frames of real paper, and an update from a 1.1.0 database. The owner's phone
-test of the final build was still open.
+Checked on 2026-12-22: app tests, engine tests, the frames of real paper, an update from a 1.1.0 database, and the owner's phone
+test of the final build.
