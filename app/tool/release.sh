@@ -14,7 +14,8 @@ export CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2
 flutter build appbundle --release --build-name "$name" --build-number "$code"
 aab=build/app/outputs/bundle/release/app-release.aab
 # the listing and the Data safety form promise it
-if unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -qa 'android.permission.INTERNET'; then
+unzip -p "$aab" base/manifest/AndroidManifest.xml > build/manifest   # its own line: a failed unzip stops the script
+if grep -qa 'android.permission.INTERNET' build/manifest; then
   echo "The bundle asks for the INTERNET permission." >&2; exit 1
 fi
 # no +1000/+2000 per phone type: the APKs carry the bundle's code, so a Play update installs over an APK

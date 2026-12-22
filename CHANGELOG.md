@@ -9,7 +9,7 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 
 ### Fixed
 
-- On the answer key, the letters A to E are side by side again, on one line with the points.
+- On the answer key, the letters A to E are side by side again, and A to D too when your phone's text is larger.
 
 ## 1.2.0 - 2026-12-22
 

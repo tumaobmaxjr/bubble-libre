@@ -211,16 +211,39 @@ void main() {
         inOneRow(tester, q);
       }
       expect(pills(tester, 'q1').map((c) => c.dx), [82, 132, 182, 232]); // four letters stay where they were
-      for (final q in ['q2', 'q3', 'q5', 'q6']) {
+      for (final q in ['q2', 'q3', 'q4', 'q5', 'q6']) {
         expect(chipY(tester, q), pills(tester, q).first.dy, reason: q);
       }
       expect(tester.getSize(find.byKey(const ValueKey('key-q2'))).height, tester.getSize(find.byKey(const ValueKey('key-q1'))).height);
       await expectGuidelines(tester);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_five_letters.png'));
+    });
 
-      tester.view.physicalSize = const Size(390, 900);
+    testWidgets('and + stays under the finger while the points change', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', sections, key: key);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 900);
+      await tester.tap(chip('q2'));
       await settle(tester);
-      expect(chipY(tester, 'q4'), pills(tester, 'q4').first.dy); // 0.5 pt is wider
+      final plus = tester.getCenter(find.byTooltip('More points for question 2'));
+      for (final points in ['1.5 pt', '2 pt', '2.5 pt']) {
+        await tester.tapAt(plus);
+        await settle(tester);
+        expect(inRow('q2', find.text(points)), findsOneWidget);
+        expect(tester.getCenter(find.byTooltip('More points for question 2')), plus, reason: points);
+      }
+    });
+
+    testWidgets('and four letters too when the text is a little larger', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.15;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', sections, key: key);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 900);
+      final c = pills(tester, 'q1');
+      expect({for (final o in c) o.dy, chipY(tester, 'q1')}, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await expectGuidelines(tester);
     });
 
     testWidgets('and every question alike, also Q20 and Q40, whose numbers are wider', (tester) async {

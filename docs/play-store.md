@@ -47,7 +47,7 @@ no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0,
 > Your data stays with you
 > • Works with no signal. The app has no internet permission at all.
 > • No account, no ads, no trackers.
-> • Backups go only to the folders you pick: on your phone, in a cloud folder such as Google Drive, or both.
+> • Backups go only where you choose: on your phone, in a cloud folder such as Google Drive, or both.
 >
 > BubbleLibre is free and open source, made by one developer, Max. Questions or problems? In Settings, open Help and about, then
 > Report a problem.

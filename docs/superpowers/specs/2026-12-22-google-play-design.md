@@ -16,7 +16,7 @@ Teachers can install BubbleLibre from Google Play and get updates by themselves.
    their quizzes. This choice is made once.
 3. **The Support screen stays as it is**, QR included, in one build for everyone. Google lets a tip be paid outside Play when all of
    it goes to the maker and nothing is unlocked for it, and that is so here. If Google refuses it all the same, the QR leaves the
-   Play version in a patch, 1.2.1.
+   Play version in the next patch.
 4. **The Philippines first**, for the closed test and the first release. Other countries later: the EU asks for a trader
    declaration, which can make a phone number and address public.
 5. **Testers join a Google Group by themselves.** We collect no emails, and members can't see each other. At least 12 must stay

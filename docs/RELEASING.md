@@ -107,8 +107,8 @@ merge dev → main ──────────► tag v1.1.0 ──► APKs �
 
 ## Ready to release
 
-Any issue labelled `blocker` stops a release. The list was written for 1.0.0, with Google's 12-tester rule, which no longer
-applies.
+Any issue labelled `blocker` stops a release. The list was written for 1.0.0. Google's 12-tester rule is for
+Google Play only (see `play-store.md`), not for GitHub Releases.
 
 1. **Reads sheets right:**
    - 0 silent errors on the full eval gate (the corpus of real photos).

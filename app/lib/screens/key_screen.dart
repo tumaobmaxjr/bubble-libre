@@ -632,7 +632,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final p = context.palette;
     final multi = q.answerType == 'multi_select';
     final letters = _letters(q);
-    // five letters and "2 pt" just fit the line of a 360 dp phone, with no gaps between them
+    // five letters and their points just fit the line of a 360 dp phone, with no gaps between them
     final five = letters && q.colLabels.length > 4;
     // five pills leave no room for "9 of 32" on a phone, and four none for a select-all's ⋯ button on a narrow one
     final inline = letters &&
@@ -681,6 +681,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       question: _number(q),
       points: _points(quiz, q),
       own: _own[q.id]?['points'] != null,
+      fixedWidth: letters && !inline,
       onChanged: (v) => _setPoints(quiz, q, v),
     );
     return Container(
@@ -708,7 +709,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 input,
                 Expanded(child: note ?? const SizedBox.shrink()),
                 chip,
-              ] else if (five)
+              ] else if (letters)
                 Expanded(
                   child: _LastAtEnd(children: [
                     input,
@@ -897,7 +898,7 @@ class _RenderLastAtEnd extends RenderWrap {
 
 /// "1 pt" beside a row: a tap opens − points + in a small menu. Filled when the item has points of its own.
 class _PointsChip extends StatelessWidget {
-  const _PointsChip({super.key, required this.question, required this.points, required this.own, required this.onChanged});
+  const _PointsChip({super.key, required this.question, required this.points, required this.own, required this.fixedWidth, required this.onChanged});
 
   /// About the width it takes, before text scaling: what the row keeps free for it.
   static const width = 70.0;
@@ -905,6 +906,9 @@ class _PointsChip extends StatelessWidget {
   final String question;
   final double points;
   final bool own;
+
+  /// One width for all points. Else "1.5 pt" could move under the letters, and the open menu with it, between two taps on +.
+  final bool fixedWidth;
   final ValueChanged<double> onChanged;
 
   @override
@@ -930,12 +934,16 @@ class _PointsChip extends StatelessWidget {
             height: 48,
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                width: fixedWidth ? MediaQuery.textScalerOf(context).scale(13) / 13 * 48 : null,
+                padding: EdgeInsets.symmetric(horizontal: fixedWidth ? 5 : 10, vertical: 6),
                 decoration: ShapeDecoration(
                   color: own ? p.soft : null,
                   shape: StadiumBorder(side: BorderSide(color: own ? p.ink : p.outline)),
                 ),
-                child: Text(text, softWrap: false, style: sheetText(13, weight: FontWeight.w700, color: own ? p.ink : p.muted)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(text, softWrap: false, style: sheetText(13, weight: FontWeight.w700, color: own ? p.ink : p.muted)),
+                ),
               ),
             ),
           ),

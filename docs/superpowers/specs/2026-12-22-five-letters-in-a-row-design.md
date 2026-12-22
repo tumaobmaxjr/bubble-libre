@@ -15,12 +15,13 @@ width, so each pill fills a line of its own. The test for five letters checked w
 ## What changes
 
 - The letters of a question stand side by side, with five letters too, for choose-one and select-all.
-- The points button stays on the same line when it fits: on a 360 dp phone with "1 pt" or "2 pt", and from 390 dp with any points.
-  If it does not fit (large text, "9 of 32 right"), it goes under the letters, at the right edge as before.
+- The points button stays on the same line when it fits: from 360 dp, with any points. Its width is fixed (48 dp, times the text
+  size), so the row and the open menu stay still while "+" is tapped. If it does not fit (large text, "9 of 32 right"), it goes under the letters, at the right edge as before.
 - For five letters only, the space between the circles and beside the question number is a little smaller. Each circle keeps its
   48 dp to tap.
 
-Questions with two to four letters, ranking and number questions look the same as before.
+Questions with two to four letters, ranking and number questions look the same as before at the normal text size. With larger text
+(from about 1.06 at 360 dp) A to D had the same bug, so those rows get the same fix.
 
 ## Approaches
 
@@ -34,7 +35,8 @@ Files: `app/lib/screens/key_screen.dart`, `app/test/screens/key_screen_test.dart
 
 1. Failing tests first, in `key_screen_test.dart`:
    - five letters at 360 wide, choose-one and select-all: all five centres have the same `dy`, and `dx` grows by at least 48;
-   - the points button's centre has that same `dy` with 1 and with 2 points at 360, and with 0.5 points at 390;
+   - the points button's centre has that same `dy` with 0.5, 1 and 2 points at 360, and "+" stays where it is while tapped;
+   - four letters at 360 and text scale 1.15 are in one row with their points;
    - at 320 wide, and at text scale 2, there is no overflow, and `expectGuidelines` passes;
    - a row of four letters keeps its place (A at x 82, 55 high).
 2. The fix: no `alignment` on the pill (a `Center` with width and height factor 1 inside); letters outside the one-line branch go in a
