@@ -460,6 +460,7 @@ void main() {
     await tester.enterText(_name(), 'Gone');
     await tester.tap(find.byTooltip('Close and discard'));
     await settle(tester);
+    await _tap(tester, 'Leave');
     expect(find.text('Home'), findsOneWidget);
     expect(await tester.runAsync<List<Quiz>>(db.allQuizzes), isEmpty);
   });

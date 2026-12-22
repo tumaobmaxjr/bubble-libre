@@ -22,6 +22,7 @@ import '../widgets/highlight.dart';
 import '../widgets/item_scoring_sheet.dart';
 import '../widgets/save_changes_sheet.dart';
 import '../widgets/set_tabs.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show refusalCopy;
 import 'item_analysis_screen.dart';
@@ -98,6 +99,16 @@ class _Draft {
   /// Something is picked: a set only looked at is not a key.
   bool get begun => answers?.values.any((a) => !_blank(a)) ?? false;
 
+  String? saved; // as last loaded or saved, null for a set with no key
+
+  /// Order and empty entries don't count: an item's points set and put back is no change.
+  String get _now => jsonEncode([answers, {for (final e in own.entries) if (e.value.isNotEmpty) e.key: SplayTreeMap<String, dynamic>.of(e.value)}]);
+
+  void markSaved() => saved = _now;
+
+  /// Leaving now loses something.
+  bool get changed => saved == null ? begun : _now != saved;
+
   bool get complete => answers != null && !answers!.values.any(_blank);
 }
 
@@ -122,6 +133,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         if (q.answerType == 'multi_select' && item['scoring'] != null && item['scoring'] != 'everyone') 'scoring': item['scoring'],
       };
     }
+    d.markSaved();
   }
 
   /// A choose-one item: several picked letters mean any of them is right.
@@ -376,9 +388,12 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
             }));
       }
     });
+    for (final l in letters) {
+      _drafts[l]!.markSaved();
+    }
     if (!mounted) return;
     if (!widget.thenPrint) {
-      Navigator.maybePop(context);
+      if (Navigator.canPop(context)) Navigator.pop(context);
       return;
     }
     // the key is saved first: a cancelled or failed print keeps it, and the quiz prints later
@@ -428,7 +443,10 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Live(
+    return LeaveGuard(
+      changed: () => _drafts.values.any((d) => d.changed),
+      lost: 'Your answers will be lost.',
+      child: Live(
       load: (db) async {
         final quiz = (await db.getQuiz(widget.quizId))!;
         return (await keysOf(db, quiz), await sheetViews(db, quiz));
@@ -605,6 +623,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           ),
         );
       },
+      ),
     );
   }
 

@@ -13,6 +13,7 @@ import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
 import '../widgets/item_scoring_sheet.dart' show pointsText;
 import '../widgets/quiz_form.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/save_changes_sheet.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
@@ -36,7 +37,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
   late int _startDigits, _startPerPage, _startSets;
-  late String _startNote;
+  late String _startNote, _opened; // [_filled] as it opened
   late Set<int> _startClasses;
   String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
   var _busy = false;
@@ -66,8 +67,11 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
     _rule = d.quiz.retakeRule;
+    _opened = _filled(values);
     return values;
   }
+
+  String _filled(QuizFormValues v) => '${v.filled}$_rule';
 
   static double _pointsOf(Map<String, dynamic> section) => (section['points'] as num?)?.toDouble() ?? 1;
 
@@ -308,7 +312,10 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         final v = _values ??= _start(d);
         final n = d.sheets.length;
         final locked = AppDb.isLocked(d.quiz, scanned: n > 0);
-        return ListenableBuilder(
+        return LeaveGuard(
+          changed: () => !_busy && _filled(v) != _opened,
+          lost: 'Your changes will be lost.',
+          child: ListenableBuilder(
           listenable: v,
           builder: (context, _) {
             final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
@@ -338,7 +345,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
                       style: sheetText(13, weight: FontWeight.w500, color: p.muted)),
               secondary: 'Cancel',
-              onSecondary: () => Navigator.pop(context),
+              onSecondary: () => Navigator.maybePop(context),
               primary: 'Save changes',
               onPrimary: v.noteChecking ? null : () => _save(v), // busy: the note is not checked yet
               problems: v.problems(count: changed ? v.error : null, classes: ids?.blocks ?? false),
@@ -385,6 +392,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
               ],
             );
           },
+          ),
         );
       },
     );

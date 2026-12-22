@@ -163,6 +163,8 @@ void main() {
     expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect((await tester.runAsync(() => db.getQuiz(id)))!.name, 'Math Quiz 3');
     await _tap(tester, find.text('Cancel'));
+    await tester.tap(find.text('Leave'));
+    await settle(tester);
     expect(find.text('Quiz page'), findsOneWidget);
   });
 

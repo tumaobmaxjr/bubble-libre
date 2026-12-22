@@ -9,6 +9,7 @@ import '../data/quiz_data.dart';
 import '../data/quiz_defaults.dart';
 import '../theme.dart';
 import '../widgets/board_icons.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
@@ -37,6 +38,7 @@ class NewQuizScreen extends ConsumerStatefulWidget {
 
 class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
+  late String _opened; // the form as it opened
   late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
   var _fromHasKey = false; // any set's, once loaded
   var _busy = false; // a second tap must not make a second quiz
@@ -212,8 +214,15 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           for (final (c, size, longest) in lists)
             ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest),
         ];
-        final v = _values ??= _start(savedPaper ?? region, fromClasses, choices, last, fromKeys?.letters.length ?? 1);
-        return ListenableBuilder(
+        if (_values == null) {
+          _values = _start(savedPaper ?? region, fromClasses, choices, last, fromKeys?.letters.length ?? 1);
+          _opened = _values!.filled;
+        }
+        final v = _values!;
+        return LeaveGuard(
+          changed: () => !_busy && v.filled != _opened, // while it prints, the quiz is already made
+          lost: 'Your changes will be lost.',
+          child: ListenableBuilder(
           listenable: v,
           builder: (context, _) {
             final ids = idProblem(v, choices)?.text;
@@ -247,6 +256,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               ],
             );
           },
+          ),
         );
       },
     );

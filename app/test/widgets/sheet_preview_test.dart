@@ -134,9 +134,9 @@ void main() {
     await pump(tester);
     expect(find.byType(ZoomScreen), findsNothing);
 
-    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.ensureVisible(find.textContaining('Tap to zoom in'));
     await tester.pump();
-    await tester.tap(find.text('Tap to zoom in'));
+    await tester.tap(find.textContaining('Tap to zoom in'));
     await _settle(tester);
     expect(find.byType(ZoomScreen), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
@@ -145,7 +145,7 @@ void main() {
     final big = tester.getSize(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)));
     expect(big.width / big.height, closeTo(210 / 297, .01), reason: 'the sheet keeps its shape');
     expect(big.height, greaterThan(400));
-    expect(find.bySemanticsLabel('Preview of the sheet'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Preview of the sheet')), findsOneWidget);
 
     await tester.pageBack();
     await _settle(tester);
@@ -155,18 +155,31 @@ void main() {
   testWidgets('enlarged, a sharper page that fails keeps the one there', (tester) async {
     await pump(tester);
     raster = (_) async => throw Exception('out of memory');
-    await tester.ensureVisible(find.text('Tap to zoom in'));
+    await tester.ensureVisible(find.textContaining('Tap to zoom in'));
     await tester.pump();
-    await tester.tap(find.text('Tap to zoom in'));
+    await tester.tap(find.textContaining('Tap to zoom in'));
     await _settle(tester);
     expect(find.descendant(of: find.byType(ZoomScreen), matching: find.byType(Image)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
+  for (final (paper, perPage, says) in [('a4', null, 'A4'), ('letter', null, 'Letter'), ('a4', 2, 'A4')]) {
+    testWidgets('names its paper: $paper, ${perPage ?? 1} per page', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [sheetRasterProvider.overrideWithValue((pdf, {double dpi = 96}) async => _png)],
+        child: MaterialApp(theme: bubbleLibreTheme(Brightness.light), home: Scaffold(body: SingleChildScrollView(
+          child: SheetPreview(specKey: '$paper$perPage', template: () => _template({..._spec(perPage: perPage), 'paper': paper})),
+        ))),
+      ));
+      await _settle(tester);
+      expect(find.text('$says · Tap to zoom in'), findsOneWidget);
+    });
+  }
+
   testWidgets('says so when the sheet cannot be shown, and does not open', (tester) async {
     raster = (_) async => throw Exception('no renderer');
     await pump(tester);
-    expect(find.text('Tap to zoom in'), findsNothing);
+    expect(find.textContaining('Tap to zoom in'), findsNothing);
     await tester.tap(find.byType(SheetPreview));
     await _settle(tester);
     expect(find.byType(ZoomScreen), findsNothing);
@@ -186,7 +199,7 @@ void main() {
   testWidgets('is labelled, and says so when the page holds 2 sheets', (tester) async {
     final semantics = tester.ensureSemantics();
     final form = await pump(tester);
-    expect(find.bySemanticsLabel('Preview of the sheet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Preview of the sheet, A4 paper'), findsOneWidget);
     await _edit(tester, form, _spec(perPage: 2), 350);
     await _settle(tester);
     expect(find.bySemanticsLabel('Preview of the sheet, 2 sheets per A4 page, cut in half'), findsOneWidget);

@@ -42,7 +42,7 @@ void main() {
     for (final label in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.text(l)).dy];
+    final tops = [for (final l in ['Quiz name', 'Classes', 'Choices', 'Questions', 'Add section', 'Change ›', 'Tap to zoom in']) tester.getTopLeft(find.textContaining(l).last).dy];
     expect(tops, [...tops]..sort(), reason: 'the board\'s order');
     expect(find.text('For example, Math Quiz 4'), findsOneWidget);
     await openQuizSettings(tester);

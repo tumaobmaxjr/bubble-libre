@@ -359,6 +359,9 @@ class QuizFormValues extends ChangeNotifier {
 
   String get trimmedName => name.text.trim();
 
+  /// Everything filled in, to tell whether the form changed since it opened.
+  String get filled => jsonEncode([spec, passPercent, passError, [...classIds]..sort(), '$date', sets]);
+
   Map<String, dynamic> get spec {
     final s = {...base, 'name': trimmedName, 'sections': _sections}..remove('instructions');
     if (instructions.text.trim().isNotEmpty) s['instructions'] = instructions.text.trim();

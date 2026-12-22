@@ -14,6 +14,8 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
   It needs no name or Student ID, and one is enough for all the classes.
 - If you scan a key sheet among the students' sheets, the app says so and saves nothing. You can use it as the answer key.
 - Print the item analysis: every question, how many got it right, and the wrong answer most chose.
+- Going back from New quiz, Edit quiz or the answer key asks first when you have changes that are not saved.
+- The preview says which paper the sheet is for, A4 or Letter.
 
 ### Changed
 
