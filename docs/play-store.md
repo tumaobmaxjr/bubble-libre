@@ -1,64 +1,68 @@
 # Google Play: what to fill in
 
-> **Halted (owner, 2026-12-20).** The app is given out on GitHub Releases only, and nothing was uploaded to Play. These
-> notes are kept in case the owner picks it up again. Until then, do none of the steps below.
+Taken up again by the owner on 2026-12-22, with a new, verified developer account. The decisions and the plan are in
+[the spec](superpowers/specs/2026-12-22-google-play-design.md). Nothing was uploaded before that.
 
-Ready to copy into Play Console once the identity check passes. Words follow `bubblelibre-website/docs/app-facts.md`:
-no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0, ADR-0008). Owner decisions referenced: Play first (2026-12-08), testers through
-the closed test (2026-12-10), APKs also on the public GitHub releases (2026-12-19), our own key for Play App Signing (2026-12-10).
+Ready to copy into Play Console. Words follow `bubblelibre-website/docs/app-facts.md`:
+no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0, ADR-0008).
 
 ## Steps in Play Console, in order
 
 1. **Create app.** Name `BubbleLibre`, default language English (United States), App, Free. Accept the declarations.
 2. **App signing (one-time, cannot be changed later).** On the first release, under "App signing", choose
-   **"Use a key from Java keystore"** and follow its PEPK steps with `upload.jks`. Then Play installs and the APKs the
-   owner sent carry the same signature, and a Play update installs over a sent APK with the data kept.
+   **"Use a key from Java keystore"** and follow its PEPK steps with `upload.jks`. The password is typed
+   by the owner only. Then Play and the APKs on GitHub carry the same signature, and a Play update installs over an APK with
+   the data kept. If that choice is not there, stop: do not go on with a key made by Google.
 3. **Store listing** (below), **App content** (below), **Store settings**: category Education, contact email (the owner's,
    typed by the owner).
 4. **Testing → Closed testing → Create track.** Testers: a Google Group (for example `bubblelibre-testers`) that testers
-   join themselves, so no emails are collected by us. Countries: all, or the Philippines first.
-5. **Upload** `bubblelibre-<version>.aab` from `~/bubblelibre-releases/` (the newest beta). Release notes: the CHANGELOG
-   part of that version.
-6. Copy the **opt-in link** into website issue #18 so the /testers page can go live.
-7. The 14 days start when 12 testers have opted in. Then apply for production (Dashboard → "Apply for production").
+   join themselves, so no emails are collected by us; members can't see each other. Country: the Philippines.
+5. **Upload** `bubblelibre-<version>.aab` from `~/bubblelibre-releases/` (a plain version, never a beta). Release notes: below.
+6. Send testers the group link and the **opt-in link**; the website's session gets both for its testers page.
+7. The 14 days start when 12 testers have opted in, and they must stay in; look for 15 or more. Then apply for production (Dashboard → "Apply for production").
 
 ## Store listing
 
 **App name** (30 max): `BubbleLibre`
 
-**Short description** (80 max, 74 used):
+**Short description** (80 max, 67 used; Google allows no "free" or other price words here or on the banner):
 
-> Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
+> Check bubble-sheet quizzes with your phone's camera. Works offline.
 
 **Full description** (4000 max):
 
-> BubbleLibre checks multiple-choice answer sheets with your phone's camera. Print the sheets, give the quiz, then point
-> the camera at each sheet: the score is saved by itself, and the scanner waits for the next one.
+> BubbleLibre checks bubble-sheet quizzes with your phone's camera. Print the sheets, give the quiz, then point the camera at
+> each sheet. The score shows and is saved, and the scanner waits for the next one.
 >
 > Made for teachers
-> • Make a quiz with choose-one, select-all, true or false, number and ranking questions, with your own points per question.
-> • Print answer sheets on A4 or Letter, one or two per page.
-> • Scan a whole class in minutes. A sheet the app is not sure about goes to "To check", never to a wrong score.
-> • Fix a flagged question from a close-up of the marks, without the paper.
-> • Type the answers or the score for a student with no sheet (a lost paper or an oral make-up). It is marked Typed.
-> • Results per class: scores, who passed, who is missing, and which questions were hard.
-> • Export a gradebook to Excel, and print a summary for each student.
+> • Make a quiz with multiple choice, true or false, and select all that apply. You choose the points.
+> • Print answer sheets on A4 or Letter, with up to 100 questions on a page. On A4 you can print two per page to save paper.
+> • Different test papers? Print Set A to Set D and scan them all mixed. The app knows each sheet's set.
+> • Tap the right answers, or print a key sheet, shade it, and scan it.
+> • When a mark is faint, erased, or double, the app asks you. It shows a close-up, so you don't need the paper.
+> • No sheet for a student? Type the answers or the score. It is marked Typed.
+> • See who passed, who is missing, and which questions most students missed.
+> • Export the scores to Excel, and print a summary for each student.
 >
 > Your data stays with you
 > • Works with no signal. The app has no internet permission at all.
 > • No account, no ads, no trackers.
-> • Copies go only to the folders you pick: a folder on your phone, a cloud folder such as Google Drive, or both.
+> • Backups go only where you choose: on your phone, in a cloud folder such as Google Drive, or both.
 >
-> BubbleLibre is free and made by one developer, Max. Questions and problems: the Report a problem link in Settings, under Help and about.
+> BubbleLibre is free and open source, made by one developer, Max. Questions or problems? In Settings, open Help and about, then
+> Report a problem.
 
-**Graphics needed:**
-- App icon 512×512 PNG: from `app/assets/brand/` (the plain icon, not the BETA one).
-- Feature graphic 1024×500 PNG: to make (logo and the short description on the brand yellow).
-- Phone screenshots, 2 to 8, each side at most twice the other. The goldens are 360×640, too small to look sharp: render
-  them again at 3× (1080×1920) for these screens, light theme, stable look (no BETA):
-  `home_first_run`, `quizzes_screen`, `new_quiz_screen`, `check_screen`, `results_screen`, `item_analysis_light`,
-  `settings_screen` (the Save your data part). A real-phone screenshot of the scanner is the best first picture; the
-  Realme's 1080×2400 must be cropped to 1080×2160 or less.
+**Release notes, 1.2.1** (500 max; the first version on Play, so they name what came in 1.2.0):
+
+> • Sets A to D for different test papers
+> • A key sheet you can print, shade, and scan
+> • The score shows after each scan
+> • Item analysis lists every question and can be printed
+> • New quiz is simpler, and Back asks before unsaved changes are lost
+
+**Pictures** (made on 2026-12-22 from the app's own screens with sample names; kept outside the repo, in
+`~/orca/workspaces/bubble-libre/specs/play-store/out/`, with the script beside it): `icon-512.png`, `feature-graphic.png` (1024 x 500) and
+`screenshot-1.png` to `screenshot-6.png` (1080 x 1920), in that order.
 
 ## App content
 
