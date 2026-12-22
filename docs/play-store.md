@@ -25,9 +25,9 @@ no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0,
 
 **App name** (30 max): `BubbleLibre`
 
-**Short description** (80 max, 75 used):
+**Short description** (80 max, 67 used; Google allows no "free" or other price words here or on the banner):
 
-> Check bubble-sheet quizzes with your phone's camera. Free, no ads, offline.
+> Check bubble-sheet quizzes with your phone's camera. Works offline.
 
 **Full description** (4000 max):
 
