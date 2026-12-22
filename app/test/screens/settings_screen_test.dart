@@ -144,7 +144,7 @@ void main() {
       'Works offline. Copies go only to the folders you pick.',
       'Exports show names and IDs. Staff only.',
       'MORE WAYS',
-      'HELP AND SUPPORT',
+      'HELP',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }

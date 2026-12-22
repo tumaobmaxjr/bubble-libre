@@ -330,6 +330,22 @@ class SettingsScreen extends ConsumerWidget {
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
           void setVibrate(bool on) => setMode(FeedbackMode.of(beeps: mode.beeps, vibrates: on));
           return ListView(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+              child: Material(
+                color: p.soft,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: LinkRow(
+                  icon: BoardIcons.heart,
+                  title: 'Support BubbleLibre',
+                  said: 'Support BubbleLibre, opens a screen',
+                  subtitle: small('Buy me a coffee'),
+                  trailing: chevron(),
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
+                ),
+              ),
+            ),
             const Eyebrow('Appearance', padding: _eyebrow),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: gutter),
@@ -476,16 +492,8 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
-            const Eyebrow('Help and support', padding: _eyebrow),
+            const Eyebrow('Help', padding: _eyebrow),
             RuledList(rows: [
-              LinkRow(
-                icon: BoardIcons.heart,
-                title: 'Support BubbleLibre',
-                said: 'Support BubbleLibre, opens a screen',
-                subtitle: small('Buy me a coffee'),
-                trailing: chevron(),
-                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
-              ),
               LinkRow(
                 icon: BoardIcons.info,
                 title: 'Help and about',

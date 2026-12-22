@@ -86,9 +86,10 @@ void main() {
     }
   }
 
-  testWidgets('the foot of Settings: Save your data, More ways, Help and support, and no row that moved', (tester) async {
+  testWidgets('the foot of Settings: Save your data, More ways, Help, and no row that moved', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpSettings(tester, height: 2200);
+    expectOrder(tester, ['Support BubbleLibre', 'Buy me a coffee', 'APPEARANCE']); // first, where people see it
     expectOrder(tester, [
       'SAVE YOUR DATA',
       'On this phone',
@@ -102,9 +103,7 @@ void main() {
       'To restore on a new phone. Includes sheet photos.',
       'Export gradebook',
       'Exports show names and IDs. Staff only.',
-      'HELP AND SUPPORT',
-      'Support BubbleLibre',
-      'Buy me a coffee',
+      'HELP',
       'Help and about',
       "How to use, report a problem, what's new",
     ]);

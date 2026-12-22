@@ -23,6 +23,7 @@ import 'quiz_screen.dart';
 import 'results_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
+import 'support_screen.dart';
 import '../widgets/board_icons.dart';
 import '../widgets/status_pill.dart';
 
@@ -55,6 +56,11 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           title: 'Quizzes',
           titleBadge: const BetaPill(),
           actions: [
+            IconButton(
+              tooltip: 'Support BubbleLibre',
+              icon: BoardIcons.heart(),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())),
+            ),
             IconButton(
               tooltip: 'Settings',
               icon: BoardIcons.gear(),
