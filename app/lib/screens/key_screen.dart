@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
@@ -631,9 +632,11 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final p = context.palette;
     final multi = q.answerType == 'multi_select';
     final letters = _letters(q);
+    // five letters and "2 pt" just fit the line of a 360 dp phone, with no gaps between them
+    final five = letters && q.colLabels.length > 4;
     // five pills leave no room for "9 of 32" on a phone, and four none for a select-all's ⋯ button on a narrow one
     final inline = letters &&
-        q.colLabels.length <= 4 &&
+        !five &&
         MediaQuery.textScalerOf(context).scale(32) + 6 + q.colLabels.length * 50 + 6 + MediaQuery.textScalerOf(context).scale(_PointsChip.width) <=
             MediaQuery.sizeOf(context).width - 40;
     final rule = BorderSide(color: p.hairline);
@@ -645,7 +648,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         ? Semantics(
             container: true,
             label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the most missed questions'}',
-            child: Wrap(spacing: 2, runSpacing: 2, children: [
+            child: Wrap(spacing: five ? 0 : 2, runSpacing: 2, children: [
               for (final label in q.colLabels)
                 _LetterPill(
                   label: label,
@@ -695,7 +698,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            spacing: 6,
+            spacing: five ? 0 : 6,
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 32),
@@ -705,7 +708,14 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 input,
                 Expanded(child: note ?? const SizedBox.shrink()),
                 chip,
-              ] else
+              ] else if (five)
+                Expanded(
+                  child: _LastAtEnd(children: [
+                    input,
+                    Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [?note, chip]),
+                  ]),
+                )
+              else
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Align(alignment: AlignmentDirectional.centerStart, child: input),
@@ -844,20 +854,44 @@ class _LetterPill extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
               padding: const EdgeInsets.all(4),
-              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected ? p.ink : p.paper,
                 shape: BoxShape.circle,
                 border: Border.all(color: selected ? p.ink : p.outline, width: 1.5),
               ),
-              child: Text(label,
-                  key: const ValueKey('pill'),
-                  style: sheetText(16, weight: selected ? FontWeight.w800 : FontWeight.w700, color: selected ? p.paper : p.muted)),
+              // not the Container's alignment: that fills a Wrap's whole width, one letter a line
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(label,
+                    key: const ValueKey('pill'),
+                    style: sheetText(16, weight: selected ? FontWeight.w800 : FontWeight.w700, color: selected ? p.paper : p.muted)),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// A [Wrap] with its last child at the right edge: beside the others when it fits, else under them.
+class _LastAtEnd extends Wrap {
+  const _LastAtEnd({required super.children}) : super(crossAxisAlignment: WrapCrossAlignment.center);
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) =>
+      _RenderLastAtEnd(crossAxisAlignment: crossAxisAlignment, textDirection: Directionality.of(context));
+}
+
+class _RenderLastAtEnd extends RenderWrap {
+  _RenderLastAtEnd({required super.crossAxisAlignment, required super.textDirection});
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final last = lastChild!, data = last.parentData! as WrapParentData;
+    data.offset = Offset(size.width - last.size.width, data.offset.dy);
   }
 }
 

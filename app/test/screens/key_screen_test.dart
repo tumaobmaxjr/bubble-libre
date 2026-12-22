@@ -174,6 +174,102 @@ void main() {
     expect(letters('q4'), ['A', 'B', 'C', 'D', 'E']);
   });
 
+  group('five letters stand in a row, like four', () {
+    const sections = [
+      {...abcd, 'count': 1},
+      {'type': 'options', 'options': 5, 'count': 4},
+      {'type': 'multi_select', 'options': 5, 'count': 1},
+    ];
+    const key = {
+      'questions': {
+        'q1': {'answer': 'A'}, 'q2': {'answer': 'B'}, 'q3': {'answer': 'E', 'points': 2}, 'q4': {'answer': 'C', 'points': 0.5}, 'q5': {'answer': 'D'},
+        'q6': {'answer': ['A', 'E']},
+      }
+    };
+    List<Offset> pills(WidgetTester tester, String qid) {
+      final f = inRow(qid, find.byKey(const ValueKey('pill')));
+      return [for (var i = 0; i < f.evaluate().length; i++) tester.getCenter(f.at(i))];
+    }
+
+    void inOneRow(WidgetTester tester, String qid) {
+      final c = pills(tester, qid);
+      expect(c, hasLength(5));
+      for (var i = 1; i < 5; i++) {
+        expect(c[i].dy, c[0].dy, reason: '$qid, letter ${i + 1}');
+        expect(c[i].dx - c[i - 1].dx, greaterThanOrEqualTo(48), reason: '$qid, letter ${i + 1}');
+      }
+    }
+
+    Finder chip(String qid) => find.byKey(ValueKey('points-$qid'));
+    double chipY(WidgetTester tester, String qid) => tester.getCenter(chip(qid)).dy;
+
+    testWidgets('with the points beside them', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', sections, key: key);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 900); // 360 wide
+      for (final q in ['q2', 'q3', 'q4', 'q5', 'q6']) {
+        inOneRow(tester, q);
+      }
+      expect(pills(tester, 'q1').map((c) => c.dx), [82, 132, 182, 232]); // four letters stay where they were
+      for (final q in ['q2', 'q3', 'q5', 'q6']) {
+        expect(chipY(tester, q), pills(tester, q).first.dy, reason: q);
+      }
+      expect(tester.getSize(find.byKey(const ValueKey('key-q2'))).height, tester.getSize(find.byKey(const ValueKey('key-q1'))).height);
+      await expectGuidelines(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/key_five_letters.png'));
+
+      tester.view.physicalSize = const Size(390, 900);
+      await settle(tester);
+      expect(chipY(tester, 'q4'), pills(tester, 'q4').first.dy); // 0.5 pt is wider
+    });
+
+    testWidgets('and every question alike, also Q20 and Q40, whose numbers are wider', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', [
+        {'type': 'options', 'options': 5, 'count': 50, 'points': 2},
+      ], key: {
+        'questions': {'q1': {'answer': 'A'}}
+      });
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 6000);
+      expect(inRow('q40', find.text('2 pt')), findsOneWidget);
+      for (var i = 1; i <= 50; i++) {
+        expect(pills(tester, 'q$i').first.dx, pills(tester, 'q1').first.dx, reason: 'q$i');
+        expect(chipY(tester, 'q$i'), pills(tester, 'q$i').first.dy, reason: 'q$i');
+      }
+    });
+
+    testWidgets('and the points go under them when there is no room', (tester) async {
+      final db = testDb(tester);
+      final quiz = await seedQuiz(tester, db, 'Quiz', sections, key: key);
+      await scanned(tester, db, quiz, ['AAEBC', 'AACBC', 'BBECC']);
+      await pumpScreen(tester, db, KeyScreen(quizId: quiz), height: 1400);
+      final hard = [for (final q in ['q2', 'q3', 'q4', 'q5', 'q6']) if (inRow(q, find.textContaining('\nright')).evaluate().isNotEmpty) q];
+      expect(hard, isNotEmpty);
+      for (final q in hard) {
+        inOneRow(tester, q);
+        expect(chipY(tester, q), greaterThan(pills(tester, q).first.dy + 40));
+        expect(tester.getRect(chip(q)).right, 340, reason: q); // still at the side
+      }
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(320, 1400);
+      await settle(tester);
+      for (final q in ['q1', 'q2', 'q6']) {
+        expect(tester.getRect(chip(q)).right, 300, reason: q);
+        expect(pills(tester, q).first.dx, lessThan(90), reason: q);
+      }
+      expect(tester.takeException(), isNull);
+      await expectGuidelines(tester);
+
+      tester.view.physicalSize = const Size(360, 2400);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await expectGuidelines(tester);
+    });
+  });
+
   testWidgets('a selected letter is said to be checked', (tester) async {
     final handle = tester.ensureSemantics();
     final db = testDb(tester);

@@ -1,6 +1,6 @@
 # Five letters in a row on the answer key (1.2.1)
 
-Status: waiting for the owner's OK (2026-12-22). A bug fix, with its plan below.
+Status: approved by the owner on 2026-12-22. A bug fix, with its plan below.
 
 ## The problem
 
@@ -16,7 +16,7 @@ width, so each pill fills a line of its own. The test for five letters checked w
 
 - The letters of a question stand side by side, with five letters too, for choose-one and select-all.
 - The points button stays on the same line when it fits: on a 360 dp phone with "1 pt" or "2 pt", and from 390 dp with any points.
-  If it does not fit (large text, "9 of 32 right"), it goes under the letters.
+  If it does not fit (large text, "9 of 32 right"), it goes under the letters, at the right edge as before.
 - For five letters only, the space between the circles and beside the question number is a little smaller. Each circle keeps its
   48 dp to tap.
 
@@ -38,7 +38,8 @@ Files: `app/lib/screens/key_screen.dart`, `app/test/screens/key_screen_test.dart
    - at 320 wide, and at text scale 2, there is no overflow, and `expectGuidelines` passes;
    - a row of four letters keeps its place (A at x 82, 55 high).
 2. The fix: no `alignment` on the pill (a `Center` with width and height factor 1 inside); letters outside the one-line branch go in a
-   `Wrap` with the note and the points button; for five letters pill spacing 0, gap 2, number at least 30 wide.
+   `Wrap` with the note and the points button; for five letters pill spacing 0 and gap 0, so Q20 and Q40 with "2 pt" fit at 360
+   too (measured: a gap of 2 sent only those under). `_LastAtEnd` is that `Wrap` with the points kept at the right edge.
 3. Look at the pictures at 320, 360, 390 and 411, light and dark, and add one golden of the key with A to E.
 4. Version 1.2.1 and its changelog line: "On the answer key, the letters A to E are side by side again."
 5. The full app suite once, one Opus review, then the owner's phone test. Merge, push and release only after their OK, with the
