@@ -200,7 +200,7 @@ void main() {
     await expectGuidelines(tester);
     await tester.tap(find.text('Set answer key'));
     await settle(tester);
-    expect(find.byType(KeyScreen), findsOneWidget);
+    expect(tester.widget<KeyScreen>(find.byType(KeyScreen)).set, 'B'); // the one that is missing
   });
 
   group('after scanning', () {

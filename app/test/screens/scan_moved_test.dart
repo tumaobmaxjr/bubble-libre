@@ -16,7 +16,7 @@ void main() {
   /// A second quiz (taken by Grade 8 Kamagong, whose Ben Cruz is 000001) next to the seeded one.
   Future<(int, int)> seedOther(WidgetTester tester, AppDb db) async {
     final quiz = await seedQuiz(tester, db, 'Science long test', [{...abcd, 'count': 20}], key: {
-      'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': 'A'}}
+      'questions': {for (var i = 1; i <= 20; i++) 'q$i': {'answer': i == 1 ? 'B' : 'A'}}
     });
     final list = (await tester.runAsync(() async {
       final l = await db.addClassList('Grade 8 Kamagong');
@@ -42,6 +42,7 @@ void main() {
     expect(find.text('Saved to Science long test'), findsOneWidget);
     expect(find.text('Not Math Quiz 3. Nothing was added to it.'), findsOneWidget);
     expect(find.text('Cruz, Ben'), findsOneWidget);
+    expect(find.text('19/20'), findsOneWidget); // by the key of the quiz it is of
     expect(find.text('score'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing);
     expect(find.text('0 / 2'), findsOneWidget); // the counter of the quiz being scanned is not changed
@@ -63,6 +64,24 @@ void main() {
     await settle(tester);
     expect(find.text('0 sheets moved'), findsOneWidget);
     expect((await tester.runAsync(() => db.sheetsFor(other)))!, isEmpty);
+  });
+
+  testWidgets('a retake from another quiz says which try it is', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    final (other, kamagong) = await seedOther(tester, db);
+    await tester.runAsync(() async {
+      final ben = (await db.studentsIn(kamagong)).single;
+      await db.addSheet(quizId: other, classListId: kamagong, studentRowId: ben.id, responsesJson: '{"student_id": "000001"}', flagsJson: '[]', resolvedJson: '{}');
+      await db.setRetakeRule(other, 'latest');
+    });
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), overrides: scanOverrides([() => outcome('000001', answers, quiz: other)]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    await settle(tester);
+    await tester.tap(find.text('Save as retake'));
+    await settle(tester);
+    expect(find.text('This sheet is from another quiz'), findsOneWidget);
+    expect(find.text('Saved as try 2'), findsOneWidget);
   });
 
   testWidgets('an ask card pauses scanning until answered; the answer saves the sheet', (tester) async {

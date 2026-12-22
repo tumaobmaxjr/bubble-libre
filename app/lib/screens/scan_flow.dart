@@ -40,13 +40,15 @@ sealed class SheetCard extends ScanCard {
   /// The straightened sheet as the engine read it, for the saved flight (every saved sheet flies, owner 2026-12-09);
   /// null when it isn't to hand (not read from the database, so a sheet matched later has none).
   Uint8List? photo;
+
+  /// Set when the sheet was saved next to earlier ones as a retake: "Saved as try 2".
+  int? tryNo;
 }
 
 class Saved extends SheetCard {
-  Saved(super.sheet, super.quiz, super.list, {this.tryNo});
-
-  /// Set when the sheet was saved next to earlier ones as a retake: "Saved as try 2".
-  final int? tryNo;
+  Saved(super.sheet, super.quiz, super.list, {int? tryNo}) {
+    this.tryNo = tryNo;
+  }
 }
 
 /// Saved to a quiz that has no answer key yet.
@@ -613,9 +615,10 @@ class ScanFlow extends ChangeNotifier {
       MovedFrom.klass => MovedClass(view, quiz, list, fromClass),
       _ when flag != null => CheckQuestion(view, quiz, list, templateOf(quiz).question(flag.questionId).label),
       _ when view.grade == null => SavedNoKey(view, quiz, list),
-      _ => Saved(view, quiz, list, tryNo: tryNo),
+      _ => Saved(view, quiz, list),
     })
-      ..photo = photo);
+      ..photo = photo
+      ..tryNo = tryNo);
   }
 }
 

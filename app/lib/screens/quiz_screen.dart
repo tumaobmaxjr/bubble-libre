@@ -189,7 +189,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ],
             ),
           );
-          if (setKey == true && mounted) _open(KeyScreen(quizId: quiz.id));
+          if (setKey == true && mounted) _open(KeyScreen(quizId: quiz.id, set: keys.missing.first));
           return setKey == false && mounted;
         }
         final scored = [for (final s in sheets) if (s.score != null) s];
@@ -376,7 +376,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 child: !hasKey
                     ? FilledButton(
                         style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                        onPressed: () => _open(KeyScreen(quizId: quiz.id)),
+                        onPressed: () => _open(KeyScreen(quizId: quiz.id, set: keys.missing.first)),
                         child: const Text('Answer key'),
                       )
                     : scanFocus == null

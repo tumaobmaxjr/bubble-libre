@@ -5,6 +5,12 @@ import 'package:bubblelibre/data/quiz_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('thirds that add up to a whole number read as one', () {
+    expect(fmtNum(13.999999999999998), '14');
+    expect(fmtNum(14.000000000000002), '14');
+    expect(fmtNum(17.5), '17.5');
+  });
+
   test('thirds that add up to the pass mark are at it, not a hair under', () async {
     final db = AppDb.memory();
     addTearDown(db.close);

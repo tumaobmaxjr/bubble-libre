@@ -4,6 +4,7 @@ import '../data/db.dart';
 import '../data/dates.dart';
 import '../data/quiz_data.dart';
 import '../engine/engine.dart' show ScanReason;
+import '../engine/phone/read.dart' show isBlank;
 import '../screens/scan_flow.dart';
 import '../theme.dart';
 import 'board_icons.dart';
@@ -28,8 +29,7 @@ const cantReadText =
 (int, int) answersRead(SheetCard c) {
   final t = templateOf(c.quiz);
   final questions = t.questions.where((q) => q.answerType != 'code');
-  bool read(Object? r) => r != null && r != '' && !(r is List && r.isEmpty);
-  return (questions.where((q) => read(c.sheet.responses[q.id])).length, questionCount(t));
+  return (questions.where((q) => !isBlank(c.sheet.responses[q.id])).length, questionCount(t));
 }
 
 /// The scanner's card for [card]. [onFix] opens the check screen for a sheet, [onKey] the answer key with a key sheet.
@@ -85,7 +85,7 @@ class ScanCardView extends StatelessWidget {
           titleSize: 21,
           line: c.from == null ? null : 'Not ${c.from!.name}. Nothing was added to it.',
           lineSize: 14,
-          block: _movedBlock(p, c.unmatched ? 'Sheet not matched' : c.sheet.name, _classLine(p, c.list, 13), _answers(context, c, size: 20)),
+          block: _movedBlock(p, c, c.unmatched ? 'Sheet not matched' : c.sheet.name, _classLine(p, c.list, 13), _answers(context, c, size: 20)),
         ),
         MovedClass c => _Shell(
           band: 'This student is in another class',
@@ -94,7 +94,7 @@ class ScanCardView extends StatelessWidget {
           titleSize: 21,
           line: c.from == null ? null : 'Same quiz, not ${c.from!.name}.',
           lineSize: 14,
-          block: _movedBlock(p, c.sheet.name, Text(c.quiz.name, style: sheetText(13, color: p.muted)), _answers(context, c, size: 20)),
+          block: _movedBlock(p, c, c.sheet.name, Text(c.quiz.name, style: sheetText(13, color: p.muted)), _answers(context, c, size: 20)),
         ),
         NoStudentId c => _Shell(
           leading: _disc(p.needsYou, BoardIcons.person(size: 22, color: p.onNeedsYou)),
@@ -242,7 +242,7 @@ class ScanCardView extends StatelessWidget {
   ]);
 
   /// The student under a moved card's rule: name, one detail line, and the score.
-  Widget _movedBlock(Palette p, String name, Widget detail, Widget answers) => Container(
+  Widget _movedBlock(Palette p, SheetCard c, String name, Widget detail, Widget answers) => Container(
     margin: const EdgeInsets.only(top: 11),
     padding: const EdgeInsets.only(top: 11),
     decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -251,6 +251,7 @@ class ScanCardView extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
           Text(name, style: sheetText(15, weight: FontWeight.w800, color: p.ink)),
           detail,
+          if (c.tryNo != null) Text('Saved as try ${c.tryNo}', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
         ]),
       ),
       answers,
@@ -262,19 +263,25 @@ class ScanCardView extends StatelessWidget {
   Widget _answers(BuildContext context, SheetCard c, {double size = 22}) {
     final p = context.palette;
     final toCheck = c.sheet.toCheck;
-    final (read, total) = answersRead(c);
     final max = c.sheet.grade?.maxScore ?? 0, score = max == 0 ? null : c.sheet.score;
-    final (value, label) = score != null
-        ? ('${fmtNum(score)}/${fmtNum(max)}', 'score')
+    // only blanks that cost points: not an ungraded question's, nor one everyone gets
+    final blank = score == null ? 0 : c.sheet.grade!.questions.where((q) => isBlank(q.response) && q.points < q.maxPoints).length;
+    final (read, total) = answersRead(c);
+    final (value, say, label) = score != null
+        ? ('${fmtNum(score)}/${fmtNum(max)}', '${fmtNum(score)} out of ${fmtNum(max)}', 'score')
         : c.sheet.grade != null && max == 0
-            ? ('$read/$total', 'answers read')
-            : (null, null);
-    return Column(
+            ? ('$read/$total', '$read of $total', 'answers read')
+            : (null, null, null);
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (value != null) Text(value, style: sheetText(size, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
+        if (value != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, semanticsLabel: say, style: sheetText(size, weight: FontWeight.w800, color: p.ink).copyWith(height: 1.1)),
+          ),
         if (label != null) Text(label, style: sheetText(12, color: p.muted)),
-        if (score != null && read < total) Text('${total - read} blank', style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
+        if (blank > 0) Text('$blank blank', style: sheetText(12, weight: FontWeight.w700, color: p.ink)),
         if (toCheck > 0)
           Text(
             '$toCheck to check',
@@ -282,6 +289,8 @@ class ScanCardView extends StatelessWidget {
           ),
       ],
     );
+    // a long score at large text shrinks, so the name keeps its room
+    return ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .35), child: column);
   }
 
   Widget _alreadyScanned(BuildContext context, AlreadyScanned c) {

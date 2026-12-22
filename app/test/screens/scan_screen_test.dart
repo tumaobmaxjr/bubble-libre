@@ -469,6 +469,48 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('blank answers that cost nothing are not counted: an ungraded question, and one everyone gets', (tester) async {
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.setKey(quiz, jsonEncode({
+          'questions': {
+            for (var q = 1; q <= 20; q++) 'q$q': q == 20 ? {'scoring': 'record_only'} : q == 19 ? {'scoring': 'everyone'} : {'answer': 'A'}
+          }
+        })));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list),
+        overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : null})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('18/19'), findsOneWidget);
+    expect(find.text('1 blank'), findsOneWidget); // q18
+    await settle(tester);
+  });
+
+  testWidgets('a long score fits a 320-wide phone at 2x text, and is read as words', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final handle = tester.ensureSemantics();
+    final db = testDb(tester);
+    final (quiz, list) = await seedClassQuiz(tester, db);
+    await tester.runAsync(() => db.setKey(quiz, jsonEncode({'questions': {for (var q = 1; q <= 20; q++) 'q$q': {'answer': 'A', 'points': 6.5}}})));
+    await pumpScreen(tester, db, ScanScreen(quizId: quiz, classListId: list), width: 320,
+        overrides: scanOverrides([() => outcome('004217', {for (var q = 1; q <= 20; q++) 'q$q': q <= 17 ? 'A' : 'B'})]));
+    await tester.tap(find.byTooltip('Take the photo now'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('110.5/130'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('110.5 out of 130')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('Reyes, Ana')).width, greaterThan(70)); // room for the name
+    await settle(tester);
+    handle.dispose();
+  });
+
   testWidgets('a quiz with no points shows the answers read, not a score of 0/0', (tester) async {
     final db = testDb(tester);
     final (quiz, list) = await seedClassQuiz(tester, db);

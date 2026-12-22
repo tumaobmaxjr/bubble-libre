@@ -96,7 +96,7 @@ String joinNames(List<String> names) =>
     names.length == 1 ? names.single : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
 /// 46.0 -> "46", 2.5 -> "2.5"
-String fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+String fmtNum(double v) => (v - v.roundToDouble()).abs() < 1e-9 ? '${v.round()}' : v.toStringAsFixed(1);
 
 /// The student's first name as the cards show it: "Reyes, Ana" and "Ana Reyes" both give "Ana".
 String firstNameOf(String name) {
