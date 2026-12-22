@@ -29,6 +29,10 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 - Item analysis is on Results, under the chart, and on the quiz's page. It has one name everywhere (it was Hard questions), and
   it lists every question, most missed first.
 
+### Fixed
+
+- On a small phone, or with large text, a quiz with several sections no longer runs past the edge of its page.
+
 ## 1.1.0 - 2026-12-17
 
 ### Added

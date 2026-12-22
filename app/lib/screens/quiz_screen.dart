@@ -254,7 +254,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             excludeSemantics: true,
                             child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
                               icon(size: 16, color: p.muted),
-                              Text(text, style: sheetText(14, color: p.muted)),
+                              Flexible(child: Text(text, style: sheetText(14, color: p.muted))), // several sections take two lines
                             ]),
                           ),
                         if (q.retakeLine case final line?)

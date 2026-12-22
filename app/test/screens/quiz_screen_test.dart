@@ -14,6 +14,7 @@ import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/sheet/layout.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
@@ -125,6 +126,22 @@ void main() {
       expect(find.text('30 items'), findsOneWidget);
       expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
     });
+
+    for (final (width, scale) in [(320.0, 1.0), (360.0, 1.0), (360.0, 2.0)]) {
+      testWidgets('a long line of sections wraps inside the margin: $width wide, text x$scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Quiz', [
+          {...abcd, 'count': 20},
+          {'type': 'true_false', 'count': 10},
+          {'type': 'options', 'options': 5, 'multi': true, 'count': 10},
+        ]);
+        await pumpScreen(tester, db, QuizScreen(quizId: id), width: width, height: 900);
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(find.textContaining('20 A to D')).right, lessThanOrEqualTo(width - gutter));
+      });
+    }
 
     testWidgets('the strip counts every class: scanned, left and to check', (tester) async {
       final handle = tester.ensureSemantics();
