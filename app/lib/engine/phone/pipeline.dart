@@ -443,8 +443,7 @@ double _median(List<double> v) {
 
 /// Darkness of the sheet's printed black: median over the 4 markers of the darkest tenth (90th percentile of
 /// [dark]) inside each square. A photocopy or overexposure lightens it ([washedInk]).
-double markerInk(cv.Mat dark, Template t) {
-  const p = pxPerMm;
+double markerInk(cv.Mat dark, Template t, [double p = pxPerMm]) {
   final w = dark.cols, px = floatsOf(dark);
   final inks = <double>[];
   for (final sq in t.markerSquaresMm().values) {
@@ -457,17 +456,17 @@ double markerInk(cv.Mat dark, Template t) {
 }
 
 /// Darkness of each question's printed outlines relative to the sheet's typical outline (~1.0 normal).
-Map<String, double> outlineContrast(cv.Mat dark, Template t, Map<String, (double, double)> shifts) {
-  final r = t.bubbleDiameterMm / 2 * pxPerMm;
-  final big = (r + 0.4 * pxPerMm).ceil();
-  final ring = _offsets(big, (x, y) => (math.sqrt(x * x + y * y) - r).abs() <= 0.25 * pxPerMm);
+Map<String, double> outlineContrast(cv.Mat dark, Template t, Map<String, (double, double)> shifts, [double ppm = pxPerMm]) {
+  final r = t.bubbleDiameterMm / 2 * ppm;
+  final big = (r + 0.4 * ppm).ceil();
+  final ring = _offsets(big, (x, y) => (math.sqrt(x * x + y * y) - r).abs() <= 0.25 * ppm);
   final w = dark.cols, h = dark.rows, px = floatsOf(dark);
   final raw = <String, double>{};
   for (final q in t.questions) {
     final (dx, dy) = shifts[q.id] ?? (0.0, 0.0);
     final vals = <double>[];
     for (final p in q.centers.expand((row) => row)) {
-      final cx = pyRound(p.dx * pxPerMm + dx), cy = pyRound(p.dy * pxPerMm + dy);
+      final cx = pyRound(p.dx * ppm + dx), cy = pyRound(p.dy * ppm + dy);
       if (big <= cx && cx < w - big && big <= cy && cy < h - big) vals.add(_meanAt(px, w, cx, cy, ring));
     }
     raw[q.id] = vals.isEmpty ? 0.0 : _median(vals);

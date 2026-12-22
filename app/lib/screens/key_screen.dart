@@ -21,6 +21,8 @@ import '../widgets/camera_pane.dart';
 import '../widgets/highlight.dart';
 import '../widgets/item_scoring_sheet.dart';
 import '../widgets/save_changes_sheet.dart';
+import '../widgets/set_tabs.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/page.dart';
 import '../widgets/scan_cards.dart' show refusalCopy;
 import 'item_analysis_screen.dart';
@@ -70,7 +72,7 @@ enum KeyStart { choose, typeIn, scan }
 /// The answer key, scanned from a filled sheet or typed in. Nothing is saved until every
 /// scored question has an answer the teacher has seen.
 class KeyScreen extends ConsumerStatefulWidget {
-  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose, this.thenPrint = false});
+  const KeyScreen({super.key, required this.quizId, this.start = KeyStart.choose, this.thenPrint = false, this.scanned, this.set = 'A'});
 
   final int quizId;
   final KeyStart start;
@@ -78,28 +80,60 @@ class KeyScreen extends ConsumerStatefulWidget {
   /// From New quiz: nothing is printed yet, and saving the key prints the sheets.
   final bool thenPrint;
 
+  /// A key sheet the regular scanner read: its letters fill the screen, to check and save.
+  final ScanOutcome? scanned;
+
+  /// The set shown first, and the one [scanned] is for.
+  final String set;
+
   @override
   ConsumerState<KeyScreen> createState() => _KeyScreenState();
 }
 
+/// One set's key as it is on screen; a quiz with one set has one.
+class _Draft {
+  Map<String, Object?>? answers; // null until scanned, typed or loaded; a choose-one item's key letter, not its extras
+  final own = <String, Map<String, dynamic>>{}; // what an item sets apart from its section: points, scoring
+  final toFix = <String>{};
+
+  /// Something is picked: a set only looked at is not a key.
+  bool get begun => answers?.values.any((a) => !_blank(a)) ?? false;
+
+  String? saved; // as last loaded or saved, null for a set with no key
+
+  /// Order and empty entries don't count: an item's points set and put back is no change.
+  String get _now => jsonEncode([answers, {for (final e in own.entries) if (e.value.isNotEmpty) e.key: SplayTreeMap<String, dynamic>.of(e.value)}]);
+
+  void markSaved() => saved = _now;
+
+  /// Leaving now loses something.
+  bool get changed => saved == null ? begun : _now != saved;
+
+  bool get complete => answers != null && !answers!.values.any(_blank);
+}
+
 class _KeyScreenState extends ConsumerState<KeyScreen> {
-  Map<String, Object?>? _answers; // null until scanned, typed or loaded; a choose-one item's key letter, not its extras
-  final _own = <String, Map<String, dynamic>>{}; // what an item sets apart from its section: points, scoring
-  final _toFix = <String>{};
+  final _drafts = {for (final l in AppDb.setLetters) l: _Draft()};
+  late var _letter = widget.set; // the tab
+  _Draft get _draft => _drafts[_letter]!;
+  Map<String, Object?>? get _answers => _draft.answers;
+  Map<String, Map<String, dynamic>> get _own => _draft.own;
+  Set<String> get _toFix => _draft.toFix;
   var _generation = 0; // new text fields after each scan or Type it in
   var _started = false;
 
-  void _loadSaved(Quiz quiz, Template t) {
-    final saved = (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
-    _answers = {};
+  void _loadSaved(_Draft d, String keyJson, Template t) {
+    final saved = (jsonDecode(keyJson) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
+    d.answers = {};
     for (final q in t.questions.where(_scored)) {
       final item = saved[q.id] as Map? ?? const {};
-      _answers![q.id] = _savedAnswer(q, item);
-      _own[q.id] = {
+      d.answers![q.id] = _savedAnswer(q, item);
+      d.own[q.id] = {
         if (item['points'] != null) 'points': item['points'],
         if (q.answerType == 'multi_select' && item['scoring'] != null && item['scoring'] != 'everyone') 'scoring': item['scoring'],
       };
     }
+    d.markSaved();
   }
 
   /// A choose-one item: several picked letters mean any of them is right.
@@ -118,8 +152,8 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   /// The item as the key stores it. No answer: everyone gets the point. Points and rule only when they differ
   /// from the section.
-  Map<String, dynamic> _item(Question q) {
-    final a = _answers![q.id], own = _own[q.id] ?? const {};
+  Map<String, dynamic> _item(_Draft d, Question q) {
+    final a = d.answers![q.id], own = d.own[q.id] ?? const {};
     if (_blank(a)) return {'scoring': 'everyone', if (own['points'] != null) 'points': own['points']};
     return {
       'answer': a,
@@ -166,26 +200,82 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   void _beginTyping(Template t) {
     _generation++;
-    _answers = {for (final q in t.questions.where(_scored)) q.id: null};
+    _draft.answers = {for (final q in t.questions.where(_scored)) q.id: null};
     _toFix.clear();
   }
 
   void _typeIn(Template t) => setState(() => _beginTyping(t));
 
-  /// [explain]: the camera opened by itself, from New quiz, so it says what to scan.
-  Future<void> _scan(Template t, {bool explain = false}) async {
-    final outcome = await Navigator.push<ScanOutcome>(
-        context, MaterialPageRoute(builder: (_) => _KeyCaptureScreen(template: t, explain: explain)));
-    if (outcome == null) return;
+  /// The camera, for the key sheet of any set. With sets it stays open until each one without a key is read.
+  /// [explain]: it opened by itself, from New quiz, so it says what to scan.
+  Future<void> _scan(QuizKeys keys, Template t, {bool explain = false}) async {
+    final db = ref.read(dbProvider);
+    final sheets = await sheetsOf(db, keys.quiz);
+    if (!mounted) return;
+    await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => _KeyCaptureScreen(
+                sheets: sheets,
+                needed: _needsKey(keys),
+                explain: explain,
+                onRead: (outcome, letter) => setState(() {
+                      _letter = letter;
+                      _fill(outcome, t);
+                    }))));
+  }
+
+  /// The sets with no key saved, nor every answer picked here: one letter tapped is not a key yet.
+  Set<String> _needsKey(QuizKeys keys) => {for (final l in keys.letters) if (keys.jsonOf(l) == null && !_drafts[l]!.complete) l};
+
+  /// Goes to a set's tab. The number fields are made again: they keep their own text, which is the other set's.
+  void _openTab(String letter) => setState(() {
+        _letter = letter;
+        _generation++;
+      });
+
+  void _fill(ScanOutcome outcome, Template t) {
     final (:key, :toFix) = keyFromScan(outcome, t);
     final questions = key['questions'] as Map<String, dynamic>;
-    setState(() {
-      _generation++;
-      _answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
-      _toFix
-        ..clear()
-        ..addAll([for (final q in toFix) if (!_blank(_answers![q])) q]); // a blank one is "no answer", not a mark to check
-    });
+    _generation++;
+    _draft.answers = {for (final q in t.questions.where(_scored)) q.id: (questions[q.id] as Map?)?['answer']};
+    _toFix
+      ..clear()
+      ..addAll([for (final q in toFix) if (!_blank(_answers![q])) q]); // a blank one is "no answer", not a mark to check
+  }
+
+  /// Scan key sheet: print one to shade, or scan the one already shaded.
+  Future<void> _scanOrPrint(QuizKeys keys, Template t) async {
+    final many = keys.sets.isNotEmpty;
+    final scan = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        final p = context.palette;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+            Text('Scan a key sheet', style: sheetText(18, weight: FontWeight.w800, color: p.ink)),
+            Text('Print it, shade the right answers, then scan it.${many ? ' One for each set, in any order.' : ''} A normal answer sheet of this quiz works too.', style: sheetText(14, color: p.muted).copyWith(height: 1.4)),
+            const SizedBox(height: 2),
+            OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 54)),
+                onPressed: () => Navigator.pop(context, false),
+                icon: BoardIcons.printer(size: 20),
+                label: Text(many ? 'Print key sheets' : 'Print key sheet')),
+            FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+                onPressed: () => Navigator.pop(context, true),
+                icon: BoardIcons.scan(),
+                label: const Text('Scan key sheet')),
+          ]),
+        );
+      },
+    );
+    if (scan == null || !mounted) return;
+    if (scan) return _scan(keys, t);
+    await printQuiz(ref, ScaffoldMessenger.of(context), keys.quiz, navigator: Navigator.of(context), keySheet: true);
   }
 
   void _set(String qid, Object? answer) => setState(() {
@@ -195,39 +285,45 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       });
 
   /// "Q7 B → C" for one changed answer, "3 answers changed" for more; null when nothing changed from the saved key.
-  String? _changes(Quiz quiz, Template t) {
-    final saved = quiz.keyJson == null ? null : (jsonDecode(quiz.keyJson!) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
+  String? _changes(_Draft d, String? keyJson, Template t) {
+    final saved = keyJson == null ? null : (jsonDecode(keyJson) as Map<String, dynamic>)['questions'] as Map<String, dynamic>;
     String canon(Object? item) => jsonEncode(SplayTreeMap<String, dynamic>.of(((item as Map?) ?? const {}).cast<String, dynamic>()));
     final changed = [
       for (final q in t.questions.where(_scored))
-        if (saved == null || canon(saved[q.id]) != canon(_item(q))) q
+        if (saved == null || canon(saved[q.id]) != canon(_item(d, q))) q
     ];
     if (changed.isEmpty) return null;
     if (saved == null || changed.length > 1) return saved == null ? 'Answer key set' : '${changed.length} answers changed';
     final q = changed.single, was = _savedAnswer(q, saved[q.id] as Map?);
-    if (jsonEncode(was) == jsonEncode(_answers![q.id])) return 'Q${_number(q)} scoring changed';
-    return 'Q${_number(q)} ${_empty(was) ? '—' : _show(was)} → ${_show(_answers![q.id])}';
+    if (jsonEncode(was) == jsonEncode(d.answers![q.id])) return 'Q${_number(q)} scoring changed';
+    return 'Q${_number(q)} ${_empty(was) ? '—' : _show(was)} → ${_show(d.answers![q.id])}';
   }
 
   var _saving = false; // a double tap must not save, print or go back twice
 
-  Future<void> _save(Quiz quiz, Template t, int sheets) async {
+  Future<void> _save(QuizKeys keys, Template t, List<SheetView> sheets) async {
     if (_saving) return;
     _saving = true;
     try {
-      await _saveKey(quiz, t, sheets);
+      await _saveKey(keys, t, sheets);
     } finally {
       _saving = false;
     }
   }
 
-  /// "Q1 and Q5 have no answer…": asked before a key with blank items is saved. True to save.
-  Future<bool> _confirmNoAnswer(List<String> items) async =>
+  /// "Q1 and Q5 have no answer…": asked before a key with blank items is saved. True to save. [blank] holds each set's
+  /// items; with [many] sets the question says whose they are.
+  Future<bool> _confirmNoAnswer(Map<String, List<String>> blank, {required bool many}) async {
+    final items = [for (final MapEntry(:key, :value) in blank.entries) for (final q in value) many ? 'Set $key $q' : q];
+    final counts = many
+        ? joinNames([for (final MapEntry(:key, :value) in blank.entries) 'Set $key has ${plural(value.length, 'question')} with no answer'])
+        : '${items.length} questions have no answer';
+    return
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           content: Text(items.length > 5
-              ? '${items.length} questions have no answer. Everyone gets the point for them.'
+              ? '$counts. Everyone gets the point for them.'
               : '${joinNames(items)} ${items.length == 1 ? 'has' : 'have'} no answer. Everyone gets the point for ${items.length == 1 ? 'it' : 'them'}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
@@ -236,43 +332,68 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         ),
       ) ??
       false;
+  }
 
-  Future<void> _saveKey(Quiz quiz, Template t, int sheets) async {
-    final blank = [for (final q in t.questions.where(_scored)) if (_blank(_answers![q.id])) 'Q${_number(q)}'];
-    if (blank.isNotEmpty && !await _confirmNoAnswer(blank)) return;
+  Future<void> _saveKey(QuizKeys keys, Template t, List<SheetView> sheets) async {
+    final quiz = keys.quiz, many = keys.sets.isNotEmpty;
+    String of(String letter, String s) => many ? 'Set $letter: $s' : s;
+    // every tab is saved; a set nobody began still needs its key
+    final letters = [for (final l in keys.letters) if (_drafts[l]!.answers != null && (!many || _drafts[l]!.begun || keys.jsonOf(l) != null)) l];
+    if (letters.isEmpty && !widget.thenPrint) letters.add(_letter); // nothing picked at all: ask about this tab, as with one set
+    // an unclear mark on another tab: go there, as Save is off while this one has some
+    if (letters.where((l) => _drafts[l]!.toFix.isNotEmpty).firstOrNull case final l?) return _openTab(l);
+    final blank = {
+      for (final l in letters)
+        if (!_drafts[l]!.complete) l: [for (final q in t.questions.where(_scored)) if (_blank(_drafts[l]!.answers![q.id])) 'Q${_number(q)}']
+    };
+    if (blank.isNotEmpty && !await _confirmNoAnswer(blank, many: many)) return;
     if (!mounted) return;
     // A key that changes what scanned sheets scored says so first, as Edit quiz does. With no sheets there is nothing to re-score.
-    final change = sheets > 0 ? _changes(quiz, t) : null;
-    if (change != null &&
+    final rescored = [
+      for (final l in letters)
+        if (_ofSet(sheets, l).length case final n when n > 0)
+          if (_changes(_drafts[l]!, keys.jsonOf(l), t) case final change?) (title: of(l, change), n: n)
+    ];
+    if (rescored.isNotEmpty &&
         !await showSaveChangesSheet(context,
             quizName: quiz.name,
-            sheets: sheets,
+            sheets: rescored.fold(0, (a, r) => a + r.n),
             rows: [
-              (
-                title: change,
-                note: 'This re-scores ${plural(sheets, 'sheet')} and changes ${sheets == 1 ? 'its summary' : 'their summaries'}.',
-                warn: false,
-                icon: BoardIcons.key,
-              )
+              for (final (:title, :n) in rescored)
+                (
+                  title: title,
+                  note: 'This re-scores ${plural(n, 'sheet')} and changes ${n == 1 ? 'its summary' : 'their summaries'}.',
+                  warn: false,
+                  icon: BoardIcons.key,
+                )
             ],
             action: 'Save and re-score')) {
       return;
     }
-    await ref.read(dbProvider).setKey(
-        quiz.id,
-        jsonEncode({
-          'template_id': quiz.id,
-          'questions': {
-            for (final q in t.questions)
-              if (_scored(q))
-                q.id: _item(q)
-              else if (_recordOnly.contains(q.answerType))
-                q.id: {'scoring': 'record_only'},
-          },
-        }));
+    final db = ref.read(dbProvider);
+    await db.transaction(() async {
+      for (final l in letters) {
+        await db.setSetKey(
+            quiz.id,
+            l,
+            jsonEncode({
+              'template_id': quiz.id,
+              'questions': {
+                for (final q in t.questions)
+                  if (_scored(q))
+                    q.id: _item(_drafts[l]!, q)
+                  else if (_recordOnly.contains(q.answerType))
+                    q.id: {'scoring': 'record_only'},
+              },
+            }));
+      }
+    });
+    for (final l in letters) {
+      _drafts[l]!.markSaved();
+    }
     if (!mounted) return;
     if (!widget.thenPrint) {
-      Navigator.maybePop(context);
+      if (Navigator.canPop(context)) Navigator.pop(context);
       return;
     }
     // the key is saved first: a cancelled or failed print keeps it, and the quiz prints later
@@ -280,13 +401,17 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context); // unless the teacher went back meanwhile
   }
 
+  static List<SheetView> _ofSet(List<SheetView> sheets, String letter) => [for (final s in sheets) if ((s.row.setLetter ?? 'A') == letter) s];
+
   var _printing = false; // a double tap must not open the print menu twice
 
   /// A one-page PDF of the key on screen, opened in the system print dialog.
-  Future<void> _print(Quiz quiz, Template t, List<Question> questions, Map<String, Object?> answers) async {
+  Future<void> _print(QuizKeys keys, Template t, List<Question> questions, Map<String, Object?> answers) async {
+    final quiz = keys.quiz, keyJson = keys.jsonOf(_letter);
+    final name = keys.sets.isEmpty ? quiz.name : '${quiz.name} Set $_letter';
     if (_printing) return;
     // Only the saved key is printed: letters changed, scanned or left to fix on screen are not the key yet.
-    if (_toFix.isNotEmpty || _changes(quiz, t) != null) {
+    if (_toFix.isNotEmpty || _changes(_draft, keyJson, t) != null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Save the key first, then print it.')));
       return;
     }
@@ -299,16 +424,16 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
       final paper = await db.getPref('paper') ?? region;
       final classes = [for (final id in await db.classesOf(quiz.id)) (await db.getClassList(id)).name];
       final pdf = await answerKeyPdf(
-        quiz: quiz.name,
+        quiz: name,
         classes: classes.join(', '),
         day: quizDay(quiz) ?? DateTime.now(),
         spread: _spread(questions, answers),
         // the saved key's words: "A or C" where either is right, "A, C" where both are
-        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : keyAnswer(quiz.keyJson, q.id))],
+        lines: [for (final q in questions) (number: _number(q), answer: _empty(answers[q.id]) ? '—' : keyAnswer(keyJson, q.id))],
         paper: paper,
       );
       failure = 'Could not open printing. Try again.';
-      await ref.read(printPdfProvider)(pdf, '${quiz.name} answer key'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+      await ref.read(printPdfProvider)(pdf, '$name answer key'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(failure)));
     } finally {
@@ -318,38 +443,67 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Live(
+    return LeaveGuard(
+      changed: () => _drafts.values.any((d) => d.changed),
+      lost: 'Your answers will be lost.',
+      child: Live(
       load: (db) async {
         final quiz = (await db.getQuiz(widget.quizId))!;
-        return (quiz, await sheetViews(db, quiz));
+        return (await keysOf(db, quiz), await sheetViews(db, quiz));
       },
-      builder: (context, (Quiz, List<SheetView>) data) {
-        final (quiz, sheets) = data;
-        final t = templateOf(quiz);
-        if (_answers == null && quiz.keyJson != null) _loadSaved(quiz, t);
+      builder: (context, (QuizKeys, List<SheetView>) data) {
+        final (keys, allSheets) = data;
+        final quiz = keys.quiz, t = templateOf(quiz);
+        if (!keys.letters.contains(_letter)) {
+          _letter = 'A'; // its set was removed meanwhile
+          _generation++;
+        }
+        for (final l in keys.letters) {
+          if (keys.jsonOf(l) case final saved? when _drafts[l]!.answers == null) _loadSaved(_drafts[l]!, saved, t);
+        }
+        final sheets = _ofSet(allSheets, _letter), keyJson = keys.jsonOf(_letter);
+        if (widget.scanned case final scanned? when !_started) {
+          _started = true;
+          _fill(scanned, t); // over the saved key, whose points and ways to score stay
+        }
         if (_answers == null && !_started) {
           _started = true;
           if (widget.start == KeyStart.typeIn) _beginTyping(t);
-          if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(t, explain: true));
+          if (widget.start == KeyStart.scan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(keys, t, explain: true));
         }
+        if (_answers == null && widget.start == KeyStart.typeIn) _beginTyping(t); // the next tab, when typing them in
+        final needsKey = _needsKey(keys);
+        final tabs = keys.sets.isEmpty
+            ? null
+            : SetTabs(
+                letters: keys.letters,
+                selected: _letter,
+                needsKey: needsKey,
+                onChanged: _openTab);
         final answers = _answers;
         final canScan = ScanScreen.open == 0; // as Rescan: two never open the camera
         if (answers == null) {
           return TitledPage(
             title: 'Answer key',
             subtitle: quiz.name,
-            body: EmptyNote(canScan
-                ? 'Fill in one sheet with the right answers and scan it, or type the answers in.'
-                : 'Type the answers in. To scan them from a sheet, close the scanner first.'),
+            subtitleWidget: tabs == null ? null : const _NeedsKeyLine(),
+            body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (tabs != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: tabs),
+              Expanded(
+                child: EmptyNote(canScan
+                    ? 'Scan a key sheet with the right answers shaded, or type the answers in.'
+                    : 'Type the answers in. To scan them from a sheet, close the scanner first.'),
+              ),
+            ]),
             bottom: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
                 if (canScan) FilledButton.icon(
-                    onPressed: () => _scan(t),
+                    onPressed: () => _scanOrPrint(keys, t),
                     icon: BoardIcons.scan(),
-                    label: const Text('Scan the answer sheet')),
+                    label: const Text('Scan key sheet')),
                 OutlinedButton.icon(
                     onPressed: () => _typeIn(t),
                     icon: const Icon(Icons.keyboard_outlined),
@@ -375,20 +529,24 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
               const Eyebrow('Answer key', padding: EdgeInsets.zero),
               Text(quiz.name,
                   style: pageTitle(p.ink)),
-              if (widget.thenPrint) Text('Set the key, then print the sheets.', style: sheetText(14, color: p.muted)),
+              if (tabs != null && needsKey.isNotEmpty)
+                const _NeedsKeyLine()
+              else if (widget.thenPrint)
+                Text('Set the key, then print the sheets.', style: sheetText(14, color: p.muted)),
               if (_toFix.isNotEmpty || blank > 0)
                 Text([if (_toFix.isNotEmpty) '${_toFix.length} to fix', if (blank > 0) '$blank with no answer'].join(' · '),
                     style: sheetText(13, color: p.muted)),
             ]),
           ),
+          if (tabs != null) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: tabs),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: _Strip(answersSet: '$set / ${questions.length}', spread: _spread(questions, answers), rescores: sheets.isEmpty ? null : sheets.length),
           ),
           if (sheets.isNotEmpty)
             NoteBox(
-              'Changing a letter re-scores the ${plural(sheets.length, 'sheet')} already scanned.'
-              '${hard.isEmpty ? '' : ' Yellow rows were the hardest for ${classes == 1 ? 'this class' : 'these classes'}.'}',
+              'Changing a letter re-scores the ${plural(sheets.length, tabs == null ? 'sheet' : 'Set $_letter sheet')} already scanned.'
+              '${hard.isEmpty ? '' : ' Yellow rows were missed most by ${classes == 1 ? 'this class' : 'these classes'}.'}',
               margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
           Padding(
@@ -402,12 +560,12 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
         return Scaffold(
           appBar: AppBar(actions: [
             // only a saved key can be printed
-            if (quiz.keyJson != null)
+            if (keyJson != null)
               IconButton(
                 tooltip: 'Print answer key',
                 icon: BoardIcons.printer(size: 18),
                 style: IconButton.styleFrom(side: BorderSide(color: p.outline), minimumSize: const Size(44, 44), tapTargetSize: MaterialTapTargetSize.padded),
-                onPressed: () => _print(quiz, t, questions, answers),
+                onPressed: () => _print(keys, t, questions, answers),
               ),
             const SizedBox(width: 8),
             if (finished.isNotEmpty)
@@ -416,8 +574,8 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                 onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId))),
-                child: const Text('Hard items'),
+                        builder: (_) => ItemAnalysisScreen(quizId: quiz.id, classListId: (latestSheet(finished) ?? finished.first.row).classListId, set: tabs == null ? null : _letter))),
+                child: const Text('Item analysis'),
               ),
             const SizedBox(width: 12),
           ]),
@@ -443,19 +601,19 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-                        onPressed: () => _scan(t),
+                        onPressed: () => _scanOrPrint(keys, t),
                         child: const Text('Scan key sheet'),
                       ),
                     ),
                   Expanded(
                     child: widget.thenPrint
                         ? FilledButton.icon(
-                            onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
+                            onPressed: _toFix.isEmpty ? () => _save(keys, t, allSheets) : null,
                             icon: BoardIcons.printer(size: 20),
                             label: const Text('Save and print', textAlign: TextAlign.center),
                           )
                         : FilledButton(
-                            onPressed: _toFix.isEmpty ? () => _save(quiz, t, sheets.length) : null,
+                            onPressed: _toFix.isEmpty ? () => _save(keys, t, allSheets) : null,
                             child: const Text('Save key'),
                           ),
                   ),
@@ -465,6 +623,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
           ),
         );
       },
+      ),
     );
   }
 
@@ -485,7 +644,7 @@ class _KeyScreenState extends ConsumerState<KeyScreen> {
     final input = letters
         ? Semantics(
             container: true,
-            label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the hardest questions'}',
+            label: 'Correct answer for question ${_number(q)}${hard == null ? '' : ', one of the most missed questions'}',
             child: Wrap(spacing: 2, runSpacing: 2, children: [
               for (final label in q.colLabels)
                 _LetterPill(
@@ -754,8 +913,14 @@ class _PointsChip extends StatelessWidget {
 
 /// Takes one photo of the filled answer sheet and returns what the engine read.
 class _KeyCaptureScreen extends ConsumerStatefulWidget {
-  const _KeyCaptureScreen({required this.template, this.explain = false});
-  final Template template;
+  const _KeyCaptureScreen({required this.sheets, required this.needed, required this.onRead, this.explain = false});
+
+  /// The quiz's sheet, or each set's with its letter.
+  final List<(Template, String?)> sheets;
+
+  /// The sets with no key yet: the camera stays until they are read.
+  final Set<String> needed;
+  final void Function(ScanOutcome outcome, String letter) onRead;
   final bool explain;
 
   @override
@@ -772,6 +937,10 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   /// The card that says what to scan, until the first photo. The pane hides it while the camera is off, and it is back
   /// when Allow camera or Try again opens the camera.
   late var _explain = widget.explain;
+  late final _left = {...widget.needed};
+  String? _read; // the set read last, while others are left
+
+  Map<int, Template> get _templates => {for (final (t, _) in widget.sheets) t.id: t};
 
   @override
   void dispose() {
@@ -792,13 +961,13 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
     final f = _source = ref.read(captureProvider)();
     // auto-capture once: a read key closes this screen, a refused photo re-arms the camera
     f.then((s) {
-      s.multiUpIds = multiUpIdsOf([widget.template]);
-      s.templates = {widget.template.id: widget.template};
+      s.multiUpIds = multiUpIdsOf(_templates.values);
+      s.templates = _templates;
     }, onError: (_) {});
     f.then((s) => autoScan(s, active: () => mounted && identical(f, _source), busy: () => _busy || _picking, scan: _shoot), onError: (_) {}); // the pane shows why
   }
 
-  /// Reads [photo] and returns the key to the key screen; false, with the reason on the banner, if refused.
+  /// Reads [photo] and gives the key to the key screen, then closes unless a set is left; false, with the reason on the banner, if refused.
   Future<bool> _shoot(Future<Uint8List> photo, {BoxFit fit = BoxFit.cover}) async {
     var read = false;
     setState(() {
@@ -814,13 +983,26 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
           _frozenFit = fit;
         });
       }
-      final outcome = await ref.read(engineProvider).scan(bytes, {widget.template.id: widget.template});
-      read = true; // the frozen key stays on screen while the route closes
-      if (mounted) Navigator.pop(context, outcome);
+      final outcome = await ref.read(engineProvider).scan(bytes, _templates);
+      if (!mounted) return true;
+      final letter = widget.sheets.firstWhere((s) => s.$1.id == outcome.templateId).$2 ?? 'A';
+      // the camera stays on between sets: a student's sheet that comes into view must not replace a key already there
+      if (_left.isNotEmpty && !_left.contains(letter) && !outcome.keySheet) {
+        _banner = 'Set $letter has its key already. Now scan Set ${_left.first}.';
+        return true;
+      }
+      widget.onRead(outcome, letter);
+      _left.remove(letter);
+      if (_left.isEmpty) {
+        read = true; // the frozen key stays on screen while the route closes
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context); // not when the teacher went back meanwhile
+      } else {
+        _read = letter;
+      }
       return true;
     } on QuizNotOnPhone {
       // only this quiz's template was given, so the markers name another quiz
-      _banner = "This isn't this quiz's sheet. Scan the answer sheet printed for this quiz.";
+      _banner = "This isn't this quiz's sheet. Scan the key sheet or an answer sheet printed for this quiz.";
     } on UncutSheet catch (e) {
       _banner = '${e.message}. Show one sheet at a time.';
     } on ScanFailure catch (e) {
@@ -844,7 +1026,7 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
   Widget build(BuildContext context) => Scaffold(
       body: CameraPane(
           source: _source,
-          guide: widget.template,
+          guide: widget.sheets.first.$1,
           onShutter: _shutter,
           onPickPhoto: _pickPhoto,
           frozen: _frozen,
@@ -852,7 +1034,11 @@ class _KeyCaptureScreenState extends ConsumerState<_KeyCaptureScreen> {
           onRetry: () => setState(_open),
           busy: _busy || _picking,
           banner: _banner,
-          card: _explain ? const _ScanKeyCard() : null));
+          card: _explain
+              ? const _ScanKeyCard()
+              : _read != null && _left.isNotEmpty && _banner == null
+                  ? _NextSetCard(read: _read!, left: _left)
+                  : null));
 
   /// The shutter disarms the gate for this sheet; a refused shot re-arms it, so the retake is automatic too.
   Future<void> _shutter() async {
@@ -907,4 +1093,41 @@ class _ScanKeyCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// "Set A read. Now scan Set B": on the key camera while a set still needs its key. The teacher can go back at any time.
+class _NextSetCard extends StatelessWidget {
+  const _NextSetCard({required this.read, required this.left});
+  final String read;
+  final Set<String> left;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.light;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: p.paper, borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Set $read read', style: sheetText(14, weight: FontWeight.w700, color: p.muted)),
+          Text('Now scan Set ${left.first}', style: sheetText(17, weight: FontWeight.w800, color: p.ink)),
+          if (left.length > 1) Text('Any set, in any order.', style: sheetText(14, color: p.muted).copyWith(height: 1.4)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// "* needs a key", for the tabs' asterisks.
+class _NeedsKeyLine extends StatelessWidget {
+  const _NeedsKeyLine();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Text.rich(TextSpan(children: [
+          TextSpan(text: '* ', style: sheetText(15, weight: FontWeight.w800, color: context.palette.red)),
+          TextSpan(text: 'needs a key', style: sheetText(14, color: context.palette.muted)),
+        ])),
+      );
 }

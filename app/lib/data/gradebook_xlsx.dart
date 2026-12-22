@@ -43,7 +43,7 @@ List<List<Object?>> _info(ClassGradebook b) {
   final mark = b.columns.map((c) => c.passPercent).toSet();
   return [
     row('Quiz date', (c) => text(c.date == null ? null : _day(c.date!))),
-    row('Out of', (c) => c.outOf ?? text('No key yet'), percents: false),
+    row('Out of', (c) => c.outOf ?? text(c.status == 'No key yet' ? c.status : 'By set'), percents: false),
     row('Pass mark', (c) => XCell(c.passPercent, xPercent), average: mark.length == 1 ? XCell(mark.single, xPercent) : text(b.averageMark)),
     if (b.columns.any((c) => c.retakeRule != null))
       row('Retake', (c) => text(switch (c.retakeRule) { 'highest' => 'Highest try', 'latest' => 'Latest try', _ => null })),

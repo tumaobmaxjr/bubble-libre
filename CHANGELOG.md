@@ -3,6 +3,40 @@
 What changed in BubbleLibre, for the teachers who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+## 1.2.0 - 2026-12-22
+
+Update every phone you use. A backup made in 1.2.0 can't be restored in 1.1.0.
+
+### Added
+
+- Sets, for different test papers side by side: choose up to four on New quiz or Edit quiz. Each set prints its own sheet,
+  "SET A" or "SET B", and has its own answer key. Scan them all mixed: the app knows the set, and students shade nothing extra.
+- Results shows each sheet's set, and Item analysis looks at each set by itself. A set with no key yet has a red asterisk.
+- A key sheet you can print: in Answer key, tap Scan key sheet, then Print key sheet. Shade the right answers and scan it.
+  It needs no name or Student ID, and one is enough for all the classes.
+- If you scan a key sheet among the students' sheets, the app says so and saves nothing. You can use it as the answer key.
+- Print the item analysis: every question, how many got it right, and the wrong answer most chose.
+- Going back from New quiz, Edit quiz or the answer key asks first when you have changes that are not saved.
+- The preview says which paper the sheet is for, A4 or Letter, and has a tab for each set.
+- Choose A4 or Letter on New quiz or Edit quiz. The next new quiz starts with the last paper you picked. Once a quiz is printed
+  or scanned, its paper stays.
+
+### Changed
+
+- New quiz and Edit quiz are simpler: paper size, sets and sheets per page are together under Paper. Paper size in Settings is now
+  for student summaries, printed answer keys and item analysis.
+- A quiz with no answer key asks for the key first. You can still scan from a class's row; the scores show once the key is set.
+- After each scan, the scanner shows the student's score instead of how many answers it read, and says how many are blank.
+- Support BubbleLibre is easier to find: a heart at the top of Quizzes, and the first row of Settings.
+- Item analysis is on Results, under the chart, and on the quiz's page. It has one name everywhere (it was Hard questions), and
+  it lists every question, most missed first.
+
+### Fixed
+
+- On a small phone, or with large text, a quiz with several sections no longer runs past the edge of its page.
+
 ## 1.1.0 - 2026-12-17
 
 ### Added

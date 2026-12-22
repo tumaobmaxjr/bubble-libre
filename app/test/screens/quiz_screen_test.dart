@@ -14,6 +14,7 @@ import 'package:bubblelibre/screens/quizzes_screen.dart';
 import 'package:bubblelibre/screens/results_screen.dart';
 import 'package:bubblelibre/screens/scan_screen.dart';
 import 'package:bubblelibre/sheet/layout.dart';
+import 'package:bubblelibre/theme.dart';
 import 'package:bubblelibre/widgets/delete_quiz_sheet.dart';
 import 'package:bubblelibre/widgets/quiz_options_sheet.dart';
 import 'package:bubblelibre/widgets/sheet_preview.dart';
@@ -126,6 +127,22 @@ void main() {
       expect(find.text('10 True / False + 20 A to D'), findsOneWidget);
     });
 
+    for (final (width, scale) in [(320.0, 1.0), (360.0, 1.0), (360.0, 2.0)]) {
+      testWidgets('a long line of sections wraps inside the margin: $width wide, text x$scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final db = testDb(tester);
+        final id = await seedQuiz(tester, db, 'Quiz', [
+          {...abcd, 'count': 20},
+          {'type': 'true_false', 'count': 10},
+          {'type': 'options', 'options': 5, 'multi': true, 'count': 10},
+        ]);
+        await pumpScreen(tester, db, QuizScreen(quizId: id), width: width, height: 900);
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(find.textContaining('20 A to D')).right, lessThanOrEqualTo(width - gutter));
+      });
+    }
+
     testWidgets('the strip counts every class: scanned, left and to check', (tester) async {
       final handle = tester.ensureSemantics();
       final db = testDb(tester);
@@ -201,30 +218,28 @@ void main() {
     });
   });
 
-  group('hardest question', () {
+  group('item analysis', () {
     testWidgets('is hidden until a sheet has a final score', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': []}, flagged: 1);
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.textContaining('Hardest'), findsNothing);
+      expect(find.text('Item analysis'), findsNothing);
     });
 
     testWidgets('names a question most missed, and opens item analysis for the class', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [6, 6, 6]}); // q7 to q20 all missed; q7 comes first
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Hardest: Q7'), findsOneWidget);
-      expect(find.text('0 of 3 right'), findsOneWidget);
-      await _tap(tester, 'Hardest: Q7');
+      expect(find.text('Most missed: Q7, 0 of 3 right'), findsOneWidget);
+      await _tap(tester, 'Item analysis');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
 
-    testWidgets('a question only one missed is still the hardest', (tester) async {
+    testWidgets('a question only one missed is still the most missed', (tester) async {
       final db = testDb(tester);
       final id = await statsQuiz(tester, db, {'A': [20, 20, 19]});
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000);
-      expect(find.text('Hardest: Q20'), findsOneWidget);
-      expect(find.text('2 of 3 right'), findsOneWidget);
+      expect(find.text('Most missed: Q20, 2 of 3 right'), findsOneWidget);
     });
 
     testWidgets('says when no question was missed', (tester) async {
@@ -244,7 +259,7 @@ void main() {
       });
       await pumpScreen(tester, db, QuizScreen(quizId: id), height: 1000, overrides: scanOverrides([]));
       expect(scan('Next'), findsOneWidget);
-      await _tap(tester, 'Hardest: Q7');
+      await _tap(tester, 'Item analysis');
       expect(tester.widget<ItemAnalysisScreen>(find.byType(ItemAnalysisScreen)).classListId, 1);
     });
   });
@@ -398,6 +413,7 @@ void main() {
       final id = await seedQuiz(tester, db, 'Quiz', [{...abcd, 'count': 5}]);
       await pumpScreen(tester, db, QuizScreen(quizId: id), overrides: scanOverrides([]));
       expect(nextLabel(tester), 'Answer key');
+      expect(find.byTooltip('Scan'), findsNothing); // one thing to do next
 
       await tester.runAsync(() => db.setKey(id, '{"questions": {}}'));
       await settle(tester);
@@ -894,7 +910,7 @@ void main() {
       await pumpScreen(tester, db, QuizScreen(quizId: id!), height: 1000);
       expect(tester.takeException(), isNull);
       expect(find.text('Survey'), findsOneWidget);
-      expect(find.textContaining('Hardest'), findsNothing);
+      expect(find.text('Item analysis'), findsNothing);
       await _options(tester);
       await _tap(tester, 'Delete quiz');
       expect(find.byType(DeleteQuizSheet), findsOneWidget);

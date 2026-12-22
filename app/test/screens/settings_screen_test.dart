@@ -58,7 +58,7 @@ void main() {
 
   testWidgets('the Privacy row says what the switch does, as on the board', (tester) async {
     await pumpScreen(tester, testDb(tester), const SettingsScreen(), height: 2000);
-    expect(find.text('Off: scores show only when you open a student'), findsOneWidget);
+    expect(find.text('Off: scores show only after a scan and when you open a student'), findsOneWidget);
   });
 
   late Directory tmp;
@@ -144,7 +144,7 @@ void main() {
       'Works offline. Copies go only to the folders you pick.',
       'Exports show names and IDs. Staff only.',
       'MORE WAYS',
-      'HELP AND SUPPORT',
+      'HELP',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -152,7 +152,7 @@ void main() {
     for (final said in [
       'Beep, a short tone confirms a saved sheet',
       'Vibrate, useful in a noisy classroom',
-      'Paper size, used for answer sheets and student summaries',
+      'Paper size, used for student summaries, printed answer keys and item analysis',
       'The app works with no signal. Your data is copied only to the folders you pick.',
       'Exports include full student names and IDs. Share them only with school staff.',
     ]) {
@@ -837,6 +837,9 @@ void main() {
     // Everything v2 did not have yet, as a real file of that age.
     await tamper(tester, backup, [
       for (final t in AppDb.triggers) 'DROP TRIGGER ${RegExp(r'EXISTS (\w+)').firstMatch(t)!.group(1)}', // v9's, which name the columns below
+      'DROP TABLE quiz_sets',
+      'ALTER TABLE sheets DROP COLUMN set_letter',
+      'ALTER TABLE quizzes DROP COLUMN key_sheet_at',
       'ALTER TABLE quizzes DROP COLUMN changed_at',
       'ALTER TABLE class_lists DROP COLUMN changed_at',
       'DROP TABLE student_marks',

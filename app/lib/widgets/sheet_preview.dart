@@ -5,28 +5,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_state.dart';
-import '../sheet/pdf.dart' show SheetInfo, sheetPdf;
+import '../sheet/pdf.dart' show SheetInfo, sheetsPdf;
 import '../sheet/template.dart';
 import '../theme.dart';
 import 'zoom_screen.dart';
 
-/// The page that will print: page 1 of the bytes [sheetPdf] makes, the same call printing uses.
+/// The page that will print: page 1 of the bytes [sheetsPdf] makes, the same call printing uses.
 /// [specKey] names the sheet (anything that changes it changes the key); [template] is only called when a render starts,
 /// and may return null when the sheet cannot be printed yet: what is shown stays as it is.
 /// Changes render after a short pause; the last image stays up meanwhile. A tap opens it full screen.
 class SheetPreview extends ConsumerStatefulWidget {
-  const SheetPreview({super.key, required this.specKey, required this.template, this.info = const SheetInfo()});
+  const SheetPreview({super.key, required this.specKey, required this.template, this.info = const SheetInfo(), this.set});
 
   final String specKey;
   final Template? Function() template;
   final SheetInfo info;
 
+  /// The set shown, on a quiz with more than one.
+  final String? set;
+
   @override
   ConsumerState<SheetPreview> createState() => _SheetPreviewState();
 }
 
-/// A rendered page 1, the PDF it came from, its sheets per page and its shape.
-typedef _Page = ({Uint8List png, Uint8List pdf, int perPage, double aspect});
+/// A rendered page 1, the PDF it came from, its sheets per page, its shape and its paper's name.
+typedef _Page = ({Uint8List png, Uint8List pdf, int perPage, double aspect, String paper});
 
 /// Rendered pages by what they show, newest last, so a rebuild or a step back does not render again.
 final _cache = <String, _Page>{}; // a map literal keeps insertion order
@@ -80,11 +83,11 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
     try {
       final t = widget.template();
       if (t == null) return;
-      final pdf = await sheetPdf(t, info: widget.info);
+      final pdf = await sheetsPdf([(t, widget.set)], info: widget.info);
       final png = await ref.read(sheetRasterProvider)(pdf);
       // 2 per page prints on a whole A4; 1 per page on the template's own paper (A4 or Letter)
       final aspect = t.perPage > 1 ? 210 / 297 : t.widthMm / t.heightMm;
-      final page = _cache[key] = (png: png, pdf: pdf, perPage: t.perPage, aspect: aspect);
+      final page = _cache[key] = (png: png, pdf: pdf, perPage: t.perPage, aspect: aspect, paper: t.perPage > 1 || t.widthMm < 213 ? 'A4' : 'Letter');
       if (_cache.length > 8) _cache.remove(_cache.keys.first);
       if (mounted && seq == _seq) _show(page);
     } catch (_) {
@@ -129,7 +132,7 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
     final two = (page?.perPage ?? 1) > 1;
     final open = page == null || _failed ? null : () => _enlarge(page);
     return Semantics(
-      label: two ? 'Preview of the sheet, ${page!.perPage} sheets per A4 page, cut in half' : 'Preview of the sheet',
+      label: two ? 'Preview of the sheet, ${page!.perPage} sheets per A4 page, cut in half' : page == null ? 'Preview of the sheet' : 'Preview of the sheet, ${page.paper} paper',
       hint: open == null ? null : 'Opens it full screen',
       image: true,
       button: open != null,
@@ -151,7 +154,7 @@ class _SheetPreviewState extends ConsumerState<SheetPreview> {
                   )
                 : Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
                     _paper(context, page?.png, page?.aspect ?? 210 / 297), // A4 until the first page arrives
-                    Text('Tap to zoom in', style: sheetText(13, weight: FontWeight.w700, color: open == null ? Colors.transparent : p.ink)),
+                    Text(page == null ? 'Tap to zoom in' : '${page.paper} · Tap to zoom in', style: sheetText(13, weight: FontWeight.w700, color: open == null ? Colors.transparent : p.ink)),
                   ]),
           ),
         ),

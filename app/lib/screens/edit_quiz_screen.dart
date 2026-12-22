@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +13,7 @@ import '../widgets/board_icons.dart';
 import '../widgets/page.dart';
 import '../widgets/item_scoring_sheet.dart' show pointsText;
 import '../widgets/quiz_form.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/save_changes_sheet.dart';
 import 'key_screen.dart';
 import 'quiz_screen.dart';
@@ -18,7 +21,7 @@ import 'quiz_screen.dart';
 const _recordOnly = {'code', 'matrix', 'ordinal_scale'}; // no answer to set
 
 // each class with the digits of its longest ID
-typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned, Quiz? original});
+typedef _Loaded = ({Quiz quiz, List<SheetRow> sheets, List<(ClassList, int)> lists, List<int> assigned, Quiz? original, QuizKeys keys});
 
 /// Changes a quiz. Nothing is written until Save changes, which pops true.
 class EditQuizScreen extends ConsumerStatefulWidget {
@@ -33,8 +36,9 @@ class EditQuizScreen extends ConsumerStatefulWidget {
 class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
-  late int _startDigits, _startPerPage;
-  late String _startNote;
+  late int _startDigits, _startPerPage, _startSets;
+  late String _startPaper;
+  late String _startNote, _opened; // [_filled] as it opened
   late Set<int> _startClasses;
   String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
   var _busy = false;
@@ -57,13 +61,19 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       classIds: d.assigned.toSet(),
       date: d.quiz.quizDate,
     );
+    values.sets = _startSets = d.keys.letters.length;
+    values.fewestSets = [for (final s in d.sheets) AppDb.setLetters.indexOf(s.setLetter ?? 'A') + 1].fold(1, max);
     _startDigits = values.digits;
     _startPerPage = values.perPage;
+    _startPaper = values.paper;
     _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
     _rule = d.quiz.retakeRule;
+    _opened = _filled(values);
     return values;
   }
+
+  String _filled(QuizFormValues v) => '${v.filled}$_rule';
 
   static double _pointsOf(Map<String, dynamic> section) => (section['points'] as num?)?.toDouble() ?? 1;
 
@@ -81,8 +91,10 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final locked = AppDb.isLocked(quiz, scanned: n > 0);
       final newQuestions = !sameLayout(v.sections, _startSections);
       final scoring = !newQuestions && !sameSections(v.sections, _startSections); // points or how to score only: a re-score
-      final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage;
+      final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage || v.paper != _startPaper;
       final copy = changed && locked;
+      final keys = await keysOf(db, quiz);
+      final gone = [for (final l in keys.letters.skip(v.sets)) l];
       final lists = await db.allClassLists();
       if (!mounted) return;
       String names(Set<int> ids) {
@@ -108,7 +120,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             warn: false,
             icon: BoardIcons.bars,
           ),
-        if (newQuestions && (copy || quiz.keyJson != null))
+        if (newQuestions && (copy || !keys.none))
           (
             title: _startSections.length == 1 &&
                     v.sections.length == 1 &&
@@ -126,12 +138,34 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             warn: true,
             icon: BoardIcons.warning,
           ),
+        if (v.paper != _startPaper) // locked here only when a key sheet was printed with this page open
+          (
+            title: 'Paper ${paperName({'paper': _startPaper})} → ${paperName(v.base)}',
+            note: locked ? 'Printed sheets won\'t match. This saves as a new copy.' : 'The sheet is laid out again.',
+            warn: locked,
+            icon: locked ? BoardIcons.warning : BoardIcons.list,
+          ),
         if (v.perPage != _startPerPage)
           (
             title: 'Sheets per page $_startPerPage → ${v.perPage}',
             note: locked ? 'Printed sheets won\'t match. This saves as a new copy.' : 'The sheet is laid out again.',
             warn: locked,
             icon: locked ? BoardIcons.warning : BoardIcons.list,
+          ),
+        // sets come and go without a new copy: what was printed is Set A, and a set with sheets stays
+        if (!copy && v.sets > _startSets && locked)
+          (
+            title: 'Sets $_startSets → ${v.sets}',
+            note: '${_startSets == 1 ? 'The sheets already printed are Set A. ' : ''}Print the new sets before the quiz.',
+            warn: false,
+            icon: BoardIcons.list,
+          ),
+        if (!copy && gone.isNotEmpty && (locked || gone.any((l) => keys.jsonOf(l) != null)))
+          (
+            title: 'Remove ${joinNames([for (final l in gone) 'Set $l'])}',
+            note: '${gone.length == 1 ? 'Its answer key goes' : 'Their answer keys go'} too.${locked ? ' ${gone.length == 1 ? 'Its' : 'Their'} printed sheets can no longer be scanned.' : ''}',
+            warn: true,
+            icon: BoardIcons.warning,
           ),
         if (v.classIds.length != _startClasses.length || !v.classIds.containsAll(_startClasses))
           (
@@ -153,20 +187,19 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       }
       if (copy) {
         if (quiz.retakeOf == null) await _writeRule(db, quiz.id); // the original keeps the rule change; the copy starts without one
-        await _saveCopy(v);
+        await _saveCopy(v, keepKeys: !newQuestions);
         return;
       }
       await db.transaction(() async {
         if (changed) {
-          await updateQuizSpec(db, quiz.id, v.spec);
-          // Only the ID columns moved: the same questions, so the key still fits them.
-          if (!newQuestions && quiz.keyJson != null) await db.setKey(quiz.id, quiz.keyJson!);
+          await (newQuestions ? updateQuizSpec(db, quiz.id, v.spec) : updateQuizSpecKeepingKeys(db, quiz.id, v.spec));
         } else {
           if (scoring) await db.setSections(quiz.id, v.sections);
           if (v.trimmedName != quiz.name || v.instructions.text.trim() != _startNote) {
             await db.renameQuiz(quiz.id, v.trimmedName, instructions: v.instructions.text.trim()); // a note is not layout
           }
         }
+        await db.setSetCount(quiz.id, v.sets);
         await _writeOther(db, quiz.id, v);
         if (quiz.retakeOf == null) await _writeRule(db, quiz.id);
       });
@@ -179,12 +212,14 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   }
 
   /// The sheets out there stay readable: the original is left as it is, and a new layout gets a new id.
-  Future<void> _saveCopy(QuizFormValues v) async {
+  Future<void> _saveCopy(QuizFormValues v, {required bool keepKeys}) async {
     final db = ref.read(dbProvider);
     final copy = await db.transaction(() async {
       final name = '${v.trimmedName} (copy)';
       final id = await db.duplicateQuiz(widget.quizId, name: name);
-      await updateQuizSpec(db, id, {...v.spec, 'name': name});
+      final spec = {...v.spec, 'name': name};
+      await (keepKeys ? updateQuizSpecKeepingKeys(db, id, spec) : updateQuizSpec(db, id, spec));
+      await db.setSetCount(id, v.sets);
       await _writeOther(db, id, v);
       return id;
     });
@@ -202,12 +237,13 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     if (_rule != (await db.getQuiz(id))?.retakeRule) await db.setRetakeRule(id, _rule);
   }
 
-  Widget _keyRow(Quiz quiz, Template t) {
+  Widget _keyRow(QuizKeys keys, Template t) {
+    final quiz = keys.quiz;
     final questions = t.questions.where((q) => !_recordOnly.contains(q.answerType));
     final set = questions.where((q) => keyAnswer(quiz.keyJson, q.id).isNotEmpty).length;
     return BoxRow(
       title: 'Answer key',
-      subtitle: '$set of ${questions.length} set',
+      subtitle: keys.sets.isEmpty ? '$set of ${questions.length} set' : setKeysLine(keys),
       action: 'Edit key',
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeyScreen(quizId: quiz.id))),
     );
@@ -277,6 +313,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           lists: [for (final c in await db.allClassLists()) (c, longestId(students, c.id))],
           assigned: await db.classesOf(quiz.id),
           original: quiz.retakeOf == null ? null : await db.getQuiz(quiz.retakeOf!),
+          keys: await keysOf(db, quiz),
         );
       },
       builder: (context, d) {
@@ -284,10 +321,13 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
         final v = _values ??= _start(d);
         final n = d.sheets.length;
         final locked = AppDb.isLocked(d.quiz, scanned: n > 0);
-        return ListenableBuilder(
+        return LeaveGuard(
+          changed: () => !_busy && _filled(v) != _opened,
+          lost: 'Your changes will be lost.',
+          child: ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
+            final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage || v.paper != _startPaper;
             final classes = [
               for (final (c, longest) in d.lists)
                 () {
@@ -314,7 +354,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   : Text(n == 1 ? 'Saving re-scores 1 sheet and refreshes its student summary' : 'Saving re-scores $n sheets and refreshes their student summaries',
                       style: sheetText(13, weight: FontWeight.w500, color: p.muted)),
               secondary: 'Cancel',
-              onSecondary: () => Navigator.pop(context),
+              onSecondary: () => Navigator.maybePop(context),
               primary: 'Save changes',
               onPrimary: v.noteChecking ? null : () => _save(v), // busy: the note is not checked yet
               problems: v.problems(count: changed ? v.error : null, classes: ids?.blocks ?? false),
@@ -340,7 +380,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
                   digitsLocked: locked,
                   keepsPrint: keepsPrint,
                   perPageLocked: locked,
-                  answerKey: _keyRow(d.quiz, templateOf(d.quiz)),
+                  answerKey: _keyRow(d.keys, templateOf(d.quiz)),
                   moreExtra: _ruleField(d),
                   classes: classes,
                 ),
@@ -361,6 +401,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
               ],
             );
           },
+          ),
         );
       },
     );

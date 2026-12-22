@@ -152,7 +152,7 @@ void main() {
     expect(find.textContaining("Can't read this sheet."), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
-    await _tap(tester, 'Scan the answer sheet'); // asked for from the key screen: no card
+    await openKeyCamera(tester); // asked for from the key screen: no card
     expect(find.text(_cardTitle), findsNothing);
   });
 

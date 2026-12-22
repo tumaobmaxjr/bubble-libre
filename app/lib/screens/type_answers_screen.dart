@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data/db.dart';
 import '../data/quiz_data.dart';
 import '../theme.dart';
+import '../widgets/set_tabs.dart';
 import '../widgets/answer_input.dart';
 import '../widgets/page.dart';
 import '../widgets/type_score_sheet.dart' show ReasonChips, confirmReplaceMark;
@@ -13,7 +14,7 @@ import '../widgets/type_score_sheet.dart' show ReasonChips, confirmReplaceMark;
 /// Typing a student's answers for a quiz they have no sheet on (a new typed result), or fixing a typed result's ([sheetId]).
 /// Every question of the quiz's sheet is here; a blank one counts as blank. Nothing is written until Save.
 class TypeAnswersScreen extends ConsumerStatefulWidget {
-  const TypeAnswersScreen({super.key, required this.quiz, required this.student, this.sheetId, this.initial = const {}, this.initialReason, this.mark});
+  const TypeAnswersScreen({super.key, required this.quiz, required this.student, this.sheetId, this.initial = const {}, this.initialReason, this.mark, this.set});
 
   final Quiz quiz;
   final Student student;
@@ -28,6 +29,9 @@ class TypeAnswersScreen extends ConsumerStatefulWidget {
   /// The student's Excused or Exempt mark, which saving replaces after a question.
   final String? mark;
 
+  /// The set of the sheet being edited; a new one asks, on a quiz with more than one.
+  final String? set;
+
   @override
   ConsumerState<TypeAnswersScreen> createState() => _TypeAnswersScreenState();
 }
@@ -36,6 +40,17 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
   late final _answers = {...widget.initial};
   late var _reason = widget.initialReason;
   var _busy = false;
+  var _letters = const <String>[]; // the quiz's sets, once loaded; empty for one
+  late var _set = widget.set ?? 'A';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sheetId != null) return;
+    ref.read(dbProvider).setsOf(widget.quiz.id).then((sets) {
+      if (mounted && sets.isNotEmpty) setState(() => _letters = ['A', for (final s in sets) s.letter]);
+    });
+  }
 
   Future<void> _save() async {
     if (_busy) return;
@@ -52,7 +67,7 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
       final answers = {for (final q in _questions) q.id: settledAnswer(q, _answers[q.id])};
       final id = widget.sheetId;
       if (id == null) {
-        await db.addTypedSheet(quizId: widget.quiz.id, classListId: widget.student.classListId, studentRowId: widget.student.id, responses: answers, reason: _reason);
+        await db.addTypedSheet(quizId: widget.quiz.id, classListId: widget.student.classListId, studentRowId: widget.student.id, responses: answers, reason: _reason, setLetter: _set == 'A' ? null : _set);
       } else {
         await db.updateTypedSheet(id, responses: answers, reason: Value(_reason));
       }
@@ -87,11 +102,19 @@ class _TypeAnswersScreenState extends ConsumerState<TypeAnswersScreen> {
     final questions = _questions;
     return TitledPage(
       title: widget.sheetId == null ? 'Type answers' : 'Edit answers',
-      subtitle: '${lastFirst(widget.student.name)}, ${widget.quiz.name}',
+      subtitle: '${lastFirst(widget.student.name)}, ${widget.quiz.name}${widget.set == null ? '' : ', Set ${widget.set}'}',
       body: ListView.builder(
         padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
-        itemCount: questions.length + 1,
-        itemBuilder: (_, i) {
+        itemCount: questions.length + 2,
+        itemBuilder: (_, n) {
+          if (n == 0) {
+            if (_letters.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SetTabs(letters: _letters, selected: _set, onChanged: (l) => setState(() => _set = l)),
+            );
+          }
+          final i = n - 1;
           if (i == questions.length) return Padding(padding: const EdgeInsets.only(top: 16), child: ReasonChips(_reason, (r) => setState(() => _reason = r)));
           final q = questions[i];
           return Semantics(

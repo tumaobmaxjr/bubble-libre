@@ -74,6 +74,8 @@ void main() {
     expect(find.byType(CheckScreen), findsNothing);
     expect(find.text('Nothing left to check'), findsNothing);
     expect(find.text('Cruz, Ben'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cruz, Ben'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cruz, Ben'));
     await settle(tester);
     expect(find.byType(StudentSheetScreen), findsOneWidget);

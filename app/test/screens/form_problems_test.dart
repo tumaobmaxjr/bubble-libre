@@ -102,8 +102,7 @@ void main() {
     await tester.enterText(_name(), 'Quiz');
     await openQuizSettings(tester);
     await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'x' * 100);
-    await _tap(tester, find.text('cut in half'));
-    await _tap(tester, find.text('Done'));
+    await pickPaper(tester, 'per-page', '2'); // closes Quiz settings
     expect(find.byKey(const ValueKey('quiz-instructions')), findsNothing);
     // closed, the problem is not silent: its reason shows under the card
     expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
@@ -163,6 +162,8 @@ void main() {
     expect(find.text('Fix 1 thing.'), findsOneWidget);
     expect((await tester.runAsync(() => db.getQuiz(id)))!.name, 'Math Quiz 3');
     await _tap(tester, find.text('Cancel'));
+    await tester.tap(find.text('Leave'));
+    await settle(tester);
     expect(find.text('Quiz page'), findsOneWidget);
   });
 

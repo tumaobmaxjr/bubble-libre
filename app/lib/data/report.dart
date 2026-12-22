@@ -198,7 +198,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   quizzes.sort(compareQuizzes);
   final students = await db.studentsIn(classListId, includeRemoved: true);
   final byId = {for (final s in students) s.id: s};
-  final keys = {for (final q in [...quizzes, ...retakes]) q.id: keyOf(q)};
+  final keys = await keysOfAll(db, [...quizzes, ...retakes]);
   // each quiz's sheets and its retake quizzes': the tries
   final home = {for (final q in quizzes) q.id: q.id, for (final q in retakes) q.id: q.retakeOf!};
   final sheets = {for (final q in quizzes) q.id: <SheetView>[]};
@@ -211,7 +211,7 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   for (final r in classSheets) {
     final into = sheets[home[r.quizId]]; // null: a quiz the class is not on, or one that can't be read
     if (into == null) continue;
-    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId], onBad) case final v?) {
+    if (sheetViewOrNull(r, byId[r.studentRowId], keys[r.quizId]!, onBad) case final v?) {
       into.add(v);
     } else {
       unsure.add(home[r.quizId]!);
@@ -224,14 +224,14 @@ Future<List<StudentReport>> _reports(AppDb db, int classListId, {int? only, bool
   final scanned = [for (final q in quizzes) if (sheets[q.id]!.any((s) => isOwnScan(s, q))) q];
   final done = <int>{};
   double? zeroOf(Quiz q) {
-    final key = keys[q.id];
-    if (key == null || unsure.contains(q.id)) return null;
+    final k = keys[q.id]!;
+    if (k.none || unsure.contains(q.id)) return null;
     final there = [for (final s in active) if (wasOnList(q, s, sheets[q.id]!)) s];
     final marked = markedStudents({for (final s in there) s.id: ?marks[(q.id, s.id)]}, there, sheets[q.id]!);
     final summary = summarize(sheets[q.id]!, there.length, q.passPercent, marked: marked, rule: q.retakeRule, retake: q.retakeOf != null);
     final newer = hasNewer(q, scanned);
     if (summary.done(newerQuizExists: newer)) done.add(q.id);
-    return missedCountsAsZero(summary, newerQuizExists: newer) ? maxScoreOf(key) : null;
+    return missedCountsAsZero(summary, newerQuizExists: newer) ? k.total ?? maxScoreOf(k.letters.map(k.of).nonNulls.first) : null; // 0 of any set is 0%
   }
 
   final zeros = {for (final q in quizzes) q.id: zeroOf(q)};

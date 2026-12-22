@@ -188,6 +188,14 @@ final _v9 = _v8.replaceFirst('PRAGMA user_version = 8;', '''
   PRAGMA user_version = 9;
 ''');
 
+/// What version 10 left: the v9 file plus typed results.
+final _v10 = _v9.replaceFirst('PRAGMA user_version = 9;', '''
+  ALTER TABLE sheets ADD COLUMN typed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sheets ADD COLUMN typed_score REAL NULL;
+  ALTER TABLE sheets ADD COLUMN typed_reason TEXT NULL;
+  PRAGMA user_version = 10;
+''');
+
 /// A database file as version [version] of the app left it, from [sql].
 Future<File> _oldFile(int version, String sql) async {
   final dir = Directory.systemTemp.createTempSync('bl_v$version');
@@ -439,7 +447,7 @@ void main() {
 
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect(db.schemaVersion, 10);
+    expect(db.schemaVersion, 11);
     expect((await db.getQuiz(3))!.quizDate, isNotNull);
     expect(await db.getPref('feedback'), 'sound');
     expect((await db.studentsIn(1)).single.name, 'Ada');
@@ -460,7 +468,7 @@ void main() {
 
   group('a v3 database', () {
     Future<void> expectUpgraded(AppDb db) async {
-      expect(db.schemaVersion, 10);
+      expect(db.schemaVersion, 11);
       final scanned = (await db.getQuiz(3))!, never = (await db.getQuiz(4))!;
       expect(scanned.passPercent, 75); // the old constant, so old quizzes keep their grades
       expect(never.passPercent, 75);
@@ -529,7 +537,7 @@ void main() {
 
     test('the version is 9 and every quiz is backfilled with the later of its creation and its newest sheet', () async {
       final db = await opened();
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
       expect(await changed(db, 'quizzes'), {3: 1700002000, 4: 1700003000});
     });
 
@@ -546,7 +554,7 @@ void main() {
 
     test('the triggers are all there, by the names AppDb lists, and a fresh database has the same', () async {
       final names = {for (final t in AppDb.triggers) RegExp(r'CREATE TRIGGER IF NOT EXISTS (\w+)').firstMatch(t)!.group(1)!};
-      expect(names, hasLength(11));
+      expect(names, hasLength(14));
       Future<Set<String>> inDb(AppDb db) async =>
           {for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'").get()) r.read<String>('name')};
       expect(await inDb(await opened()), names);
@@ -564,11 +572,29 @@ void main() {
     });
   });
 
+  test('v10 (1.1.0) upgrades to v11 with all data: every quiz has one set, every sheet is Set A', () async {
+    final file = await _oldFile(10, _v10);
+    final phone = AppDb.memory();
+    addTearDown(phone.close);
+    expect(await phone.backupContents(file.path), isNotNull);
+    final db = AppDb.open(file);
+    addTearDown(db.close);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
+    expect(await db.allSets(), isEmpty);
+    final sheets = [...await db.sheetsFor(3), ...await db.sheetsFor(4)];
+    expect(sheets, hasLength(2));
+    expect(sheets.map((s) => s.setLetter), everyElement(isNull));
+    expect((await db.allQuizzes()).map((q) => q.keySheetAt), everyElement(isNull));
+    expect(await db.marksFor(3), {1: 'excused'});
+    await db.setSetCount(3, 2); // and the new table and its triggers work
+    expect((await db.setsOf(3)).single.letter, 'B');
+  });
+
   test('v9 upgrades to v10 with all data: every sheet is scanned, not typed', () async {
     final db = AppDb.open(await _oldFile(9, _v9));
     addTearDown(db.close);
     expect(await db.marksFor(3), {1: 'excused'});
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
     final sheets = [...await db.sheetsFor(3), ...await db.sheetsFor(4)];
     expect(sheets, hasLength(2));
     expect(sheets.map((s) => (s.typed, s.typedScore, s.typedReason)), everyElement((false, null, null)));
@@ -581,7 +607,7 @@ void main() {
     expect(await phone.backupContents(file.path), isNotNull);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
     expect((await db.allStudents(includeRemoved: true)).map((s) => (s.name, s.addedAt, s.leftAt, s.backAt)), [('Ada', null, null, null), ('Ben', null, null, null)]);
     expect(await db.marksFor(3), {1: 'excused'});
     final id = await db.addStudent(classListId: 1, studentId: '777', name: 'New');
@@ -592,7 +618,7 @@ void main() {
     final file = await _oldFile(6, _v6);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
     for (final q in await db.allQuizzes()) {
       expect((q.retakeOf, q.retakeRule), (null, null));
       expect(await db.retakesOf(q.id), isEmpty);
@@ -623,7 +649,7 @@ void main() {
     final file = await _oldFile(5, _v5);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
     expect(await db.allClassLists(), hasLength(2));
     final students = await db.allStudents(includeRemoved: true);
     expect(students.map((s) => s.name), ['Ada', 'Ben']);
@@ -640,7 +666,7 @@ void main() {
     final file = await _oldFile(4, _v4);
     final db = AppDb.open(file);
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
     final classes = await db.allClassLists();
     expect(classes.map((c) => c.name), ['Period 1', 'Period 2']);
     expect(classes.map((c) => c.color), [null, null]);
@@ -688,7 +714,7 @@ void main() {
 
   group('an upgrade is all or nothing', () {
     Future<void> expectAllThere(AppDb db, int classesOf3, {bool oldPassMarks = true}) async {
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 10);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 11);
       expect((await db.allClassLists()).map((c) => c.color).toSet(), {null});
       if (oldPassMarks) {
         for (final q in await db.allQuizzes()) {

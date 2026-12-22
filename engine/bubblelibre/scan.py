@@ -77,6 +77,7 @@ class ScanResult:
     aligned: np.ndarray | None = field(default=None, repr=False)
     shifts: dict[str, tuple[float, float]] = field(default_factory=dict, repr=False)
     marker_fit_mm: float | None = None  # largest marker-corner miss of the fit, mm
+    key_sheet: bool = False  # a printed key sheet: no Student ID on it, so none in the responses
 
     def flagged(self) -> set[str]:
         return {f.question_id for f in self.flags}
@@ -88,6 +89,7 @@ class ScanResult:
             "responses": self.responses,
             "flags": [f.to_dict() for f in self.flags],
             "markers_found": self.markers_found,
+            **({"key_sheet": True} if self.key_sheet else {}),
             "thresholds": {k: round(v, 3) for k, v in vars(t).items()},
         }
 
@@ -484,6 +486,63 @@ def fit_page(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> PageFit:
     return PageFit(replace(t, questions=questions), shifts, residual, float(margin))
 
 
+KEY_SQUARE_MM = 4.5  # a key sheet's Name line starts with a solid square this big, centred on the line
+KEY_INK = 0.75       # of the corner squares' ink: key sheets 0.98; a pen's name 0.28, but a thick marker's reaches it too
+
+
+def key_square(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> bool:
+    """Does the Name line start with the solid square, alone on clean paper? Within 2 mm of its place, nearly every pixel
+    of a 3 mm window is as dark as the corner squares' ink, and the paper 2.8 to 3.6 mm from its middle is not: a name in
+    thick marker can be as solid, but its next stroke is there."""
+    b = t.name_box
+    if b is None:
+        return False
+    half, r = int(1.5 * ppm), int(2 * ppm)
+    inner, outer = int(2.8 * ppm), int(3.6 * ppm)
+    cx, cy = int((b.x + KEY_SQUARE_MM / 2) * ppm), int((b.y + b.h / 2) * ppm)
+    m = r + outer
+    near = dark[cy - m : cy + m + 1, cx - m : cx + m + 1]
+    ink = marker_ink(dark, t, ppm)
+
+    def share(mask: np.ndarray, k: int) -> np.ndarray:
+        """Dark pixels in the (2k + 1) square round each place searched."""
+        s = np.pad(mask.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        i = np.arange(outer, outer + 2 * r + 1)
+        lo, hi = i - k, i + k + 1
+        return s[np.ix_(hi, hi)] - s[np.ix_(lo, hi)] - s[np.ix_(hi, lo)] + s[np.ix_(lo, lo)]
+    solid = share(near >= KEY_INK * ink, half) >= 0.9 * (2 * half + 1) ** 2
+    marked = near >= 0.5 * ink
+    clean = share(marked, outer) - share(marked, inner) <= 0.05 * ((2 * outer + 1) ** 2 - (2 * inner + 1) ** 2)
+    return bool((solid & clean).any())
+
+
+def fit_sheet(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> tuple[PageFit, Template, bool]:
+    """The page fit, the template as printed and whether this is a key sheet: the solid square, and no Student ID
+    outlines. Both, as glare or a slip of paper can hide a student's outlines too."""
+    page = fit_page(dark, t, ppm)
+    if not key_square(dark, t, ppm):
+        return page, t, False
+    if not page.misaligned and outline_contrast(dark, page.template, {}, ppm).get("student_id", 1.0) >= LOW_CONTRAST:
+        return page, t, False
+    key = without_id(t)
+    return fit_page(dark, key, ppm), key, True
+
+
+def without_id(t: Template) -> Template:
+    """The key sheet of `t`: no Student ID block and no Name line; every other bubble where it was."""
+    if "_without_id" not in t.__dict__:
+        ids = [q.centers.reshape(-1, 2) for q in t.questions if q.id == "student_id"]
+        right, bottom = np.concatenate(ids).max(0) + 3 if ids else (0.0, 0.0)
+        top = t.name_box.y + t.name_box.h if t.name_box else 0.0
+
+        def outside(b) -> bool:
+            return not (b.x <= right and top <= b.y <= bottom)
+        t.__dict__["_without_id"] = replace(
+            t, questions=[q for q in t.questions if q.id != "student_id"], name_box=None,
+            texts=[x for x in t.texts if outside(x)], boxes=[b for b in t.boxes if outside(b)])
+    return t.__dict__["_without_id"]
+
+
 CORE = 0.6   # fill scores sample this share of the radius: the printed outline stays out
 RING = 0.9   # ring scores sample CORE..RING of the radius: a circle drawn inside the outline (ADR-0005, 2026-12-07)
 
@@ -562,22 +621,23 @@ LOW_CONTRAST = 0.4   # outlines this faint relative to the sheet: glare or overe
 MAX_BOOST = 2.5      # never scale a question's fill scores up by more than this
 
 
-def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]]) -> dict[str, float]:
+def outline_contrast(dark: np.ndarray, t: Template, shifts: dict[str, tuple[float, float]],
+                     ppm: float = PX_PER_MM) -> dict[str, float]:
     """Darkness of each question's printed outlines relative to the sheet's typical outline.
 
     Every bubble outline is printed in the same black ink, so it is a local reference: glare or
     overexposure that adds light on top of the paper makes outlines (and marks) lighter. ~1.0 is normal.
     """
-    r = t.bubble_d_mm / 2 * PX_PER_MM
-    R = int(np.ceil(r + 0.4 * PX_PER_MM))
+    r = t.bubble_d_mm / 2 * ppm
+    R = int(np.ceil(r + 0.4 * ppm))
     yy, xx = np.mgrid[-R : R + 1, -R : R + 1]
-    ring = np.abs(np.sqrt(xx**2 + yy**2) - r) <= 0.25 * PX_PER_MM
+    ring = np.abs(np.sqrt(xx**2 + yy**2) - r) <= 0.25 * ppm
     h, w = dark.shape
     raw = {}
     for q in t.questions:
         dx, dy = shifts.get(q.id, (0.0, 0.0))
         vals = []
-        for (x, y) in q.centers.reshape(-1, 2) * PX_PER_MM:
+        for (x, y) in q.centers.reshape(-1, 2) * ppm:
             cx, cy = int(round(x + dx)), int(round(y + dy))
             if R <= cx < w - R and R <= cy < h - R:
                 vals.append(float(dark[cy - R : cy + R + 1, cx - R : cx + R + 1][ring].mean()))
@@ -652,12 +712,12 @@ def clipped(bright: np.ndarray, ceiling: int, t: Template, shifts: dict[str, tup
 WASHED_INK = 0.65  # printed black lighter than this (photocopy, overexposure): a blank can't be trusted (ADR-0005)
 
 
-def marker_ink(dark: np.ndarray, t: Template) -> float:
+def marker_ink(dark: np.ndarray, t: Template, ppm: float = PX_PER_MM) -> float:
     """Darkness of the sheet's printed black: median over the 4 markers of the darkest tenth (90th percentile of the
     darkness map) inside each square, whatever its bit pattern. A photocopy lightens its toner and drops faint pencil
     grey to paper with it (0.39-0.52 on the frames that did). Dim window light and overexposure lower it too: printed
     half sheets measure median 0.68, p5 0.55, 38% under WASHED_INK (ADR-0005, 2026-12-05), so those get the flags too."""
-    P = PX_PER_MM
+    P = ppm
     inks = []
     for sq in t.marker_squares_mm().values():
         (x0, y0), (x1, y1) = (sq.min(0) * P).astype(int), (sq.max(0) * P).astype(int)
@@ -937,7 +997,8 @@ def preview_gate(image: np.ndarray, templates: Template | Mapping[int, Template]
         aligned = align(gray, t, markers, ppm=GATE_PX_PER_MM)[0]
     except ScanError:
         return False
-    return not fit_page(darkness_map(aligned, t.bubble_d_mm, GATE_PX_PER_MM), t, GATE_PX_PER_MM).misaligned
+    dark = darkness_map(aligned, t.bubble_d_mm, GATE_PX_PER_MM)
+    return not fit_sheet(dark, t, GATE_PX_PER_MM)[0].misaligned
 
 
 def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_aligned: bool = False, *,
@@ -951,7 +1012,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
     t = identify_template(markers, templates)
     aligned, n_found, fit = align(gray, t, markers, max_marker_fit_mm=max_marker_fit_mm)
     dark = darkness_map(aligned, t.bubble_d_mm)
-    page = fit_page(dark, t)
+    page, t, key_sheet = fit_sheet(dark, t)
     if page.misaligned:
         raise ScanError("the sheet doesn't line up (bent page or a blurry photo): "
                         "flatten the sheet, hold the phone still and retake it")
@@ -1008,7 +1069,7 @@ def scan(image: np.ndarray, templates: Template | Mapping[int, Template], keep_a
         raise ScanError("photo too unclear to read reliably (most marks unclear): "
                         "retake it with even light and the sheet filling the frame")
     return ScanResult(t.id, responses, flags, scores, th, n_found,
-                      aligned if keep_aligned else None, page.shifts, fit)
+                      aligned if keep_aligned else None, page.shifts, fit, key_sheet)
 
 
 def crop_name(result: ScanResult, t: Template) -> np.ndarray | None:
@@ -1031,6 +1092,8 @@ def debug_overlay(result: ScanResult, t: Template) -> np.ndarray:
     r = int(t.bubble_d_mm / 2 * PX_PER_MM)
     flagged = result.flagged()
     for q in t.questions:
+        if q.id not in result.fill_scores:
+            continue  # a key sheet has no Student ID
         dx, dy = result.shifts.get(q.id, (0, 0))
         sc = result.fill_scores[q.id]
         for (rr, cc), v in np.ndenumerate(sc):

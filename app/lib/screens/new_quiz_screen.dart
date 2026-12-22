@@ -9,6 +9,7 @@ import '../data/quiz_data.dart';
 import '../data/quiz_defaults.dart';
 import '../theme.dart';
 import '../widgets/board_icons.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/page.dart';
 import '../widgets/quiz_form.dart';
 import 'key_screen.dart';
@@ -37,7 +38,10 @@ class NewQuizScreen extends ConsumerStatefulWidget {
 
 class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
+  late String _opened; // [_filled] as it opened
+  String _filled(QuizFormValues v) => '${v.filled}${_keyMethod.name}';
   late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
+  var _fromHasKey = false; // any set's, once loaded
   var _busy = false; // a second tap must not make a second quiz
   var _revealed = false; // a save was tapped with something wrong
 
@@ -60,8 +64,8 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   }
 
   /// Classes ticked from the start (from a class, or a copy) raise the digits as a tick would.
-  QuizFormValues _start(String paper, List<int> classes, List<ClassChoice> choices, QuizDefaults? last) {
-    final v = _prefilled(paper, classes, last);
+  QuizFormValues _start(String paper, List<int> classes, List<ClassChoice> choices, QuizDefaults? last, int sets) {
+    final v = _prefilled(paper, classes, last)..sets = sets;
     return v..raiseDigits([for (final c in choices) if (v.classIds.contains(c.id)) c]);
   }
 
@@ -81,7 +85,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     // a plain new quiz starts from the last quiz made; opened from a class, that class replaces the remembered ones
     if (last != null) _keyMethod = _KeyMethod.values.byName(last.keyMethod);
     final v = QuizFormValues(
-      base: {'paper': paper, 'student_id_digits': last?.digits ?? 6},
+      base: {'paper': last?.paper ?? paper, 'student_id_digits': last?.digits ?? 6},
       sections: [
         {'type': 'options', 'options': 4, 'count': 20, if (last?.points case final pts? when pts != 1) 'points': pts}
       ],
@@ -97,7 +101,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   /// A duplicate keeps its key only while its questions are the same ones: a key for other questions scores wrongly.
   bool _keepsKey(QuizFormValues v) {
     final q = widget.from;
-    return q?.keyJson != null && sameLayout(v.sections, [for (final x in specOf(q!)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
+    return q != null && _fromHasKey && sameLayout(v.sections, [for (final x in specOf(q)!['sections'] as List) (x as Map).cast<String, dynamic>()]);
   }
 
   /// Makes the quiz, then remembers its settings for the next new quiz (spec 2026-12-15).
@@ -112,6 +116,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       keyMethod: _keyMethod.name,
       digits: v.digits,
       perPage: v.perPage,
+      paper: v.paper,
       points: v.simple ? v.sections.single['points'] as num? : null,
     ));
     return id;
@@ -123,7 +128,13 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       final id = await createQuiz(db, v.spec, quizDate: v.date, id: _nextId, retakeOf: _retakeOf?.original.id);
       await db.setPassPercent(id, v.passPercent);
       await db.setQuizClasses(id, v.classIds.toList());
-      if (_keepsKey(v)) await db.setKey(id, jsonEncode({...jsonDecode(widget.from!.keyJson!) as Map<String, dynamic>, 'template_id': id}));
+      await db.setSetCount(id, v.sets);
+      if (_keepsKey(v)) {
+        final keys = await keysOf(db, widget.from!);
+        for (final l in keys.letters.take(v.sets)) {
+          if (keys.jsonOf(l) case final key?) await db.setSetKey(id, l, jsonEncode({...jsonDecode(key) as Map<String, dynamic>, 'template_id': id}));
+        }
+      }
       return id;
     });
   }
@@ -170,7 +181,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         // not awaited: this form is gone by the time the teacher comes back from the key
         nav.push(MaterialPageRoute(builder: (_) => KeyScreen(quizId: id, start: KeyStart.typeIn, thenPrint: true))).then((_) async {
           final quiz = await db.getQuiz(id);
-          if (quiz == null || quiz.keyJson != null) return;
+          if (quiz == null || !(await keysOf(db, quiz)).none) return;
           messenger.showSnackBar(SnackBar(content: Text('${quiz.name} is saved without a key. Set the key, then print, from the quiz.')));
         });
       });
@@ -189,10 +200,15 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           await db.nextTemplateId(), // what createQuiz will pick, so the preview has the real markers and footer
           await _loadRetake(db),
           widget.from == null && !widget.retake ? await loadQuizDefaults(db) : null,
+          widget.from == null ? null : await keysOf(db, widget.from!),
         );
       },
-      builder: (context, (String?, List<(ClassList, int, int)>, List<int>, int, ({Quiz original, int made})?, QuizDefaults?) data) {
-        final (savedPaper, lists, fromClasses, nextId, retake, last) = data;
+      builder: (context, (String?, List<(ClassList, int, int)>, List<int>, int, ({Quiz original, int made})?, QuizDefaults?, QuizKeys?) data) {
+        final (savedPaper, lists, fromClasses, nextId, retake, last, fromKeys) = data;
+        if (_values == null && fromKeys != null && !fromKeys.none) {
+          _fromHasKey = true;
+          _keyMethod = _KeyMethod.later; // a copied key is already set
+        }
         _nextId = nextId;
         _retakeOf ??= retake; // the name and the original are fixed when the form starts
         final region = defaultPaper(View.of(context).platformDispatcher.locale);
@@ -200,8 +216,15 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
           for (final (c, size, longest) in lists)
             ClassChoice(list: c, detail: plural(size, 'student'), longestId: longest),
         ];
-        final v = _values ??= _start(savedPaper ?? region, fromClasses, choices, last);
-        return ListenableBuilder(
+        if (_values == null) {
+          _values = _start(savedPaper ?? region, fromClasses, choices, last, fromKeys?.letters.length ?? 1);
+          _opened = _filled(_values!);
+        }
+        final v = _values!;
+        return LeaveGuard(
+          changed: () => !_busy && _filled(v) != _opened, // while it prints, the quiz is already made
+          lost: 'Your changes will be lost.',
+          child: ListenableBuilder(
           listenable: v,
           builder: (context, _) {
             final ids = idProblem(v, choices)?.text;
@@ -235,6 +258,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
               ],
             );
           },
+          ),
         );
       },
     );

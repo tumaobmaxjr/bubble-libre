@@ -42,12 +42,11 @@ class PhoneEngine implements Engine {
       var t = identifyTemplate(markers, templates);
       aligned = align(gray, t, markers);
       dark = darknessMap(aligned, t.bubbleDiameterMm);
-      final page = fitPage(dark, t);
+      final (page, printed, keySheet) = fitSheet(dark, t);
       if (page.misaligned) {
         throw ScanFailure("the sheet doesn't line up (bent page or a blurry photo): "
             'flatten the sheet, hold the phone still and retake it', ScanReason.bent);
       }
-      final printed = t;
       t = page.template; // every bubble now has its own centre
       const shifts = <String, (double, double)>{};
       final contrast = outlineContrast(dark, t, shifts);
@@ -132,6 +131,7 @@ class PhoneEngine implements Engine {
                 pyRound(b.h * pxPerMm)),
         flagCropsPng: {for (final f in flags) f.questionId: _flagCrop(aligned, t.question(f.questionId), f.cells)},
         photoWebp: _photo(aligned),
+        keySheet: keySheet,
       );
     } finally {
       gray.dispose();
@@ -157,7 +157,7 @@ bool previewGate(cv.Mat gray, Map<int, Template> templates) {
     final t = identifyTemplate(markers, templates);
     aligned = align(frame, t, markers, gatePxPerMm);
     dark = darknessMap(aligned, t.bubbleDiameterMm, gatePxPerMm);
-    return !fitPage(dark, t, gatePxPerMm).misaligned;
+    return !fitSheet(dark, t, gatePxPerMm).$1.misaligned;
   } on ScanFailure {
     return false;
   } finally {

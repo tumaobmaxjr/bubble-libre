@@ -10,6 +10,7 @@ import '../data/quiz_data.dart';
 import '../data/stats.dart';
 import '../sheet/pdf.dart';
 import '../theme.dart';
+import '../widgets/item_analysis_row.dart';
 import '../widgets/class_dot.dart';
 import '../widgets/class_picker_sheet.dart';
 import '../widgets/delete_quiz_sheet.dart';
@@ -35,21 +36,22 @@ final _newestPrint = <int, Object>{};
 /// Quizzes whose PDF is being made now.
 final _making = <int>{};
 
-/// Prints the sheet; a failed print is said on [messenger].
-Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator}) async {
+/// Prints the answer sheet, or the [keySheet] the teacher shades; a failed print is said on [messenger]. Both lock the
+/// layout, as a key sheet of an older one would be read wrong, but only the answer sheet makes the quiz printed.
+Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz quiz, {required NavigatorState navigator, bool keySheet = false}) async {
   final db = ref.read(dbProvider), print = ref.read(printPdfProvider); // the screen may be gone after the dialog
   if (!_making.add(quiz.id)) return; // a second tap while the sheets are made
   final job = _newestPrint[quiz.id] = Object();
   try {
     final ids = await db.classesOf(quiz.id);
     final classes = [for (final c in await db.allClassLists()) if (ids.contains(c.id)) (c.name, classColor(c).toARGB32() & 0xFFFFFF)];
-    final pdf = await sheetPdf(templateOf(quiz),
+    final pdf = await sheetsPdf(await sheetsOf(db, quiz), keySheet: keySheet,
         info: SheetInfo(date: quizDay(quiz), classes: classes, instructions: specOf(quiz)?['instructions'] as String? ?? ''));
-    final first = (await db.getQuiz(quiz.id))?.printedAt == null;
+    final now = await db.getQuiz(quiz.id), first = (keySheet ? now?.keySheetAt : now?.printedAt) == null;
     // Locked before the OS print dialog: whatever it returns, the sheet may have reached a printer.
-    await db.markPrinted(quiz.id);
+    await (keySheet ? db.markKeySheet(quiz.id) : db.markPrinted(quiz.id));
     _making.remove(quiz.id);
-    final done = await print(pdf, quiz.name);
+    final done = await print(pdf, keySheet ? '${quiz.name} key sheet' : quiz.name);
     bool newest() => identical(_newestPrint[quiz.id], job);
     if (done || !first || !newest() || !navigator.mounted) return;
     // a job stopped halfway is "cancelled" too: only the teacher knows if paper came out
@@ -64,7 +66,7 @@ Future<void> printQuiz(WidgetRef ref, ScaffoldMessengerState messenger, Quiz qui
         ],
       ),
     );
-    if (none == true && newest()) await db.unmarkPrinted(quiz.id);
+    if (none == true && newest()) await (keySheet ? db.unmarkKeySheet(quiz.id) : db.unmarkPrinted(quiz.id));
   } catch (_) {
     messenger.showSnackBar(const SnackBar(content: Text('Could not print. Try again.')));
   } finally {
@@ -156,7 +158,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         final quiz = q.quiz;
         final p = context.palette;
         final printed = quiz.printedAt != null;
-        final hasKey = quiz.keyJson != null;
+        final keys = q.keys, hasKey = keys.missing.isEmpty;
         final editable = specOf(quiz) != null;
         final sheets = q.own;
         final scans = sheets.where((s) => !s.typed).length;
@@ -174,6 +176,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
         List<SheetView> ofClass(int id) => [for (final s in sheets) if (s.row.classListId == id) s];
         void scan([int? classListId]) => _open(ScanScreen(quizId: quiz.id, classListId: classListId));
+        // A sheet scanned without a key is saved and scored later, so the teacher may go on, knowing it.
+        Future<bool> scanWithoutKey() async {
+          final setKey = await showDialog<bool>(
+            context: this.context,
+            builder: (context) => AlertDialog(
+              title: Text(keys.none ? 'No answer key yet' : 'No answer key yet for Set ${keys.missing.join(', ')}'),
+              content: const Text('You can scan now, but scores show only after you set the key.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Scan anyway')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Set answer key')),
+              ],
+            ),
+          );
+          if (setKey == true && mounted) _open(KeyScreen(quizId: quiz.id, set: keys.missing.first));
+          return setKey == false && mounted;
+        }
         final scored = [for (final s in sheets) if (s.score != null) s];
         // The footer's class while it has scores: it may be one that has only just started.
         final closerClass = scored.isEmpty
@@ -182,7 +200,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 ? focus!.id
                 : (latestSheet(scored) ?? scored.first.row).classListId;
         // Empty when nothing is scored, as with only rating scales or grids.
-        final closerItems = closerClass == null ? const <ItemStat>[] : itemAnalysis(ofClass(closerClass), templateOf(quiz));
+        final closer = closerClass == null ? null : hardestOfSets(itemAnalysisBySet(keys, ofClass(closerClass), templateOf(quiz)));
 
         final scanFocus = classes.where((c) => c.id == _scanClass).firstOrNull ?? focus;
 
@@ -194,8 +212,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               ]),
             );
         final chevron = BoardIcons.chevronRight(size: 17, color: p.muted, stroke: 2.2);
-        final hardest = closerItems.isEmpty ? null : closerItems.reduce((a, b) => b.percent < a.percent ? b : a);
-        final scanLabel = scanFocus == null ? 'Scan' : 'Scan ${scanFocus.name} sheets';
 
         return Scaffold(
           appBar: AppBar(
@@ -238,7 +254,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             excludeSemantics: true,
                             child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
                               icon(size: 16, color: p.muted),
-                              Text(text, style: sheetText(14, color: p.muted)),
+                              Flexible(child: Text(text, style: sheetText(14, color: p.muted))), // several sections take two lines
                             ]),
                           ),
                         if (q.retakeLine case final line?)
@@ -251,7 +267,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
                     child: _Strip(
-                      answerKey: hasKey ? 'Key set' : 'No key yet',
+                      answerKey: hasKey ? 'Key set' : keys.none ? 'No key yet' : '${keys.letters.length - keys.missing.length} of ${keys.letters.length} sets',
                       keyMissing: !hasKey,
                       // a retake quiz has no total of its own: its sheets are tries on the original
                       scanned: quiz.retakeOf != null ? '$scans' : '$scanned/$total',
@@ -288,8 +304,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       () {
                         final has = q.hasSheets(c);
                         // no sheets yet: the row goes to the camera for this class, or to the class while it has nobody
-                        void start() {
+                        Future<void> start() async {
                           if (c.noStudents) return _open(ClassListScreen(classListId: c.id));
+                          if (!hasKey && !await scanWithoutKey()) return;
                           setState(() => _scanClass = c.id);
                           scan(c.id);
                         }
@@ -300,7 +317,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           subtitle: !has
                               ? Padding(
                                   padding: const EdgeInsets.only(top: 4),
-                                  child: Text(c.noStudents ? 'No students yet. Tap to add them.' : 'No sheets yet. Tap to scan.',
+                                  child: Text(c.noStudents ? 'No students yet. Tap to add them.' : hasKey ? 'No sheets yet. Tap to scan.' : 'No sheets yet. Set the answer key first.',
                                       style: sheetText(13, color: p.muted)),
                                 )
                               : quiz.retakeOf != null ? null : Padding(
@@ -322,7 +339,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           trailing: !has
                               ? Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   const StatusChip(Status.notScanned, text: 'Not started'),
-                                  c.noStudents ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
+                                  c.noStudents || !hasKey ? chevron : BoardIcons.scan(size: 17, color: p.muted, stroke: 2.2),
                                 ])
                               : Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                                   if (c.toCheck > 0)
@@ -340,45 +357,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                           onTap: has ? () => _open(ResultsScreen(quizId: quiz.id, classListId: c.id)) : start,
                         );
                         if (has || c.noStudents) return row;
-                        return Semantics(button: true, label: '${c.name}, not started. Scan this class', excludeSemantics: true, onTap: start, child: row);
+                        return Semantics(button: true, label: '${c.name}, not started. ${hasKey ? 'Scan this class' : 'Set the answer key first'}', excludeSemantics: true, onTap: start, child: row);
                       }(),
                   ]),
-                  if (hardest != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
-                      child: Material(
-                        color: Colors.transparent,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.outline)),
-                        clipBehavior: Clip.antiAlias,
-                        child: MergeSemantics(
-                          child: InkWell(
-                            onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!)),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              child: Row(spacing: 12, children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(10)),
-                                  child: BoardIcons.bars(size: 20, color: p.ink),
-                                ),
-                                Expanded(
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(hardest.right == hardest.counted ? 'No question was missed' : 'Hardest: Q${hardest.label.replaceAll('.', '')}',
-                                        style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
-                                    if (hardest.right != hardest.counted)
-                                      Text('${hardest.right} of ${hardest.counted} right', style: sheetText(13, color: p.muted)),
-                                  ]),
-                                ),
-                                chevron,
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (closer != null)
+                    ItemAnalysisRow(most: closer, onTap: () => _open(ItemAnalysisScreen(quizId: quiz.id, classListId: closerClass!, set: closer.set))),
                   if (sheets.isEmpty) Padding(padding: const EdgeInsets.all(gutter), child: SheetPreview(
+                      set: keys.sets.isEmpty ? null : 'A',
                       specKey: quiz.templateJson,
                       template: () => templateOf(quiz),
                       info: SheetInfo(date: quizDay(quiz), classes: [for (final c in classes) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)], instructions: specOf(quiz)?['instructions'] as String? ?? ''))),
@@ -387,23 +372,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Container(
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
                 padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 26),
-                // The key comes first, but a sheet may be scanned without one ("no score yet"), so a small scan button sits beside it (exam D15).
+                // The key comes first, alone (owner, 2026-12-22): a scan button beside it read as ready to scan. A class's row can still scan.
                 child: !hasKey
-                    ? Row(spacing: 12, children: [
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
-                            onPressed: () => _open(KeyScreen(quizId: quiz.id)),
-                            child: const Text('Answer key'),
-                          ),
-                        ),
-                        IconButton.filled(
-                          tooltip: scanLabel,
-                          style: IconButton.styleFrom(fixedSize: const Size(56, 56), foregroundColor: context.scanGlyph),
-                          icon: BoardIcons.scan(size: 26, stroke: 2.2),
-                          onPressed: () => scan(scanFocus?.id),
-                        ),
-                      ])
+                    ? FilledButton(
+                        style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
+                        onPressed: () => _open(KeyScreen(quizId: quiz.id, set: keys.missing.first)),
+                        child: const Text('Answer key'),
+                      )
                     : scanFocus == null
                         ? FilledButton(
                             style: FilledButton.styleFrom(textStyle: sheetText(17, weight: FontWeight.w700)),
@@ -439,7 +414,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               ),
                             ),
                             IconButton.filled(
-                              tooltip: scanLabel,
+                              tooltip: 'Scan ${scanFocus.name} sheets',
                               iconSize: 30,
                               style: IconButton.styleFrom(fixedSize: const Size(64, 64), foregroundColor: context.scanGlyph),
                               icon: BoardIcons.scan(size: 30, stroke: 2.2),

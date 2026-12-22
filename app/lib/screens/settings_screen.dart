@@ -330,6 +330,24 @@ class SettingsScreen extends ConsumerWidget {
           void setBeep(bool on) => setMode(FeedbackMode.of(beeps: on, vibrates: mode.vibrates));
           void setVibrate(bool on) => setMode(FeedbackMode.of(beeps: mode.beeps, vibrates: on));
           return ListView(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+              child: Material(
+                color: p.soft,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: RuledRow(
+                  gap: 14,
+                  horizontal: 12,
+                  leading: ExcludeSemantics(child: BoardIcons.heart(size: 20, color: p.ink)),
+                  title: title('Support BubbleLibre', say: 'Support BubbleLibre, opens a screen'),
+                  subtitleGap: 2,
+                  subtitle: ExcludeSemantics(child: small('Buy me a coffee')),
+                  trailing: chevron(),
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
+                ),
+              ),
+            ),
             const Eyebrow('Appearance', padding: _eyebrow),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: gutter),
@@ -363,7 +381,7 @@ class SettingsScreen extends ConsumerWidget {
                 leading: IconTile(BoardIcons.eyeOff),
                 title: Text('Show scores in lists', style: sheetText(16, weight: FontWeight.w700, color: p.ink)),
                 subtitleGap: 2,
-                subtitle: small('Off: scores show only when you open a student'),
+                subtitle: small('Off: scores show only after a scan and when you open a student'),
                 trailing: PaperSwitch(key: const Key('show-scores-switch'), value: showScores, onChanged: ref.read(showScoresProvider.notifier).set),
                 onTap: () => ref.read(showScoresProvider.notifier).set(!showScores),
               ),
@@ -374,7 +392,7 @@ class SettingsScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
                 child: () {
-                  final name = title('Paper size', say: 'Paper size, used for answer sheets and student summaries');
+                  final name = title('Paper size', say: 'Paper size, used for student summaries, printed answer keys and item analysis');
                   final choices = _Choices(
                     [for (final (value, label) in _papers) (value, label, null)],
                     current: paper,
@@ -476,16 +494,8 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
-            const Eyebrow('Help and support', padding: _eyebrow),
+            const Eyebrow('Help', padding: _eyebrow),
             RuledList(rows: [
-              LinkRow(
-                icon: BoardIcons.heart,
-                title: 'Support BubbleLibre',
-                said: 'Support BubbleLibre, opens a screen',
-                subtitle: small('Buy me a coffee'),
-                trailing: chevron(),
-                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SupportScreen())),
-              ),
               LinkRow(
                 icon: BoardIcons.info,
                 title: 'Help and about',

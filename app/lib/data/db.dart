@@ -34,6 +34,7 @@ class Quizzes extends Table {
   IntColumn get retakeOf => integer().nullable()(); // the original quiz, when this one is a retake quiz
   TextColumn get retakeRule => text().nullable()(); // 'highest' | 'latest': which try counts; kept on the original quiz
   DateTimeColumn get changedAt => dateTime().nullable()(); // kept by triggers, see [AppDb.triggers]; null = never since v9
+  DateTimeColumn get keySheetAt => dateTime().nullable()(); // a key sheet was printed: locks the layout, but the quiz is still not printed
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -80,6 +81,7 @@ class Sheets extends Table {
   BoolColumn get typed => boolean().withDefault(const Constant(false))();
   RealColumn get typedScore => real().nullable()();
   TextColumn get typedReason => text().nullable()(); // 'lost' | 'oral' | 'other'
+  TextColumn get setLetter => text().nullable()(); // 'B' | 'C' | 'D'; null = Set A, or a quiz with one set
 }
 
 /// One sheet's evidence photo (grayscale WebP), deleted with the sheet by the database itself so no
@@ -114,6 +116,22 @@ class Prefs extends Table {
   TextColumn get value => text()();
   @override
   Set<Column> get primaryKey => {key};
+}
+
+/// Set B, C or D of a quiz: its layout under another sheet number, with its own key. Set A is the quiz's own row
+/// (spec 2026-12-18). A quiz with one set has no rows here.
+@DataClassName('QuizSet')
+class QuizSets extends Table {
+  IntColumn get id => integer()(); // the template id on its corner squares
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  TextColumn get letter => text()(); // 'B' | 'C' | 'D'
+  TextColumn get keyJson => text().nullable()();
+  @override
+  Set<Column> get primaryKey => {id};
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {quizId, letter}
+      ];
 }
 
 /// A colour a class can be saved with: #RRGGBB.
@@ -200,22 +218,32 @@ String? clearlyReadId(SheetRow sheet) {
   return flagged || id is! String || id.isEmpty ? null : id;
 }
 
-@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, StudentMarks, Prefs])
+@DriftDatabase(tables: [Quizzes, ClassLists, Students, Sheets, SheetPhotos, QuizClasses, StudentMarks, Prefs, QuizSets])
 class AppDb extends _$AppDb {
   AppDb(super.e);
   AppDb.open(File file) : super(NativeDatabase(file));
   AppDb.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   /// Keep `changed_at` on classes and quizzes (what "Changed" sorts by). In SQL, not in the write methods: about 20
   /// of them write these tables, and the next one added cannot forget. `now` is drift's own storage for a DateTime.
   /// An AFTER UPDATE on the table itself runs only when `changed_at` was not itself written, so the stamp cannot loop
   /// (SQLite's `recursive_triggers` is off as well). A scan counts as a change to its class and its quiz.
   static const _now = "CAST(strftime('%s','now') AS INTEGER)";
+  /// On the table v11 adds: an older file gets them with it.
+  static const _setTriggers = [
+    'CREATE TRIGGER IF NOT EXISTS quiz_set_added AFTER INSERT ON quiz_sets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.quiz_id; END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_set_changed AFTER UPDATE ON quiz_sets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = NEW.quiz_id; END',
+    'CREATE TRIGGER IF NOT EXISTS quiz_set_removed AFTER DELETE ON quiz_sets BEGIN '
+        'UPDATE quizzes SET changed_at = $_now WHERE id = OLD.quiz_id; END',
+  ];
   @visibleForTesting
   static const triggers = [
+    ..._setTriggers,
     'CREATE TRIGGER IF NOT EXISTS class_added AFTER INSERT ON class_lists BEGIN '
         'UPDATE class_lists SET changed_at = $_now WHERE id = NEW.id; END',
     'CREATE TRIGGER IF NOT EXISTS class_changed AFTER UPDATE ON class_lists WHEN NEW.changed_at IS OLD.changed_at BEGIN '
@@ -299,7 +327,7 @@ class AppDb extends _$AppDb {
                     'UNION ALL SELECT left_at FROM students WHERE class_list_id = class_lists.id '
                     'UNION ALL SELECT back_at FROM students WHERE class_list_id = class_lists.id '
                     'UNION ALL SELECT created_at FROM sheets WHERE class_list_id = class_lists.id))');
-                for (final t in triggers) {
+                for (final t in triggers.where((t) => !_setTriggers.contains(t))) {
                   await customStatement(t);
                 }
               }
@@ -307,6 +335,14 @@ class AppDb extends _$AppDb {
                 await m.addColumn(sheets, sheets.typed);
                 await m.addColumn(sheets, sheets.typedScore);
                 await m.addColumn(sheets, sheets.typedReason);
+              }
+              if (from < 11) {
+                await m.createTable(quizSets);
+                await m.addColumn(sheets, sheets.setLetter);
+                await m.addColumn(quizzes, quizzes.keySheetAt);
+                for (final t in _setTriggers) {
+                  await customStatement(t);
+                }
               }
               await customStatement('PRAGMA user_version = $to');
             }),
@@ -338,6 +374,7 @@ class AppDb extends _$AppDb {
         if (version >= 3) 'sheet_photos',
         if (version >= 4) 'quiz_classes',
         if (version >= 7) 'student_marks',
+        if (version >= 11) 'quiz_sets',
       ]) {
         await customSelect('SELECT * FROM backup.$table LIMIT 0').get();
       }
@@ -353,6 +390,11 @@ class AppDb extends _$AppDb {
         await customSelect('SELECT changed_at FROM backup.class_lists LIMIT 0').get();
       }
       if (version >= 10) await customSelect('SELECT typed, typed_score, typed_reason FROM backup.sheets LIMIT 0').get();
+      if (version >= 11) {
+        await customSelect('SELECT id, quiz_id, letter, key_json FROM backup.quiz_sets LIMIT 0').get();
+        await customSelect('SELECT set_letter FROM backup.sheets LIMIT 0').get();
+        await customSelect('SELECT key_sheet_at FROM backup.quizzes LIMIT 0').get();
+      }
       if (await value('PRAGMA backup.quick_check') != 'ok') return null;
       return (
         quizzes: await value('SELECT COUNT(*) FROM backup.quizzes') as int,
@@ -386,8 +428,11 @@ class AppDb extends _$AppDb {
   /// Every id this phone has used: deleted ones and live quizzes, for [keepTemplateIds] on a restored database.
   Future<(int floor, Set<int> used)> templateIdMemory() async {
     final (floor, used) = await usedTemplateIds();
-    return (floor, {...used, for (final q in await allQuizzes()) q.id});
+    return (floor, {...used, ...await _liveIds()});
   }
+
+  /// The numbers on the sheets of every quiz and set on the phone.
+  Future<Set<int>> _liveIds() async => {for (final q in await allQuizzes()) q.id, for (final s in await allSets()) s.id};
 
   /// Keeps [used] and ids up to [floor] from being handed out again; never forgets what is kept.
   Future<void> keepTemplateIds(int floor, Set<int> used) => transaction(() async {
@@ -413,7 +458,7 @@ class AppDb extends _$AppDb {
 
   Future<List<int>> _templateIdChoices() async {
     final (floor, used) = await usedTemplateIds();
-    final live = {for (final q in await allQuizzes()) q.id};
+    final live = await _liveIds();
     // id 0 is never used: the floor starts at 0
     bool free(int id) => id > floor && !used.contains(id) && !live.contains(id);
     List<int> fitting(Set<int> taken) {
@@ -449,7 +494,7 @@ class AppDb extends _$AppDb {
 
   /// A quiz is locked once it is printed or has a scanned sheet: sheets out there must never be read
   /// against a changed layout.
-  static bool isLocked(Quiz q, {required bool scanned}) => q.printedAt != null || scanned;
+  static bool isLocked(Quiz q, {required bool scanned}) => q.printedAt != null || q.keySheetAt != null || scanned;
 
   static String _layoutOf(String templateJson) =>
       jsonEncode({...jsonDecode(templateJson) as Map<String, dynamic>, 'name': null, 'spec': null});
@@ -461,10 +506,53 @@ class AppDb extends _$AppDb {
     if (q == null) throw StateError('no quiz $id');
     final scanned = (await (select(sheets)..where((s) => s.quizId.equals(id))..limit(1)).get()).isNotEmpty;
     if (isLocked(q, scanned: scanned)) throw StateError('quiz $id is locked; copy it to edit');
-    await (update(quizzes)..where((r) => r.id.equals(id))).write(QuizzesCompanion(
-        name: Value(name),
-        templateJson: Value(templateJson),
-        keyJson: _layoutOf(q.templateJson) == _layoutOf(templateJson) ? const Value.absent() : const Value(null)));
+    final sameLayout = _layoutOf(q.templateJson) == _layoutOf(templateJson);
+    await transaction(() async {
+      await (update(quizzes)..where((r) => r.id.equals(id))).write(QuizzesCompanion(
+          name: Value(name), templateJson: Value(templateJson), keyJson: sameLayout ? const Value.absent() : const Value(null)));
+      if (!sameLayout) await (update(quizSets)..where((s) => s.quizId.equals(id))).write(const QuizSetsCompanion(keyJson: Value(null)));
+    });
+  }
+
+  static const setLetters = ['A', 'B', 'C', 'D'];
+
+  /// Set B to D of the quiz, in order; empty for a quiz with one set.
+  Future<List<QuizSet>> setsOf(int quizId) =>
+      (select(quizSets)..where((s) => s.quizId.equals(quizId))..orderBy([(s) => OrderingTerm.asc(s.letter)])).get();
+
+  Future<List<QuizSet>> allSets() => (select(quizSets)..orderBy([(s) => OrderingTerm.asc(s.letter)])).get();
+
+  /// Makes the quiz have [count] sets, 1 to 4. The sets it keeps are left as they are. Throws [StateError], changing
+  /// nothing, when a set that would go has a sheet. Allowed on a locked quiz: what was printed is Set A.
+  Future<void> setSetCount(int quizId, int count) => transaction(() async {
+        RangeError.checkValueInInterval(count, 1, setLetters.length, 'count');
+        final now = await setsOf(quizId), keep = setLetters.sublist(1, count);
+        final gone = [for (final s in now) if (!keep.contains(s.letter)) s];
+        for (final s in gone) {
+          final used = select(sheets)..where((r) => r.quizId.equals(quizId) & r.setLetter.equals(s.letter))..limit(1);
+          if ((await used.get()).isNotEmpty) throw StateError('Set ${s.letter} of quiz $quizId has sheets');
+          await (delete(quizSets)..where((r) => r.id.equals(s.id))).go();
+        }
+        await keepTemplateIds(0, {for (final s in gone) s.id});
+        for (final letter in keep) {
+          if (now.any((s) => s.letter == letter)) continue;
+          await into(quizSets).insert(QuizSetsCompanion.insert(id: Value(await nextTemplateId()), quizId: quizId, letter: letter));
+        }
+      });
+
+  /// Saves the key of one set; Set A (or null) is the quiz's own.
+  Future<void> setSetKey(int quizId, String? letter, String keyJson) async {
+    if (letter == null || letter == 'A') return setKey(quizId, keyJson);
+    final n = await (update(quizSets)..where((s) => s.quizId.equals(quizId) & s.letter.equals(letter)))
+        .write(QuizSetsCompanion(keyJson: Value(keyJson)));
+    if (n == 0) throw StateError('quiz $quizId has no Set $letter');
+  }
+
+  /// The quiz whose sheet carries the number [id], and its set: null for Set A. Null if no quiz here has it.
+  Future<(Quiz, String?)?> quizOfSheet(int id) async {
+    if (await getQuiz(id) case final q?) return (q, null);
+    final s = await (select(quizSets)..where((s) => s.id.equals(id))).getSingleOrNull();
+    return s == null ? null : ((await getQuiz(s.quizId))!, s.letter);
   }
 
   /// Allowed on locked quizzes: points and scoring are not layout (spec 2026-12-14), so the template is not laid out
@@ -501,6 +589,14 @@ class AppDb extends _$AppDb {
   /// Only when the teacher says no sheet came out of its first print.
   Future<void> unmarkPrinted(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
       .write(const QuizzesCompanion(printedAt: Value(null)));
+
+  /// A key sheet was printed: the layout is locked, or it would be read wrong. The answer sheets are still to print.
+  Future<void> markKeySheet(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(QuizzesCompanion(keySheetAt: Value(DateTime.now())));
+
+  /// Only when the teacher says no sheet came out of its first print.
+  Future<void> unmarkKeySheet(int id) => (update(quizzes)..where((r) => r.id.equals(id)))
+      .write(const QuizzesCompanion(keySheetAt: Value(null)));
 
   /// Allowed on locked quizzes: the date is not part of the layout.
   Future<void> setQuizDate(int id, DateTime date) => (update(quizzes)..where((r) => r.id.equals(id)))
@@ -593,6 +689,7 @@ class AppDb extends _$AppDb {
   Future<void> deleteQuiz(int quizId, {bool withRetakes = false}) => transaction(() async {
         if (withRetakes) {
           for (final r in await retakesOf(quizId)) {
+            await keepTemplateIds(0, {for (final s in await setsOf(r.id)) s.id});
             await (delete(sheets)..where((s) => s.quizId.equals(r.id))).go();
             await (delete(quizzes)..where((q) => q.id.equals(r.id))).go();
             await keepTemplateIds(0, {r.id});
@@ -601,6 +698,7 @@ class AppDb extends _$AppDb {
         // the freed quizzes keep the rule their tries were counted under
         await (update(quizzes)..where((q) => q.retakeOf.equals(quizId)))
             .write(QuizzesCompanion(retakeOf: const Value(null), retakeRule: Value((await getQuiz(quizId))?.retakeRule)));
+        await keepTemplateIds(0, {for (final s in await setsOf(quizId)) s.id});
         await (delete(sheets)..where((s) => s.quizId.equals(quizId))).go();
         await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
         await keepTemplateIds(0, {quizId});
@@ -639,7 +737,17 @@ class AppDb extends _$AppDb {
           createdAt: Value(DateTime.now()),
         ));
         await setQuizClasses(id, await classesOf(quizId));
+        await copySets(quizId, id);
         return id;
+      });
+
+  /// Gives [to] the sets of [from], under new numbers, and with [keys] their keys.
+  Future<void> copySets(int from, int to, {bool keys = true}) => transaction(() async {
+        final sets = await setsOf(from);
+        await setSetCount(to, sets.length + 1);
+        for (final s in sets) {
+          if (keys && s.keyJson != null) await setSetKey(to, s.letter, s.keyJson!);
+        }
       });
 
   /// [load] now and again after every write to the database, for screens that show live data.
@@ -801,6 +909,7 @@ class AppDb extends _$AppDb {
     Uint8List? photo,
     String? movedFrom,
     bool typed = false,
+    String? setLetter,
   }) =>
       transaction(() async {
         if (!typed) await setPref('had_sheet', '1'); // for [firstSteps]; a typed result is not a scan
@@ -813,6 +922,7 @@ class AppDb extends _$AppDb {
           resolvedJson: resolvedJson,
           nameCrop: Value(nameCrop),
           movedFrom: Value(movedFrom),
+          setLetter: Value(setLetter),
         ));
         // scanning a class puts it on the quiz, so classesOf always covers the quiz's sheets
         await into(quizClasses).insert(QuizClassesCompanion.insert(quizId: quizId, classListId: classListId),
@@ -823,14 +933,14 @@ class AppDb extends _$AppDb {
 
   /// Saves a typed result: the student's [responses], or only a [score], never both. Deletes the student's Excused or Exempt mark
   /// on the quiz (marks live on the original of a retake quiz).
-  Future<int> addTypedSheet({required int quizId, required int classListId, required int studentRowId, Map<String, Object?>? responses, double? score, String? reason}) {
+  Future<int> addTypedSheet({required int quizId, required int classListId, required int studentRowId, Map<String, Object?>? responses, double? score, String? reason, String? setLetter}) {
     if ((responses == null) == (score == null)) throw ArgumentError('give either responses or a score');
     return transaction(() async {
       final root = (await getQuiz(quizId))?.retakeOf ?? quizId;
       await (delete(studentMarks)..where((m) => m.quizId.equals(root) & m.studentRowId.equals(studentRowId))).go();
       final all = responses == null ? <String, Object?>{} : await _everyQuestion(quizId, responses);
       final id = await addSheet(
-          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}', typed: true);
+          quizId: quizId, classListId: classListId, studentRowId: studentRowId, responsesJson: jsonEncode(all), flagsJson: '[]', resolvedJson: '{}', typed: true, setLetter: setLetter);
       await (update(sheets)..where((s) => s.id.equals(id)))
           .write(SheetsCompanion(typed: const Value(true), typedScore: Value(score), typedReason: Value(reason)));
       return id;
@@ -891,7 +1001,7 @@ class AppDb extends _$AppDb {
     final q = selectOnly(sheets)
       ..addColumns([
         sheets.id, sheets.quizId, sheets.classListId, sheets.studentRowId, sheets.responsesJson, sheets.flagsJson,
-        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt, sheets.typed, sheets.typedScore, sheets.typedReason,
+        sheets.resolvedJson, sheets.movedFrom, sheets.createdAt, sheets.typed, sheets.typedScore, sheets.typedReason, sheets.setLetter,
         if (withCrop) sheets.nameCrop,
       ])
       ..where(where)
@@ -911,6 +1021,7 @@ class AppDb extends _$AppDb {
               typed: r.read(sheets.typed)!,
               typedScore: r.read(sheets.typedScore),
               typedReason: r.read(sheets.typedReason),
+              setLetter: r.read(sheets.setLetter),
             ))
         .get();
   }

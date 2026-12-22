@@ -49,7 +49,7 @@ void main() {
       await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
       await tester.enterText(find.byKey(const ValueKey('quiz-name')), 'Mixed');
       await settle(tester);
-      expect(find.text('Section 1'), findsOneWidget);
+      expect(find.text('Section 1'), findsNothing); // one section needs no number
       await _tap(tester, find.text('Add section'));
       expect(find.text('Section 2'), findsOneWidget);
       expect(find.text('Questions 1 to 20'), findsOneWidget);
@@ -93,8 +93,7 @@ void main() {
       await tester.runAsync(() => db.setPref('paper', 'a4'));
       await pumpScreen(tester, db, const NewQuizScreen(), height: 1800);
       await openQuizSettings(tester);
-      await tester.tap(find.text('cut in half'));
-      await settle(tester);
+      await pickPaper(tester, 'per-page', '2');
       await closeQuizSettings(tester);
       await _tap(tester, find.text('Add section'));
       await tester.enterText(_count(1), '40');

@@ -23,6 +23,8 @@ String pyRepr(Object? v) => switch (v) {
 
 /// Each corner owns a block of 250 marker ids (ADR-0001).
 const int markerBlock = 250;
+/// A key sheet's Name line starts with a solid square this big (scan.py KEY_SQUARE_MM): how the engine knows it.
+const double keySquareMm = 4.5;
 const int maxTemplateId = markerBlock * markerBlock - 1;
 
 class TemplateError implements Exception {
@@ -85,7 +87,12 @@ class Template {
   bool letters = false;
 
   /// This template with other [questions], e.g. bubble centres fitted to a photo.
-  Template withQuestions(List<Question> questions) =>
+  Template withQuestions(List<Question> questions) => _copy(id, questions);
+
+  /// The same sheet under another number: another set of the quiz.
+  Template withId(int id) => _copy(id, questions);
+
+  Template _copy(int id, List<Question> questions) =>
       Template._(id, name, widthMm, heightMm, bubbleDiameterMm, markerSizeMm, markerMarginMm)
         ..questions.addAll(questions)
         ..texts.addAll(texts)
@@ -93,6 +100,20 @@ class Template {
         ..nameBox = nameBox
         ..perPage = perPage
         ..letters = letters;
+
+  /// The key sheet of this template: no Student ID block and no Name line, every other bubble where it was
+  /// (scan.py `without_id`). One object per template, as the engine draws each template's blank sheet once.
+  late final Template withoutStudentId = () {
+    final ids = [for (final q in questions) if (q.id == 'student_id') ...q.centers.expand((r) => r)];
+    final right = ids.isEmpty ? 0.0 : ids.map((c) => c.dx).reduce(math.max) + 3;
+    final bottom = ids.isEmpty ? 0.0 : ids.map((c) => c.dy).reduce(math.max) + 3;
+    final top = nameBox == null ? 0.0 : nameBox!.y + nameBox!.h;
+    bool outside(double x, double y) => !(x <= right && top <= y && y <= bottom);
+    final t = withQuestions([for (final q in questions) if (q.id != 'student_id') q])..nameBox = null;
+    t.texts.removeWhere((x) => !outside(x.x, x.y));
+    t.boxes.removeWhere((b) => !outside(b.x, b.y));
+    return t;
+  }();
 
   Question question(String qid) => questions.firstWhere((q) => q.id == qid,
       orElse: () => throw ArgumentError.value(qid, 'qid', 'no such question'));

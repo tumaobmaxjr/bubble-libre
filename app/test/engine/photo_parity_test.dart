@@ -44,7 +44,9 @@ List<String> _readProblems(String name, Map<String, dynamic> ref, ScanOutcome go
       problems.add('$name: $q phone ${jsonEncode(v)}, reference ${jsonEncode(refResponses[q])}');
     }
   }
-  if (t.nameBox != null && got.nameCropPng == null) problems.add('$name: no name crop');
+  final key = ref['key_sheet'] == true;
+  if (got.keySheet != key) problems.add('$name: key sheet ${got.keySheet} on the phone, $key in the reference');
+  if (t.nameBox != null && !key && got.nameCropPng == null) problems.add('$name: no name crop');
   if ((got.flagCropsPng.keys.toList()..sort()).join() != (phoneFlagged.toList()..sort()).join()) {
     problems.add('$name: flag crops ${got.flagCropsPng.keys} for flags $phoneFlagged');
   }

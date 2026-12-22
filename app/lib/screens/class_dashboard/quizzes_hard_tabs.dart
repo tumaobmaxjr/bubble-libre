@@ -107,7 +107,7 @@ class _QuizRow extends StatelessWidget {
   }
 }
 
-/// Newest first, each with its hardest question.
+/// Newest first, each with its most missed question.
 List<Widget> hardTab(BuildContext context, DashboardData data, {required void Function(QuizEntry) onOpen}) {
   final p = context.palette;
   final newestFirst = data.quizzes.reversed.toList();
@@ -115,7 +115,7 @@ List<Widget> hardTab(BuildContext context, DashboardData data, {required void Fu
     Container(
       padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 8),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.hairline))),
-      child: Text('Pick a quiz to see its hard questions', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
+      child: Text('Pick a quiz to see its item analysis', style: sheetText(12, weight: FontWeight.w700, color: p.muted)),
     ),
     if (newestFirst.isEmpty) const EmptyNote('No quizzes yet'),
     for (final e in newestFirst) _HardRow(e, data.hard[e.quiz.id]!, onTap: () => onOpen(e)),
@@ -158,7 +158,7 @@ class _HardRow extends StatelessWidget {
                         Text('No question was missed', style: sheetText(13, color: p.ink))
                       else
                         Text.rich(TextSpan(children: [
-                          TextSpan(text: 'Hardest · ${top.answer.isEmpty ? '' : 'answer ${top.answer} · '}'),
+                          TextSpan(text: 'Most missed · ${top.answer.isEmpty ? '' : 'answer ${top.answer} · '}'),
                           TextSpan(text: '${top.right}/${top.total}', style: sheetText(13, weight: FontWeight.w700, color: p.red)),
                           const TextSpan(text: ' right'),
                         ]), style: sheetText(13, color: p.ink)),

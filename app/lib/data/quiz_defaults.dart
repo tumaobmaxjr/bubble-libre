@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'db.dart';
 
 /// What New quiz starts from: the settings of the last quiz made on this phone (spec 2026-12-15). [keyMethod] is
-/// `typeIn`, `scan` or `later`; [points] is the section's Points each, null for 1. Paper is not here: it is Settings'.
-typedef QuizDefaults = ({List<int> classIds, int passPercent, String keyMethod, int digits, int perPage, num? points});
+/// `typeIn`, `scan` or `later`; [points] is the section's Points each, null for 1; [paper] is null when stored before
+/// 1.2.0, and New quiz then starts from Settings' paper.
+typedef QuizDefaults = ({List<int> classIds, int passPercent, String keyMethod, int digits, int perPage, num? points, String? paper});
 
 const _pref = 'last_quiz_settings';
 
@@ -23,6 +24,7 @@ Future<QuizDefaults?> loadQuizDefaults(AppDb db) async {
       digits: m['digits'] as int,
       perPage: m['perPage'] as int,
       points: m['points'] as num?,
+      paper: m['paper'] as String?,
     );
   } catch (_) {
     return null; // a damaged value starts New quiz from the plain defaults, never stops it
@@ -38,4 +40,5 @@ Future<void> saveQuizDefaults(AppDb db, QuizDefaults d) => db.setPref(
       'digits': d.digits,
       'perPage': d.perPage,
       'points': d.points,
+      'paper': d.paper,
     }));

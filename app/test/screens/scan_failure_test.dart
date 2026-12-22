@@ -68,8 +68,7 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz),
         overrides: scanOverrides([() => throw UncutSheet('Cut the sheet in half first')]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining('Cut the sheet in half first'), findsOneWidget);
@@ -94,8 +93,7 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz),
         overrides: scanOverrides([() => throw StateError('internal detail')]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.text(plain), findsOneWidget);
@@ -107,8 +105,7 @@ void main() {
     final (quiz, _) = await seedClassQuiz(tester, db);
     await pumpScreen(tester, db, KeyScreen(quizId: quiz),
         overrides: scanOverrides([() => throw QuizNotOnPhone('no known template found (marker template id seen: 5)')]));
-    await tester.tap(find.text('Scan key sheet'));
-    await settle(tester);
+    await openKeyCamera(tester);
     await tester.tap(find.byTooltip('Take the photo now'));
     await settle(tester);
     expect(find.textContaining("This isn't this quiz's sheet"), findsOneWidget);

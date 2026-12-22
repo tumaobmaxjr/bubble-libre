@@ -108,15 +108,19 @@ class AddSectionButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(54),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: sheetText(17, weight: FontWeight.w800),
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: context.palette.ink,
+            minimumSize: const Size(48, 48),
+            padding: EdgeInsets.zero,
+            textStyle: sheetText(15, weight: FontWeight.w700),
+          ),
+          onPressed: onPressed,
+          icon: const Icon(Icons.add, size: 20),
+          label: const Text('Add section'),
         ),
-        onPressed: onPressed,
-        icon: Icon(Icons.add_circle, size: 24, color: context.scanGlyph), // the canvas's yellow on ink, as on Scan
-        label: const Text('Add section'),
       );
 }
 

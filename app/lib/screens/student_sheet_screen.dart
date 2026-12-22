@@ -109,10 +109,11 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
         final s = sheets.where((s) => s.row.id == widget.sheetId).firstOrNull;
         // a retake quiz's sheet passes or not by its original's pass mark, as on Results
         final pass = quiz.retakeOf == null ? quiz.passPercent : (await db.getQuiz(quiz.retakeOf!))?.passPercent ?? quiz.passPercent;
-        return (quiz, s, await db.sheetPhoto(widget.sheetId), await db.nameCrop(widget.sheetId), s == null ? null : await db.getClassList(s.row.classListId), pass);
+        return (await keysOf(db, quiz), s, await db.sheetPhoto(widget.sheetId), await db.nameCrop(widget.sheetId), s == null ? null : await db.getClassList(s.row.classListId), pass);
       },
-      builder: (context, (Quiz, SheetView?, Uint8List?, Uint8List?, ClassList?, int) data) {
-        final (quiz, s, photo, crop, list, pass) = data;
+      builder: (context, (QuizKeys, SheetView?, Uint8List?, Uint8List?, ClassList?, int) data) {
+        final (keys, s, photo, crop, list, pass) = data;
+        final quiz = keys.quiz;
         // Deleted or replaced by a re-scan.
         if (s == null) return const TitledPage(title: 'Sheet', body: EmptyNote('This sheet is gone.'));
         final p = context.palette;
@@ -142,6 +143,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                     padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
                     child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       Text(s.studentId.isEmpty ? 'No Student ID' : s.studentId, style: sheetText(14, color: p.muted)),
+                      if (s.set case final set?) StatusPill('Set $set', strong: true),
                       if (list != null)
                         Container(
                           constraints: const BoxConstraints(minHeight: 30),
@@ -177,7 +179,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                   if (student == null) _unmatched(context, s),
                   for (final f in s.openFlags)
                     if (template.questions.where((q) => q.id == f.questionId).firstOrNull case final q?) _note(context, s, f, q),
-                  if (grade != null && s.typedScore == null) _answers(context, quiz, scored, {for (final f in s.openFlags) f.questionId: f}),
+                  if (grade != null && s.typedScore == null) _answers(context, keys.jsonOf(s.row.setLetter), scored, {for (final f in s.openFlags) f.questionId: f}),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
                     child: Align(
@@ -242,7 +244,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     final reason = typedReasons[s.typedReason];
     final result = s.percent == null ? null : (s.percent! >= pass ? Status.passed : Status.below);
     void change() => score == null
-        ? Navigator.push(context, MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, sheetId: s.row.id, initial: s.responses, initialReason: s.typedReason)))
+        ? Navigator.push(context, MaterialPageRoute(builder: (_) => TypeAnswersScreen(quiz: quiz, student: student, sheetId: s.row.id, initial: s.responses, initialReason: s.typedReason, set: s.set)))
         : showTypeScoreSheet(context, ref.read(dbProvider), quiz: quiz, student: student, sheet: s.row);
     return Container(
       margin: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
@@ -506,7 +508,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
     );
   }
 
-  Widget _answers(BuildContext context, Quiz quiz, List<(Question, QuestionScore)> scored, Map<String, Flag> open) {
+  Widget _answers(BuildContext context, String? keyJson, List<(Question, QuestionScore)> scored, Map<String, Flag> open) {
     final p = context.palette;
     Widget row(Question q, QuestionScore r) {
       final resp = r.response;
@@ -549,7 +551,7 @@ class _StudentSheetScreenState extends ConsumerState<StudentSheetScreen> {
                 BoardIcons.check(size: 15, color: p.ink, stroke: 2.4)
               else
                 Flexible(
-                  child: Text('${partly ? '${fmtNum(r.points)} of ${fmtNum(r.maxPoints)}\n' : ''}key ${keyAnswer(quiz.keyJson, r.questionId)}',
+                  child: Text('${partly ? '${fmtNum(r.points)} of ${fmtNum(r.maxPoints)}\n' : ''}key ${keyAnswer(keyJson, r.questionId)}',
                       maxLines: partly ? 2 : 1, overflow: TextOverflow.ellipsis, style: sheetText(12, weight: FontWeight.w700, color: tone)),
                 ),
             ]),
