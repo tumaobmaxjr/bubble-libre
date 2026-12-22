@@ -18,6 +18,7 @@ import 'class_dot.dart';
 import 'item_scoring_sheet.dart' show PointsStepper, pointsValue;
 import 'page.dart';
 import 'section_cards.dart';
+import 'set_tabs.dart';
 import 'sheet_preview.dart';
 
 /// The quiz ids of [templates] printed 2 or 4 per page.
@@ -171,6 +172,7 @@ class QuizFormValues extends ChangeNotifier {
   List<Map<String, dynamic>> get sections => _sections;
   set sections(List<Map<String, dynamic>> s) {
     _sections = s;
+    if (movedNote != null && fitsPerPage(2)) movedNote = null; // 2 can be picked again
     _moveToOne();
     _error = sectionsError(s, _onePerPage);
     _checkNote();
@@ -209,6 +211,18 @@ class QuizFormValues extends ChangeNotifier {
     sections = _sections; // checks the note against the new format
   }
 
+  /// `a4` or `letter`. Two per page is only on A4, so a change to Letter goes back to 1 and says so.
+  String get paper => base['paper'] as String? ?? 'a4';
+  set paper(String name) {
+    base['paper'] = name;
+    movedNote = null;
+    if (name == 'letter' && perPage > 1) {
+      movedNote = 'Changed to 1 per page: $perPage per page is only on A4.';
+      base.remove('per_page');
+    }
+    sections = _sections; // checks the count and the note against the new paper
+  }
+
   /// Whether this quiz fits [n] sheets per page on its paper.
   bool fitsPerPage(int n) =>
       n == 1 ? _fits(_sections, _onePerPage) : base['paper'] != 'letter' && _fits(_sections, {...base, 'per_page': n});
@@ -240,25 +254,11 @@ class QuizFormValues extends ChangeNotifier {
   /// Why [n] per page is off, or null when it can be picked.
   String? perPageWhyNot(int n) {
     if (n == 1 || fitsPerPage(n)) return null;
-    if (base['paper'] == 'letter') return 'Only on A4 paper';
-    return simple
-        ? 'This quiz has $count, so $n per page is off.'
+    if (paper == 'letter') return '$n per page is only on A4.';
+    final most = simple ? capacity(n) : 0;
+    return most > 0
+        ? '$n per page fits up to $most questions.'
         : "These questions don't fit $n per page.";
-  }
-
-  /// The line under the control: what changed, and what each format holds.
-  String perPageNote({required bool locked}) {
-    if (locked) return [?movedNote, 'Locked: sheets are out there'].join(' ');
-    final why = perPageWhyNot(2);
-    return [
-      ?movedNote,
-      if (base['paper'] == 'letter')
-        why!
-      else if (simple)
-        '1 per page fits up to ${capacity(1)}, 2 up to ${capacity(2)}.${why == null ? '' : ' $why'}'
-      else
-        ?why,
-    ].join(' ');
   }
 
   /// Whether this full-page quiz lays out with questions beside the ID block, so its panel is the half page's
@@ -360,7 +360,11 @@ class QuizFormValues extends ChangeNotifier {
   String get trimmedName => name.text.trim();
 
   /// Everything filled in, to tell whether the form changed since it opened.
-  String get filled => jsonEncode([spec, passPercent, passError, [...classIds]..sort(), '$date', sets]);
+  /// Keys are sorted: a choice changed and changed back puts its key last.
+  String get filled {
+    final sorted = [for (final s in _sections) SplayTreeMap<String, dynamic>.of(s)];
+    return jsonEncode([SplayTreeMap<String, dynamic>.of({...spec, 'sections': sorted}), passPercent, passError, [...classIds]..sort(), '$date', sets]);
+  }
 
   Map<String, dynamic> get spec {
     final s = {...base, 'name': trimmedName, 'sections': _sections}..remove('instructions');
@@ -930,6 +934,7 @@ class _QuizFormState extends State<QuizForm> {
   /// Bumped on every setState, so the open Quiz settings sheet (another route) rebuilds with the form.
   final _sheetTick = ValueNotifier(0);
   var _sheetOpen = false;
+  var _previewSet = 'A';
 
   @override
   void setState(VoidCallback fn) {
@@ -1057,8 +1062,8 @@ class _QuizFormState extends State<QuizForm> {
         if (noName != null) FieldProblem(noName),
       ])),
       _gap(top: 14, _classes(p)),
-      _gap(top: 14, _sections(p)),
-      _gap(top: 14, _setsCard(p)),
+      _gap(top: 22, _sections(p)),
+      _gap(top: 18, _paper(p)),
       _gap(top: 16, _summaryCard(p)),
       if (widget.answerKey != null) _gap(widget.answerKey!),
       _gap(top: 14, _preview()),
@@ -1067,14 +1072,13 @@ class _QuizFormState extends State<QuizForm> {
 
   /// The quiz's sections, each on a card, and the button that adds one.
   Widget _sections(Palette p) => Column(key: _v._countKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (_v.simple)
-          SectionCard(title: 'Section 1', children: [
-            _choices(),
-            const SizedBox(height: 12),
-            _count(p),
-            SelectAllField(section: _v.sections.single, number: 1, onChanged: (s) => _v.sections = [s]),
-          ])
-        else ...[
+        if (_v.simple) ...[
+          const Eyebrow('Questions', padding: EdgeInsets.only(bottom: 8)),
+          _choices(),
+          const SizedBox(height: 12),
+          _count(p),
+          SelectAllField(section: _v.sections.single, number: 1, onChanged: (s) => _v.sections = [s]),
+        ] else ...[
           SectionCards(sections: _v.sections, onChanged: _setSections),
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -1083,107 +1087,106 @@ class _QuizFormState extends State<QuizForm> {
           if (widget.countError != null) FieldProblem(widget.countError!),
           if (widget.countNote != null) _printNote(p),
         ],
-        // while Quiz settings is open it is said there, under the control
-        if (_v.movedNote case final note? when !_sheetOpen)
-          Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.4))),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
         AddSectionButton(onPressed: () => _setSections([..._v.sections, newSection()])),
       ]);
 
-  /// Sets: 1 | 2 | 3 | 4. With 1, nothing else in the app mentions sets.
-  Widget _setsCard(Palette p) {
-    final n = _v.sets, least = _v.fewestSets, names = AppDb.setLetters;
+  /// What is printed: the size, the sets and the sheets per page, a slim row each (owner, 2026-12-22).
+  Widget _paper(Palette p) {
+    final names = AppDb.setLetters, sets = _v.sets, least = _v.fewestSets, locked = widget.perPageLocked;
+    const printed = 'Locked: sheets are out there';
     final stays = 'Set ${names[least - 1]} has scanned sheets, so it stays.';
-    return SectionCard(
-      title: 'Sets',
-      detail: n == 1 ? 'Different test papers for students side by side' : 'Set ${names.sublist(0, n).join(', ')}. Each has its own key.',
-      children: [
+    final whyNot2 = _v.perPageWhyNot(2);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Eyebrow('Paper', padding: EdgeInsets.only(bottom: 4)),
+      _paperRow(
+        p,
+        'Size',
+        PillChoice<String>(
+          key: const ValueKey('paper-size'),
+          options: const [('a4', 'A4'), ('letter', 'Letter')],
+          current: _v.paper,
+          disabled: locked ? const {'a4', 'letter'} : const {},
+          whyNot: (_) => printed,
+          onPick: (x) => _v.paper = x,
+        ),
+        note: locked ? printed : null,
+      ),
+      _paperRow(
+        p,
+        'Sets',
         PillChoice<int>(
+          key: const ValueKey('sets'),
           options: [for (var i = 1; i <= names.length; i++) (i, '$i')],
-          current: n,
+          say: (i) => plural(i, 'set'),
+          current: sets,
           disabled: {for (var i = 1; i < least; i++) i},
           whyNot: (_) => stays,
           onPick: (i) => _v.sets = i,
         ),
-        if (least > 1) Padding(padding: const EdgeInsets.only(top: 6), child: Text(stays, style: sheetText(13, color: p.muted))),
-      ],
+        note: [
+          sets == 1 ? 'Different test papers for students side by side' : 'Set ${names.sublist(0, sets).join(', ')}. Each has its own key.',
+          if (least > 1) stays,
+        ].join(' '),
+      ),
+      _paperRow(
+        p,
+        'Per page',
+        PillChoice<int>(
+          key: const ValueKey('per-page'),
+          options: const [(1, '1'), (2, '2')],
+          say: (n) => n == 1 ? '1 per page, full page' : '2 per page, cut in half, saves paper and trees',
+          current: _v.perPage,
+          disabled: locked ? const {1, 2} : {if (whyNot2 != null) 2},
+          whyNot: (_) => locked ? printed : whyNot2!,
+          onPick: (n) => _v.perPage = n,
+        ),
+        note: locked ? [?_v.movedNote, printed].join(' ') : _v.movedNote ?? whyNot2 ?? '2 is cut in half. Saves paper and trees.',
+        icon: !locked && _v.movedNote == null && whyNot2 == null ? BoardIcons.tree(size: 14, color: p.passed) : null,
+      ),
+    ]);
+  }
+
+  /// A name, its choices at the right, and a line under both; at large text the choices go under the name.
+  Widget _paperRow(Palette p, String name, Widget choices, {String? note, Widget? icon}) {
+    final label = Text(name, style: sheetText(15, weight: FontWeight.w700, color: p.ink));
+    return Container(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
+        if (largeText(context)) ...[label, choices] else Row(children: [Expanded(child: label), SizedBox(width: 212, child: choices)]),
+        if (note != null)
+          Row(spacing: 5, children: [?icon, Expanded(child: Text(note, style: sheetText(13, color: p.muted).copyWith(height: 1.3)))]),
+      ]),
     );
   }
 
   /// The page as it will print, for what is filled in now.
   Widget _preview() {
     final v = _v;
+    final set = v.sets == 1 ? null : AppDb.setLetters.indexOf(_previewSet) < v.sets ? _previewSet : 'A';
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: SheetPreview(
-        specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}${v.sets > 1}',
-        set: v.sets > 1 ? 'A' : null,
-        // a note the half page may not hold is being checked, or has no room: sheetPdf refuses it, so keep the last page
-        template: () => v.noteOk ? Template.fromJson(layoutSheet({...v.spec, 'id': widget.templateId})) : null,
-        info: SheetInfo(
-          date: v.date,
-          classes: [for (final c in widget.classes) if (v.classIds.contains(c.id)) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)],
-          instructions: v.instructions.text.trim(),
-        ),
-      ),
-    );
-  }
-
-  /// "Sheets per A4 page", as the New quiz board draws it. An option that does not fit is greyed, and its reason is
-  /// read out with it; 4 per page is not offered until it has passed its own gate.
-  Widget _perPage(Palette p) {
-    final locked = widget.perPageLocked;
-    Widget seg(int n, String big, String small) {
-      final why = locked ? 'Locked: sheets are out there' : _v.perPageWhyNot(n);
-      final on = _v.perPage == n;
-      final color = on ? p.paper : p.ink;
-      final cue = on ? p.paper : p.passed;
-      return Expanded(
-        child: Semantics(
-          inMutuallyExclusiveGroup: true,
-          checked: on,
-          button: true,
-          enabled: why == null,
-          label: '$n per page, $small${n == 2 ? ', saves paper and trees' : ''}${why == null ? '' : '. $why'}',
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: why == null && !on ? () => _v.perPage = n : null,
-            child: Opacity(
-              opacity: why == null || on ? 1 : .4,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), // clear of the pill's round ends
-                alignment: Alignment.center,
-                decoration: on ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
-                child: Column(mainAxisSize: MainAxisSize.min, spacing: 1, children: [
-                  Text(big, style: sheetText(16, weight: FontWeight.w800, color: color)),
-                  Text(small, textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: color)),
-                  if (n == 2)
-                    Wrap(crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, spacing: 4, children: [
-                      BoardIcons.tree(size: MediaQuery.textScalerOf(context).scale(14), color: cue),
-                      Text('saves paper and trees', textAlign: TextAlign.center, style: sheetText(12, weight: FontWeight.w700, color: cue)),
-                    ]),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 14), // the board's box pads 14 under its last row
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        FieldLabel('Sheets per ${paperName(_v.base)} page'),
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: ShapeDecoration(color: p.soft, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-          child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [seg(1, '1', 'full page'), seg(2, '2', 'cut in half')])),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(_v.perPageNote(locked: locked), style: sheetText(12, color: p.muted).copyWith(height: 1.4)),
+        const Eyebrow('Preview', padding: EdgeInsets.only(bottom: 8)),
+        if (v.sets > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SetTabs(letters: AppDb.setLetters.sublist(0, v.sets), selected: set!, onChanged: (l) => setState(() => _previewSet = l)),
+          ),
+        // every set is drawn with Set A's number: a new set gets its own only once the quiz is saved, and print uses it
+        SheetPreview(
+          specKey: '${v.noteOk}${widget.templateId}${jsonEncode(v.spec)}$set',
+          set: set,
+          // while the note is being checked, keep the last page; one with no room is left out, as sheetPdf refuses it
+          template: () => v.noteChecking
+              ? null
+              : Template.fromJson(layoutSheet({...v.spec, 'id': widget.templateId}..removeWhere((k, _) => k == 'instructions' && !v.noteOk))),
+          info: SheetInfo(
+            date: v.date,
+            classes: [for (final c in widget.classes) if (v.classIds.contains(c.id)) (c.name, classColor(c.list).toARGB32() & 0xFFFFFF)],
+            instructions: v.noteOk ? v.instructions.text.trim() : '',
+          ),
         ),
       ]),
     );
@@ -1199,7 +1202,7 @@ class _QuizFormState extends State<QuizForm> {
       );
 
   Widget _count(Palette p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        FieldLabel('Questions', problem: widget.countError),
+        FieldLabel('How many', problem: widget.countError),
         PillChoice<int>(
           options: [
             for (final n in _presets) (n, '$n'),
@@ -1380,7 +1383,13 @@ class _QuizFormState extends State<QuizForm> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Student ID digits', style: sheetText(15, weight: FontWeight.w700)),
-            Text(locked ? 'Locked: sheets are out there' : 'Columns on the sheet', style: sheetText(12, color: p.muted)),
+            Text(
+              switch (_v.movedNote) {
+                _ when locked => 'Locked: sheets are out there',
+                final note? when note.contains('ID digits') => note, // the form that says it is behind this sheet
+                _ => 'Columns on the sheet',
+              },
+              style: sheetText(12, color: p.muted)),
           ]),
         ),
         StepButton(icon: Icons.remove, label: 'Fewer ID digits', onPressed: locked || n <= 4 ? null : () => _v.digits = n - 1),
@@ -1476,7 +1485,6 @@ class _QuizFormState extends State<QuizForm> {
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const FieldLabel('Date'), _date(context)]),
         ),
-        _perPage(p),
         if (_v.simple)
           Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.hairline))),
@@ -1676,7 +1684,7 @@ class _NoteLimit extends LengthLimitingTextInputFormatter {
 
 /// One pill holding a few choices, the chosen one in ink.
 class PillChoice<T> extends StatelessWidget {
-  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}, this.onDisabled, this.whyNot, this.icons = const {}, this.size = 15});
+  const PillChoice({super.key, required this.options, required this.current, required this.onPick, this.disabled = const {}, this.onDisabled, this.whyNot, this.say, this.icons = const {}, this.size = 15});
 
   final List<(T, String)> options;
 
@@ -1697,6 +1705,9 @@ class PillChoice<T> extends StatelessWidget {
   /// Why a greyed choice is greyed, read out with it: a screen reader may not offer a tap on a disabled one.
   final String Function(T)? whyNot;
 
+  /// What a choice is called out loud, where its label alone says too little.
+  final String Function(T)? say;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -1711,6 +1722,7 @@ class PillChoice<T> extends StatelessWidget {
               checked: value == current,
               button: true,
               enabled: !disabled.contains(value),
+              label: say?.call(value),
               hint: disabled.contains(value) ? whyNot?.call(value) : null,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -1724,6 +1736,7 @@ class PillChoice<T> extends StatelessWidget {
                     decoration: value == current ? ShapeDecoration(color: p.ink, shape: const StadiumBorder()) : null,
                     child: () {
                       final text = Text(label,
+                          semanticsLabel: say == null ? null : '',
                           textAlign: TextAlign.center,
                           style: sheetText(size, weight: FontWeight.w700, color: value == current ? p.paper : disabled.contains(value) ? p.faint : p.ink)
                               .copyWith(height: 1.1));

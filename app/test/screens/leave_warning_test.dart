@@ -60,10 +60,25 @@ void main() {
     await _asksThenLeaves(tester, NewQuizScreen, 'Your changes will be lost.');
   });
 
+  testWidgets('New quiz: choices changed and changed back is no change; another key method is', (tester) async {
+    final db = testDb(tester);
+    await _open(tester, db, const NewQuizScreen());
+    await _tap(tester, find.text('T / F'));
+    await _tap(tester, find.text('A to D'));
+    await _back(tester);
+    expect(find.byType(NewQuizScreen), findsNothing);
+    await _tap(tester, find.text('Start here'));
+    await openQuizSettings(tester);
+    await _tap(tester, find.text('Scan a key sheet'));
+    await closeQuizSettings(tester);
+    await _back(tester);
+    expect(find.text(_title), findsOneWidget);
+  });
+
   testWidgets('New quiz: the X and a change of Sets ask too', (tester) async {
     final db = testDb(tester);
     await _open(tester, db, const NewQuizScreen());
-    await _tap(tester, find.text('2'));
+    await pickPaper(tester, 'sets', '2');
     await _tap(tester, find.byTooltip('Close and discard'));
     expect(find.text(_title), findsOneWidget);
   });

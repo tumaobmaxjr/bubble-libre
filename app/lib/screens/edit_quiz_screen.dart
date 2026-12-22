@@ -37,6 +37,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
   QuizFormValues? _values;
   late List<Map<String, dynamic>> _startSections;
   late int _startDigits, _startPerPage, _startSets;
+  late String _startPaper;
   late String _startNote, _opened; // [_filled] as it opened
   late Set<int> _startClasses;
   String? _rule; // which retake score counts; kept on the original, so a retake quiz only shows it
@@ -64,6 +65,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
     values.fewestSets = [for (final s in d.sheets) AppDb.setLetters.indexOf(s.setLetter ?? 'A') + 1].fold(1, max);
     _startDigits = values.digits;
     _startPerPage = values.perPage;
+    _startPaper = values.paper;
     _startNote = values.instructions.text.trim();
     _startClasses = {...d.assigned};
     _rule = d.quiz.retakeRule;
@@ -89,7 +91,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
       final locked = AppDb.isLocked(quiz, scanned: n > 0);
       final newQuestions = !sameLayout(v.sections, _startSections);
       final scoring = !newQuestions && !sameSections(v.sections, _startSections); // points or how to score only: a re-score
-      final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage;
+      final changed = newQuestions || v.digits != _startDigits || v.perPage != _startPerPage || v.paper != _startPaper;
       final copy = changed && locked;
       final keys = await keysOf(db, quiz);
       final gone = [for (final l in keys.letters.skip(v.sets)) l];
@@ -135,6 +137,13 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
             note: 'Printed sheets won\'t match. This saves as a new copy.',
             warn: true,
             icon: BoardIcons.warning,
+          ),
+        if (v.paper != _startPaper) // locked here only when a key sheet was printed with this page open
+          (
+            title: 'Paper ${paperName({'paper': _startPaper})} → ${paperName(v.base)}',
+            note: locked ? 'Printed sheets won\'t match. This saves as a new copy.' : 'The sheet is laid out again.',
+            warn: locked,
+            icon: locked ? BoardIcons.warning : BoardIcons.list,
           ),
         if (v.perPage != _startPerPage)
           (
@@ -318,7 +327,7 @@ class _EditQuizScreenState extends ConsumerState<EditQuizScreen> {
           child: ListenableBuilder(
           listenable: v,
           builder: (context, _) {
-            final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage;
+            final changed = !sameLayout(v.sections, _startSections) || v.digits != _startDigits || v.perPage != _startPerPage || v.paper != _startPaper;
             final classes = [
               for (final (c, longest) in d.lists)
                 () {

@@ -15,6 +15,7 @@ import 'package:bubblelibre/screens/student_sheet_screen.dart';
 import 'package:bubblelibre/screens/type_answers_screen.dart';
 import 'package:bubblelibre/widgets/quiz_form.dart';
 import 'package:bubblelibre/widgets/set_tabs.dart';
+import 'package:bubblelibre/widgets/sheet_preview.dart';
 import 'package:bubblelibre/widgets/type_score_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,13 +50,7 @@ void main() {
   Future<List<String>> letters(WidgetTester tester, AppDb db, int id) async =>
       [for (final s in (await tester.runAsync(() => db.setsOf(id)))!) s.letter];
 
-  Future<void> pick(WidgetTester tester, int n) async {
-    final card = find.byWidgetPredicate((w) => w is PillChoice<int> && w.options.length == 4 && w.options.first.$2 == '1');
-    final pill = find.descendant(of: card, matching: find.text('$n'));
-    await tester.ensureVisible(pill);
-    await tester.tap(pill);
-    await settle(tester);
-  }
+  Future<void> pick(WidgetTester tester, int n) => pickPaper(tester, 'sets', '$n');
 
   group('New quiz', () {
     testWidgets('starts with one set; three makes Set B and C', (tester) async {
@@ -92,6 +87,20 @@ void main() {
       expect((await tester.runAsync(() => keysOf(db, copy)))!.missing, ['A']);
     });
 
+    testWidgets('with 2 sets, a tab over the preview shows Set B; back to 1 set there are no tabs', (tester) async {
+      await pumpScreen(tester, testDb(tester), const NewQuizScreen(), height: 1800);
+      expect(find.byType(SetTabs), findsNothing);
+      await pick(tester, 2);
+      String? shown() => tester.widget<SheetPreview>(find.byType(SheetPreview)).set;
+      expect(shown(), 'A');
+      await tester.tap(find.descendant(of: find.byType(SetTabs), matching: find.textContaining('Set B')));
+      await settle(tester);
+      expect(shown(), 'B');
+      await pick(tester, 1);
+      expect(find.byType(SetTabs), findsNothing);
+      expect(shown(), isNull);
+    });
+
     for (final (brightness, suffix) in [(Brightness.light, ''), (Brightness.dark, '_dark')]) {
       testWidgets('golden: the Sets card$suffix', (tester) async {
         await pumpScreen(tester, testDb(tester), NewQuizScreen(today: DateTime(2026, 12, 18)), height: 1500, brightness: brightness);
@@ -121,6 +130,22 @@ void main() {
       expect((await tester.runAsync(() => db.getQuiz(id)))!.keyJson, isNotNull);
     });
 
+    testWidgets('another paper keeps the sets and every key', (tester) async {
+      final (db, id, _) = await seed(tester, 2, b: 'CD');
+      final before = (await tester.runAsync(() => db.getQuiz(id)))!;
+      final to = specOf(before)!['paper'] == 'letter' ? 'A4' : 'Letter';
+      await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: 1800);
+      await pickPaper(tester, 'paper-size', to);
+      await tapFooter(tester, 'Save changes');
+      await tester.tap(find.text('Save changes').last);
+      await settle(tester);
+      final quiz = (await tester.runAsync(() => db.getQuiz(id)))!;
+      expect(specOf(quiz)!['paper'], to.toLowerCase());
+      final keys = (await tester.runAsync(() => keysOf(db, quiz)))!;
+      expect(keys.letters, ['A', 'B']);
+      expect(keys.missing, isEmpty);
+    });
+
     testWidgets('other ID digits on a printed quiz: the copy keeps the sets and every key', (tester) async {
       final (db, id, _) = await seed(tester, 2, b: 'CD');
       await tester.runAsync(() => db.markPrinted(id));
@@ -141,7 +166,7 @@ void main() {
       final (db, id, cls) = await seed(tester, 3, b: 'CD');
       await scan(tester, db, id, cls, 'Ana', '1', 'CD', set: 'B');
       await pumpScreen(tester, db, EditQuizScreen(quizId: id), height: 1800);
-      expect(find.text('Set B has scanned sheets, so it stays.'), findsOneWidget);
+      expect(find.textContaining('Set B has scanned sheets, so it stays.'), findsOneWidget);
       await pick(tester, 1); // off
       expect(find.textContaining('Set A, B, C.'), findsOneWidget);
       await pick(tester, 2);

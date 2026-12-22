@@ -106,6 +106,16 @@ Future<void> closeQuizSettings(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// New and Edit quiz: picks [label] on a row of Paper: `paper-size`, `sets` or `per-page`.
+Future<void> pickPaper(WidgetTester tester, String row, String label) async {
+  await closeQuizSettings(tester);
+  final pill = find.descendant(of: find.byKey(ValueKey(row)), matching: find.text(label));
+  await tester.ensureVisible(pill);
+  await tester.pump();
+  await tester.tap(pill);
+  await settle(tester);
+}
+
 /// New and Edit quiz: taps [text] wherever it is now. A field of Quiz settings opens the sheet; a field of the form
 /// under an open sheet closes it first.
 Future<void> tapQuizText(WidgetTester tester, String text) async {

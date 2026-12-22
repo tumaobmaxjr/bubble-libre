@@ -374,7 +374,7 @@ class SettingsScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
                 child: () {
-                  final name = title('Paper size', say: 'Paper size, used for answer sheets and student summaries');
+                  final name = title('Paper size', say: 'Paper size, used for student summaries, printed answer keys and item analysis');
                   final choices = _Choices(
                     [for (final (value, label) in _papers) (value, label, null)],
                     current: paper,

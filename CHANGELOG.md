@@ -15,10 +15,14 @@ What changed in BubbleLibre, for the teachers who use it. The format follows
 - If you scan a key sheet among the students' sheets, the app says so and saves nothing. You can use it as the answer key.
 - Print the item analysis: every question, how many got it right, and the wrong answer most chose.
 - Going back from New quiz, Edit quiz or the answer key asks first when you have changes that are not saved.
-- The preview says which paper the sheet is for, A4 or Letter.
+- The preview says which paper the sheet is for, A4 or Letter, and has a tab for each set.
+- Choose A4 or Letter on New quiz or Edit quiz. The next new quiz starts with the last paper you picked. Once a quiz is printed
+  or scanned, its paper stays.
 
 ### Changed
 
+- New quiz and Edit quiz are simpler: paper size, sets and sheets per page are together under Paper. Paper size in Settings is now
+  for student summaries, printed answer keys and item analysis.
 - Item analysis is on Results, under the chart, and on the quiz's page. It has one name everywhere (it was Hard questions), and
   it lists every question, most missed first.
 

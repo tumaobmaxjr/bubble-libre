@@ -38,7 +38,8 @@ class NewQuizScreen extends ConsumerStatefulWidget {
 
 class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
   QuizFormValues? _values; // once the paper size is known
-  late String _opened; // the form as it opened
+  late String _opened; // [_filled] as it opened
+  String _filled(QuizFormValues v) => '${v.filled}${_keyMethod.name}';
   late var _keyMethod = widget.from?.keyJson == null ? _KeyMethod.typeIn : _KeyMethod.later; // a copied key is already set
   var _fromHasKey = false; // any set's, once loaded
   var _busy = false; // a second tap must not make a second quiz
@@ -84,7 +85,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
     // a plain new quiz starts from the last quiz made; opened from a class, that class replaces the remembered ones
     if (last != null) _keyMethod = _KeyMethod.values.byName(last.keyMethod);
     final v = QuizFormValues(
-      base: {'paper': paper, 'student_id_digits': last?.digits ?? 6},
+      base: {'paper': last?.paper ?? paper, 'student_id_digits': last?.digits ?? 6},
       sections: [
         {'type': 'options', 'options': 4, 'count': 20, if (last?.points case final pts? when pts != 1) 'points': pts}
       ],
@@ -115,6 +116,7 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
       keyMethod: _keyMethod.name,
       digits: v.digits,
       perPage: v.perPage,
+      paper: v.paper,
       points: v.simple ? v.sections.single['points'] as num? : null,
     ));
     return id;
@@ -216,11 +218,11 @@ class _NewQuizScreenState extends ConsumerState<NewQuizScreen> {
         ];
         if (_values == null) {
           _values = _start(savedPaper ?? region, fromClasses, choices, last, fromKeys?.letters.length ?? 1);
-          _opened = _values!.filled;
+          _opened = _filled(_values!);
         }
         final v = _values!;
         return LeaveGuard(
-          changed: () => !_busy && v.filled != _opened, // while it prints, the quiz is already made
+          changed: () => !_busy && _filled(v) != _opened, // while it prints, the quiz is already made
           lost: 'Your changes will be lost.',
           child: ListenableBuilder(
           listenable: v,

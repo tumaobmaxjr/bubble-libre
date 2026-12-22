@@ -884,8 +884,7 @@ void main() {
     expect(tester.widget<TextField>(_name()).controller!.text.length, 120);
   });
 
-  group('Sheets per A4 page', () {
-
+  group('Paper', () {
     Future<void> open(WidgetTester tester, {String paper = 'a4'}) async {
       final db = testDb(tester);
       await tester.runAsync(() => db.setPref('paper', paper));
@@ -901,57 +900,87 @@ void main() {
     }
 
     for (final (brightness, golden) in [(Brightness.light, 'new_quiz_per_page'), (Brightness.dark, 'new_quiz_per_page_dark')]) {
-      testWidgets('More options with Sheets per A4 page meets the guidelines and looks right: $golden', (tester) async {
+      testWidgets('2 per page meets the guidelines and looks right: $golden', (tester) async {
         final db = testDb(tester);
         await tester.runAsync(() => db.setPref('paper', 'a4'));
         await pumpScreen(tester, db, NewQuizScreen(today: DateTime(2026, 11, 9)), height: 2000, brightness: brightness);
         await tester.enterText(_name(), 'Math Quiz 4');
         await openQuizSettings(tester);
         await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'Choose the best answer. Show your solutions.');
-        await _tap(tester, 'cut in half');
+        await pickPaper(tester, 'per-page', '2');
         await expectGuidelines(tester);
-        await expectLater(find.byType(BottomSheet), matchesGoldenFile('goldens/$golden.png'));
+        await expectLater(find.byType(NewQuizScreen), matchesGoldenFile('goldens/$golden.png'));
       });
     }
 
-    testWidgets('per page shows 1 and 2, not 4', (tester) async {
+    testWidgets('per page shows 1 and 2, not 4, and says 2 saves paper and trees', (tester) async {
       await open(tester);
-      expect(find.text('Sheets per A4 page'), findsOneWidget);
-      expect(find.text('full page'), findsOneWidget);
-      expect(find.text('cut in half'), findsOneWidget);
-      expect(find.text('cut in 4'), findsNothing);
+      await closeQuizSettings(tester);
+      final row = find.byKey(const ValueKey('per-page'));
+      expect([for (final t in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) t.data], ['1', '2']);
+      expect(find.text('2 is cut in half. Saves paper and trees.'), findsOneWidget);
     });
 
-    testWidgets('2 per page says it saves paper and trees, in words', (tester) async {
+    testWidgets('one tap changes the size; 2 per page goes back to 1 on Letter, and it says so', (tester) async {
+      await open(tester);
+      await pickPaper(tester, 'per-page', '2');
+      await pickPaper(tester, 'paper-size', 'Letter');
+      expect(find.text('Changed to 1 per page: 2 per page is only on A4.'), findsOneWidget);
+      final spec = await saved(tester);
+      expect((spec['paper'], spec.containsKey('per_page')), ('letter', false));
+    });
+
+    testWidgets('the size picked is where the next new quiz starts; Settings keeps its own', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      await tester.enterText(_name(), 'First');
+      await pickPaper(tester, 'paper-size', 'Letter');
+      await _saveQuiz(tester);
+      await tester.pumpWidget(const SizedBox()); // drops the pushed pages, for a fresh New quiz
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      expect(tester.widget<PillChoice<String>>(find.byKey(const ValueKey('paper-size'))).current, 'letter');
+      expect(await tester.runAsync(() => db.getPref('paper')), 'a4');
+    });
+
+    testWidgets('sets and sheets per page are read out in words', (tester) async {
       final handle = tester.ensureSemantics();
       await open(tester);
-      expect(find.text('saves paper and trees'), findsOneWidget);
-      expect(find.bySemanticsLabel('2 per page, cut in half, saves paper and trees'), findsOneWidget);
-      expect(find.bySemanticsLabel('1 per page, full page'), findsOneWidget); // 1 per page gets no cue
+      await closeQuizSettings(tester);
+      for (final said in ['1 set', '2 sets', '1 per page, full page', '2 per page, cut in half, saves paper and trees']) {
+        expect(find.bySemanticsLabel(said), findsOneWidget, reason: said);
+      }
       handle.dispose();
     });
 
-    testWidgets('the cue is green when 2 is not picked, and paper colour on the ink pill when it is', (tester) async {
-      await open(tester);
-      final p = tester.element(find.text('saves paper and trees')).palette;
-      Color cue() => tester.widget<Text>(find.text('saves paper and trees')).style!.color!;
-      expect(cue(), p.passed);
-      await _tap(tester, 'cut in half');
-      expect(cue(), p.paper);
+    testWidgets('settings remembered before paper was: New quiz starts on the paper in Settings', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() async {
+        await db.setPref('paper', 'letter');
+        await db.setPref('last_quiz_settings',
+            jsonEncode({'classIds': [], 'passPercent': 80, 'keyMethod': 'later', 'digits': 6, 'perPage': 1, 'points': null}));
+      });
+      await pumpScreen(tester, db, const NewQuizScreen(), height: _tall);
+      expect(find.text('Pass 80% · Key: set it later'), findsOneWidget);
+      expect(tester.widget<PillChoice<String>>(find.byKey(const ValueKey('paper-size'))).current, 'letter');
     });
 
-    testWidgets('at 2x text the cue wraps without overflow and still meets the guidelines', (tester) async {
+    testWidgets('a duplicate keeps the paper of its quiz', (tester) async {
+      final db = testDb(tester);
+      final id = await seedQuiz(tester, db, 'Stats', [{...abcd, 'count': 5}]); // on A4
+      await tester.runAsync(() => db.setPref('paper', 'letter'));
+      final from = (await tester.runAsync(() => db.getQuiz(id)))!;
+      await pumpScreen(tester, db, NewQuizScreen(from: from), height: _tall);
+      expect(tester.widget<PillChoice<String>>(find.byKey(const ValueKey('paper-size'))).current, 'a4');
+    });
+
+    testWidgets('at 2x text the rows stack without overflow and still meet the guidelines', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await open(tester);
-      expect(find.text('saves paper and trees'), findsOneWidget);
+      await closeQuizSettings(tester);
       expect(tester.takeException(), isNull);
       await expectGuidelines(tester);
-    });
-
-    testWidgets('the footer says 2 per A4 page when cut in half', (tester) async {
-      await open(tester);
-      await _tap(tester, 'cut in half');
     });
 
     testWidgets('default is 1, and a spec with per page 1 has no per_page key', (tester) async {
@@ -961,14 +990,14 @@ void main() {
 
     testWidgets('picking 2 then back to 1 leaves no per_page key; 2 makes a format 2 sheet', (tester) async {
       await open(tester);
-      await _tap(tester, 'cut in half');
-      await _tap(tester, 'full page');
+      await pickPaper(tester, 'per-page', '2');
+      await pickPaper(tester, 'per-page', '1');
       expect((await saved(tester)).containsKey('per_page'), isFalse);
     });
 
     testWidgets('2 per page is saved and laid out as format 2', (tester) async {
       await open(tester);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
       final db = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first)).read(dbProvider);
       final spec = await saved(tester);
       expect(spec['per_page'], 2);
@@ -981,47 +1010,48 @@ void main() {
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '34');
       await settle(tester);
-      await openQuizSettings(tester); // sheets per page lives there
-      expect(find.textContaining('1 per page fits up to 100, 2 up to 30'), findsOneWidget);
-      expect(find.textContaining('This quiz has 34, so 2 per page is off.'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^2 per page, cut in half, saves paper and trees\. .*34')), findsOneWidget);
-      await tester.tap(find.text('cut in half'));
-      await settle(tester);
+      const why = '2 per page fits up to 30 questions.';
+      expect(find.text(why), findsOneWidget);
+      expect(tester.getSemantics(find.descendant(of: find.byKey(const ValueKey('per-page')), matching: find.text('2'))).hint, why);
+      await pickPaper(tester, 'per-page', '2');
       expect((await saved(tester)).containsKey('per_page'), isFalse);
       handle.dispose();
     });
 
     testWidgets('choosing 2, then raising questions past its limit moves to 1 and says so', (tester) async {
       await open(tester);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
       expect(find.textContaining('Changed to'), findsNothing);
       await _tapCountCustom(tester);
       await tester.enterText(_custom(), '34');
       await settle(tester);
-      await openQuizSettings(tester);
       expect(find.textContaining("Changed to 1 per page: 34 questions don't fit 2 per page."), findsOneWidget);
+      await tester.enterText(_custom(), '20'); // 2 can be picked again, so the line goes
+      await settle(tester);
+      expect(find.textContaining('Changed to'), findsNothing);
       expect((await saved(tester)).containsKey('per_page'), isFalse);
     });
 
     testWidgets('choosing 2, then raising digits to 12 with A to E past 10 questions moves to 1 and says so', (tester) async {
       await open(tester);
       await _tap(tester, 'A to E');
+      await pickPaper(tester, 'per-page', '2');
       await openQuizSettings(tester);
-      await _tap(tester, 'cut in half'); // sheets per page and the digits stepper are in Quiz settings
       for (var i = 0; i < 6; i++) {
         await tester.tap(find.byTooltip('More ID digits'));
         await settle(tester);
       }
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining('Changed to 1 per page: 12 ID digits')), findsOneWidget);
+      await closeQuizSettings(tester);
       expect(find.textContaining('Changed to 1 per page: 12 ID digits'), findsOneWidget);
       expect((await saved(tester)).containsKey('per_page'), isFalse);
     });
 
-    testWidgets('on Letter paper 2 is disabled with "Only on A4 paper"', (tester) async {
+    testWidgets('on Letter paper 2 is disabled and says why', (tester) async {
       await open(tester, paper: 'letter');
-      expect(find.text('Sheets per Letter page'), findsOneWidget);
-      expect(find.textContaining('Only on A4 paper'), findsOneWidget);
-      await tester.tap(find.text('cut in half'));
-      await settle(tester);
+      await closeQuizSettings(tester);
+      expect(find.text('2 per page is only on A4.'), findsOneWidget);
+      await pickPaper(tester, 'per-page', '2');
       expect((await saved(tester)).containsKey('per_page'), isFalse);
     });
 
@@ -1031,17 +1061,19 @@ void main() {
       await tester.enterText(note, 'x' * 100);
       await settle(tester);
       expect(find.text('100 / 160'), findsOneWidget);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
+      await openQuizSettings(tester); // the note lives there
       expect(find.text('100 / 60'), findsOneWidget);
       expect(find.text('Shorten it to 60 characters to fit 2 per page.'), findsOneWidget);
       expect(saveBlocked(tester), isTrue);
-      await _tap(tester, 'full page');
+      await pickPaper(tester, 'per-page', '1');
       expect(saveBlocked(tester), isFalse);
     });
 
     testWidgets('typing is held to 60 characters on 2 per page', (tester) async {
       await open(tester);
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
+      await openQuizSettings(tester);
       final note = find.byKey(const ValueKey('quiz-instructions'));
       await tester.enterText(note, 'x' * 100);
       expect(tester.widget<TextField>(note).controller!.text.length, 60);
@@ -1053,7 +1085,8 @@ void main() {
         await tester.tap(find.byTooltip('More ID digits')); // 12 digits leave the panel its narrowest
         await settle(tester);
       }
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
+      await openQuizSettings(tester);
       await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), '‰' * 40);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await settle(tester);
@@ -1080,7 +1113,7 @@ void main() {
       }
     }
 
-    testWidgets('New quiz shows the sheet under Sheets per A4 page and it follows the form', (tester) async {
+    testWidgets('New quiz shows the sheet and it follows the form', (tester) async {
       final asked = <int>[];
       final db = testDb(tester);
       await tester.runAsync(() => db.setPref('paper', 'a4'));
@@ -1092,12 +1125,26 @@ void main() {
       await rendered(tester);
       expect(find.byType(SheetPreview), findsOneWidget);
       expect(asked, hasLength(1));
-      await _tap(tester, 'cut in half');
+      await pickPaper(tester, 'per-page', '2');
       await rendered(tester);
       expect(asked, hasLength(2));
       await tester.enterText(_name(), 'Math Quiz 4');
       await rendered(tester);
       expect(asked, hasLength(3));
+    });
+
+    testWidgets('a note with no room is left out of the preview, which still follows the paper', (tester) async {
+      final db = testDb(tester);
+      await tester.runAsync(() => db.setPref('paper', 'a4'));
+      await pumpScreen(tester, db, const NewQuizScreen(), height: 2200, raster: (pdf) async => fakeSheetRaster(pdf));
+      await openQuizSettings(tester);
+      await tester.enterText(find.byKey(const ValueKey('quiz-instructions')), 'x' * 100);
+      await _tap(tester, '100'); // two lines only beside this many questions
+      await rendered(tester);
+      expect(saveBlocked(tester), isTrue);
+      await pickPaper(tester, 'paper-size', 'Letter');
+      await rendered(tester);
+      expect(find.text('Letter · Tap to zoom in'), findsOneWidget);
     });
 
     testWidgets('the sheet previewed is the sheet printed: same id, date, class and note', (tester) async {
