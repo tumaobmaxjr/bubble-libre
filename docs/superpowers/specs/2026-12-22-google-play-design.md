@@ -9,7 +9,7 @@ Teachers can install BubbleLibre from Google Play and get updates by themselves.
 
 ## Decisions
 
-1. **The version is 1.2.0**, built from its tag. The bundle for Play and the APKs on GitHub come from the same code and carry
+1. **The version is 1.2.0** (superseded 2026-12-22: 1.2.1, see `2026-12-22-five-letters-in-a-row-design.md`), built from its tag. The bundle for Play and the APKs on GitHub come from the same code and carry
    the same version.
 2. **The same key signs both.** On the first upload the owner picks "use a key from a Java keystore" for app signing. A teacher
    who has the APK then updates from Play with nothing lost. With Google's own key they would have to uninstall, which deletes

@@ -52,7 +52,7 @@ no claim the app does not keep. "Open source" is fine since 2026-12-19 (GPL-3.0,
 > BubbleLibre is free and open source, made by one developer, Max. Questions or problems? In Settings, open Help and about, then
 > Report a problem.
 
-**Release notes, 1.2.0** (500 max):
+**Release notes, 1.2.1** (500 max; the first version on Play, so they name what came in 1.2.0):
 
 > • Sets A to D for different test papers
 > • A key sheet you can print, shade, and scan
