@@ -1,7 +1,7 @@
 # Releasing
 
-The app is given out as APKs on [GitHub Releases](https://github.com/tumaobmaxjr/bubble-libre/releases). Google Play is
-halted (owner, 2026-12-20); its notes are kept in [play-store.md](play-store.md).
+The app is given out as APKs on [GitHub Releases](https://github.com/tumaobmaxjr/bubble-libre/releases). Google Play is being
+set up (owner, 2026-12-22): see [play-store.md](play-store.md).
 
 ## Branches
 
@@ -19,7 +19,7 @@ halted (owner, 2026-12-20); its notes are kept in [play-store.md](play-store.md)
   | Build | For whom | How it gets there |
   |---|---|---|
   | `1.1.0-beta.N`, from `dev` | the owner, and people the owner wants to show work in progress | an APK the owner sends |
-  | `1.1.0`, `1.1.1`…, from `main` | everyone | the APKs on GitHub Releases |
+  | `1.1.0`, `1.1.1`…, from `main` | everyone | the APKs on GitHub Releases, and the same version on Google Play |
 
   A `-beta` build says Beta on its icon and name, and is never released on GitHub. A bug found in a release is fixed on
   `dev` and goes out as the next patch (`1.1.0` to `1.1.1`).
@@ -34,7 +34,7 @@ halted (owner, 2026-12-20); its notes are kept in [play-store.md](play-store.md)
   | 1.1.0-beta.1 | 1010001 |
 
   A stable build is above its betas, a hotfix is above them too, and the same version gives the same code on any
-  branch. Betas go from 1 to 98; minor and patch up to 99. Both APKs carry the same code (no +1000 per phone type). Do not type a code in pubspec: the part after `+` is
+  branch. Betas go from 1 to 98; minor and patch up to 99. The APKs and the Play bundle carry the same code (no +1000 per phone type). Do not type a code in pubspec: the part after `+` is
   ignored. Builds before 1.0.0-beta.5 used the commit count (up to 2554), all below the new codes.
 - A test build for the owner's phone uses the same code:
   `flutter build apk --release --split-per-abi --target-platform android-arm64 --build-number=$(tool/version_code.sh) --android-project-arg force-version-code-ignoring-abi=true`.
@@ -43,7 +43,7 @@ halted (owner, 2026-12-20); its notes are kept in [play-store.md](play-store.md)
 ## The upload key (once)
 
 Every released APK is signed with this key. Android installs an update only when it is signed with the same key as the app
-already on the phone. It is named "upload" from the Google Play plan; do not rename or replace it.
+already on the phone. Google Play signs with this same key too, so an APK can be updated from Play. Do not rename or replace it.
 
 1. Make it, outside the repo:
 
@@ -82,10 +82,11 @@ issue.
 2. Merge `dev` into `main` with the owner's go, once CI passes and the build has been tried on a real phone.
 3. Tag it: `git tag v1.1.0 main && git push origin v1.1.0`.
 4. Build from the tag: `app/tool/release.sh` (needs flutter on PATH). It writes to `~/bubblelibre-releases/`:
-   `bubblelibre-<version>-arm64-v8a.apk` and `-armeabi-v7a.apk`.
-5. Attach both APKs to a GitHub release (not a pre-release) in this repo, which is public. Teachers download the
+   `bubblelibre-<version>-arm64-v8a.apk` and `-armeabi-v7a.apk` for GitHub, and `bubblelibre-<version>.aab` for Google Play.
+5. Attach both APKs, not the `.aab`, which a phone can't open, to a GitHub release (not a pre-release) in this repo, which is public. Teachers download the
    APK there, and the website has a guide that links to it (owner, 2026-12-19). No APK is stored on the website itself.
-6. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part and the goldens touched:
+6. The owner uploads the `.aab` in Play Console: to the closed test until Google gives production access, then to production.
+7. Open an issue in `tumaobmaxjr/bubblelibre-website` for "What's new", with the CHANGELOG part and the goldens touched:
    the website describes the app on `main`, nothing newer (owner, 2026-12-13).
 
 ## How a version moves

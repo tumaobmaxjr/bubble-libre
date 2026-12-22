@@ -1,6 +1,6 @@
 # BubbleLibre on Google Play
 
-Status: **waiting for the owner's OK.** Spec and plan. The owner halted Google Play on 2026-12-20 and took it up again on
+Status: **approved by the owner on 2026-12-22**, the public legal name included. Spec and plan. The owner halted Google Play on 2026-12-20 and took it up again on
 2026-12-22, with a new developer account that is verified. Nothing was ever uploaded.
 
 ## What we want
