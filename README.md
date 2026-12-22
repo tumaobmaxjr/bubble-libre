@@ -14,8 +14,9 @@ Free, no ads, offline. Made for teachers.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-FFE14D?labelColor=1B1E21)](LICENSE)
 
 [![Download for Android](https://img.shields.io/badge/Download_for_Android-FFE14D?style=for-the-badge&logo=android&logoColor=1B1E21)](#download)
+[![Support BubbleLibre](https://img.shields.io/badge/%E2%99%A1_Support_BubbleLibre-1B1E21?style=for-the-badge)](https://bubblelibre.vercel.app/support)
 
-[Website](https://bubblelibre.vercel.app) · [How to use it](https://bubblelibre.vercel.app/guide) · [How it works](#how-it-works) · [Contact](https://bubblelibre.vercel.app/contact)
+[Website](https://bubblelibre.vercel.app) · [How to use it](https://bubblelibre.vercel.app/guide) · [How it works](#how-it-works) · [Support](#support) · [Contact](https://bubblelibre.vercel.app/contact)
 
 </div>
 
@@ -58,6 +59,13 @@ Free, no ads, offline. Made for teachers.
 - Download only from this page. The app can't check for updates by itself because it has no internet access.
 
 </details>
+
+## Support
+
+BubbleLibre is free and has no ads. If it saves you time, you can **[buy the developer a coffee](https://bubblelibre.vercel.app/support)**. The page has the
+official QR code, for GCash, Maya, or any bank app in the Philippines.
+
+It also helps to [report a problem](https://github.com/tumaobmaxjr/bubble-libre/issues) or to tell another teacher about the app.
 
 ## Privacy
 
